@@ -391,7 +391,9 @@ execute bit) and run through `_git_shell()`, git's own `sh`, as Git for Windows 
 so async tests need `@pytest.mark.asyncio`. A test still running after `faulthandler_timeout` prints every thread's
 stack and ends the run. Tests live only in `tests/`. A test is named as the sentence it proves
 (`test_the_gate_runs_before_any_model`), and a helper several tests need goes into `tests/conftest.py`, never into the
-package.
+package. `tests/test_codegraph_golden.py` holds the resolver to codegraph's golden cases, a copy in
+`tests/codegraph_golden.json` refreshed by hand when codegraph releases: codegraph is a cross-check, never a dependency,
+and a case read otherwise is a finding, but for the agreed differences its `KNOWN` names.
 
 ## The docs are tested, so update them with the code
 

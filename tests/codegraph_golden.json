@@ -1,0 +1,604 @@
+{
+  "about": "Resolution cases shared by codegraph and adk-review's own resolver (adk_review/core/blast.py). They are binding semantics, adk-review's `_Tree.one`, not its blast radius `absolute`: an import resolves to the one file it names, and to none where several could be meant. Each tree gives a file's direct importers, tests included, and the definitions each file's imports reach, in the order of the file's imports. Both tools run this file; a difference is a finding for both. Each may also give `members`: for a class by its id, where each member named is defined, as codegraph's `lookup` reads it, every nearest definition up the class's bases, several where a diamond gives several, checked against CPython (adk-review's cases, amb #764). Known differences, each measured by adk-review and agreed: in members, its single pick in a diamond; the base's method where a method sets an attribute of that name on its object, as adk-review shows contracts and every such attribute it measured wrapped the method (amb #801), where lookup answers the attribute as CPython does; and a nested class's base, which adk-review reads at module level (amb #791). In symbols, a name passed on through a file not read, unknown to both, written '' here and none there; a variable a test's one-file fallback reaches, as adk-review follows functions and classes alone; the import-then-star shape of two imports passing a name on differently (amb #744); and a name a module both defines and imports, whose import adk-review follows (amb #778). In importers, a path git never lists, which adk-review never indexes (amb #762).",
+  "cases": [
+    {
+      "name": "a relative import and a src layout both reach the file",
+      "from": "adk-review tests/test_measures.py::TestTheBlastRadius::test_relative_and_src_layout_imports_both_reach_the_changed_file",
+      "files": {
+        "src/payments/__init__.py": "",
+        "src/payments/charge.py": "from dataclasses import dataclass\n",
+        "src/payments/refund.py": "from .charge import Charge\n",
+        "src/payments/report.py": "",
+        "tests/test_charge.py": "from payments.charge import charge\n"
+      },
+      "importers": {
+        "src/payments/charge.py": [
+          "src/payments/refund.py",
+          "tests/test_charge.py"
+        ],
+        "src/payments/report.py": []
+      }
+    },
+    {
+      "name": "an import reaches what it names and every package on the way",
+      "from": "adk-review tests/test_measures.py::TestTheBlastRadius::test_an_import_reaches_what_it_names_and_every_package_on_the_way",
+      "files": {
+        "pkg/__init__.py": "thing = 1\n",
+        "pkg/x.py": "",
+        "pkg/y.py": "from . import x\n",
+        "user.py": "from pkg import x\n",
+        "other.py": "from pkg import thing\n"
+      },
+      "importers": {
+        "pkg/x.py": [
+          "pkg/y.py",
+          "user.py"
+        ],
+        "pkg/__init__.py": [
+          "other.py",
+          "pkg/y.py",
+          "user.py"
+        ]
+      }
+    },
+    {
+      "name": "a short name reaches a nested module only from an import root",
+      "from": "adk-review tests/test_measures.py::TestTheBlastRadius::test_a_short_name_reaches_a_nested_module_only_from_an_import_root",
+      "files": {
+        "pkg/__init__.py": "",
+        "pkg/types.py": "",
+        "pkg/user.py": "from types import SimpleNamespace\nimport openai\n",
+        "pkg/files/types.py": "",
+        "pkg/llms/openai.py": "",
+        "pkg/client.py": "from pkg.files.types import Kind\n",
+        "pkg/tests/helpers.py": "",
+        "pkg/tests/test_x.py": "import helpers\n",
+        "tests/conftest.py": "",
+        "tests/test_user.py": "from conftest import helper\n"
+      },
+      "importers": {
+        "pkg/types.py": [],
+        "pkg/files/types.py": [
+          "pkg/client.py"
+        ],
+        "pkg/llms/openai.py": [],
+        "pkg/tests/helpers.py": [
+          "pkg/tests/test_x.py"
+        ],
+        "tests/conftest.py": [
+          "tests/test_user.py"
+        ]
+      }
+    },
+    {
+      "name": "a standard library name lands only on a file at the top",
+      "from": "adk-review tests/test_measures.py::TestTheBlastRadius::test_a_standard_library_name_lands_only_on_a_file_at_the_top",
+      "files": {
+        "pkg/__init__.py": "",
+        "pkg/a.py": "import types\nimport json\n",
+        "src/domain/types.py": "",
+        "ns/typing.py": "",
+        "ns/b.py": "from typing import Any\n",
+        "ns/c.py": "from ns.typing import Alias\n",
+        "json.py": ""
+      },
+      "importers": {
+        "src/domain/types.py": [],
+        "ns/typing.py": [
+          "ns/c.py"
+        ],
+        "json.py": [
+          "pkg/a.py"
+        ]
+      }
+    },
+    {
+      "name": "a module inside a package never imports from its own folder; a test and a script do",
+      "from": "adk-review tests/test_rules.py::test_a_module_inside_a_package_never_imports_from_its_own_folder",
+      "files": {
+        "pkg/__init__.py": "",
+        "pkg/ns/tok.py": "from tokenizers import Tokenizer\n",
+        "pkg/ns/test_tok.py": "from tokenizers import Tokenizer\n",
+        "pkg/ns/tokenizers/__init__.py": "",
+        "tools/run.py": "from helpers import gone\n",
+        "tools/helpers.py": ""
+      },
+      "importers": {
+        "pkg/ns/tokenizers/__init__.py": [
+          "pkg/ns/test_tok.py"
+        ],
+        "tools/helpers.py": [
+          "tools/run.py"
+        ]
+      }
+    },
+    {
+      "name": "a module made a package of the same name is the one an import names",
+      "from": "adk-review tests/test_rules.py::test_a_module_made_a_package_of_the_same_name_is_the_one_an_import_names",
+      "files": {
+        "pkg/__init__.py": "",
+        "pkg/helpers.py": "",
+        "pkg/repo.py": "",
+        "pkg/repo/__init__.py": "",
+        "pkg/u.py": "from pkg import repo\nfrom . import repo as r\nimport pkg.repo\n"
+      },
+      "importers": {
+        "pkg/repo/__init__.py": [
+          "pkg/u.py"
+        ],
+        "pkg/repo.py": []
+      }
+    },
+    {
+      "name": "a class a package passes on reaches the file that defines it",
+      "from": "adk-review tests/test_rules.py::test_a_class_a_package_passes_on_reaches_the_file_that_defines_it",
+      "files": {
+        "shop/__init__.py": "from shop.repo import Repo\n",
+        "shop/repo.py": "class Repo:\n    pass\n",
+        "shop/service.py": "from shop import Repo\n"
+      },
+      "symbols": {
+        "shop/service.py": [
+          "shop/repo.py::Repo"
+        ]
+      }
+    },
+    {
+      "name": "a package in a folder Python cannot name is read from its root",
+      "from": "adk-review tests/test_rules.py::test_a_package_in_a_folder_python_cannot_name_is_read_from_its_root",
+      "files": {
+        "my-app/pkg/__init__.py": "",
+        "my-app/pkg/repo.py": "def get_user(uid):\n    return uid\n",
+        "my-app/pkg/user.py": "from pkg.repo import get_user\n"
+      },
+      "importers": {
+        "my-app/pkg/repo.py": [
+          "my-app/pkg/user.py"
+        ]
+      },
+      "symbols": {
+        "my-app/pkg/user.py": [
+          "my-app/pkg/repo.py::get_user"
+        ]
+      }
+    },
+    {
+      "name": "a name passed on through a file not read is followed no further",
+      "from": "adk-review tests/test_rules.py::test_a_name_passed_on_through_a_file_no_one_read_is_followed_no_further",
+      "files": {
+        "repo.py": "def get(uid):\n    return uid\n",
+        "use.py": "from repo import get\n",
+        "pkg/__init__.py": "def (\n",
+        "far.py": "from pkg import get\n"
+      },
+      "symbols": {
+        "use.py": [
+          "repo.py::get"
+        ],
+        "far.py": [
+          ""
+        ]
+      }
+    },
+    {
+      "name": "a copy of a package in another folder hides nothing: two answer, so none is picked",
+      "from": "adk-review tests/test_rules.py::test_a_copy_of_a_package_in_another_folder_hides_nothing (as adk-review's `one`: ambiguous, never picked)",
+      "files": {
+        "shop/repo.py": "def get_user(uid):\n    return uid\n",
+        "shop/service.py": "from shop.repo import get_user\n",
+        "examples/shop/__init__.py": "",
+        "examples/shop/repo.py": "def get_user(uid):\n    return uid\n"
+      },
+      "importers": {
+        "shop/repo.py": [],
+        "examples/shop/repo.py": []
+      }
+    },
+    {
+      "name": "a script reaches a dotted module under the nearest folder above it that holds its whole path",
+      "from": "adk-review tests/test_measures.py::TestTheBlastRadius::test_a_script_or_test_reaches_a_dotted_module_under_the_nearest_folder_above_it",
+      "files": {
+        "archive/v1/__init__.py": "",
+        "archive/v1/src/__init__.py": "",
+        "archive/v1/src/hardware/__init__.py": "",
+        "archive/v1/src/hardware/csi.py": "def read():\n    pass\n",
+        "archive/v1/data/proof/verify.py": "from src.hardware.csi import read\n",
+        "apps/__init__.py": "",
+        "apps/app_07/release/__init__.py": "",
+        "apps/app_07/release/agent.py": "",
+        "apps/app_07/demo.py": "import app_07.release.agent\n"
+      },
+      "importers": {
+        "archive/v1/src/hardware/csi.py": [
+          "archive/v1/data/proof/verify.py"
+        ],
+        "archive/v1/src/__init__.py": [
+          "archive/v1/data/proof/verify.py"
+        ],
+        "archive/v1/__init__.py": [],
+        "apps/app_07/release/agent.py": [
+          "apps/app_07/demo.py"
+        ],
+        "apps/app_07/release/__init__.py": [
+          "apps/app_07/demo.py"
+        ],
+        "apps/__init__.py": []
+      },
+      "symbols": {
+        "archive/v1/data/proof/verify.py": [
+          "archive/v1/src/hardware/csi.py::read"
+        ]
+      }
+    },
+    {
+      "name": "a test reaches a dotted module one file alone holds anywhere",
+      "from": "adk-review tests/test_measures.py::TestTheBlastRadius::test_a_test_reaches_a_dotted_module_one_file_alone_holds_anywhere",
+      "files": {
+        "apps/__init__.py": "",
+        "apps/app_01/support/__init__.py": "",
+        "apps/app_01/support/lookup.py": "x = 1\n",
+        "tests/test_app_01.py": "from app_01.support.lookup import x\n"
+      },
+      "importers": {
+        "apps/app_01/support/lookup.py": [
+          "tests/test_app_01.py"
+        ],
+        "apps/app_01/support/__init__.py": [
+          "tests/test_app_01.py"
+        ]
+      },
+      "symbols": {
+        "tests/test_app_01.py": [
+          "apps/app_01/support/lookup.py::x"
+        ]
+      }
+    },
+    {
+      "name": "a dotted module two files hold elsewhere is reached by neither",
+      "from": "adk-review tests/test_measures.py::TestTheBlastRadius::test_a_test_reaches_a_dotted_module_one_file_alone_holds_anywhere (its second half)",
+      "files": {
+        "apps/__init__.py": "",
+        "apps/app_01/support/__init__.py": "",
+        "apps/app_01/support/lookup.py": "x = 1\n",
+        "old/__init__.py": "",
+        "old/app_01/support/lookup.py": "x = 1\n",
+        "tests/test_app_01.py": "from app_01.support.lookup import x\n"
+      },
+      "importers": {
+        "apps/app_01/support/lookup.py": [],
+        "old/app_01/support/lookup.py": []
+      }
+    },
+    {
+      "name": "library code never reaches a folder above it, nor a lone file by an absolute name, nor a single name above",
+      "from": "adk-review tests/test_measures.py::TestTheBlastRadius::test_library_code_never_reaches_a_folder_above_it_nor_a_lone_file_by_an_absolute_name",
+      "files": {
+        "pkg/__init__.py": "",
+        "pkg/llms/__init__.py": "",
+        "pkg/llms/openai/__init__.py": "",
+        "pkg/llms/openai/types.py": "X = 1\n",
+        "pkg/llms/xyz/__init__.py": "",
+        "pkg/llms/xyz/handler.py": "from openai.types import X\n",
+        "lib/__init__.py": "",
+        "lib/office.py": "",
+        "lib/tools/run/script.py": "import office\n"
+      },
+      "importers": {
+        "pkg/llms/openai/types.py": [],
+        "lib/office.py": []
+      }
+    },
+    {
+      "name": "a name two imports pass on differently reaches no definition",
+      "from": "codegraph tests/test_imports.py::test_a_name_two_imports_pass_on_differently_reaches_no_definition",
+      "files": {
+        "one/__init__.py": "from one.a import *\nfrom one.b import *\n",
+        "one/a.py": "class B:\n    pass\n",
+        "one/b.py": "class B:\n    pass\n",
+        "two/__init__.py": "from one.a import B\nfrom one.b import *\n",
+        "same/__init__.py": "from one.a import B\nfrom one.a import *\n",
+        "use.py": "from one import B\nfrom two import B as C\nfrom same import B as D\n"
+      },
+      "symbols": {
+        "use.py": [
+          "",
+          "",
+          "one/a.py::B"
+        ]
+      }
+    },
+    {
+      "name": "library code in a package's plain folder reads no file that alone answers anywhere",
+      "from": "codegraph tests/test_imports.py::test_library_code_in_a_packages_plain_folder_reads_no_file_that_alone_answers_anywhere",
+      "files": {
+        "pkg/__init__.py": "",
+        "pkg/sub/client.py": "import openai.types\n",
+        "scripts/run.py": "import openai.types\n",
+        "tests/__init__.py": "",
+        "tests/fixtures/openai/types.py": ""
+      },
+      "importers": {
+        "tests/fixtures/openai/types.py": [
+          "scripts/run.py"
+        ]
+      }
+    },
+    {
+      "name": "a file at a path git never lists answers no import",
+      "from": "codegraph tests/test_imports.py::test_a_file_at_a_path_git_never_lists_answers_no_import_and_no_test_names_it",
+      "files": {
+        "/abs/a.py": "x = 1\n",
+        "a/../b.py": "",
+        "m.py": "import a\nimport b\n"
+      },
+      "importers": {
+        "/abs/a.py": [],
+        "a/../b.py": []
+      }
+    },
+    {
+      "name": "a name a module both defines and imports reaches no definition",
+      "from": "codegraph tests/test_imports.py::test_a_name_a_module_both_defines_and_imports_reaches_no_definition",
+      "files": {
+        "compat/__init__.py": "",
+        "compat/_speedups.py": "def escape(s):\n    return s\n",
+        "compat/text.py": "try:\n    from ._speedups import escape\nexcept ImportError:\n    def escape(s):\n        return s\n",
+        "compat/late.py": "class Mapping:\n    pass\nfrom collections.abc import Mapping\n",
+        "use.py": "from compat.text import escape\nfrom compat.late import Mapping\n"
+      },
+      "symbols": {
+        "use.py": [
+          "",
+          ""
+        ]
+      }
+    },
+    {
+      "name": "own method",
+      "from": "adk-review's member cases, three ways against CPython (amb #764)",
+      "files": {
+        "a.py": "class A:\n    def run(self):\n        return 1\n"
+      },
+      "members": {
+        "a.py::A": {
+          "run": [
+            "a.py::A.run"
+          ]
+        }
+      }
+    },
+    {
+      "name": "inherited across files",
+      "from": "adk-review's member cases, three ways against CPython (amb #764)",
+      "files": {
+        "base.py": "class Base:\n    def run(self):\n        return 1\n",
+        "child.py": "from base import Base\n\n\nclass Child(Base):\n    pass\n"
+      },
+      "members": {
+        "child.py::Child": {
+          "run": [
+            "base.py::Base.run"
+          ]
+        }
+      }
+    },
+    {
+      "name": "two levels up",
+      "from": "adk-review's member cases, three ways against CPython (amb #764)",
+      "files": {
+        "m.py": "class C:\n    def run(self):\n        return 1\n\n\nclass B(C):\n    pass\n\n\nclass A(B):\n    pass\n"
+      },
+      "members": {
+        "m.py::A": {
+          "run": [
+            "m.py::C.run"
+          ]
+        }
+      }
+    },
+    {
+      "name": "through a package's re-export",
+      "from": "adk-review's member cases, three ways against CPython (amb #764)",
+      "files": {
+        "pkg/__init__.py": "from pkg.core import Base\n",
+        "pkg/core.py": "class Base:\n    def run(self):\n        return 1\n",
+        "app.py": "from pkg import Base\n\n\nclass App(Base):\n    pass\n"
+      },
+      "members": {
+        "app.py::App": {
+          "run": [
+            "pkg/core.py::Base.run"
+          ]
+        }
+      }
+    },
+    {
+      "name": "a dotted base",
+      "from": "adk-review's member cases, three ways against CPython (amb #764)",
+      "files": {
+        "base.py": "class Base:\n    def run(self):\n        return 1\n",
+        "app.py": "import base\n\n\nclass App(base.Base):\n    pass\n"
+      },
+      "members": {
+        "app.py::App": {
+          "run": [
+            "base.py::Base.run"
+          ]
+        }
+      }
+    },
+    {
+      "name": "a class variable hides a base's method",
+      "from": "adk-review's member cases, three ways against CPython (amb #764)",
+      "files": {
+        "m.py": "class A:\n    def run(self):\n        return 1\n\n\nclass B(A):\n    run = None\n"
+      },
+      "members": {
+        "m.py::B": {
+          "run": [
+            "m.py::B.run"
+          ]
+        }
+      }
+    },
+    {
+      "name": "a staticmethod alias hides a base's method",
+      "from": "adk-review's member cases, three ways against CPython (amb #764)",
+      "files": {
+        "m.py": "def helper():\n    return 2\n\n\nclass A:\n    def run(self):\n        return 1\n\n\nclass B(A):\n    run = staticmethod(helper)\n"
+      },
+      "members": {
+        "m.py::B": {
+          "run": [
+            "m.py::B.run"
+          ]
+        }
+      }
+    },
+    {
+      "name": "an attribute set in __init__ hides a base's method",
+      "from": "adk-review's member cases, three ways against CPython (amb #764)",
+      "files": {
+        "m.py": "class A:\n    def run(self):\n        return 1\n\n\nclass B(A):\n    def __init__(self):\n        self.run = lambda: 2\n"
+      },
+      "members": {
+        "m.py::B": {
+          "run": [
+            "m.py::B.run"
+          ]
+        }
+      }
+    },
+    {
+      "name": "a diamond",
+      "from": "adk-review's member cases, three ways against CPython (amb #764)",
+      "files": {
+        "m.py": "class A:\n    def run(self):\n        return 0\n\n\nclass B(A):\n    def run(self):\n        return 1\n\n\nclass C(A):\n    def run(self):\n        return 2\n\n\nclass D(B, C):\n    pass\n"
+      },
+      "members": {
+        "m.py::D": {
+          "run": [
+            "m.py::B.run",
+            "m.py::C.run"
+          ]
+        }
+      }
+    },
+    {
+      "name": "six levels deep",
+      "from": "adk-review's member cases, three ways against CPython (amb #764)",
+      "files": {
+        "m.py": "class A0:\n    def run(self):\n        return 1\n\n\nclass A1(A0):\n    pass\n\n\nclass A2(A1):\n    pass\n\n\nclass A3(A2):\n    pass\n\n\nclass A4(A3):\n    pass\n\n\nclass A5(A4):\n    pass\n\n\nclass A6(A5):\n    pass\n"
+      },
+      "members": {
+        "m.py::A6": {
+          "run": [
+            "m.py::A0.run"
+          ]
+        }
+      }
+    },
+    {
+      "name": "a method under if in the class body",
+      "from": "adk-review's member cases, three ways against CPython (amb #764)",
+      "files": {
+        "m.py": "import sys\n\n\nclass A:\n    if sys.version_info >= (3, 0):\n        def run(self):\n            return 1\n"
+      },
+      "members": {
+        "m.py::A": {
+          "run": [
+            "m.py::A.run"
+          ]
+        }
+      }
+    },
+    {
+      "name": "a property",
+      "from": "adk-review's member cases, three ways against CPython (amb #764)",
+      "files": {
+        "m.py": "class A:\n    @property\n    def run(self):\n        return 1\n"
+      },
+      "members": {
+        "m.py::A": {
+          "run": [
+            "m.py::A.run"
+          ]
+        }
+      }
+    },
+    {
+      "name": "a class defined twice",
+      "from": "adk-review's member cases, three ways against CPython (amb #764)",
+      "files": {
+        "m.py": "class A:\n    def run(self):\n        return 1\n\n\nclass A:\n    def go(self):\n        return 2\n"
+      },
+      "members": {
+        "m.py::A": {
+          "run": []
+        }
+      }
+    },
+    {
+      "name": "a base outside the repository",
+      "from": "adk-review's member cases, three ways against CPython (amb #764)",
+      "files": {
+        "m.py": "class A(dict):\n    pass\n"
+      },
+      "members": {
+        "m.py::A": {
+          "get": []
+        }
+      }
+    },
+    {
+      "name": "an own method beside a base's",
+      "from": "adk-review's member cases, three ways against CPython (amb #764)",
+      "files": {
+        "m.py": "class A:\n    def run(self):\n        return 1\n\n\nclass B(A):\n    def run(self):\n        return 2\n"
+      },
+      "members": {
+        "m.py::B": {
+          "run": [
+            "m.py::B.run"
+          ]
+        }
+      }
+    },
+    {
+      "name": "a regular package's submodule no folder of it holds",
+      "from": "the audit of v0.2.5, against CPython: ImportError, never another folder's file",
+      "files": {
+        "shop/__init__.py": "x = 1\n",
+        "other/shop/repo.py": "",
+        "alt/shop/repo.py": "",
+        "m.py": "from shop import repo\n"
+      },
+      "importers": {
+        "shop/__init__.py": [
+          "m.py"
+        ],
+        "other/shop/repo.py": [],
+        "alt/shop/repo.py": []
+      },
+      "symbols": {
+        "m.py": [
+          ""
+        ]
+      }
+    },
+    {
+      "name": "a nested class's base in the body around it",
+      "from": "adk-review's review of 0.2.3-0.2.6 (amb #776), against CPython",
+      "files": {
+        "m.py": "class A:\n    def m(self):\n        return 'top'\n\n\nclass Outer:\n    class A:\n        def m(self):\n            return 'inner'\n\n    class B(A):\n        pass\n"
+      },
+      "members": {
+        "m.py::Outer.B": {
+          "m": [
+            "m.py::Outer.A.m"
+          ]
+        }
+      }
+    }
+  ]
+}
