@@ -767,6 +767,30 @@ class TestWhatTheChangeCalls:
         callees = collect_evidence(str(repo), BASE, "change")["callees"]
         assert "Admin.render()" not in callees and "calls `Admin()`" in callees, callees
 
+    def test_an_override_under_an_if_in_its_class_body_is_shown_its_parents_method(self, tmp_path: Path) -> None:
+        """Read by review, and reproduced: the methods a class overrides were read from its body's top statements alone,
+        so an override under an `if`, as google-genai writes 104 of them under `if not TYPE_CHECKING:`, showed no
+        parent's contract."""
+        from adk_review.collect.git import collect_evidence
+
+        base = (
+            'class Base:\n    def run(self):\n        """Return a dict: the caller reads its keys."""\n'
+            "        return {}\n"
+        )
+        child = (
+            "from typing import TYPE_CHECKING\n\nfrom shop.base import Base\n\n\nclass Child(Base):\n"
+            "    if not TYPE_CHECKING:\n        def run(self):\n            return []\n"
+        )
+        repo = tmp_path / "shop"
+        repo.mkdir()
+        _git_in(repo, "init", "-q", "-b", BASE)
+        _committed(repo, "shop/__init__.py", "")
+        _committed(repo, "shop/base.py", base)
+        _git_in(repo, "checkout", "-q", "-b", "change")
+        _committed(repo, "shop/child.py", child)
+        callees = collect_evidence(str(repo), BASE, "change")["callees"]
+        assert "overrides `Base.run()`" in callees, callees
+
     def test_a_definition_is_shown_unless_the_diff_shows_every_line_it_would_show(self, tmp_path: Path) -> None:
         """Read by an outside audit, and reproduced: a change to the line above a function put its `def` line in the
         diff's context, and that alone hid it, though the `return None` a new call relied on was not shown."""
@@ -1219,10 +1243,10 @@ class TestWhereAMemberIsDefined:
             None,
         ),
         (
-            "an attribute a method sets hides a base's method",
+            "an attribute a method sets leaves a base's method its contract",
             BASE + "class B(A):\n    def __init__(self):\n        self.run = len\n",
             "B",
-            None,
+            "A.run",
         ),
         (
             "a method six levels up",
@@ -1258,10 +1282,26 @@ class TestWhereAMemberIsDefined:
     def test_a_member_is_found_where_python_finds_it(
         self, case: str, text: str, cls: str, expected: str | None
     ) -> None:
-        """Read by cross-checking against codegraph's `lookup` and CPython: a class variable, a staticmethod or an
-        attribute a method sets hid nothing, so a call on the class read as a call into its base's method; a method
-        six levels up, or under an `if` in the class body, was not found; and of a class defined twice, the first
-        answered, where Python binds the second."""
+        """Read by cross-checking against codegraph's `lookup` and CPython: a class variable or a staticmethod hid
+        nothing, so a call on the class read as a call into its base's method; a method six levels up, or under an `if`
+        in the class body, was not found; and of a class defined twice, the first answered, where Python binds the
+        second. An attribute a method sets on `self` leaves a base's method its contract, as measured: each such
+        attribute in seven libraries wrapped the method."""
+        method = self._method(text, cls, "run")
+        assert (f"{method[2]}.{method[1].name}" if method else None) == expected, case
+
+    def test_the_method_python_runs_is_the_one_not_only_a_type_checker_reads(self) -> None:
+        """`if not TYPE_CHECKING:` holds what runs, its `else` what a type checker reads: the first is the method."""
+        text = (
+            "import typing\n\n\nclass B:\n    if not typing.TYPE_CHECKING:\n        def run(self):\n"
+            "            return 2\n    else:\n        def run(self) -> int: ...\n"
+        )
+        assert self._found(text, "B", "run") == 6
+
+    @staticmethod
+    def _method(text: str, cls: str, name: str) -> tuple | None:
+        """What `_method` answers for `cls`'s `name` in a module `m.py` holding `text`, the class found as a call names
+        it."""
         import ast
 
         from adk_review.collect import change
@@ -1270,31 +1310,11 @@ class TestWhereAMemberIsDefined:
         tree = Tree(["m.py"], {"m.py": text})
         found = change._top_level(tree, ("m.py", cls), change._bound(tree))
         assert found is not None and isinstance(found[1], ast.ClassDef)
-        method = change._method(tree, [found], "run", change._bound(tree))
-        assert (f"{method[2]}.{method[1].name}" if method else None) == expected, case
-
-    def test_the_method_python_runs_is_the_one_not_only_a_type_checker_reads(self) -> None:
-        """`if not TYPE_CHECKING:` holds what runs, its `else` what a type checker reads: the first is the method."""
-        from adk_review.collect import change
-        from adk_review.core.rules import Tree
-
-        text = (
-            "import typing\n\n\nclass B:\n    if not typing.TYPE_CHECKING:\n        def run(self):\n"
-            "            return 2\n    else:\n        def run(self) -> int: ...\n"
-        )
-        tree = Tree(["m.py"], {"m.py": text})
-        found = change._top_level(tree, ("m.py", "B"), change._bound(tree))
-        method = change._method(tree, [found], "run", change._bound(tree))
-        assert method is not None and method[1].lineno == 6, method
+        return change._method(tree, [found], name, change._bound(tree))
 
     def _found(self, text: str, cls: str, name: str) -> int | None:
-        """The line of the definition `_method` answers for `cls`'s `name` in a module `m.py` holding `text`."""
-        from adk_review.collect import change
-        from adk_review.core.rules import Tree
-
-        tree = Tree(["m.py"], {"m.py": text})
-        found = change._top_level(tree, ("m.py", cls), change._bound(tree))
-        method = change._method(tree, [found], name, change._bound(tree))
+        """The line of the definition `_method` answers for `cls`'s `name`."""
+        method = self._method(text, cls, name)
         return method[1].lineno if method else None
 
     def test_a_propertys_setter_or_deleter_never_stands_for_its_getter(self) -> None:
@@ -1310,7 +1330,7 @@ class TestWhereAMemberIsDefined:
     def test_an_attribute_set_on_self_hides_no_name_its_own_class_binds(self) -> None:
         """Read by review, and reproduced: `self.f = cache(self.f)` in `__init__`, and a property set through its
         setter, hid the class's own `def`, so its callers were lost (fsspec, _pytest, google-auth); Python keeps a
-        property over an object's attribute, and a wrapped method still runs the `def`. A base's method stays hidden."""
+        property over an object's attribute, and a wrapped method still runs the `def`."""
         text = (
             "import functools\n\n\nclass A:\n    def __init__(self):\n        self.f = functools.cache(self.f)\n"
             "        self.p = 1\n\n    def f(self):\n        return 1\n\n    @property\n    def p(self):\n"

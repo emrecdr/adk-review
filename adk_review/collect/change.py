@@ -808,7 +808,9 @@ def _relied_on(
         elif isinstance(node, ast.ClassDef):
             parents_of = [found_ for base in node.bases if (found_ := _resolved(tree, path, _dotted(base), bound))]
             classes = [(file, cls) for file, cls in parents_of if isinstance(cls, ast.ClassDef)]
-            methods = [item for item in node.body if isinstance(item, ast.FunctionDef | ast.AsyncFunctionDef)]
+            methods = [
+                item for item in _class_statements(node) if isinstance(item, ast.FunctionDef | ast.AsyncFunctionDef)
+            ]
             found += [
                 (path, item.lineno, "overrides", f"{method[2]}.{item.name}", method[:2])
                 for item in methods
@@ -860,8 +862,10 @@ _MEMBERS: weakref.WeakKeyDictionary[
 def _member(cls: ast.ClassDef, name: str) -> ast.FunctionDef | ast.AsyncFunctionDef | Literal[False] | None:
     """The method `name` as `cls` defines it; False where the class binds the name as no function, which hides a
     base's method from an object; None where the class holds no such name. Read by cross-checking against codegraph
-    and CPython, and agreed as golden cases: a class variable, a staticmethod or an attribute a method sets hid nothing,
-    and a method under an `if` in the class body was not found."""
+    and CPython, and agreed as golden cases: a class variable or a staticmethod hid nothing, and a method under an `if`
+    in the class body was not found. An attribute a method sets on `self` hides nothing, unlike Python's object: read by
+    review, and measured over seven libraries, each such attribute wrapped the method, fsspec's `_strip_protocol` among
+    them, whose contract still holds, and hiding it lost 11 callers and 11 definitions, and set right none."""
     if (held := _MEMBERS.get(cls)) is None:
         held = _MEMBERS[cls] = _members(cls)
     return held.get(name)
@@ -869,11 +873,9 @@ def _member(cls: ast.ClassDef, name: str) -> ast.FunctionDef | ast.AsyncFunction
 
 def _members(cls: ast.ClassDef) -> dict[str, ast.FunctionDef | ast.AsyncFunctionDef | Literal[False]]:
     """Each name `cls` binds, by the last of its body's statements to bind it, as Python runs them, one under an `if`,
-    a `try`, a `with`, a loop or a `match` among them: the function, or False for any other binding; and False for a
-    name a method sets on `self`, which an object holds over its class's method."""
+    a `try`, a `with`, a loop or a `match` among them: the function, or False for any other binding."""
     held: dict[str, ast.FunctionDef | ast.AsyncFunctionDef | Literal[False]] = {}
-    statements = list(_class_statements(cls))
-    for node in statements:
+    for node in _class_statements(cls):
         # A property's setter or deleter is no new member: read by review, an override was shown the setter.
         if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef) and not (
             _accessor(node) and isinstance(held.get(node.name), ast.FunctionDef | ast.AsyncFunctionDef)
@@ -881,10 +883,6 @@ def _members(cls: ast.ClassDef) -> dict[str, ast.FunctionDef | ast.AsyncFunction
             held[node.name] = node
         for name in _names_bound(node):
             held[name] = False
-    # An attribute set on `self` hides a base's method, never a name the class binds: a property keeps it, and a method
-    # wrapped on the object, `self.f = cache(self.f)`, still runs the `def`. Read by review: callers were lost.
-    for name in _set_on_self(statements):
-        held.setdefault(name, False)
     return held
 
 
@@ -907,22 +905,6 @@ def _names_bound(node: ast.stmt) -> Iterator[str]:
         yield from (
             bound.id for bound in ast.walk(target) if isinstance(bound, ast.Name) and isinstance(bound.ctx, ast.Store)
         )
-
-
-def _set_on_self(statements: Sequence[ast.stmt]) -> Iterator[str]:
-    """Each name a method of `statements` sets on `self`: `self.run = ...`."""
-    for method in statements:
-        if isinstance(method, ast.FunctionDef | ast.AsyncFunctionDef):
-            for node in ast.walk(method):
-                for target in _targets(node):
-                    yield from (
-                        part.attr
-                        for part in ast.walk(target)
-                        if isinstance(part, ast.Attribute)
-                        and isinstance(part.ctx, ast.Store)
-                        and isinstance(part.value, ast.Name)
-                        and part.value.id == "self"
-                    )
 
 
 def _targets(node: ast.AST) -> list[ast.expr]:
