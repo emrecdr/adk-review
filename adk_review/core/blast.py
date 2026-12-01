@@ -63,6 +63,7 @@ import functools
 import re
 import sys
 import warnings
+import weakref
 from collections import defaultdict
 from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
@@ -321,11 +322,13 @@ def index(paths: Iterable[str], gone: Iterable[str] = ()) -> _Tree:
     return _Tree(held | {path for path in gone if path.endswith(".py") and _module(path) not in modules})
 
 
-def bindings(tree: _Tree, path: str, module: ast.Module) -> dict[str, tuple[str, str | None]]:
+def bindings(
+    tree: _Tree, path: str, module: ast.Module, parsed: Mapping[str, ast.Module | None]
+) -> dict[str, tuple[str, str | None]]:
     """Each name an import in `module` binds, at any depth, to the one file it names and the name it takes from that
     file, None for the module itself: `import a.b` binds `a.b`, as a call spells it; `from a import b` binds `b` to
-    `a/b.py` where the tree holds that file, else to `b` in `a`'s file. A name bound to two things, an import two files
-    could answer, and `*` bind nothing."""
+    `a/b.py` where the tree holds that file, `a` is a package, and it binds no `b` of its own, as `parsed` reads it,
+    else to `b` in `a`'s file. A name bound to two things, an import two files could answer, and `*` bind nothing."""
     bound: dict[str, tuple[str, str | None] | None] = {}
     for node in _statements(module):
         made: list[tuple[str, tuple[str, str | None] | None]]
@@ -336,20 +339,83 @@ def bindings(tree: _Tree, path: str, module: ast.Module) -> dict[str, tuple[str,
             made = [(name, (target, None) if target else None) for name, target in pairs]
         elif isinstance(node, ast.ImportFrom):
             parts = tuple(node.module.split(".")) if node.module else ()
+            base = tree.one(path, node.level, parts)
             made = []
             for alias in node.names:
                 if alias.name == "*":
                     continue
-                if sub := tree.one(path, node.level, (*parts, alias.name)):
+                sub = tree.one(path, node.level, (*parts, alias.name)) if _holds_submodules(base) else None
+                if sub and not (base and base != path and _binds_itself(tree, base, parsed.get(base), alias.name, sub)):
                     made.append((alias.asname or alias.name, (sub, None)))
                 else:
-                    base = tree.one(path, node.level, parts)
                     made.append((alias.asname or alias.name, (base, alias.name) if base else None))
         else:
             continue
         for name, target in made:
             bound[name] = target if bound.get(name, target) == target else None
     return {name: target for name, target in bound.items() if target is not None}
+
+
+def _holds_submodules(base: str | None) -> bool:
+    """Whether what an import names may hold submodules: a package, or a folder with no `__init__.py`, which Python
+    imports as a namespace. A module holds none: `a.py` beside a folder `a/` is what `import a` finds, and `from a
+    import b` takes `b` from it, never `a/b.py` (agreed with codegraph 0.2.11 as a golden case, against CPython)."""
+    return base is None or PurePosixPath(base).name == "__init__.py"
+
+
+def _binds_itself(tree: _Tree, path: str, module: ast.Module | None, name: str, sub: str) -> bool:
+    """Whether the package at `path` binds `name` at its top to what is not its submodule `sub`: a definition, an
+    assignment, or a name or a module an import takes from elsewhere. `from pkg import name` runs `pkg/__init__.py` and
+    takes its attribute, so where `from .spinner import spinner` set it, the import is the function, never the
+    submodule. Where the package imports the submodule itself under the name, `from . import name`, it stands, and so
+    it does where the name is bound only for a type checker or inside a function, which `_body` never reads. What a
+    package that does not parse binds is unknown, never the submodule. Found by cross-checking against codegraph
+    0.2.10 and 0.2.11, which agreed each answer with CPython: 4 imports over nine codebases."""
+    if module is None:
+        return True
+    held = _top_names(module).get(name, [])
+    imported = [(node, alias) for node, alias in held if isinstance(node, ast.Import | ast.ImportFrom)]
+    if imported:
+        return all(_imported_module(tree, path, node, alias) != sub for node, alias in imported)
+    return bool(held)
+
+
+def _imported_module(tree: _Tree, path: str, node: ast.stmt, alias: ast.alias | None) -> str | None:
+    """The file an import in `path` binds under its name as a module: `import a.b as mod`'s `a/b.py`, `import a`'s
+    `a`, `from . import mod`'s `mod.py`. None where it binds a name from a module, or a module the tree lacks."""
+    if alias is None:
+        return None
+    if isinstance(node, ast.Import):
+        dotted = alias.name.split(".") if alias.asname else alias.name.split(".")[:1]
+        return tree.one(path, 0, tuple(dotted))
+    if isinstance(node, ast.ImportFrom):
+        parts = tuple(node.module.split(".")) if node.module else ()
+        return tree.one(path, node.level, (*parts, alias.name))
+    return None
+
+
+#: What each module binds at its top, by name, kept while its syntax tree lives: many files import from one package.
+_TOP_NAMES: weakref.WeakKeyDictionary[ast.Module, dict[str, list[tuple[ast.stmt, ast.alias | None]]]] = (
+    weakref.WeakKeyDictionary()
+)
+
+
+def _top_names(module: ast.Module) -> dict[str, list[tuple[ast.stmt, ast.alias | None]]]:
+    """Each name `module` binds at its top, as `_body` reads it, with each statement that binds it, and the alias of
+    an import's."""
+    if (held := _TOP_NAMES.get(module)) is None:
+        held = _TOP_NAMES[module] = {}
+        for node in _body(module):
+            if isinstance(node, ast.Import | ast.ImportFrom):
+                for alias in node.names:
+                    if alias.name != "*":
+                        held.setdefault(alias.asname or alias.name.partition(".")[0], []).append((node, alias))
+            elif isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef):
+                held.setdefault(node.name, []).append((node, None))
+            else:
+                for bound in _stored(node):
+                    held.setdefault(bound, []).append((node, None))
+    return held
 
 
 def _resolve(lookup: Callable[[tuple[str, ...]], set[str]], base: tuple[str, ...], names: list[str]) -> set[str]:

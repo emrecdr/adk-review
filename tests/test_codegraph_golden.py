@@ -19,13 +19,19 @@ from adk_review.core import blast
 from adk_review.core.rules import Tree
 
 #: The codegraph commit the copy is of.
-GOLDEN_FROM = "92a0bdf (codegraph 0.2.9)"
+GOLDEN_FROM = "8dd0f94 (codegraph 0.2.11)"
 GOLDEN = json.loads((Path(__file__).parent / "codegraph_golden.json").read_text(encoding="utf-8"))
 #: Each case adk-review reads otherwise by agreement, and why: as the golden file's `about` names them.
 KNOWN = {
     "a file at a path git never lists answers no import": "adk-review indexes only the paths git lists (amb #762)",
     "a nested class's base in the body around it": "adk-review reads a class's base at module level (amb #791)",
     "a name two imports pass on differently reaches no definition": "adk-review follows no star (amb #744)",
+    "a name a package's star import passes on before its submodule": (
+        "adk-review follows no star, so a submodule stands where only a star may pass its name on (amb #744, #825)"
+    ),
+    "a star run after a definition binds its name two ways": (
+        "adk-review follows no star, so the module's own definition stands (amb #744, #825)"
+    ),
     "a name a module both defines and imports reaches no definition": (
         "adk-review follows the import where the definition is an except handler's fallback, as the import runs; a"
         " name an import binds after its definition reaches none, as both read it (amb #778)"
@@ -85,22 +91,27 @@ def _members_agree(
 
 
 def _importers(tree: Tree) -> tuple[defaultdict[str, set[str]], defaultdict[str, set[str]]]:
-    """Each file's importers as adk-review reads them two ways: its blast radius, which errs wide, and the binding of
-    each import, `one`, every package's `__init__.py` on the way, as the golden file reads an import."""
+    """Each file's importers as adk-review reads them two ways: its blast radius, which errs wide, and the file each
+    import binds, as `Tree.imports` reads it, every package's `__init__.py` on the way, as the golden file reads an
+    import."""
     index = tree._index
     radius: defaultdict[str, set[str]] = defaultdict(set)
     binding: defaultdict[str, set[str]] = defaultdict(set)
     for path, module in tree.modules():
         for target in blast._imports(path, module, index):
             radius[target].add(path)
-        for level, parts in (named for node in blast._statements(module) for named in _reached(node)):
-            if parts and (target := index.one(path, level, parts)) and target != path:
-                binding[target].add(path)
+        bound = {file for file, _name in tree.imports(path).values()}
+        on_the_way = {
+            index.one(path, level, parts) for node in blast._statements(module) for level, parts in _reached(node)
+        }
+        for target in (bound | on_the_way) - {None, path}:
+            binding[target].add(path)
     return radius, binding
 
 
 def _reached(node: ast.AST) -> list[tuple[int, tuple[str, ...]]]:
-    """Each module an import statement reaches, by its dots and its dotted name, every package on the way."""
+    """Each package an import statement runs on the way, by its dots and its dotted name, `import a.b`'s `a.b`
+    among them: the names it binds are `Tree.imports`'."""
     if isinstance(node, ast.Import):
         return [
             (0, tuple(alias.name.split("."))[:count])
@@ -109,8 +120,7 @@ def _reached(node: ast.AST) -> list[tuple[int, tuple[str, ...]]]:
         ]
     if isinstance(node, ast.ImportFrom):
         base = tuple(node.module.split(".")) if node.module else ()
-        reached = [(node.level, base[:count]) for count in range(1, len(base) + 1)]
-        return reached + [(node.level, (*base, alias.name)) for alias in node.names if alias.name != "*"]
+        return [(node.level, base[:count]) for count in range(1, len(base) + 1)]
     return []
 
 

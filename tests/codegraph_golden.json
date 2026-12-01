@@ -1,5 +1,5 @@
 {
-  "about": "Resolution cases shared by codegraph and adk-review's own resolver (adk_review/core/blast.py). They are binding semantics, adk-review's `_Tree.one`, not its blast radius `absolute`: an import resolves to the one file it names, and to none where several could be meant. Each tree gives a file's direct importers, tests included, and the definitions each file's imports reach, in the order of the file's imports. Both tools run this file; a difference is a finding for both. Each may also give `members`: for a class by its id, where each member named is defined, as codegraph's `lookup` reads it, every nearest definition up the class's bases, several where a diamond gives several, checked against CPython (adk-review's cases, amb #764). Known differences, each measured by adk-review and agreed: in members, its single pick in a diamond; the base's method where a method sets an attribute of that name on its object, as adk-review shows contracts and every such attribute it measured wrapped the method (amb #801), where lookup answers the attribute as CPython does; and a nested class's base, which adk-review reads at module level (amb #791). In symbols, a name passed on through a file not read, unknown to both, written '' here and none there; a variable a test's one-file fallback reaches, as adk-review follows functions and classes alone; the import-then-star shape of two imports passing a name on differently (amb #744); and a name a module both defines and imports, whose import adk-review follows (amb #778). In importers, a path git never lists, which adk-review never indexes (amb #762).",
+  "about": "Resolution cases shared by codegraph and adk-review's own resolver (adk_review/core/blast.py). They are binding semantics, adk-review's `_Tree.one`, not its blast radius `absolute`: an import resolves to the one file it names, and to none where several could be meant. Each tree gives a file's direct importers, tests included, and the definitions each file's imports reach, in the order of the file's imports. Both tools run this file; a difference is a finding for both. Each may also give `members`: for a class by its id, where each member named is defined, as codegraph's `lookup` reads it, every nearest definition up the class's bases, several where a diamond gives several, checked against CPython (adk-review's cases, amb #764). Known differences, each measured by adk-review and agreed: in members, its single pick in a diamond; the base's method where a method sets an attribute of that name on its object, as adk-review shows contracts and every such attribute it measured wrapped the method (amb #801), where lookup answers the attribute as CPython does; and a nested class's base, which adk-review reads at module level (amb #791). In symbols, a name passed on through a file not read, unknown to both, written '' here and none there; a variable a test's one-file fallback reaches, as adk-review follows functions and classes alone; the import-then-star shape of two imports passing a name on differently (amb #744); and a name a module both defines and imports, where adk-review follows the import behind an except fallback and keeps the module's own definition before a later import of its name (amb #778, #815). In importers and symbols, a name a package binds itself before its submodule, where adk-review takes the submodule (amb #812). In importers, a path git never lists, which adk-review never indexes (amb #762).",
   "cases": [
     {
       "name": "a relative import and a src layout both reach the file",
@@ -596,6 +596,151 @@
         "m.py::Outer.B": {
           "m": [
             "m.py::Outer.A.m"
+          ]
+        }
+      }
+    },
+    {
+      "name": "a name a package binds itself before its submodule",
+      "from": "the audit of v0.2.5 (`from unittest import main`), against CPython; agreed with adk-review (amb #812)",
+      "files": {
+        "pkg/__init__.py": "from .helper import helper\nfrom . import tool\n",
+        "pkg/helper.py": "def helper():\n    return 1\n",
+        "pkg/tool.py": "x = 1\n",
+        "m.py": "from pkg import helper\nfrom pkg import tool\n"
+      },
+      "importers": {
+        "pkg/__init__.py": [
+          "m.py"
+        ],
+        "pkg/helper.py": [
+          "pkg/__init__.py"
+        ],
+        "pkg/tool.py": [
+          "m.py",
+          "pkg/__init__.py"
+        ]
+      },
+      "symbols": {
+        "m.py": [
+          "pkg/helper.py::helper",
+          ""
+        ]
+      }
+    },
+    {
+      "name": "a name a package's star import passes on before its submodule",
+      "from": "the code review of 0.2.10, against CPython: `from pkg import cli` is the function the star binds",
+      "files": {
+        "pkg/__init__.py": "from .commands import *\n",
+        "pkg/commands.py": "def cli():\n    return 1\n",
+        "pkg/cli.py": "x = 1\n",
+        "m.py": "from pkg import cli\n"
+      },
+      "importers": {
+        "pkg/__init__.py": [
+          "m.py"
+        ],
+        "pkg/commands.py": [
+          "pkg/__init__.py"
+        ],
+        "pkg/cli.py": []
+      },
+      "symbols": {
+        "m.py": [
+          "pkg/commands.py::cli"
+        ]
+      }
+    },
+    {
+      "name": "a module a package imports under its submodule's name",
+      "from": "the code review of 0.2.10, against CPython: `from pkg import mod` is `other.thing`",
+      "files": {
+        "pkg/__init__.py": "from other import thing as mod\n",
+        "pkg/mod.py": "x = 1\n",
+        "other/__init__.py": "",
+        "other/thing.py": "y = 1\n",
+        "m.py": "from pkg import mod\n"
+      },
+      "importers": {
+        "pkg/__init__.py": [
+          "m.py"
+        ],
+        "pkg/mod.py": [],
+        "other/thing.py": [
+          "pkg/__init__.py"
+        ]
+      },
+      "symbols": {
+        "m.py": [
+          ""
+        ]
+      }
+    },
+    {
+      "name": "a module that is no package holds no submodule",
+      "from": "the code review of 0.2.10, against CPython: ImportError, `a` is `a.py` and no package",
+      "files": {
+        "a.py": "x = 1\n",
+        "a/b.py": "y = 1\n",
+        "m.py": "from a import b\n"
+      },
+      "importers": {
+        "a.py": [
+          "m.py"
+        ],
+        "a/b.py": []
+      },
+      "symbols": {
+        "m.py": [
+          ""
+        ]
+      }
+    },
+    {
+      "name": "a star run after a definition binds its name two ways",
+      "from": "the code review of 0.2.10, against CPython: `from m import f` is `x.f`, the star's, run last",
+      "files": {
+        "m.py": "def f():\n    return 1\n\n\nfrom x import *\n",
+        "x.py": "def f():\n    return 2\n",
+        "u.py": "from m import f\n"
+      },
+      "symbols": {
+        "u.py": [
+          ""
+        ]
+      }
+    },
+    {
+      "name": "a package not read gives no way to its submodule",
+      "from": "the code review of 0.2.10: what it binds decides the answer, and a submodule read from none was a guess",
+      "files": {
+        "pkg/__init__.py": "def (\n",
+        "pkg/mod.py": "x = 1\n",
+        "m.py": "from pkg import mod\n"
+      },
+      "importers": {
+        "pkg/__init__.py": [
+          "m.py"
+        ],
+        "pkg/mod.py": []
+      },
+      "symbols": {
+        "m.py": [
+          ""
+        ]
+      }
+    },
+    {
+      "name": "a method's bare annotation sets nothing",
+      "from": "the code review of 0.2.10, against CPython: `C().x` is the base's, `vars(C())` empty",
+      "files": {
+        "m.py": "class B:\n    x = 1\n\n\nclass C(B):\n    def __init__(self):\n        self.x: int\n"
+      },
+      "members": {
+        "m.py::C": {
+          "x": [
+            "m.py::B.x"
           ]
         }
       }

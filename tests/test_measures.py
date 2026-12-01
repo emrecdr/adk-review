@@ -318,6 +318,56 @@ class TestTheBlastRadius:
         assert tree.one("tests/test_x.py", 0, ("helpers",)) == "tests/helpers.py"
         assert tree.one("x/helpers.py", 0, ("game",)) is None, "a file with no game.py beside it still reads several"
 
+    PACKAGE_BINDS = (
+        ("a name it imports from the submodule", "from .helper import helper\n", ("pkg/__init__.py", "helper")),
+        ("a definition of its own", "def helper():\n    return 1\n", ("pkg/__init__.py", "helper")),
+        ("the submodule under its own name", "from . import helper\n", ("pkg/helper.py", None)),
+        (
+            "a name only a type checker reads",
+            "from typing import TYPE_CHECKING\n\nif TYPE_CHECKING:\n    from .helper import helper\n",
+            ("pkg/helper.py", None),
+        ),
+        (
+            "a name a function imports",
+            "def load():\n    from .helper import helper\n\n    return helper\n",
+            ("pkg/helper.py", None),
+        ),
+        ("nothing of the name", "", ("pkg/helper.py", None)),
+        ("another module under the name", "from other import thing as helper\n", ("pkg/__init__.py", "helper")),
+        ("a package that does not parse", "def (\n", ("pkg/__init__.py", "helper")),
+    )
+
+    @pytest.mark.parametrize(("case", "init", "expected"), PACKAGE_BINDS, ids=[case[0] for case in PACKAGE_BINDS])
+    def test_a_name_a_package_binds_itself_is_the_packages_before_its_submodule(
+        self, case: str, init: str, expected: tuple[str, str | None]
+    ) -> None:
+        """Found by cross-checking against codegraph 0.2.10, which agreed the rule with CPython: `from pkg import name`
+        runs `pkg/__init__.py` and takes its attribute, so where the package binds the name itself, as `from .spinner
+        import spinner` does, the import is the function, never the submodule; 4 imports over nine codebases, a
+        project's among them; and, agreed with codegraph 0.2.11, another module the package imports under the name, or
+        a package that does not parse, whose names are unknown, never a guessed submodule. The submodule stands where
+        the package imports it by that name, binds the name only for a type checker or inside a function, or binds
+        nothing of it."""
+        from adk_review.core.rules import Tree
+
+        files = {
+            "pkg/__init__.py": init,
+            "pkg/helper.py": "def helper():\n    return 2\n",
+            "other/__init__.py": "",
+            "other/thing.py": "y = 1\n",
+            "m.py": "from pkg import helper\n",
+        }
+        assert Tree(files.keys(), files).imports("m.py")["helper"] == expected, case
+
+    def test_a_module_that_is_no_package_holds_no_submodule(self) -> None:
+        """Agreed with codegraph 0.2.11 as a golden case: `from a import b`, where `a.py` sits beside a folder `a/` with
+        no `__init__.py`, imports `a.py`, which Python finds before the folder, and a module holds no submodule: the
+        import takes `b` from `a.py`, never `a/b.py`."""
+        from adk_review.core.rules import Tree
+
+        files = {"a.py": "x = 1\n", "a/b.py": "y = 1\n", "m.py": "from a import b\n"}
+        assert Tree(files.keys(), files).imports("m.py")["b"] == ("a.py", "b")
+
     def test_a_module_beside_a_package_of_its_name_is_no_imports_target_whatever_the_order(self) -> None:
         """Found by codegraph's golden cases: with `pkg/repo.py` beside `pkg/repo/__init__.py`, an import of `pkg.repo`
         named whichever of the two a set gave last, so the answer turned on the hash seed, where Python imports the
@@ -1206,6 +1256,23 @@ class TestCallsIntoAChangedMethod:
             {"shop/billing.py": billing.replace("return cents", "return cents * 2")},
         )
         assert "Billing().charge(1)" in callers, callers
+
+    def test_a_changed_function_a_package_passes_on_gets_the_calls_through_the_package(
+        self, tmp_path: Path, monkeypatch
+    ) -> None:
+        """Found by cross-checking against codegraph 0.2.10: `from shop.tools import spin`, where the package's
+        `__init__.py` runs `from .spin import spin`, was read as the submodule `spin.py`, where Python takes the
+        function, so a change to the function showed none of the calls made through the package."""
+        spin = "def spin(n):\n    return n\n"
+        files = {
+            "shop/tools/__init__.py": "from .spin import spin\n",
+            "shop/tools/spin.py": spin,
+            "shop/use.py": "from shop.tools import spin\n\n\ndef go():\n    return spin(1)\n",
+        }
+        callers = self._callers(
+            tmp_path, monkeypatch, files, {"shop/tools/spin.py": spin.replace("return n", "return n * 2")}
+        )
+        assert "return spin(1)" in callers, callers
 
     def test_a_call_on_a_class_by_its_name_in_its_own_module_is_shown_once(self, tmp_path: Path, monkeypatch) -> None:
         """Read by review: `Billing.charge()` in the class's own module was read by the name map and by the method

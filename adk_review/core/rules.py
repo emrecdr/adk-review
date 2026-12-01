@@ -600,7 +600,7 @@ class Tree:
         """What each name an import in `path` binds names: the one file, and the name taken from it, None for the
         module itself; `blast.bindings` says which. Nothing for a file that is no module here."""
         module = self.module(path)
-        return {} if isinstance(module, str) else bindings(self._index, path, module)
+        return {} if isinstance(module, str) else bindings(self._index, path, module, self.parsed)
 
     @functools.cached_property
     def _index_before(self) -> Any:
@@ -613,7 +613,9 @@ class Tree:
         """What `imports` answers where the files the change moved or removed are still where they were: an import
         that binds one of them by its old path names a module the head no longer holds there."""
         module = self.module(path)
-        return {} if isinstance(module, str) or not self.removed else bindings(self._index_before, path, module)
+        if isinstance(module, str) or not self.removed:
+            return {}
+        return bindings(self._index_before, path, module, self.parsed)
 
     @functools.cached_property
     def without_tests(self) -> Tree:
