@@ -223,12 +223,14 @@ def radius(
     tests: bool = True,
     added_unless: Collection[str] = (),
     called: Collection[str] = (),
+    anywhere: Collection[str] = (),
 ) -> dict[str, list[Diagnostic]] | str:
     """Pyrefly over the head's tree and the base's, each laid out as it is so an import finds what it names: by path,
     each diagnostic new at the head, of a kind not `ignored`, in a file the change left alone or on a line of a changed
     file it kept, and on a line it added where its kind is one of `added_kinds`, a call's, an attribute's or an
     override's, where another file the change touched is its cause, or, of the kinds `called`, a call's arguments,
-    where the function it calls is another file's of the tree, and pyrefly's words for it hold none of `added_unless`:
+    where the function it calls is another file's of the tree, or, of the kinds `anywhere`, whatever function it calls,
+    and pyrefly's words for it hold none of `added_unless`:
     what the `types` rule, reading each changed file alone, cannot see across files. A test's file is in neither run
     where `tests` is False: measured on ADK, half its bytes tests, a run took 0.96 s where it took 1.59. Nothing under
     `--all` or `--try`, which have no base, where the change touches no Python file it reads, nor where the head was not
@@ -302,6 +304,7 @@ def radius(
         added_kinds=frozenset(added_kinds),
         added_unless=tuple(added_unless),
         called=frozenset(called),
+        anywhere=frozenset(anywhere),
         elsewhere=lambda path, message: _called_elsewhere(path, message, modules, own(path)),
         edited=bool(altered),
         numbered=numbered,
@@ -318,6 +321,7 @@ def _compared(
     added_kinds: Collection[str],
     added_unless: Collection[str],
     called: Collection[str],
+    anywhere: Collection[str],
     elsewhere: Callable[[str, str], bool],
     edited: bool,
     numbered: Collection[str],
@@ -327,7 +331,8 @@ def _compared(
     file the change touched, the rule could not look there, as `types` says of one, and a file the change does not
     reach is no hole of it. One on a line the change added is named where its kind is one of `added_kinds` and its
     words hold none of `added_unless`, and its file imports from another the change touched, where it `edited` a
-    file, or, of the kinds `called`, the function it names is another file's, as `elsewhere` says; `numbered` names
+    file, or, of the kinds `called`, the function it names is another file's, as `elsewhere` says, or it is of the
+    kinds `anywhere`; `numbered` names
     the changed files whose base text the base's tree holds. Known limit: a file that imports a touched file has each
     error of those kinds named on its added lines, those of its own among them, as `types` names them too."""
     touched = {f["path"] for f in files} | {f["old"] for f in files if "old" in f}
@@ -368,7 +373,7 @@ def _compared(
 
     def charged(path: str, one: Diagnostic) -> bool:
         kept = one.code in added_kinds and not any(said in one.message for said in added_unless)
-        return kept and (reaches(path) or (one.code in called and elsewhere(path, one.message)))
+        return kept and (reaches(path) or one.code in anywhere or (one.code in called and elsewhere(path, one.message)))
 
     return _new(*placed, added, charged)
 

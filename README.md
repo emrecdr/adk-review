@@ -371,7 +371,7 @@ The rules shipped with the reviewer are written as a project writes its own:
   the change added takes from a module that does not define it), and the tree rule
   `radius-types` (what a type checker says the change broke elsewhere: a method, an attribute, a parameter or a type, in
   a file the change left alone or on a line of a changed file it kept, or on one it added where another file's change
-  breaks it or where it calls another file's function with arguments it does not take, a test's file aside, read from pyrefly over the head's tree and the base's, each diagnostic the head holds
+  breaks it or where it calls another file's function with arguments it does not take, or any function with too many or too few, a test's file aside, read from pyrefly over the head's tree and the base's, each diagnostic the head holds
   and the base did not);
 - for Python beside `lint`, each reading ruff with codes no other rule names: `pitfalls` (code that does not do what it
   reads: a naive UTC datetime from `utcnow()`, a dataclass default evaluated once and shared, an exception built and

@@ -1,6 +1,7 @@
 """What a change breaks where no diff shows it, as pyrefly reads the head's tree against the base's: a method, an
 attribute, a parameter or a type the change altered, in a file it left alone or on a line of a changed file it kept;
-and a call the change added whose arguments do not fit another file's function, touched or not. `types` reads each
+and a call the change added whose arguments do not fit another file's function, touched or not, or that gives any
+function too many or too few. `types` reads each
 changed file alone, a name it imports read as `Any`, and `callers` reads no types, so a call through an object,
 `repo.get_user(3)`, is read here or nowhere.
 """
@@ -48,6 +49,13 @@ NOT_ON_ADDED_LINES = ("is marked as an override, but no parent class has a match
 #: named there, and each wrong call planted named. A TypedDict that may hold extra items unpacked into a call is left
 #: out by its words, above: measured on litellm, it runs.
 CALLED_ACROSS = ("missing-argument", "bad-argument-count", "unexpected-keyword")
+#: Of those, the kinds named on a line the change added whatever function the call names, one of its own file or a
+#: builtin among them: too many arguments or too few. Read by an outside audit, and reproduced: `len(parts, 99)` and
+#: `self.charge()` added were named by no rule the default profile runs, `types` reading them alone. Measured as this
+#: rule runs pyrefly, over 1.22 million lines of google-adk, pydantic, httpx and litellm: 12 such calls named that were
+#: not before, 8 under an ignore comment their authors wrote, which no rule honours; and replayed over 350 commits of
+#: this repository and google-adk, nothing named that was not before.
+ANY_FUNCTION = ("missing-argument", "bad-argument-count")
 #: What a call the change added that does not fit its function's parameters needs, and why.
 CALL_FIX = (
     "Change the call to fit the parameters of the function it calls. Or change those parameters, and every caller."
@@ -63,9 +71,9 @@ class RadiusTypes(TreeRule):
     change edited, where a line may have moved, by the line's text for what that leaves. One on a line the change
     added is named where it is a call's, an attribute's or an override's that does not fit a parent pyrefly names,
     caused by another file the change touched, or a call's arguments that do not fit a function another file of the
-    tree defines, touched or not, which `types`, reading the file alone, cannot see across files; and a test's file is
-    not read. Measured over ADK,
-    31 method edits: 24 named, at 59 call sites and 4 kept lines of the edited file, none wrongly; over this
+    tree defines, touched or not, which `types`, reading the file alone, cannot see across files, or too many or too
+    few for any function, which `types` names too where a profile runs it; and a test's file is not read. Measured
+    over ADK, 31 method edits: 24 named, at 59 call sites and 4 kept lines of the edited file, none wrongly; over this
     repository's last 195 commits, none wrongly, and one true break named, a value that may be None passed where a
     string is taken, which the next commit fixed; and on litellm, a parameter added first in `get_secret` shifted 11
     calls' arguments that `callers` reads as fitting. Known limits: code without types reads as `Any`, and a use of it
@@ -97,6 +105,7 @@ class RadiusTypes(TreeRule):
             "added_kinds": ON_ADDED_LINES,
             "added_unless": NOT_ON_ADDED_LINES,
             "called": CALLED_ACROSS,
+            "anywhere": ANY_FUNCTION,
             "tests": False,
         }
     )

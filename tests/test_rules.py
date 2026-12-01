@@ -3998,8 +3998,8 @@ class TestRadiusTypesNamesWhatTheChangeBrokeElsewhere:
         one the change left alone, were named by no rule: `types` reads an import as `Any`, and this rule named a call
         only into a file the change touched. Measured with this change over this repository's last 200 Python commits
         and google-adk's last 150: no finding added there, and each call planted named. A call into the same file is
-        still `types`'s, a new file's calls are read too, and a TypedDict of extra items unpacked into a call is no
-        finding, as `types` reads it."""
+        named where it gives too many arguments or too few, a new file's calls are read too, and a TypedDict of extra
+        items unpacked into a call is no finding, as `types` reads it."""
         lib = (
             "from typing import TypedDict\n\n\n"
             "def total(n: int, price: float) -> float:\n    return n * price\n\n\n"
@@ -4025,6 +4025,7 @@ class TestRadiusTypesNamesWhatTheChangeBrokeElsewhere:
             ("shop/app.py", 3, "missing-argument"),
             ("shop/app.py", 3, "unexpected-keyword"),
             ("shop/app.py", 4, "bad-argument-count"),
+            ("shop/app.py", 11, "bad-argument-count"),
             ("shop/job.py", 2, "missing-argument"),
         }, named
 
@@ -4056,14 +4057,42 @@ class TestRadiusTypesNamesWhatTheChangeBrokeElsewhere:
             "Change the call to fit the parameters of the function it calls"
         }, answer.findings
 
-    def test_a_call_into_a_class_of_its_own_file_is_left_to_types_whatever_a_module_is_named(
+    def test_a_keyword_a_method_of_its_own_file_does_not_take_is_left_to_types_whatever_a_module_is_named(
         self, tmp_path: Path
     ) -> None:
         """Read by review, and reproduced: pyrefly names a method of the same file by its class alone, `Config.load`,
         and where a module of the tree bore the class's name, `Config.py`, the call read as one into that file."""
         app = "class Config:\n    def load(self, a: int) -> int:\n        return a\n"
-        repo = self.branch(tmp_path, {"Config.py": "x = 1\n", "app.py": app}, {"app.py": app + "\n\nConfig().load()\n"})
+        repo = self.branch(
+            tmp_path, {"Config.py": "x = 1\n", "app.py": app}, {"app.py": app + "\n\nConfig().load(a=1, b=2)\n"}
+        )
         assert self.found(repo) == []
+
+    def test_too_many_or_too_few_arguments_the_change_gave_any_function_are_named(self, tmp_path: Path) -> None:
+        """Read by an outside audit, and reproduced: a method of the call's own file and a builtin given too many or
+        too few arguments on a line the change added were named by no rule the default profile runs, `types` reading
+        them alone. Replayed over this repository's last 200 Python commits and google-adk's last 150, the rule names
+        nothing it did not name before."""
+        from adk_review.judge.rules.radius_types import CALL_FIX
+
+        billing = "class Billing:\n    def charge(self, n: int, rate: int = 1) -> int:\n        return n * rate\n"
+        checkout = (
+            "\n    def checkout(self, parts: list[int]) -> int:\n        n = len(parts, 99)\n        self.charge()\n"
+            "        return self.charge(n, 999, 888)\n"
+        )
+        repo = self.branch(tmp_path, {"shop/billing.py": billing}, {"shop/billing.py": billing + checkout})
+        named = self.found(repo)
+        assert [(line, title.split(": ", 1)[1].split()[0]) for _file, line, _severity, title in named] == [
+            (6, "bad-argument-count"),
+            (7, "missing-argument"),
+            (8, "bad-argument-count"),
+        ], named
+        from adk_review.collect.git import collect_evidence
+        from adk_review.judge.checks import run_rules
+        from adk_review.judge.rules.radius_types import RadiusTypes
+
+        answer = run_rules(collect_evidence(str(repo), BASE, "change"), [RadiusTypes()])["rule.radius-types"]
+        assert {f.suggestion for f in answer.findings} == {CALL_FIX}
 
     def test_where_the_change_edits_a_file_one_new_file_breaking_another_is_named(self, tmp_path: Path) -> None:
         """Read by the second review, and reproduced: the first's fix read no file the change added as the cause of
@@ -4093,7 +4122,7 @@ class TestRadiusTypesNamesWhatTheChangeBrokeElsewhere:
         read as the module's of its name. It reads the parsed module once a file, an `if`'s and a `try`'s body too, and
         a name of its own decides only a name pyrefly gives no package."""
         lib = "def total(n: int) -> int:\n    return n\n"
-        cli = "from shop.lib import total\n\n\ndef shop() -> None:\n    total()\n"
+        cli = "from shop.lib import total\n\n\ndef shop() -> None:\n    total(1, m=2)\n"
         app = (
             "import sys\n\nif sys.version_info >= (3, 11):\n\n    class Config:\n"
             "        def load(self, a: int) -> int:\n            return a\n\n"
@@ -4102,10 +4131,10 @@ class TestRadiusTypesNamesWhatTheChangeBrokeElsewhere:
         repo = self.branch(
             tmp_path,
             {"shop/lib.py": lib, "Config.py": "x = 1\n", "app.py": app},
-            {"shop/cli.py": cli, "app.py": app + "\n\nConfig().load()\n"},
+            {"shop/cli.py": cli, "app.py": app + "\n\nConfig().load(a=1, b=2)\n"},
         )
         named = {(file, line, title.split(": ", 1)[1].split()[0]) for file, line, _severity, title in self.found(repo)}
-        assert named == {("shop/cli.py", 5, "missing-argument")}, named
+        assert named == {("shop/cli.py", 5, "unexpected-keyword")}, named
 
     def test_each_finding_on_a_wrong_call_the_change_made_carries_a_calls_fix(self, tmp_path: Path) -> None:
         """Read by the second review, and reproduced: the call's fix was chosen by a diagnostic's first line, where the
@@ -4160,10 +4189,10 @@ class TestRadiusTypesNamesWhatTheChangeBrokeElsewhere:
         repo = self.branch(
             tmp_path,
             {"shop/big.py": big, "shop/service.py": service},
-            {"shop/service.py": service + "count = total(1, 2)\n"},
+            {"shop/service.py": service + "count = total(1, y=2)\n"},
         )
         monkeypatch.setattr(git, "MAX_FILE_BYTES", 150)
-        assert self.found(repo) == [], "the call error is on the line the change added: `types` names it"
+        assert self.found(repo) == [], "a keyword into the call's own file is `types`' to name"
 
     def test_a_link_the_change_made_a_file_is_compared_with_nothing_it_never_held(self, tmp_path: Path) -> None:
         """Measured before: a module that was a link at the base, made a file, was rebuilt as the one line it names, so
