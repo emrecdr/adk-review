@@ -87,7 +87,7 @@ def _members_agree(
 def _importers(tree: Tree) -> tuple[defaultdict[str, set[str]], defaultdict[str, set[str]]]:
     """Each file's importers as adk-review reads them two ways: its blast radius, which errs wide, and the binding of
     each import, `one`, every package's `__init__.py` on the way, as the golden file reads an import."""
-    index = blast.index(tree.paths)
+    index = tree._index
     radius: defaultdict[str, set[str]] = defaultdict(set)
     binding: defaultdict[str, set[str]] = defaultdict(set)
     for path, module in tree.modules():

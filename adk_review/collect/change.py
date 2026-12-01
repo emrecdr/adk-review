@@ -365,20 +365,17 @@ def callers_of(tree: Tree | None, files: list[Entry]) -> str:
 
 
 def _touched(tree: Tree, files: list[Entry]) -> set[tuple[str, str]]:
-    """Each module-level function, by its file and name, whose lines the change added, or between whose lines it
-    removed one: a file the change adds has no caller the change left alone."""
+    """Each function at a module's top and each method of a class there, by its file and its name, `Class.method`,
+    whose lines the change added, or between whose lines it removed one: a file the change adds has no caller the
+    change left alone."""
     touched = set()
     for item in files:
         if item["status"] == "A" or not item["path"].endswith(".py"):
             continue
-        try:
-            module = tree.module(item["path"])
-        except UnreadError:
-            continue
-        if isinstance(module, str):
+        if (module := _module_of(tree, item["path"])) is None:
             continue
         lines = item["added_at"] | {line for line, raw in hunk_lines(item["diff"] or "") if raw[:1] == "-"}
-        top = list(_body(module))  # read as `_tops` reads the module's definitions
+        top = list(_body(module))  # every definition `_tops` reads, not its last one alone
         touched |= {
             (item["path"], node.name)
             for node in top
@@ -405,12 +402,14 @@ def _sites(
     sites: defaultdict[tuple[str, str], list[tuple[str, int]]] = defaultdict(list)
     bound = _bound(tree)
     for path, module in tree.modules():
-        spelled = {function: (owner, function) for owner, function in touched if owner == path}
+        # A method by its class's name, `Billing.charge()`, is `_method_calls`' to find: read by review, read here too
+        # it was shown twice, 2,135 calls over twelve codebases.
+        spelled = {function: (owner, function) for owner, function in touched if owner == path and "." not in function}
         for name, (file, attribute) in bound(path).items():
             if attribute is None:
                 spelled |= {f"{name}.{function}": (owner, function) for owner, function in touched if owner == file}
-            elif target := _defined((file, attribute), touched, bound):
-                spelled[name] = target
+            elif (found := _top_level(tree, (file, attribute), bound)) and (found[0], found[1].name) in touched:
+                spelled[name] = (found[0], found[1].name)  # the module's last binding, as the callees follow a name
         new = added.get(path, frozenset())
         for node in ast.walk(module) if spelled else ():
             if (
@@ -494,14 +493,8 @@ def _classes_of(
             if isinstance(scope, ast.ClassDef)
             else [name, *scopes.of_name(scope, name)]
         )
-        # Only a name an import binds, or the module defines at its top, can name a project class: measured, looked up
-        # in the module, a new one of 6,000 calls on as many names took 12 s where it took 0.2.
-        imports = bound(path)
         found = scopes.classes[key] = [
-            defined
-            for dotted in dict.fromkeys(said)
-            if (dotted.rpartition(".")[0] or dotted) in imports or dotted in scopes.tops
-            for defined in _project_class(tree, path, dotted, bound)
+            defined for dotted in dict.fromkeys(said) for defined in _project_class(tree, path, dotted, bound)
         ]
     return found
 
@@ -512,9 +505,6 @@ class _Scopes:
 
     def __init__(self, module: ast.Module) -> None:
         self.parents = {child: node for node in ast.walk(module) for child in ast.iter_child_nodes(node)}
-        #: The names the module defines at its top, as `_top_level` looks a name up: read by review, a class under an
-        #: `if` at its top was followed from another module, never in its own.
-        self.tops = _tops(module)
         self.classes: dict[tuple[ast.AST | None, str], list[tuple[str, ast.ClassDef]]] = {}
         self._names: dict[ast.AST, dict[str, list[str]]] = {}
         self._attributes: dict[ast.ClassDef, dict[str, list[str]]] = {}
@@ -623,7 +613,7 @@ def _made(node: ast.AST) -> tuple[ast.expr, str] | None:
 
 
 def _project_class(tree: Tree, path: str, name: str, bound: Callable[[str], Mapping]) -> list[tuple[str, ast.ClassDef]]:
-    defined = _resolved(tree, path, name, bound) if name else None
+    defined = _resolved(tree, path, name, bound)
     return [(defined[0], defined[1])] if defined and isinstance(defined[1], ast.ClassDef) else []
 
 
@@ -659,8 +649,8 @@ def _hinted(annotation: ast.expr) -> list[str]:
 
 
 def _own_nodes(scope: ast.AST | None) -> Iterator[ast.AST]:
-    """The nodes of a function or a module, none of a function, a class or a lambda inside it, whose names are their
-    own: read by an outside audit, a local of one function typed a name of another."""
+    """The nodes of a function, a class or a module, none of a function, a class or a lambda inside it, whose names
+    are their own: read by an outside audit, a local of one function typed a name of another."""
     waiting = list(ast.iter_child_nodes(scope)) if scope is not None else []
     while waiting:
         node = waiting.pop()
@@ -680,23 +670,6 @@ def _bound(tree: Tree) -> Callable[[str], Mapping[str, tuple[str, str | None]]]:
             return {}
 
     return bound
-
-
-def _defined(
-    target: tuple[str, str],
-    touched: set[tuple[str, str]],
-    bound: Callable[[str], Mapping[str, tuple[str, str | None]]],
-) -> tuple[str, str] | None:
-    """The touched function `target` stands for, followed `PASSED_ON` files deep where a file only passes it on, as
-    `callers` follows it: read by review, a call through a package's `__init__.py` was not shown."""
-    for _ in range(PASSED_ON + 1):
-        if target in touched:
-            return target
-        passed = bound(target[0]).get(target[1])
-        if passed is None or passed[1] is None:
-            return None
-        target = (passed[0], passed[1])
-    return None
 
 
 def _calls_shown(tree: Tree, file: str, function: str, sites: list[tuple[str, int]]) -> str:
@@ -750,11 +723,7 @@ def callees_of(tree: Tree | None, files: list[Entry]) -> str:
     bound, seen = _bound(tree), _shown(files)
     relied: list[tuple[str, int, str, str, _Defined]] = []
     for item in files:
-        try:
-            module = tree.module(item["path"]) if item["path"].endswith(".py") and item["added_at"] else None
-        except UnreadError:
-            continue
-        if isinstance(module, ast.Module):
+        if item["path"].endswith(".py") and item["added_at"] and (module := _module_of(tree, item["path"])):
             relied += _relied_on(tree, item["path"], module, item["added_at"], bound)
     chosen: dict[tuple[str, int], tuple[str, str, str, str, ast.AST]] = {}
     # The source's calls first, which correctness and security judge, then the tests'.
@@ -810,8 +779,7 @@ def _relied_on(
                     if method := _method(tree, [(file, cls)], node.func.attr, bound):
                         found.append((path, node.lineno, "calls", f"{method[2]}.{method[1].name}", method[:2]))
         elif isinstance(node, ast.ClassDef):
-            parents_of = [found_ for base in node.bases if (found_ := _resolved(tree, path, _origin(base), bound))]
-            classes = [(file, cls) for file, cls in parents_of if isinstance(cls, ast.ClassDef)]
+            classes = [parent for base in node.bases for parent in _project_class(tree, path, _origin(base), bound)]
             methods = [item for item in _body(node) if isinstance(item, ast.FunctionDef | ast.AsyncFunctionDef)]
             found += [
                 (path, item.lineno, "overrides", f"{method[2]}.{item.name}", method[:2])
@@ -856,32 +824,23 @@ def _method(
     return None
 
 
-#: Each class's members, as `_members` reads them, kept while its syntax tree lives: read again for each call, the
+#: Each class's bindings, as `_bindings` reads them, kept while its syntax tree lives: read again for each call, the
 #: member lookup took litellm's 35,000 calls from 12.7 s to 82.8 s.
-_MEMBERS: weakref.WeakKeyDictionary[
-    ast.ClassDef, dict[str, ast.FunctionDef | ast.AsyncFunctionDef | Literal[False]]
-] = weakref.WeakKeyDictionary()
+_MEMBERS: weakref.WeakKeyDictionary[ast.ClassDef, dict[str, _Definition | Literal[False]]] = weakref.WeakKeyDictionary()
 
 
 def _member(cls: ast.ClassDef, name: str) -> ast.FunctionDef | ast.AsyncFunctionDef | Literal[False] | None:
-    """The method `name` as `cls` defines it; False where the class binds the name as no function, which hides a
-    base's method from an object; None where the class holds no such name. Read by cross-checking against codegraph
-    and CPython, and agreed as golden cases: a class variable or a staticmethod hid nothing, and a method under an `if`
-    in the class body was not found. An attribute a method sets on `self` hides nothing, unlike Python's object: read by
-    review, and measured over seven libraries, each such attribute wrapped the method, fsspec's `_strip_protocol` among
-    them, whose contract still holds, and hiding it lost 11 callers and 11 definitions, and set right none."""
+    """The method `name` as `cls` defines it, as `_bindings` reads the class; False where the class binds the name as
+    no function, a nested class among them, which hides a base's method from an object; None where the class holds no
+    such name. Read by cross-checking against codegraph and CPython, and agreed as golden cases: a class variable or a
+    staticmethod hid nothing, and a method under an `if` in the class body was not found. An attribute a method sets on
+    `self` hides nothing, unlike Python's object: read by review, and measured over seven libraries, each such
+    attribute wrapped the method, fsspec's `_strip_protocol` among them, whose contract still holds, and hiding it lost
+    11 callers and 11 definitions, and set right none."""
     if (held := _MEMBERS.get(cls)) is None:
-        held = _MEMBERS[cls] = _members(cls)
-    return held.get(name)
-
-
-def _members(cls: ast.ClassDef) -> dict[str, ast.FunctionDef | ast.AsyncFunctionDef | Literal[False]]:
-    """Each name `cls` binds, as `_bindings` reads its body: the method, or False for any other binding, a nested
-    class's among them."""
-    return {
-        name: node if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef) else False
-        for name, node in _bindings(cls).items()
-    }
+        held = _MEMBERS[cls] = _bindings(cls)
+    member = held.get(name)
+    return False if isinstance(member, ast.ClassDef) else member
 
 
 def _bindings(owner: ast.Module | ast.ClassDef) -> dict[str, _Definition | Literal[False]]:
@@ -1010,10 +969,10 @@ def _resolved(tree: Tree, path: str, name: str, bound: Callable[[str], Mapping])
         owner, _, attribute = name.rpartition(".")
         target = imports.get(owner)
         return _top_level(tree, (target[0], attribute), bound) if target and target[1] is None else None
+    if (node := _tops_of(tree, path).get(name)) is not None:
+        return path, node
     target = imports.get(name)
-    if target is None or name in _tops_of(tree, path):
-        return _top_level(tree, (path, name), bound)
-    return _top_level(tree, target, bound) if target[1] is not None else None
+    return _top_level(tree, target, bound) if target and target[1] is not None else None
 
 
 def _top_level(tree: Tree, target: tuple[str, str], bound: Callable[[str], Mapping]) -> _Defined | None:
@@ -1047,12 +1006,17 @@ def _tops(module: ast.Module) -> dict[str, _Definition]:
 
 
 def _tops_of(tree: Tree, path: str) -> dict[str, _Definition]:
-    """What `_tops` reads of `path`'s module; nothing where the head holds no module there, or did not read it."""
+    """What `_tops` reads of `path`'s module; nothing where `_module_of` finds none."""
+    return _tops(module) if (module := _module_of(tree, path)) else {}
+
+
+def _module_of(tree: Tree, path: str) -> ast.Module | None:
+    """`path`'s module at the head; None where the head holds no module there, or did not read it."""
     try:
         module = tree.module(path)
     except UnreadError:
-        return {}
-    return _tops(module) if isinstance(module, ast.Module) else {}
+        return None
+    return module if isinstance(module, ast.Module) else None
 
 
 def _definition_shown(tree: Tree, path: str, verb: str, label: str, file: str, node: ast.AST) -> str:

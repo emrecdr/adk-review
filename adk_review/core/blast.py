@@ -312,9 +312,13 @@ class _Tree:
         return next(iter(found)) if len(found) == 1 else None
 
 
-def index(paths: Iterable[str]) -> _Tree:
-    """The files an import may name, indexed once for a tree: what `bindings` reads."""
-    return _Tree(set(paths))
+def index(paths: Iterable[str], gone: Iterable[str] = ()) -> _Tree:
+    """The files an import may name, indexed once for a tree: what `bindings` reads. A Python file `gone`, which the
+    change moved or removed, is indexed only where `paths` hold no file for its module: read by review, a deleted
+    package shadowed the module that took its place, which read as a leaf."""
+    held = set(paths)
+    modules = {_module(path) for path in held}
+    return _Tree(held | {path for path in gone if path.endswith(".py") and _module(path) not in modules})
 
 
 def bindings(tree: _Tree, path: str, module: ast.Module) -> dict[str, tuple[str, str | None]]:
@@ -402,18 +406,14 @@ def blast_radius(
     listed: bool = True,
 ) -> Blast:
     """Each changed file's radius over the Python files at the head, `modules` as parsed by path, None for one the
-    parser refused; `unread` were not read, yet still what an import names, as the resolver indexes them, and `listed`
-    is False when the tree could not be listed, so `modules` is empty for want of looking.
+    parser refused; `unread` were not read, yet still what an import names, and `listed` is False when the tree could
+    not be listed, so `modules` is empty for want of looking.
 
     A file the change deleted is still looked for: what at the head imports it
     now imports nothing, which is the widest radius of all.
     """
     deleted = {c["path"] for c in changed if c["status"] == "D" and c["path"].endswith(".py")}
-    # A deleted path is looked for only where the head holds no file for its module, as `Tree._index_before` reads one:
-    # read by review, a deleted package shadowed the module that took its place, which read as a leaf.
-    head = {*modules, *(path for path in unread if path.endswith(".py"))}
-    held = {_module(path) for path in head}
-    tree = _Tree(head | {path for path in deleted if _module(path) not in held})
+    tree = index({*modules, *(path for path in unread if path.endswith(".py"))}, deleted)
     dependents: dict[str, set[str]] = defaultdict(set)
     unparsed: list[str] = []
     for path, module in modules.items():

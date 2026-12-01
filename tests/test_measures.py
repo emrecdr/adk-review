@@ -1207,6 +1207,36 @@ class TestCallsIntoAChangedMethod:
         )
         assert "Billing().charge(1)" in callers, callers
 
+    def test_a_call_on_a_class_by_its_name_in_its_own_module_is_shown_once(self, tmp_path: Path, monkeypatch) -> None:
+        """Read by review: `Billing.charge()` in the class's own module was read by the name map and by the method
+        lookup alike, and shown twice, taking a place another caller would have: 2,135 calls over twelve codebases."""
+        billing = (
+            "class Billing:\n    @staticmethod\n    def charge(cents):\n        return cents\n\n\n"
+            "def pay():\n    return Billing.charge(1)\n"
+        )
+        callers = self._callers(
+            tmp_path,
+            monkeypatch,
+            {"shop/billing.py": billing},
+            {"shop/billing.py": billing.replace("return cents", "return cents * 2")},
+        )
+        assert callers.count("Billing.charge(1)") == 1, callers
+
+    def test_a_call_through_a_name_its_module_imports_after_the_def_is_no_caller_of_the_def(
+        self, tmp_path: Path, monkeypatch
+    ) -> None:
+        """Read by review: the callers followed a name until a touched function, where the callees follow it to the
+        module's last binding of it. With `def f` and then `from shop.fast import f`, a call through the module runs
+        the import's `f`, so a change to the `def` has no caller there."""
+        lib = "def f(a):\n    return a\n\n\nfrom shop.fast import f\n"
+        files = {
+            "shop/fast.py": "def f(a):\n    return a\n",
+            "shop/lib.py": lib,
+            "shop/use.py": "from shop.lib import f\n\n\ndef pay():\n    return f(1)\n",
+        }
+        callers = self._callers(tmp_path, monkeypatch, files, {"shop/lib.py": lib.replace("return a", "return a * 2")})
+        assert "return f(1)" not in callers, callers
+
     def test_a_changed_function_under_a_block_at_a_modules_top_gets_its_callers(
         self, tmp_path: Path, monkeypatch
     ) -> None:
@@ -1477,8 +1507,8 @@ class TestWhereAMemberIsDefined:
         from adk_review.core.rules import Tree
 
         text = (
-            "import sys\nfrom typing import TYPE_CHECKING\n\nif TYPE_CHECKING:\n    def lazy(name): ...\nelse:\n"
-            "    class lazy:\n        pass\n\nif sys.version_info >= (3, 0):\n    def modern():\n        return 1\n\n"
+            "import sys\nfrom typing import TYPE_CHECKING\n\nif not TYPE_CHECKING:\n    class lazy:\n        pass\n"
+            "else:\n    def lazy(name): ...\n\nif sys.version_info >= (3, 0):\n    def modern():\n        return 1\n\n"
             "try:\n    from fast import speedy\nexcept ImportError:\n    def speedy():\n        return 0\n"
         )
         tree = Tree(["m.py"], {"m.py": text})
@@ -1518,10 +1548,10 @@ class TestWhereAMemberIsDefined:
             "pkg/m.py",
         ),
         (
-            "a type checker's import beside the class that runs",
-            "from typing import TYPE_CHECKING\n\nif TYPE_CHECKING:\n    from pkg.fast import f\nelse:\n"
-            "    class f:\n        pass\n",
-            "pkg/m.py",
+            "a type checker's stub beside the import that runs",
+            "from typing import TYPE_CHECKING\n\nif TYPE_CHECKING:\n    def f(x, y): ...\nelse:\n"
+            "    from pkg.fast import f\n",
+            "pkg/fast.py",
         ),
         (
             "an except handler's def for an import that runs",
@@ -1564,9 +1594,10 @@ class TestWhereAMemberIsDefined:
         from adk_review.core.rules import Tree
 
         tree = Tree(["m.py"], {"m.py": text})
-        found = change._top_level(tree, ("m.py", cls), change._bound(tree))
+        bound = change._bound(tree)
+        found = change._top_level(tree, ("m.py", cls), bound)
         assert found is not None and isinstance(found[1], ast.ClassDef)
-        return change._method(tree, [found], name, change._bound(tree))
+        return change._method(tree, [found], name, bound)
 
     def _found(self, text: str, cls: str, name: str) -> int | None:
         """The line of the definition `_method` answers for `cls`'s `name`."""
