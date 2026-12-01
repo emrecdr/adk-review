@@ -382,6 +382,74 @@ def _statements(module: ast.Module) -> Iterator[ast.AST]:
             stack.extend(getattr(node, field, ()))
 
 
+def _dotted(node: ast.expr) -> str:
+    """A called name as written, dotted, `find_user` or `users.find_user`; empty for anything else. Read without
+    recursion, so no chain of attributes the parser accepts can stop it."""
+    parts = []
+    while isinstance(node, ast.Attribute):
+        parts.append(node.attr)
+        node = node.value
+    return ".".join([node.id, *reversed(parts)]) if isinstance(node, ast.Name) else ""
+
+
+def _type_checking(test: ast.expr) -> bool | None:
+    """True for `TYPE_CHECKING` however its module is named, `typing.TYPE_CHECKING` or `t.TYPE_CHECKING`, False for
+    `not` it, each `not` turning it, None for any other test. A loop, never recursion: a test may hold as many `not`s as
+    the parser takes."""
+    negated = False
+    while isinstance(test, ast.UnaryOp) and isinstance(test.op, ast.Not):
+        negated, test = not negated, test.operand
+    return (not negated) if _dotted(test).rpartition(".")[2] == "TYPE_CHECKING" else None
+
+
+def _body(owner: ast.Module | ast.ClassDef) -> Iterator[ast.stmt]:
+    """The statements of a module's or a class's body in the order Python runs them, those of a block inside it too,
+    never a nested function's or class's, nor what only a type checker reads: an `if TYPE_CHECKING:` block runs its
+    `else` alone, and `if not TYPE_CHECKING:` its body. An except handler is never read: its def stands in for what
+    the `try` runs, an import or a definition. Read by a review of codegraph's `lookup`: a stub under
+    `if TYPE_CHECKING:` read as the class's method, where Python finds its base's; and by review, a class's handler
+    stood for the method its `try` defines."""
+    waiting: list[Iterator[ast.stmt]] = [iter(owner.body)]
+    while waiting:
+        if (node := next(waiting[-1], None)) is None:
+            waiting.pop()
+            continue
+        yield node
+        blocks: list[list[ast.stmt]] = []
+        if isinstance(node, ast.If) and (checked := _type_checking(node.test)) is not None:
+            blocks = [node.orelse] if checked else [node.body]
+        elif isinstance(node, ast.If | ast.For | ast.AsyncFor | ast.While):
+            blocks = [node.body, node.orelse]
+        elif isinstance(node, ast.With | ast.AsyncWith):
+            blocks = [node.body]
+        elif isinstance(node, ast.Try | ast.TryStar):
+            blocks = [node.body, node.orelse, node.finalbody]
+        elif isinstance(node, ast.Match):
+            blocks = [case.body for case in node.cases]
+        if blocks:
+            waiting.append(iter([statement for block in blocks for statement in block]))
+
+
+def _stored(node: ast.stmt) -> Iterator[str]:
+    """The names a statement binds itself: what it assigns, a loop's or a `with`'s target, an import, a walrus. None of
+    a block inside it, which `_body` reads, nor of a comprehension or a lambda, scopes of their own, nor of a bare
+    annotation, which binds no name."""
+    if isinstance(node, ast.Import | ast.ImportFrom):
+        yield from (alias.asname or alias.name.partition(".")[0] for alias in node.names if alias.name != "*")
+    elif not (isinstance(node, ast.AnnAssign) and node.value is None):
+        waiting = list(ast.iter_child_nodes(node))
+        while waiting:
+            child = waiting.pop()
+            if isinstance(child, ast.Name) and isinstance(child.ctx, ast.Store):
+                yield child.id
+            elif not isinstance(child, _OWN_SCOPES):
+                waiting += ast.iter_child_nodes(child)
+
+
+#: What `_stored` never reads inside: a statement, which `_body` reads, and a scope of its own.
+_OWN_SCOPES = (ast.stmt, ast.Lambda, ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)
+
+
 def _imports(path: str, module: ast.Module, tree: _Tree) -> set[str]:
     """Every file in the tree `path` imports, itself excluded."""
     found: set[str] = set()
