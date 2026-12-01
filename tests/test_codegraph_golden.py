@@ -25,11 +25,20 @@ KNOWN = {
     "a file at a path git never lists answers no import": "adk-review indexes only the paths git lists (amb #762)",
     "a nested class's base in the body around it": "adk-review reads a class's base at module level (amb #791)",
     "a name two imports pass on differently reaches no definition": "adk-review follows no star (amb #744)",
-    "a name a module both defines and imports reaches no definition": "adk-review follows the import (amb #778)",
+    "a name a module both defines and imports reaches no definition": (
+        "adk-review follows the import where the definition is an except handler's fallback, and keeps the module's own"
+        " definition where an import of its name follows it (amb #778)"
+    ),
 }
 #: A member adk-review answers otherwise by agreement: the base's method where a method sets the name on `self`, as
 #: every such attribute measured wrapped the method (amb #801), where codegraph answers the attribute, as CPython does.
 KNOWN_MEMBERS = {("an attribute set in __init__ hides a base's method", "m.py::B", "run"): "m.py::A.run"}
+
+
+def test_every_known_difference_names_a_case_the_golden_file_holds() -> None:
+    """A case codegraph renames or drops leaves its known difference stale: read by review."""
+    names = {case["name"] for case in GOLDEN["cases"]}
+    assert set(KNOWN) <= names and {name for name, _cls, _member in KNOWN_MEMBERS} <= names
 
 
 @pytest.mark.parametrize("case", GOLDEN["cases"], ids=[case["name"] for case in GOLDEN["cases"]])
@@ -40,12 +49,9 @@ def test_codegraphs_golden_case_agrees_with_the_resolver_but_for_a_known_differe
     if "importers" in case:
         radius, binding = _importers(files)
         for path, want in case["importers"].items():
-            assert sorted(want) in (sorted(radius[path]), sorted(binding[path])), (
-                path,
-                want,
-                radius[path],
-                binding[path],
-            )
+            # The golden file reads bindings, and the radius errs wide: an import binds no more, nor the radius less.
+            assert binding[path] <= set(want) <= radius[path], (path, want, radius[path], binding[path])
+            assert sorted(want) in (sorted(radius[path]), sorted(binding[path])), (path, want)
     if "symbols" in case:
         tree = Tree(files.keys(), files)
         bound = change._bound(tree)
@@ -107,15 +113,17 @@ def _reached(node: ast.stmt) -> list[tuple[int, tuple[str, ...]]]:
 
 
 def _is_definition(files: dict[str, str], one: str) -> bool:
-    """Whether `one`, `path::qualname`, names a function or a class its file defines: what adk-review follows."""
+    """Whether `one`, `path::qualname`, names a function or a class its file defines, each owner's body read as the
+    resolver runs it: what adk-review follows. Read by review: a walk of the whole tree took a function's local
+    definition, and an owner itself, for its member."""
     path, qualname = one.split("::")
     module = blast.parse(files.get(path, ""))
+    statements = list(change._run(module.body, handlers=False)) if module else []
     *owners, name = qualname.split(".")
-    scope = list(module.body) if module else []
     for owner in owners:
-        found = next((node for node in scope if isinstance(node, ast.ClassDef) and node.name == owner), None)
-        scope = list(ast.walk(found)) if found else []
+        found = next((node for node in statements if isinstance(node, ast.ClassDef) and node.name == owner), None)
+        statements = list(change._class_statements(found)) if found else []
     return any(
         isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef) and node.name == name
-        for node in (scope if owners else ast.walk(module) if module else ())
+        for node in statements
     )

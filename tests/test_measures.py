@@ -1157,6 +1157,24 @@ class TestCallsIntoAChangedMethod:
         )
         assert "return total(1)" in callers, callers
 
+    def test_a_class_under_a_block_at_a_modules_top_is_known_in_its_own_module(
+        self, tmp_path: Path, monkeypatch
+    ) -> None:
+        """Read by review, and reproduced: a class defined under an `if` at a module's top was followed from another
+        module, but a call in its own module on an object it made was not, its module's own names read from the
+        module's direct statements alone (11 such call sites in anyio, aiohttp, textual and pygments)."""
+        lib = (
+            "import sys\n\nif sys.version_info >= (3, 0):\n    class Billing:\n        def charge(self, cents):\n"
+            "            return cents\n\n\ndef pay():\n    bill = Billing()\n    return bill.charge(1)\n"
+        )
+        callers = self._callers(
+            tmp_path,
+            monkeypatch,
+            {"shop/lib.py": lib},
+            {"shop/lib.py": lib.replace("return cents", "return cents * 2")},
+        )
+        assert "bill.charge(1)" in callers, callers
+
     def test_a_type_hint_of_any_length_is_read_and_ends_no_review(self, tmp_path: Path, monkeypatch) -> None:
         """Read by review, and reproduced: a union of 1,200 members in a file the change left alone, which Python
         parses, raised a RecursionError as its members were read, and the review ended unfinished, exit 3."""
@@ -1340,6 +1358,8 @@ class TestWhereAMemberIsDefined:
         300 such, pydantic's `LazyClassAttribute` under `if TYPE_CHECKING: ... else:` among them. A module's top is read
         as Python runs it, a type checker's block aside, as a class body is; an except handler's fallback stays unread,
         where the import it stands in for runs."""
+        import ast
+
         from adk_review.collect import change
         from adk_review.core.rules import Tree
 
@@ -1351,7 +1371,7 @@ class TestWhereAMemberIsDefined:
         tree = Tree(["m.py"], {"m.py": text})
         bound = change._bound(tree)
         lazy, modern, speedy = (change._top_level(tree, ("m.py", name), bound) for name in ("lazy", "modern", "speedy"))
-        assert lazy is not None and isinstance(lazy[1], __import__("ast").ClassDef), lazy
+        assert lazy is not None and isinstance(lazy[1], ast.ClassDef), lazy
         assert modern is not None and modern[1].name == "modern"
         assert speedy is None, "an except handler's fallback is not the module's definition"
 

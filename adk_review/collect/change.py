@@ -512,10 +512,9 @@ class _Scopes:
 
     def __init__(self, module: ast.Module) -> None:
         self.parents = {child: node for node in ast.walk(module) for child in ast.iter_child_nodes(node)}
-        #: The names the module defines at its top, where `_top_level` looks a name up.
-        self.tops = {
-            node.name for node in module.body if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef)
-        }
+        #: The names the module defines at its top, as `_top_level` looks a name up: read by review, a class under an
+        #: `if` at its top was followed from another module, never in its own.
+        self.tops = set(_tops(module))
         self.classes: dict[tuple[ast.AST | None, str], list[tuple[str, ast.ClassDef]]] = {}
         self._names: dict[ast.AST, dict[str, list[str]]] = {}
         self._attributes: dict[ast.ClassDef, dict[str, list[str]]] = {}
@@ -1009,7 +1008,10 @@ def _tops(module: ast.Module) -> dict[str, ast.FunctionDef | ast.AsyncFunctionDe
     """`module`'s top-level functions and classes by name, the last definition of each, as Python binds it, one under
     an `if`, a `with`, a loop or a `try` among them, as `_run` reads a module's top; never an except handler's, a
     fallback for an import that runs. Found by cross-checking definitions against codegraph: over four libraries, 300
-    definitions under a block at a module's top were found nowhere."""
+    definitions under a block at a module's top were found nowhere. Known limit, measured by review: of alternatives,
+    `if ...: def f` then `else: def f`, the later in the text is kept, not always the one that runs (about 17 in 36
+    libraries, pydantic v1 and vendored six among them, none in six project repositories); reading the `else` first
+    traded those for others."""
     if (held := _TOPS.get(module)) is None:
         held = _TOPS[module] = {
             node.name: node
