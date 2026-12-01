@@ -722,6 +722,27 @@ class TestWhatTheChangeCalls:
             "- `shop/greet.py` calls `User.name_of()`, defined in `shop/people.py`:",
         ], callees
 
+    def test_a_comprehension_or_loop_variable_shows_no_method_of_a_locals_class(self, tmp_path: Path) -> None:
+        """Read by review, and reproduced: `user = Admin()` then `[user.render() for user in items]` showed
+        `Admin.render()` for each item's own `render`, a contract that was not the call's."""
+        from adk_review.collect.git import collect_evidence
+
+        models = 'class Admin:\n    def render(self):\n        """Raises for a guest."""\n        return \'a\'\n'
+        page = (
+            "from shop.models import Admin\n\n\n"
+            "def show(items):\n    user = Admin()\n    rows = [user.render() for user in items]\n"
+            "    for user in items:\n        rows.append(user.render())\n    return rows\n"
+        )
+        repo = tmp_path / "shop"
+        repo.mkdir()
+        _git_in(repo, "init", "-q", "-b", BASE)
+        _committed(repo, "shop/__init__.py", "")
+        _committed(repo, "shop/models.py", models)
+        _git_in(repo, "checkout", "-q", "-b", "change")
+        _committed(repo, "shop/page.py", page)
+        callees = collect_evidence(str(repo), BASE, "change")["callees"]
+        assert "Admin.render()" not in callees and "calls `Admin()`" in callees, callees
+
     def test_a_definition_is_shown_unless_the_diff_shows_every_line_it_would_show(self, tmp_path: Path) -> None:
         """Read by an outside audit, and reproduced: a change to the line above a function put its `def` line in the
         diff's context, and that alone hid it, though the `return None` a new call relied on was not shown."""
@@ -1026,6 +1047,76 @@ class TestCallsIntoAChangedMethod:
         for number in range(1, 8):
             assert f"bill.charge({number})" in callers, (number, callers)
         assert "bill.charge(8)" not in callers, "a parameter no hint types is never guessed"
+
+    def _callers(self, tmp_path: Path, monkeypatch, files: dict[str, str], changed: dict[str, str]) -> str:
+        from adk_review.collect import change
+        from adk_review.collect.git import collect_evidence
+
+        repo = tmp_path / "shop"
+        repo.mkdir(parents=True)
+        _git_in(repo, "init", "-q", "-b", BASE)
+        for path, text in {"shop/__init__.py": "", **files}.items():
+            _committed(repo, path, text)
+        _git_in(repo, "checkout", "-q", "-b", "change")
+        for path, text in changed.items():
+            _committed(repo, path, text)
+        monkeypatch.setattr(change, "CALLS_SHOWN", 20)
+        evidence = collect_evidence(str(repo), BASE, "change")
+        assert evidence["status"] == "success", evidence
+        return evidence["callers"]
+
+    def test_a_type_hint_of_any_length_is_read_and_ends_no_review(self, tmp_path: Path, monkeypatch) -> None:
+        """Read by review, and reproduced: a union of 1,200 members in a file the change left alone, which Python
+        parses, raised a RecursionError as its members were read, and the review ended unfinished, exit 3."""
+        many = " | ".join(["Billing"] * 1200)
+        typed = f"from shop.billing import Billing\n\n\ndef pay(bill: {many}):\n    return bill.charge(1)\n\n\n"
+        typed += f"def owe(bill: '{many}'):\n    return bill.charge(2)\n"
+        changed = self.BILLING.replace("self.total += cents\n", "self.total += cents * 2\n")
+        callers = self._callers(
+            tmp_path, monkeypatch, {"shop/billing.py": self.BILLING, "shop/use.py": typed}, {"shop/billing.py": changed}
+        )
+        assert "bill.charge(1)" in callers and "bill.charge(2)" in callers, callers
+
+    def test_a_call_on_a_name_each_branch_assigns_its_own_class_reaches_both(self, tmp_path: Path, monkeypatch) -> None:
+        """Read by review, and reproduced: `sender = Email()` in one branch and `Sms()` in the other, the first class
+        that defined `send` decided, and a change to the other class's `send` showed no caller."""
+        senders = (
+            "class Email:\n    def send(self, to):\n        return to\n\n\n"
+            "class Sms:\n    def send(self, to):\n        return to\n"
+        )
+        use = (
+            "from shop.senders import Email, Sms\n\n\n"
+            "def notify(to, by_mail):\n    if by_mail:\n        sender = Email()\n    else:\n        sender = Sms()\n"
+            "    return sender.send(to)\n"
+        )
+        for changed in ("Email", "Sms"):
+            edited = senders.replace(
+                f"class {changed}:\n    def send(self, to):\n        return to\n",
+                f"class {changed}:\n    def send(self, to):\n        return [to]\n",
+            )
+            callers = self._callers(
+                tmp_path / changed,
+                monkeypatch,
+                {"shop/senders.py": senders, "shop/use.py": use},
+                {"shop/senders.py": edited},
+            )
+            assert "sender.send(to)" in callers, (changed, callers)
+
+    def test_a_loop_or_comprehension_variable_is_never_given_a_locals_class(self, tmp_path: Path, monkeypatch) -> None:
+        """Read by review, and reproduced: `bill = Billing()` then `[bill.charge(1) for bill in others]` read the
+        comprehension's `bill`, another object, as a Billing; so did a `for` loop's variable and a lambda's parameter
+        of the same name."""
+        use = (
+            "from shop.billing import Billing\n\n\n"
+            "def run(others):\n    bill = Billing()\n    done = [bill.charge(1) for bill in others]\n"
+            "    for bill in others:\n        bill.charge(2)\n"
+            "    return done, list(map(lambda bill: bill.charge(3), others))\n"
+        )
+        changed = self.BILLING.replace("self.total += cents\n", "self.total += cents * 2\n")
+        callers = self._callers(
+            tmp_path, monkeypatch, {"shop/billing.py": self.BILLING, "shop/use.py": use}, {"shop/billing.py": changed}
+        )
+        assert not any(f"bill.charge({n})" in callers for n in (1, 2, 3)), callers
 
 
 class TestTheHealthOfAWholeProject:

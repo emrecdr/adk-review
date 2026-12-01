@@ -447,10 +447,12 @@ def _method_calls(
     scopes = _Scopes(module)
     for node in calls:
         assert isinstance(node.func, ast.Attribute)
+        # Each class a line says the object is of, until one's method is touched: read by review, `Email()` in one
+        # branch and `Sms()` in the other, the first class decided, and a change to the other's method had no caller.
         for file, cls in _classes_of(tree, path, node.func.value, scopes, bound):
-            if found := _method(tree, [(file, cls)], node.func.attr, bound):
-                if (key := (found[0], f"{found[2]}.{node.func.attr}")) in touched:
-                    yield key, (node.lineno, node.end_lineno or node.lineno)
+            found = _method(tree, [(file, cls)], node.func.attr, bound)
+            if found and (key := (found[0], f"{found[2]}.{node.func.attr}")) in touched:
+                yield key, (node.lineno, node.end_lineno or node.lineno)
                 break
 
 
@@ -459,16 +461,19 @@ def _classes_of(
 ) -> list[tuple[str, ast.ClassDef]]:
     """The project classes an object is of, where a line says it: `self` or `cls`, the class itself, `Class(...)`, a
     name's or a `self` attribute's type hint, and what a project class's call assigned to it, every assignment read;
-    none where nothing does. Read by an outside audit, and reproduced: of seven calls on an object a line typed, one
-    was followed, the last assignment alone read, so a later `= None` hid the class. Counted over six repositories:
-    hints and every assignment resolve 782 calls on an object to a project's method beside the 2,187 resolved before,
-    12 of 12 sampled right."""
+    none where nothing does, nor for a loop's, a comprehension's or a lambda's own variable, another object each time.
+    Read by an outside audit, and reproduced: of seven calls on an object a line typed, one was followed, the last
+    assignment alone read, so a later `= None` hid the class. Counted over six repositories: hints and every assignment
+    resolve 782 calls on an object to a project's method beside the 2,187 resolved before, 12 of 12 sampled right."""
     if isinstance(value, ast.Name) and value.id in ("self", "cls"):
         return [(path, cls)] if (cls := _class_around(value, scopes.parents)) else []
     if isinstance(value, ast.Call):
         key: tuple[ast.AST | None, str] = (None, _dotted(value.func))
     elif isinstance(value, ast.Name):
-        key = (_scope_of(value, scopes.parents), value.id)
+        scope = _scope_of(value, scopes.parents)
+        if _rebound(value, scope, scopes.parents):
+            return []
+        key = (scope, value.id)
     elif isinstance(value, ast.Attribute) and isinstance(value.value, ast.Name) and value.value.id == "self":
         if (cls := _class_around(value, scopes.parents)) is None:
             return []
@@ -509,6 +514,7 @@ class _Scopes:
         self.classes: dict[tuple[ast.AST | None, str], list[tuple[str, ast.ClassDef]]] = {}
         self._names: dict[ast.AST, dict[str, list[str]]] = {}
         self._attributes: dict[ast.ClassDef, dict[str, list[str]]] = {}
+        self._own: dict[ast.AST, set[str]] = {}
 
     def of_name(self, scope: ast.AST, name: str) -> list[str]:
         """What `scope`'s own lines say `name` is: a parameter's type hint, a hint on the name, and the callee each
@@ -521,12 +527,40 @@ class _Scopes:
                 for argument in (*arguments.posonlyargs, *arguments.args, *arguments.kwonlyargs):
                     if argument.annotation is not None:
                         said[argument.arg] += _hinted(argument.annotation)
+            looped: set[str] = set()
             for node in _own_nodes(scope):
                 if isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
                     said[node.target.id] += _hinted(node.annotation)
                 elif (made := _made(node)) and isinstance(made[0], ast.Name):
                     said[made[0].id].append(made[1])
+                elif isinstance(node, ast.For | ast.AsyncFor):
+                    looped |= {target.id for target in ast.walk(node.target) if isinstance(target, ast.Name)}
+            # A loop's variable is another object each turn: read by review, `for user in items` after `user =
+            # Admin()` read each item as an Admin.
+            for variable in looped:
+                said[variable] = []
         return said.get(name, [])
+
+    def own_names(self, node: ast.AST) -> set[str]:
+        """The names the function or lambda around `node` binds itself: its parameters, what it assigns and what it
+        defines, read once a function. Read by review: a parameter named as a module-level function was shown that
+        function's contract; and read again for each call, 1,000 calls in one function took 4.4 s."""
+        up = self.parents.get(node)
+        while up is not None and not isinstance(up, ast.FunctionDef | ast.AsyncFunctionDef | ast.Lambda):
+            up = self.parents.get(up)
+        if up is None:
+            return set()
+        if (names := self._own.get(up)) is None:
+            arguments = up.args
+            names = {a.arg for a in (*arguments.posonlyargs, *arguments.args, *arguments.kwonlyargs)}
+            names |= {a.arg for a in (arguments.vararg, arguments.kwarg) if a is not None}
+            for inner in ast.walk(up):
+                if isinstance(inner, ast.Name) and isinstance(inner.ctx, ast.Store):
+                    names.add(inner.id)
+                elif inner is not up and isinstance(inner, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef):
+                    names.add(inner.name)
+            self._own[up] = names
+        return names
 
     def of_self(self, cls: ast.ClassDef, attribute: str) -> list[str]:
         """What `cls`'s lines say `self.attribute` is: the class's own hint, `bill: Billing` in its body, a hint on
@@ -552,6 +586,25 @@ class _Scopes:
         return said.get(attribute, [])
 
 
+def _rebound(value: ast.Name, scope: ast.AST | None, parents: Mapping[ast.AST, ast.AST]) -> bool:
+    """Whether a comprehension or a lambda between `value` and its function binds its name again, as its own: read by
+    review, and reproduced, `[user.render() for user in items]` after `user = Admin()` read each item as an Admin."""
+    up = parents.get(value)
+    while up is not None and up is not scope:
+        if isinstance(up, ast.ListComp | ast.SetComp | ast.GeneratorExp | ast.DictComp) and any(
+            isinstance(name, ast.Name) and name.id == value.id
+            for generator in up.generators
+            for name in ast.walk(generator.target)
+        ):
+            return True
+        if isinstance(up, ast.Lambda) and value.id in {
+            argument.arg for argument in (*up.args.posonlyargs, *up.args.args, *up.args.kwonlyargs)
+        }:
+            return True
+        up = parents.get(up)
+    return False
+
+
 def _made(node: ast.AST) -> tuple[ast.expr, str] | None:
     """The target of an assignment of a call to one target, and the callee's dotted name it calls: `bill = Billing()`
     gives `bill` and `Billing`; None for any other node."""
@@ -575,18 +628,24 @@ def _scope_of(node: ast.AST, parents: Mapping[ast.AST, ast.AST]) -> ast.AST | No
 
 def _hinted(annotation: ast.expr) -> list[str]:
     """The dotted names a type hint names a class by: `Billing`, `shop.Billing`, `'Billing'`, either side of
-    `Billing | None`, and `Optional[Billing]`'s."""
-    if isinstance(annotation, ast.Constant) and isinstance(annotation.value, str):
-        try:
-            annotation = ast.parse(annotation.value, mode="eval").body
-        except SyntaxError:
-            return []
-    if isinstance(annotation, ast.BinOp) and isinstance(annotation.op, ast.BitOr):
-        return _hinted(annotation.left) + _hinted(annotation.right)
-    if isinstance(annotation, ast.Subscript) and _dotted(annotation.value).rpartition(".")[2] == "Optional":
-        return _hinted(annotation.slice)
-    dotted = _dotted(annotation) if isinstance(annotation, ast.Name | ast.Attribute) else ""
-    return [dotted] if dotted and dotted != "None" else []
+    `Billing | None`, and `Optional[Billing]`'s. Read with a stack, never by recursion: read by review, and reproduced,
+    a union of 1,200 members, which Python parses, raised a RecursionError and ended the review unfinished."""
+    names: list[str] = []
+    waiting = [annotation]
+    while waiting:
+        node = waiting.pop()
+        if isinstance(node, ast.Constant) and isinstance(node.value, str):
+            try:
+                waiting.append(ast.parse(node.value, mode="eval").body)
+            except SyntaxError, ValueError, RecursionError, MemoryError:
+                continue  # a hint Python cannot read names no class
+        elif isinstance(node, ast.BinOp) and isinstance(node.op, ast.BitOr):
+            waiting += [node.right, node.left]
+        elif isinstance(node, ast.Subscript) and _dotted(node.value).rpartition(".")[2] == "Optional":
+            waiting.append(node.slice)
+        elif (dotted := _dotted(node)) and dotted != "None":
+            names.append(dotted)
+    return names
 
 
 def _own_nodes(scope: ast.AST | None) -> Iterator[ast.AST]:
@@ -722,7 +781,6 @@ def _relied_on(
 ) -> list[tuple[str, int, str, str, _Defined]]:
     """What the lines `added` of `path` call or override, each as `(path, line, verb, label, definition)`."""
     scopes = _Scopes(module)
-    parents = scopes.parents
     lines = set(added)
     found = []
     for node in ast.walk(module):
@@ -730,7 +788,7 @@ def _relied_on(
             range(node.lineno, (node.end_lineno or node.lineno) + 1)
         ):
             name = _dotted(node.func)
-            if name and "." not in name and name in _own_names(node, parents):
+            if name and "." not in name and name in scopes.own_names(node):
                 continue  # a parameter, a local or a nested definition: never the module's
             if defined := _resolved(tree, path, name, bound):
                 found.append((path, node.lineno, "calls", defined[1].name, defined))
@@ -748,25 +806,6 @@ def _relied_on(
                 if classes and _span(item) & lines and (method := _method(tree, classes, item.name, bound))
             ]
     return found
-
-
-def _own_names(node: ast.AST, parents: Mapping[ast.AST, ast.AST]) -> set[str]:
-    """The names the function around `node` binds itself: its parameters, what it assigns and what it defines. Read by
-    review: a parameter named as a module-level function was shown that function's contract."""
-    up = parents.get(node)
-    while up is not None and not isinstance(up, ast.FunctionDef | ast.AsyncFunctionDef | ast.Lambda):
-        up = parents.get(up)
-    if up is None:
-        return set()
-    arguments = up.args
-    names = {a.arg for a in (*arguments.posonlyargs, *arguments.args, *arguments.kwonlyargs)}
-    names |= {a.arg for a in (arguments.vararg, arguments.kwarg) if a is not None}
-    for inner in ast.walk(up):
-        if isinstance(inner, ast.Name) and isinstance(inner.ctx, ast.Store):
-            names.add(inner.id)
-        elif inner is not up and isinstance(inner, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef):
-            names.add(inner.name)
-    return names
 
 
 def _class_around(node: ast.AST, parents: Mapping[ast.AST, ast.AST]) -> ast.ClassDef | None:

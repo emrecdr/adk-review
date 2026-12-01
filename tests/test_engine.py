@@ -1208,8 +1208,8 @@ class TestASuggestionKeepsItsFilePython:
     def test_a_review_offers_a_suggestion_only_where_its_code_keeps_the_file_python(
         self, cli, fake_provider, tmp_path: Path
     ) -> None:
-        """The command reads each Python file a finding's code stands in again from git, once the model calls are done,
-        and the report offers the code as a suggestion only where the file still parses with it."""
+        """The command reads each file a finding's code stands in again from git, once the model calls are done, and
+        the report offers the code as a suggestion only where it fits the file: a Python file still parses with it."""
         before = {"app.py": "class Exporter:\n    def export(self, rows):\n        return rows\n"}
         body = "        joined = ','.join(rows)\n        return joined\n"
         after = {"app.py": "class Exporter:\n    def export(self, rows):\n" + body}
@@ -1238,6 +1238,35 @@ class TestASuggestionKeepsItsFilePython:
         data = json.loads(report.read_text(encoding="utf-8"))
         said = {f["title"]: f["suggestable"] for f in data["findings"] + data["folded"]}
         assert said == {"keeps the body": True, "repeats the signature": False}, said
+
+    def test_only_the_files_the_change_holds_are_read_back_for_a_suggestion(
+        self, cli, fake_provider, tmp_path: Path, monkeypatch
+    ) -> None:
+        """Read by review, and reproduced: a dropped finding's file is the model's own words, and a 40 MB file the
+        change never touched, named there, was read back whole, though no suggestion stands outside the change."""
+        import importlib
+
+        git = importlib.import_module("adk_review.collect.git")
+        asked: list[set[str]] = []
+        real = git.texts_at_head
+        monkeypatch.setattr(
+            git, "texts_at_head", lambda resolved, paths: asked.append(set(paths)) or real(resolved, paths)
+        )
+        before = {"app.py": "def f(x):\n    return x\n", "other.py": "def g(y):\n    return y\n"}
+        repo = branched(tmp_path, before, {**before, "app.py": "def f(x):\n    return x + 1\n"})
+
+        def finding(file: str, quote: str) -> dict:
+            said = {"file": file, "severity": "major", "title": file, "evidence": quote, "why": "w."}
+            return {**said, "suggestion": "s.", "code": "    return 0"}
+
+        fake_provider.answers_when(
+            THE_GUIDELINES, {"findings": [finding("app.py", "    return x + 1"), finding("other.py", "    return y")]}
+        )
+        report = tmp_path / "r.json"
+        cli.main(
+            [str(repo), "--head", "change", "--base", "main", "--check", "guideline.correctness", "--json", str(report)]
+        )
+        assert asked == [{"app.py"}], asked
 
 
 class TestWhatTheBranchAlreadyHolds:

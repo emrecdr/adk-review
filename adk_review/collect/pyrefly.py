@@ -443,10 +443,11 @@ def _new(
     class among two that read alike, and the wrong line it carried was named on a kept line. What the base has left is
     charged first to the head's whose range meets a line the change added, where a moved line stands, then to its kept
     ones, and each beyond it is new. One on an added line is named where `charged` says so of its file and of it, a
-    call's, an attribute's or an override's in a file that reaches another the change touched, or a call's arguments
-    that do not fit another file's function: read by review, a branch that renamed a method and edited the call to it in
-    another file was approved by every rule; and named for any file, a defect within the one file `types` reads and
-    grades was named at major, and a new file's beside an unrelated change."""
+    call's, an attribute's or an override's in a file that reaches another the change touched, a call's arguments
+    that do not fit another file's function, or too many or too few for any function: read by review, a branch that
+    renamed a method and edited the call to it in another file was approved by every rule; and, before `charged` was
+    asked, every other kind on an added line was named for any file, a defect within the one file `types` reads and
+    grades at major among them, and a new file's beside an unrelated change."""
     held = Counter(key[:4] for key in before)
     left: defaultdict[tuple[str, str, str], list[Ranged]] = defaultdict(list)
     for key, ranged in now.items():

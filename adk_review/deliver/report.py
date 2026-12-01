@@ -1572,7 +1572,8 @@ def still_standing(previous: Earlier | None, evidence: Evidence) -> tuple[str, .
     if previous is None:
         return ()
     texts = {entry["path"]: text for entry in evidence.get("files", ()) if isinstance(text := entry.get("text"), str)}
-    return tuple(sorted(key for key, found in previous.findings.items() if _stands(found, texts)))
+    quoted = {path: _as_quoted(text) for path, text in texts.items()}  # once a file, not once a finding
+    return tuple(sorted(key for key, found in previous.findings.items() if _stands_in(found, quoted)))
 
 
 def _stands(found: dict, texts: Mapping[str, str]) -> bool:
@@ -1585,10 +1586,15 @@ def _stands(found: dict, texts: Mapping[str, str]) -> bool:
     the credential it hides: read by an outside audit, and reproduced, a quote holding `<!--`, a CI runner's command
     opener or a character no reader sees was counted fixed where its lines stood unchanged."""
     text = texts.get(str(found.get("file", "")))
+    return text is not None and _stands_in(found, {str(found.get("file", "")): _as_quoted(text)})
+
+
+def _stands_in(found: dict, quoted: Mapping[str, tuple[tuple[str, str], ...]]) -> bool:
+    """`_stands`, each file's lines already read as `_as_quoted` reads them."""
+    head = quoted.get(str(found.get("file", "")))
     quote = " ".join(str(found.get("evidence", "")).split())
-    if text is None or not quote:
+    if head is None or not quote:
         return False
-    head = _as_quoted(text)
     for at, (opening, _inside) in enumerate(head):
         joined, end = opening, at
         while len(joined) < len(quote) and end + 1 < len(head):
@@ -1599,11 +1605,10 @@ def _stands(found: dict, texts: Mapping[str, str]) -> bool:
     return False
 
 
-@functools.lru_cache(maxsize=64)
 def _as_quoted(text: str) -> tuple[tuple[str, str], ...]:
     """Each line of `text` that is not blank as `safe_line` writes it in a quote, its credentials aside: a character no
     reader sees a space, its spaces squashed, and each opener `inert` breaks broken; twice, as it reads opening a quote
-    and further in, where a `::` that opened its line no longer opens one. Read once a file, not once a finding."""
+    and further in, where a `::` that opened its line no longer opens one."""
     lines = []
     for line in text.splitlines():
         if squashed := " ".join(_CONTROL.sub(" ", line).split()):
@@ -2220,14 +2225,18 @@ def _fits(path: str, head: str, code: str, placed: Sequence[int]) -> bool:
 
 def _repeats(lines: Sequence[str], code: Sequence[str], placed: Sequence[int]) -> bool:
     """Whether `code` opens with the lines just above the lines `placed` of `lines`, or closes with those just below,
-    or opens with the first line of the block they stand in, its header: lines a suggestion leaves in place, read with
-    their spaces at either end aside. Measured on those 32: each of the 18 is one, and none of the 14 others."""
+    or opens with the first line of the block they stand in, its header: lines a suggestion leaves in place. Those
+    above and the header are read with their spaces at either end aside, as a model re-indents what it rewrites; those
+    below with their indentation, since a call's inner `)` above its outer one, or an `if`'s `return None` above the
+    function's own, ends a sound fix: read by review, and reproduced. Measured on those 32: each of the 18 is one, and
+    none of the 14 others."""
     said = [line.strip() for line in code]
     above = [line.strip() for line in lines[: placed[0] - 1]]
-    below = [line.strip() for line in lines[placed[-1] :]]
     if any(said[:count] == above[-count:] for count in range(1, min(len(said), len(above)) + 1)):
         return True
-    if any(said[-count:] == below[:count] for count in range(1, min(len(said), len(below)) + 1)):
+    ends = [line.rstrip() for line in code]
+    below = [line.rstrip() for line in lines[placed[-1] :]]
+    if any(ends[-count:] == below[:count] for count in range(1, min(len(ends), len(below)) + 1)):
         return True
     depth = _depth(lines[placed[0] - 1])
     header = next(

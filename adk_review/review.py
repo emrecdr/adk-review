@@ -1219,7 +1219,9 @@ def _reported(
     from .deliver.report import coded
 
     written = args.json or args.junit or keep
-    wanted = coded(outcome) if written else set()
+    # Only a file the change holds: a dropped finding's file is the model's words, and no suggestion stands elsewhere.
+    held = {entry["path"] for entry in (*evidence["files"], *evidence.get("unscanned", ()))}
+    wanted = coded(outcome) & held if written else set()
     heads = texts_at_head(evidence["preflight"], wanted) if wanted else {}
     data = (
         as_data(

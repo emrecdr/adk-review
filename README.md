@@ -1164,7 +1164,7 @@ by itself; a review whose profile names a guideline does.
   but without them as a guess that callers may break, and with them naming the caller and what it relied on; neither
   raised anything on a branch that kept its behaviour. A method's callers are followed where a line says the object's
   class: `self`, the class, or a local or a `self` attribute a type hint or a project class's call says the class of,
-  every assignment read. Measured live on Copilot over
+  every assignment read, never a loop's, a comprehension's or a lambda's own variable. Measured live on Copilot over
   four planted method changes, three runs each: with them the callers that break were named, and a required
   parameter added was found as the TypeError every caller meets, 3 of 3, where without them it read as an unused
   parameter, 3 of 3; a branch that kept the behaviour drew nothing either way, on both arms. They read too the first

@@ -2725,6 +2725,32 @@ class TestTheJsonReport:
             ("other.yml", False),
         ], said
 
+    def test_a_fix_that_ends_like_a_line_below_it_at_another_depth_is_offered(self) -> None:
+        """Read by review, and reproduced: lines below the quote were held to the code with their indentation stripped,
+        so a call's inner `)` above the outer one, and an early `return None` inside an `if` above the function's own,
+        read as written twice, and a sound fix lost its one-click button."""
+        from adk_review.core.findings import Finding
+        from adk_review.core.verdict import Outcome, Sourced
+
+        head = (
+            "def f(a, x):\n    total = build(\n        part(\n            a,\n        )\n    )\n"
+            "    if x:\n        return None\n    return None\n"
+        )
+
+        def at(lines: tuple[int, int], code: str) -> Sourced:
+            found = Finding(
+                file="a.py", line=lines[0], severity="major", title=code, evidence="e", suggestion="s", code=code
+            )
+            return Sourced("guideline.correctness", found, lines)
+
+        kept = [
+            at((3, 5), "        part(\n            a + 1,\n        )"),
+            at((8, 8), "        log(x)\n        return None"),
+        ]
+        files = [{"path": "a.py", "added_at": frozenset(range(1, 10))}]
+        data = as_json(Outcome(kept=kept), files, checks=("guideline.correctness",), heads={"a.py": head})
+        assert [f["suggestable"] for f in data["findings"]] == [True, True], data["findings"]
+
     def test_every_list_says_suggestable_alike_and_reads_each_file_a_findings_code_stands_in(self) -> None:
         """Read by an outside audit, and reproduced: the files read back for the check were a kept finding's alone, so
         a guideline's code folded under a rule's finding was never offered, and the findings a verifier judged were
