@@ -259,6 +259,27 @@ class TestTheBlastRadius:
         assert tree.one("pkg/llms/xyz/handler.py", 0, ("openai", "types")) is None
         assert tree.one("lib/tools/run/script.py", 0, ("office",)) is None
 
+    def test_library_code_in_a_packages_plain_folder_reads_no_file_that_alone_answers_anywhere(self) -> None:
+        """Read by an outside audit, and narrowed with codegraph's session as a golden case both resolvers hold: a
+        module in a folder with no `__init__.py`, inside a package, importing the installed `openai.types` was read as
+        importing a test's fixture, the one file of that name. The nearest folder above is still read, as a script in
+        such a folder may run with it on the path; a script outside any package still reaches the lone file. Measured
+        on six repositories and four libraries: no import edge lost."""
+        from adk_review.core.blast import index
+
+        tree = index(
+            [
+                "pkg/__init__.py",
+                "pkg/sub/client.py",
+                "scripts/run.py",
+                "tests/__init__.py",
+                "tests/fixtures/openai/types.py",
+            ]
+        )
+        assert tree.one("pkg/sub/client.py", 0, ("openai", "types")) is None
+        assert tree.absolute("pkg/sub/client.py", "openai", ["types"]) == set()
+        assert tree.one("scripts/run.py", 0, ("openai", "types")) == "tests/fixtures/openai/types.py"
+
     def test_a_test_reaches_a_submodule_it_imports_from_a_package_under_a_folder_above_it(self) -> None:
         """Found by cross-checking against codegraph: `from standards_audit import ledger` in a test, the package under
         a folder above it, was read as importing nothing: the rule read `standards_audit` alone, one part, where the

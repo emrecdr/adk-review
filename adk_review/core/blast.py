@@ -252,13 +252,18 @@ class _Tree:
         above it, which the script or a test's setup puts on the path, was read as importing nothing (ruview 326
         edges, adk 284), and a test importing what a project's own configuration puts on the path (adk 437), which
         the reviewer never reads. A single name is never looked for above: inside a package it is nearly always an
-        installed package's, as measured on LiteLLM."""
+        installed package's, as measured on LiteLLM. Nor is the one folder alone asked for a file with a package
+        above its folder, a test aside: read by an outside audit, and agreed with codegraph as a golden case, such a
+        module importing the installed `openai.types` was read as importing a test's fixture. Measured on six
+        repositories and four libraries: no edge lost."""
         folder = PurePosixPath(importer).parent
         if len(parts) < 2 or (folder in self.packages and not is_test(importer)):
             return None
         for parent in (folder, *folder.parents):
             if self.exactly((*parent.parts, *parts)):
                 return parent.parts
+        if not is_test(importer) and any(parent in self.packages for parent in folder.parents):
+            return None  # library code inside a package: an absolute name starts at a root
         alone = self.tails.get(parts, set())
         if len(alone) == 1:
             whole = _module(next(iter(alone)))
