@@ -8,9 +8,11 @@ from __future__ import annotations
 import ast
 import functools
 import re
+import weakref
 from collections import defaultdict
 from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from pathlib import PurePosixPath
+from typing import Literal
 
 from ..core.blast import PASSED_ON, Blast, blast_radius, is_test, parse
 from ..core.evidence import Entry, Failure, entry
@@ -827,15 +829,17 @@ def _class_around(node: ast.AST, parents: Mapping[ast.AST, ast.AST]) -> ast.Clas
 def _method(
     tree: Tree, classes: list[tuple[str, ast.ClassDef]], name: str, bound: Callable[[str], Mapping]
 ) -> tuple[str, ast.FunctionDef | ast.AsyncFunctionDef, str] | None:
-    """Method `name` as the first of `classes`, each by its file, that defines it does, then their parents',
-    `PASSED_ON` levels up, with the class's name."""
+    """Method `name` as the first of `classes`, each by its file, that holds it defines it, then their parents', every
+    level up, with the class's name; None where the first to hold the name holds no method by it, as `_member` reads
+    a class. Each class is read once, so a cycle of bases ends. Read by cross-checking against codegraph's `lookup`
+    and CPython, and agreed as golden cases: a class variable, a staticmethod or an attribute a method sets hid nothing,
+    so a call on the class read as one into its base's method, and a method six levels up was not found."""
     level, read = classes, {(file, cls.lineno) for file, cls in classes}
-    for _ in range(PASSED_ON + 1):
+    while level:
         upper: list[tuple[str, ast.ClassDef]] = []
         for file, cls in level:
-            for node in cls.body:
-                if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef) and node.name == name:
-                    return file, node, cls.name
+            if (member := _member(cls, name)) is not None:
+                return (file, member, cls.name) if member is not False else None
             # Each base named once, and each class read once: read by review, `class A(A, A, ...)` multiplied them.
             for base in dict.fromkeys(_dotted(base) for base in cls.bases):
                 where, parent = _resolved(tree, file, base, bound) or ("", None)
@@ -844,6 +848,92 @@ def _method(
                     upper.append((where, parent))
         level = upper
     return None
+
+
+#: Each class's members, as `_members` reads them, kept while its syntax tree lives: read again for each call, the
+#: member lookup took litellm's 35,000 calls from 12.7 s to 82.8 s.
+_MEMBERS: weakref.WeakKeyDictionary[
+    ast.ClassDef, dict[str, ast.FunctionDef | ast.AsyncFunctionDef | Literal[False]]
+] = weakref.WeakKeyDictionary()
+
+
+def _member(cls: ast.ClassDef, name: str) -> ast.FunctionDef | ast.AsyncFunctionDef | Literal[False] | None:
+    """The method `name` as `cls` defines it; False where the class binds the name as no function, which hides a
+    base's method from an object; None where the class holds no such name. Read by cross-checking against codegraph
+    and CPython, and agreed as golden cases: a class variable, a staticmethod or an attribute a method sets hid nothing,
+    and a method under an `if` in the class body was not found."""
+    if (held := _MEMBERS.get(cls)) is None:
+        held = _MEMBERS[cls] = _members(cls)
+    return held.get(name)
+
+
+def _members(cls: ast.ClassDef) -> dict[str, ast.FunctionDef | ast.AsyncFunctionDef | Literal[False]]:
+    """Each name `cls` binds, by the last of its body's statements to bind it, as Python runs them, one under an `if`,
+    a `try`, a `with`, a loop or a `match` among them: the function, or False for any other binding; and False for a
+    name a method sets on `self`, which an object holds over its class's method."""
+    held: dict[str, ast.FunctionDef | ast.AsyncFunctionDef | Literal[False]] = {}
+    statements = list(_class_statements(cls))
+    for node in statements:
+        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
+            held[node.name] = node
+        for name in _names_bound(node):
+            held[name] = False
+    for name in _set_on_self(statements):
+        held[name] = False
+    return held
+
+
+def _names_bound(node: ast.stmt) -> Iterator[str]:
+    """The names a statement binds as no function: a class's, and each name an assignment stores."""
+    if isinstance(node, ast.ClassDef):
+        yield node.name
+    for target in _targets(node):
+        yield from (
+            bound.id for bound in ast.walk(target) if isinstance(bound, ast.Name) and isinstance(bound.ctx, ast.Store)
+        )
+
+
+def _set_on_self(statements: Sequence[ast.stmt]) -> Iterator[str]:
+    """Each name a method of `statements` sets on `self`: `self.run = ...`."""
+    for method in statements:
+        if isinstance(method, ast.FunctionDef | ast.AsyncFunctionDef):
+            for node in ast.walk(method):
+                for target in _targets(node):
+                    if (
+                        isinstance(target, ast.Attribute)
+                        and isinstance(target.value, ast.Name)
+                        and target.value.id == "self"
+                    ):
+                        yield target.attr
+
+
+def _targets(node: ast.AST) -> list[ast.expr]:
+    """What an assignment binds, as written: none for any other node."""
+    if isinstance(node, ast.Assign):
+        return node.targets
+    return [node.target] if isinstance(node, ast.AnnAssign | ast.AugAssign) else []
+
+
+def _class_statements(cls: ast.ClassDef) -> Iterator[ast.stmt]:
+    """The statements of a class body in the order Python runs them, those of a block inside it too, never a nested
+    function's or class's."""
+    waiting: list[Iterator[ast.stmt]] = [iter(cls.body)]
+    while waiting:
+        if (node := next(waiting[-1], None)) is None:
+            waiting.pop()
+            continue
+        yield node
+        blocks: list[list[ast.stmt]] = []
+        if isinstance(node, ast.If | ast.For | ast.AsyncFor | ast.While):
+            blocks = [node.body, node.orelse]
+        elif isinstance(node, ast.With | ast.AsyncWith):
+            blocks = [node.body]
+        elif isinstance(node, ast.Try | ast.TryStar):
+            blocks = [node.body, *(handler.body for handler in node.handlers), node.orelse, node.finalbody]
+        elif isinstance(node, ast.Match):
+            blocks = [case.body for case in node.cases]
+        if blocks:
+            waiting.append(iter([statement for block in blocks for statement in block]))
 
 
 def _resolved(tree: Tree, path: str, name: str, bound: Callable[[str], Mapping]) -> _Defined | None:
@@ -862,8 +952,9 @@ def _resolved(tree: Tree, path: str, name: str, bound: Callable[[str], Mapping])
 
 
 def _top_level(tree: Tree, target: tuple[str, str], bound: Callable[[str], Mapping]) -> _Defined | None:
-    """What `target`'s file defines at its top under its name, followed `PASSED_ON` files deep where it only passes
-    the name on, as `callers` follows it."""
+    """What `target`'s file defines at its top under its name, the last definition, as Python binds it, followed
+    `PASSED_ON` files deep where it only passes the name on, as `callers` follows it. Read by cross-checking against
+    codegraph and CPython: of a class defined twice, the first answered."""
     for _ in range(PASSED_ON + 1):
         try:
             module = tree.module(target[0])
@@ -871,7 +962,7 @@ def _top_level(tree: Tree, target: tuple[str, str], bound: Callable[[str], Mappi
             return None
         if not isinstance(module, ast.Module):
             return None
-        for node in module.body:
+        for node in reversed(module.body):
             if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef) and node.name == target[1]:
                 return target[0], node
         passed = bound(target[0]).get(target[1])

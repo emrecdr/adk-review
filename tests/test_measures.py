@@ -1164,6 +1164,68 @@ class TestCallsIntoAChangedMethod:
         assert callers.count("sender.send(to)") == 2, callers
 
 
+class TestWhereAMemberIsDefined:
+    """Where a class's member is defined, as `_method` answers for the callers and callees shown: as Python finds it on
+    an object, each case run as real modules and agreed with codegraph's session as golden cases both tools hold. A
+    diamond answers the first base's, as Python's order picks it; a base outside the repository answers nothing."""
+
+    BASE = "class A:\n    def run(self):\n        return 1\n\n\n"
+    CASES = (
+        ("a class variable hides a base's method", BASE + "class B(A):\n    run = None\n", "B", None),
+        (
+            "a staticmethod hides a base's method",
+            "def helper():\n    return 2\n\n\n" + BASE + "class B(A):\n    run = staticmethod(helper)\n",
+            "B",
+            None,
+        ),
+        (
+            "an attribute a method sets hides a base's method",
+            BASE + "class B(A):\n    def __init__(self):\n        self.run = len\n",
+            "B",
+            None,
+        ),
+        (
+            "a method six levels up",
+            BASE + "".join(f"class B{i}({'A' if i == 1 else f'B{i - 1}'}):\n    pass\n\n\n" for i in range(1, 7)),
+            "B6",
+            "A.run",
+        ),
+        (
+            "a method under an if in the class body",
+            "import sys\n\n\nclass A:\n    if sys.version_info >= (3, 0):\n"
+            "        def run(self):\n            return 1\n",
+            "A",
+            "A.run",
+        ),
+        (
+            "a class defined twice, the second without the method",
+            BASE + "class A:\n    def go(self):\n        return 2\n",
+            "A",
+            None,
+        ),
+        ("an own method beside a base's", BASE + "class B(A):\n    def run(self):\n        return 2\n", "B", "B.run"),
+    )
+
+    @pytest.mark.parametrize(("case", "text", "cls", "expected"), CASES, ids=[case[0] for case in CASES])
+    def test_a_member_is_found_where_python_finds_it(
+        self, case: str, text: str, cls: str, expected: str | None
+    ) -> None:
+        """Read by cross-checking against codegraph's `lookup` and CPython: a class variable, a staticmethod or an
+        attribute a method sets hid nothing, so a call on the class read as a call into its base's method; a method
+        six levels up, or under an `if` in the class body, was not found; and of a class defined twice, the first
+        answered, where Python binds the second."""
+        import ast
+
+        from adk_review.collect import change
+        from adk_review.core.rules import Tree
+
+        tree = Tree(["m.py"], {"m.py": text})
+        found = change._top_level(tree, ("m.py", cls), change._bound(tree))
+        assert found is not None and isinstance(found[1], ast.ClassDef)
+        method = change._method(tree, [found], "run", change._bound(tree))
+        assert (f"{method[2]}.{method[1].name}" if method else None) == expected, case
+
+
 class TestTheHealthOfAWholeProject:
     """Under `--all` the files are the project, and the report measures it by code alone: what was read, the source
     and the tests apart, the source's function lines by McCabe complexity, and what each rule found. Numbers, never a
