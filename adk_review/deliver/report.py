@@ -22,7 +22,7 @@ from ..core.findings import RANK, Checked, Finding, at_or_above
 from ..core.health import Health, found_by_rule, grade
 from ..core.paths import in_scope, no_such_path
 from ..core.profiles import guideline_id, rule_id
-from ..core.rules import PYTHON_SUFFIXES
+from ..core.rules import is_python_text
 from ..core.secrets import holds_private_key, scrub
 from ..core.text import CUT_MARK, EVIDENCE_MAX_CHARS, REASON_MAX_CHARS, backticks, cut_at, short_ref, squash
 from ..core.verdict import DELETED_QUOTED, Outcome, Sourced, at_bar, without_fences
@@ -1581,20 +1581,35 @@ def _stands(found: dict, texts: Mapping[str, str]) -> bool:
     Asked by the owner, and reproduced: a finding no check reported again was counted fixed though its lines stood
     unchanged, as a guideline that passes over a finding leaves them. A quote the head cannot hold whole, a line the
     change deleted, a credential redacted, one cut, a linter's roll-up of codes, never stands, and is counted as before;
-    nor does part of a line, `x = 1` in `max = 10`."""
+    nor does part of a line, `x = 1` in `max = 10`. The head's lines are read as the report writes a quote, but for
+    the credential it hides: read by an outside audit, and reproduced, a quote holding `<!--`, a CI runner's command
+    opener or a character no reader sees was counted fixed where its lines stood unchanged."""
     text = texts.get(str(found.get("file", "")))
     quote = " ".join(str(found.get("evidence", "")).split())
     if text is None or not quote:
         return False
-    head = [squashed for line in text.splitlines() if (squashed := " ".join(line.split()))]
-    for at, line in enumerate(head):
-        joined, end = line, at
+    head = _as_quoted(text)
+    for at, (opening, _inside) in enumerate(head):
+        joined, end = opening, at
         while len(joined) < len(quote) and end + 1 < len(head):
             end += 1
-            joined = f"{joined} {head[end]}"
+            joined = f"{joined} {head[end][1]}"
         if joined == quote:
             return True
     return False
+
+
+@functools.lru_cache(maxsize=64)
+def _as_quoted(text: str) -> tuple[tuple[str, str], ...]:
+    """Each line of `text` that is not blank as `safe_line` writes it in a quote, its credentials aside: a character no
+    reader sees a space, its spaces squashed, and each opener `inert` breaks broken; twice, as it reads opening a quote
+    and further in, where a `::` that opened its line no longer opens one. Read once a file, not once a finding."""
+    lines = []
+    for line in text.splitlines():
+        if squashed := " ".join(_CONTROL.sub(" ", line).split()):
+            inside = _RUNNER_COMMAND.sub(r"\g<0> ", squashed).replace("<!--", "<! --")
+            lines.append((_LINE_COMMAND.sub(r"\1: :", inside), inside))
+    return tuple(lines)
 
 
 def _spent(usage: dict) -> str:
@@ -2176,39 +2191,83 @@ def _suggestable(
     a credential stood, a space where a character no reader sees did, a broken opener where a pipeline's command
     began, and its cut where it ran long, and each was applied as written. `shown` is the code as the JSON holds it:
     where it is the model's own, it is what the model wrote with its fence and its lines' trailing spaces gone.
-    Given `heads`, each file's text at the head, a Python file's code must also keep it Python once in place."""
+    Given `heads`, each file's text at the head, the code must also fit the file once in place, as `_fits` says, and a
+    file whose text was not read back is offered none."""
     code = item.finding.code
     if not shown or CUT_MARK in code or item.deleted or item.done:
         return False
     written = "\n".join(line.rstrip() for line in _unwrapped(code).splitlines()).strip("\n")
     if not (placed and all(line in added for line in placed) and shown == written):
         return False
-    return heads is None or _keeps_python(item.finding.file, heads.get(item.finding.file), written, placed)
-
-
-def _keeps_python(path: str, head: str | None, code: str, placed: Sequence[int]) -> bool:
-    """Whether `code`, put in place of the lines `placed` stands on, leaves the file at the head one Python parses; a
-    file that is no Python file is never asked, and a Python file whose text was not read back is offered no
-    suggestion. Measured on 41 suggestions three live measurements kept: 9 broke their file once applied, the model
-    having rewritten the line above its quote too, a function's first line among them."""
-    if not path.endswith(PYTHON_SUFFIXES):
+    if heads is None:
         return True
-    if head is None:
-        return False
+    head = heads.get(item.finding.file)
+    return head is not None and _fits(item.finding.file, head, written, placed)
+
+
+def _fits(path: str, head: str, code: str, placed: Sequence[int]) -> bool:
+    """Whether `code`, put in place of the lines `placed` stands on in `head`, writes no line twice that it leaves
+    beside it, and leaves a file Python runs one Python parses. Measured on the 41 suggestions three live measurements
+    kept: 9 broke their file once applied, and of the 32 it still parsed with, 18 began with lines above their quote, a
+    function's first line and its docstring most often, which applying wrote twice, as a second definition or one
+    nested in the first. Each of the 27 rewrote more than the lines it stood on."""
     lines = head.split("\n")
-    return parse("\n".join([*lines[: placed[0] - 1], *code.split("\n"), *lines[placed[-1] :]])) is not None
+    if placed[-1] > len(lines) or _repeats(lines, code.split("\n"), placed):  # the file holds no such line: none fits
+        return False
+    spliced = "\n".join([*lines[: placed[0] - 1], code, *lines[placed[-1] :]])
+    return not is_python_text(path, head) or parse(spliced) is not None
+
+
+def _repeats(lines: Sequence[str], code: Sequence[str], placed: Sequence[int]) -> bool:
+    """Whether `code` opens with the lines just above the lines `placed` of `lines`, or closes with those just below,
+    or opens with the first line of the block they stand in, its header: lines a suggestion leaves in place, read with
+    their spaces at either end aside. Measured on those 32: each of the 18 is one, and none of the 14 others."""
+    said = [line.strip() for line in code]
+    above = [line.strip() for line in lines[: placed[0] - 1]]
+    below = [line.strip() for line in lines[placed[-1] :]]
+    if any(said[:count] == above[-count:] for count in range(1, min(len(said), len(above)) + 1)):
+        return True
+    if any(said[-count:] == below[:count] for count in range(1, min(len(said), len(below)) + 1)):
+        return True
+    depth = _depth(lines[placed[0] - 1])
+    header = next(
+        (line.strip() for line in reversed(lines[: placed[0] - 1]) if line.strip() and _depth(line) < depth), None
+    )
+    return said[0] == header
+
+
+def _depth(line: str) -> int:
+    """How far `line` is indented, a tab or a space one each."""
+    return len(line) - len(line.lstrip())
 
 
 def _reasoned(
-    judged: Sequence[tuple[Sourced, str]], added: Mapping[str, frozenset[int]], named: Mapping[int, str]
+    judged: Sequence[tuple[Sourced, str]],
+    added: Mapping[str, frozenset[int]],
+    named: Mapping[int, str],
+    heads: Mapping[str, str] | None = None,
 ) -> list[dict]:
     """Findings a verifier judged, as data, each beside the reason it gave and with the identity `named` gives it:
     read by review, a refuted one's restarted at the first occurrence, where `--previous` counts it on from the kept
     ones."""
     return [
-        {**_found(item, added, named.get(id(item), "")), "reason": safe_line(why, REASON_MAX_CHARS)}
+        {**_found(item, added, named.get(id(item), ""), heads), "reason": safe_line(why, REASON_MAX_CHARS)}
         for item, why in judged
     ]
+
+
+def coded(outcome: Outcome) -> set[str]:
+    """Each file a finding's corrected code stands in, of every list the JSON report writes: what `as_data` is given
+    back from the head, so each says `suggestable` alike. Read by an outside audit, and reproduced: read for the kept
+    findings alone, a guideline's code folded under a rule's finding was never offered, and the same finding was
+    offered under `unverified` and not under `findings`."""
+    judged = (item for item, _why in (*outcome.refuted, *outcome.unverified, *outcome.disputed))
+    folded = (item for item, _into in outcome.folded)
+    return {
+        item.finding.file
+        for item in (*outcome.kept, *outcome.old, *outcome.dropped, *folded, *judged)
+        if item.finding.code
+    }
 
 
 def as_data(
@@ -2287,10 +2346,10 @@ def as_data(
         "dropped": [_found(item, added, heads=heads) for item in outcome.dropped],
         "dropped_at_fail_on": at_bar(outcome.dropped, fail_on),
         "verified": outcome.verified,
-        "refuted": _reasoned(outcome.refuted, added, named),
+        "refuted": _reasoned(outcome.refuted, added, named, heads),
         "refuted_at_fail_on": at_bar([item for item, _why in outcome.refuted], fail_on),
-        "unverified": _reasoned(outcome.unverified, added, named),
-        "disputed": _reasoned(outcome.disputed, added, named),
+        "unverified": _reasoned(outcome.unverified, added, named, heads),
+        "disputed": _reasoned(outcome.disputed, added, named, heads),
         "secrets_redacted": outcome.redacted,
         "usage": usage,
         "seconds": dict(seconds or {}),  # how long each agent took, by the id the report uses: timing, never a verdict

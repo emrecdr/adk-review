@@ -1142,7 +1142,7 @@ def _no_text(diff: str) -> bool:
 def texts_at_head(resolved: dict, paths: Collection[str]) -> dict[str, str]:
     """Each of `paths` as the head holds it, in one batch, for what a report checks once the model calls are done: the
     head's texts are let go before them. A path the head does not hold as a plain file, a blob git does not give back,
-    or a failed read is left out, never guessed: the report offers no suggestion on a Python file it was not given."""
+    or a failed read is left out, never guessed: the report offers no suggestion on a file it was not given."""
     try:
         listing = head_listing(resolved)
         blobs = {path: sha for path, sha, _size in _plain(listing or [])}

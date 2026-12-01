@@ -1213,13 +1213,14 @@ def _reported(
         if args.comment or keep
         else ""
     )
-    # The head's texts were let go before the model calls: read back only the Python files a finding's code stands in,
-    # so the report offers a suggestion only where its code keeps the file Python.
+    # The head's texts were let go before the model calls: read back only the files a finding's code stands in, so the
+    # report offers a suggestion only where its code fits its file.
     from .collect.git import texts_at_head
+    from .deliver.report import coded
 
     written = args.json or args.junit or keep
-    coded = {item.finding.file for item in outcome.kept if item.finding.code} if written else set()
-    heads = texts_at_head(evidence["preflight"], coded) if coded else {}
+    wanted = coded(outcome) if written else set()
+    heads = texts_at_head(evidence["preflight"], wanted) if wanted else {}
     data = (
         as_data(
             evidence,

@@ -1420,6 +1420,20 @@ class TestThePreviousReportAndTheHandoff:
         assert not _stands({"file": "a.py", "evidence": "x = 1"}, texts)
         assert not _stands({"file": "a.py", "evidence": "def g():"}, texts)
 
+    def test_a_quote_the_report_made_safe_still_stands_where_its_lines_do(self) -> None:
+        """Read by an outside audit, and reproduced: the report breaks an HTML comment's opener, a CI runner's command
+        opener and a character no reader sees in every quote it writes, and the head's lines were never read the same
+        way, so a quote holding one was counted fixed where its lines stood unchanged. A credential the report hid
+        still never stands: a key rotated on that line would read as the same."""
+        from adk_review.deliver.report import _stands, safe_line
+
+        lines = ["<!-- keep this -->", "::error::boom", "k = '##vso[task.setvariable]'", "a\u200bb = 2"]
+        texts = {"a.md": "x = 1\n" + "\n".join(lines) + "\n"}
+        assert [_stands({"file": "a.md", "evidence": safe_line(line)}, texts) for line in lines] == [True] * 4
+        assert _stands({"file": "a.md", "evidence": safe_line("::error::boom\nk = '##vso[task.setvariable]'")}, texts)
+        key = "k = 'AKIA" + "IOSFODNN7EXAMPLE'"  # joined here: no line of this file holds a key's shape
+        assert not _stands({"file": "a.py", "evidence": safe_line(key)}, {"a.py": key + "\n"})
+
     def test_a_previous_reports_unchanged_findings_are_still_open_to_the_next(self, tmp_path: Path) -> None:
         """Read by an outside audit: a third round read the second's findings alone, so one the second listed as not
         found again, its code unchanged, was new when found again, and forgotten when not. It is still open to the
@@ -2670,6 +2684,74 @@ class TestTheJsonReport:
         data = as_json(Outcome(kept=kept), files, checks=("guideline.correctness",), heads={"a.py": head})
         said = {(f["file"], f["code"].count("def")): f["suggestable"] for f in data["findings"]}
         assert said == {("a.py", 0): True, ("a.py", 1): False, ("b.py", 0): False}, said
+
+    def test_a_suggestion_that_repeats_a_line_it_leaves_beside_it_is_offered_none(self) -> None:
+        """Measured on the 41 suggestions three live measurements kept: of the 32 the file still parsed with, 18 began
+        with lines above their quote, a function's first line and its docstring most often, so applying one wrote them
+        twice, as a second definition or one nested in the first. A suggestion replaces the lines it stands on alone:
+        its code may repeat no line just above or below them, nor open with the first line of the block they stand
+        in, in any file. A file the report was not given back is offered none."""
+        from adk_review.core.findings import Finding
+        from adk_review.core.verdict import Outcome, Sourced
+
+        head = 'def greet(uid):\n    """A greeting."""\n    user = charge(uid)\n    return user["name"]\n'
+        steps = "jobs:\n  test:\n    steps:\n      - run: make\n"
+
+        def at(line: int, code: str, file: str = "a.py") -> Sourced:
+            found = Finding(file=file, line=line, severity="major", title=code, evidence="e", suggestion="s", code=code)
+            return Sourced("guideline.correctness", found, (line, line))
+
+        kept = [
+            at(4, '    return user["name"] if user else ""'),
+            at(4, '    user = charge(uid)\n    return user["name"] if user else ""'),
+            at(4, 'def greet(uid):\n    return charge(uid)["name"]'),
+            at(3, '    user = charge(uid) or {}\n    return user["name"]'),
+            at(4, "      - run: make test", "ci.yml"),
+            at(4, "    steps:\n      - run: make test", "ci.yml"),
+            at(4, "      - run: make test", "other.yml"),
+        ]
+        files = [{"path": path, "added_at": frozenset({3, 4})} for path in ("a.py", "ci.yml", "other.yml")]
+        data = as_json(
+            Outcome(kept=kept), files, checks=("guideline.correctness",), heads={"a.py": head, "ci.yml": steps}
+        )
+        said = [(f["file"], f["suggestable"]) for f in data["findings"]]
+        assert said == [
+            ("a.py", True),
+            ("a.py", False),
+            ("a.py", False),
+            ("a.py", False),
+            ("ci.yml", True),
+            ("ci.yml", False),
+            ("other.yml", False),
+        ], said
+
+    def test_every_list_says_suggestable_alike_and_reads_each_file_a_findings_code_stands_in(self) -> None:
+        """Read by an outside audit, and reproduced: the files read back for the check were a kept finding's alone, so
+        a guideline's code folded under a rule's finding was never offered, and the findings a verifier judged were
+        held to no file, so the same finding was suggestable under `unverified` and not under `findings`. A script
+        Python runs by its first line is held to Python's parse as a `.py` file is."""
+        from adk_review.core.findings import Finding
+        from adk_review.core.verdict import Outcome, Sourced
+        from adk_review.deliver.report import coded
+
+        head = "def f(x):\n    return x\n"
+
+        def at(code: str, file: str = "a.py", source: str = "guideline.correctness") -> Sourced:
+            found = Finding(file=file, line=2, severity="major", title=code, evidence="e", suggestion="s", code=code)
+            return Sourced(source, found, (2, 2))
+
+        broken, folded, lead = at("    return x +"), at("    return x or 0", "b.py"), at("", "b.py", "rule.lint")
+        script = at("    if x return 1", "run")
+        outcome = Outcome(
+            kept=[broken, lead, script], folded=[(folded, lead)], unverified=[(broken, "unsure")], refuted=[]
+        )
+        assert coded(outcome) == {"a.py", "b.py", "run"}
+        files = [{"path": path, "added_at": frozenset({2})} for path in ("a.py", "b.py", "run")]
+        heads = {"a.py": head, "b.py": head, "run": "#!/usr/bin/env python3\n    return x\n"}
+        data = as_json(outcome, files, checks=("guideline.correctness",), heads=heads)
+        assert [f["suggestable"] for f in data["unverified"]] == [False]
+        assert [f["suggestable"] for f in data["folded"]] == [True]
+        assert {f["file"]: f["suggestable"] for f in data["findings"] if f["code"]} == {"a.py": False, "run": False}
 
     def test_a_real_review_says_which_findings_stand_on_an_added_line(self, cli, demo_repo, tmp_path) -> None:
         """Measured: the checks node let go of each file's added lines before the JSON read them, so no finding of a

@@ -176,8 +176,9 @@ editor `Ctrl+X` is always its own cut.
 The draft is the finding's own words: its severity and title, its reason, what to change, and its corrected code.
 Edit it as you like: you are its author. Where the review's report calls the code `suggestable`, it is a `suggestion`
 block, which the pull request's author applies with one click. The report says so only where every line the finding
-stands on is one the change added, its quote holds no deleted line, and the code is the model's own, with nothing
-cut, hidden or changed by the report. Any other code is shown and cannot be applied. The editor shows the lines your
+stands on is one the change added, its quote holds no deleted line, the code is the model's own, with nothing
+cut, hidden or changed by the report, and it fits the file: it repeats no line it leaves beside it, and a Python file
+still parses with it in place. Any other code is shown and cannot be applied. The editor shows the lines your
 comment stands on, which a suggestion replaces: check that it fits, or delete the block. The last line names the
 tool, the check and the finding. Keep it: it finds the comment again. A comment with the same words is found too, so
 a finding is not posted twice, by you or by a teammate. A report written before this field was added drafts no
