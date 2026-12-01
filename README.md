@@ -1163,13 +1163,15 @@ by itself; a review whose profile names a guideline does.
   planted side effects, each a behaviour change a caller relied on: both arms raised each one with or without the calls,
   but without them as a guess that callers may break, and with them naming the caller and what it relied on; neither
   raised anything on a branch that kept its behaviour. A method's callers are followed where a line says the object's
-  class: `self`, the class, a local or a `self` attribute a project class's call made. Measured live on Copilot over
+  class: `self`, the class, or a local or a `self` attribute a type hint or a project class's call says the class of,
+  every assignment read. Measured live on Copilot over
   four planted method changes, three runs each: with them the callers that break were named, and a required
   parameter added was found as the TypeError every caller meets, 3 of 3, where without them it read as an unused
   parameter, 3 of 3; a branch that kept the behaviour drew nothing either way, on both arms. They read too the first
   twenty lines of each project function,
-  class or parent method an added line calls or overrides, eight at most, unless the diff shows its signature: the
-  contract a call relies on, followed through an import, its own module or `self`. Measured live on Copilot over five
+  class or parent method an added line calls or overrides, eight at most, unless the diff shows each of those lines:
+  the contract a call relies on, followed through an import, its own module, or an object whose class a line says, as
+  a method's callers are. Measured live on Copilot over five
   planted misuses, each of a helper's contract no diff showed, and a branch using the same helpers correctly, three runs
   each: the correctness guideline named 12 of 15 with them and 3 without, the one it guessed, and the correct branch
   drew no finding with them and three false majors without; neither side named a parent's return contract an override

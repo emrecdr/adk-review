@@ -354,7 +354,8 @@ def callers_of(tree: Tree | None, files: list[Entry]) -> str:
     arms over five branches, each a behaviour change an unchanged caller relied on: the correctness guideline raised
     each with or without the calls, without them as a guess that callers may break, with them naming the caller and
     what it relied on. A call is followed through an import as `Tree.imports` binds it, and on where a file only passes
-    the name on, as a package's `__init__.py` does; one through a method or an object is not."""
+    the name on, as a package's `__init__.py` does, and into a method through an object whose class a line says, as
+    `_method_calls` reads it."""
     if tree is None or not (touched := _touched(tree, files)):
         return ""
     sites = _sites(tree, touched, {item["path"]: item["added_at"] for item in files})
@@ -425,15 +426,15 @@ def _method_calls(
     tree: Tree, path: str, module: ast.Module, touched: set[tuple[str, str]], bound: Callable[[str], Mapping]
 ) -> Iterator[tuple[tuple[str, str], tuple[int, int]]]:
     """Each call in `module` into a touched method, by the method and the call's first and last lines, where the
-    object's class is known without running anything: `self` or `cls` through the class around the call and its
-    parents, the class itself, `Class(...)`, a local a project class's call made in the same function, or a `self`
-    attribute one made in the class. Measured over 150 recent commits of three repositories: methods were 49% to 65%
-    of the functions a change touched, and none of their callers was shown. Measured live on Copilot over four planted
-    method changes a caller left alone relied on and one that kept the behaviour, three runs each: with the calls the
-    correctness guideline named the callers that break, `pay()` and `Store.sell()`, where without them it guessed that
-    callers may break, and a required parameter added was found as the TypeError every caller meets, 3 of 3, where
-    without them it was read as an unused parameter, 3 of 3; the branch that kept the behaviour drew no finding either
-    way, on Copilot and on Gemini. A call on anything else is never guessed by its name."""
+    object's class is known without running anything: `self` or `cls` through the class around the call and its parents,
+    the class itself, `Class(...)`, a local or a `self` attribute a type hint names the class of, or a project class's
+    call made, as `_classes_of` reads them. Measured over 150 recent commits of three repositories: methods were 49% to
+    65% of the functions a change touched, and none of their callers was shown. Measured live on Copilot over four
+    planted method changes a caller left alone relied on and one that kept the behaviour, three runs each: with the
+    calls the correctness guideline named the callers that break, `pay()` and `Store.sell()`, where without them it
+    guessed that callers may break, and a required parameter added was found as the TypeError every caller meets, 3 of
+    3, where without them it was read as an unused parameter, 3 of 3; the branch that kept the behaviour drew no finding
+    either way, on Copilot and on Gemini. A call on anything else is never guessed by its name."""
     names = {function.rpartition(".")[2] for _owner, function in touched if "." in function}
     calls = [
         node
@@ -443,10 +444,10 @@ def _method_calls(
     ]
     if not calls:
         return
-    parents = {child: node for node in ast.walk(module) for child in ast.iter_child_nodes(node)}
+    scopes = _Scopes(module)
     for node in calls:
         assert isinstance(node.func, ast.Attribute)
-        for file, cls in _classes_of(tree, path, node.func.value, parents, bound):
+        for file, cls in _classes_of(tree, path, node.func.value, scopes, bound):
             if found := _method(tree, [(file, cls)], node.func.attr, bound):
                 if (key := (found[0], f"{found[2]}.{node.func.attr}")) in touched:
                     yield key, (node.lineno, node.end_lineno or node.lineno)
@@ -454,34 +455,109 @@ def _method_calls(
 
 
 def _classes_of(
-    tree: Tree, path: str, value: ast.expr, parents: Mapping[ast.AST, ast.AST], bound: Callable[[str], Mapping]
+    tree: Tree, path: str, value: ast.expr, scopes: _Scopes, bound: Callable[[str], Mapping]
 ) -> list[tuple[str, ast.ClassDef]]:
-    """The project class an object is of, where a line says it: none where nothing does."""
+    """The project classes an object is of, where a line says it: `self` or `cls`, the class itself, `Class(...)`, a
+    name's or a `self` attribute's type hint, and what a project class's call assigned to it, every assignment read;
+    none where nothing does. Read by an outside audit, and reproduced: of seven calls on an object a line typed, one
+    was followed, the last assignment alone read, so a later `= None` hid the class. Counted over six repositories:
+    hints and every assignment resolve 782 calls on an object to a project's method beside the 2,187 resolved before,
+    12 of 12 sampled right."""
     if isinstance(value, ast.Name) and value.id in ("self", "cls"):
-        return [(path, cls)] if (cls := _class_around(value, parents)) else []
+        return [(path, cls)] if (cls := _class_around(value, scopes.parents)) else []
     if isinstance(value, ast.Call):
-        return _project_class(tree, path, _dotted(value.func), bound)
-    if isinstance(value, ast.Name):
-        if classes := _project_class(tree, path, value.id, bound):
-            return classes
-        made = _made_in(
-            _scope_of(value, parents), lambda target: isinstance(target, ast.Name) and target.id == value.id
+        key: tuple[ast.AST | None, str] = (None, _dotted(value.func))
+    elif isinstance(value, ast.Name):
+        key = (_scope_of(value, scopes.parents), value.id)
+    elif isinstance(value, ast.Attribute) and isinstance(value.value, ast.Name) and value.value.id == "self":
+        if (cls := _class_around(value, scopes.parents)) is None:
+            return []
+        key = (cls, value.attr)
+    else:
+        return []
+    if (found := scopes.classes.get(key)) is None:
+        scope, name = key
+        said = (
+            [name]
+            if scope is None
+            else scopes.of_self(scope, name)
+            if isinstance(scope, ast.ClassDef)
+            else [name, *scopes.of_name(scope, name)]
         )
-        return _project_class(tree, path, made, bound)
-    if isinstance(value, ast.Attribute) and isinstance(value.value, ast.Name) and value.value.id == "self":
-        cls = _class_around(value, parents)
-        attribute = value.attr
+        # Only a name an import binds, or the module defines at its top, can name a project class: measured, looked up
+        # in the module, a new one of 6,000 calls on as many names took 12 s where it took 0.2.
+        imports = bound(path)
+        found = scopes.classes[key] = [
+            defined
+            for dotted in dict.fromkeys(said)
+            if (dotted.rpartition(".")[0] or dotted) in imports or dotted in scopes.tops
+            for defined in _project_class(tree, path, dotted, bound)
+        ]
+    return found
 
-        def assigned(target: ast.expr) -> bool:
-            return (
-                isinstance(target, ast.Attribute)
-                and target.attr == attribute
-                and isinstance(target.value, ast.Name)
-                and target.value.id == "self"
-            )
 
-        return _project_class(tree, path, _made_in(cls, assigned), bound) if cls else []
-    return []
+class _Scopes:
+    """One module's parents, and what its lines say each name and each `self` attribute is, each scope read once, each
+    answer kept: read again for each call, a new module of 6,000 calls on one list took 225 s where it took 0.2."""
+
+    def __init__(self, module: ast.Module) -> None:
+        self.parents = {child: node for node in ast.walk(module) for child in ast.iter_child_nodes(node)}
+        #: The names the module defines at its top, where `_top_level` looks a name up.
+        self.tops = {
+            node.name for node in module.body if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef)
+        }
+        self.classes: dict[tuple[ast.AST | None, str], list[tuple[str, ast.ClassDef]]] = {}
+        self._names: dict[ast.AST, dict[str, list[str]]] = {}
+        self._attributes: dict[ast.ClassDef, dict[str, list[str]]] = {}
+
+    def of_name(self, scope: ast.AST, name: str) -> list[str]:
+        """What `scope`'s own lines say `name` is: a parameter's type hint, a hint on the name, and the callee each
+        assignment of a call to it calls, `bill = Billing()`; never a line of a function, a class or a lambda inside
+        it, whose names are their own."""
+        if (said := self._names.get(scope)) is None:
+            said = self._names[scope] = defaultdict(list)
+            if isinstance(scope, ast.FunctionDef | ast.AsyncFunctionDef):
+                arguments = scope.args
+                for argument in (*arguments.posonlyargs, *arguments.args, *arguments.kwonlyargs):
+                    if argument.annotation is not None:
+                        said[argument.arg] += _hinted(argument.annotation)
+            for node in _own_nodes(scope):
+                if isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
+                    said[node.target.id] += _hinted(node.annotation)
+                elif (made := _made(node)) and isinstance(made[0], ast.Name):
+                    said[made[0].id].append(made[1])
+        return said.get(name, [])
+
+    def of_self(self, cls: ast.ClassDef, attribute: str) -> list[str]:
+        """What `cls`'s lines say `self.attribute` is: the class's own hint, `bill: Billing` in its body, a hint on
+        `self.bill` in a method, and the callee each assignment of a call to it calls, `self.bill = Billing()`."""
+        if (said := self._attributes.get(cls)) is None:
+            said = self._attributes[cls] = defaultdict(list)
+            for node in cls.body:
+                if isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
+                    said[node.target.id] += _hinted(node.annotation)
+            for node in ast.walk(cls):
+                if isinstance(node, ast.AnnAssign):
+                    target, names = node.target, _hinted(node.annotation)
+                elif made := _made(node):
+                    target, names = made[0], [made[1]]
+                else:
+                    continue
+                if (
+                    isinstance(target, ast.Attribute)
+                    and isinstance(target.value, ast.Name)
+                    and target.value.id == "self"
+                ):
+                    said[target.attr] += names
+        return said.get(attribute, [])
+
+
+def _made(node: ast.AST) -> tuple[ast.expr, str] | None:
+    """The target of an assignment of a call to one target, and the callee's dotted name it calls: `bill = Billing()`
+    gives `bill` and `Billing`; None for any other node."""
+    if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.value, ast.Call):
+        return node.targets[0], _dotted(node.value.func)
+    return None
 
 
 def _project_class(tree: Tree, path: str, name: str, bound: Callable[[str], Mapping]) -> list[tuple[str, ast.ClassDef]]:
@@ -497,14 +573,31 @@ def _scope_of(node: ast.AST, parents: Mapping[ast.AST, ast.AST]) -> ast.AST | No
     return up
 
 
-def _made_in(scope: ast.AST | None, target: Callable[[ast.expr], bool]) -> str:
-    """The callee's dotted name the last assignment in `scope` to a `target` calls: `bill = Billing()` gives
-    `Billing`; empty where none does, or where the value is no call."""
-    made = ""
-    for node in ast.walk(scope) if scope is not None else ():
-        if isinstance(node, ast.Assign) and len(node.targets) == 1 and target(node.targets[0]):
-            made = _dotted(node.value.func) if isinstance(node.value, ast.Call) else ""
-    return made
+def _hinted(annotation: ast.expr) -> list[str]:
+    """The dotted names a type hint names a class by: `Billing`, `shop.Billing`, `'Billing'`, either side of
+    `Billing | None`, and `Optional[Billing]`'s."""
+    if isinstance(annotation, ast.Constant) and isinstance(annotation.value, str):
+        try:
+            annotation = ast.parse(annotation.value, mode="eval").body
+        except SyntaxError:
+            return []
+    if isinstance(annotation, ast.BinOp) and isinstance(annotation.op, ast.BitOr):
+        return _hinted(annotation.left) + _hinted(annotation.right)
+    if isinstance(annotation, ast.Subscript) and _dotted(annotation.value).rpartition(".")[2] == "Optional":
+        return _hinted(annotation.slice)
+    dotted = _dotted(annotation) if isinstance(annotation, ast.Name | ast.Attribute) else ""
+    return [dotted] if dotted and dotted != "None" else []
+
+
+def _own_nodes(scope: ast.AST | None) -> Iterator[ast.AST]:
+    """The nodes of a function or a module, none of a function, a class or a lambda inside it, whose names are their
+    own: read by an outside audit, a local of one function typed a name of another."""
+    waiting = list(ast.iter_child_nodes(scope)) if scope is not None else []
+    while waiting:
+        node = waiting.pop()
+        yield node
+        if not isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef | ast.Lambda):
+            waiting += ast.iter_child_nodes(node)
 
 
 def _bound(tree: Tree) -> Callable[[str], Mapping[str, tuple[str, str | None]]]:
@@ -578,9 +671,10 @@ def callees_of(tree: Tree | None, files: list[Entry]) -> str:
     (`gemini-3.5-flash-lite`), one run each, it named 5 of 5 with them, the broken contract among them, 1 without,
     and the correct branch drew no finding either way. A call is
     followed through an import as `Tree.imports` binds it, on where a file only passes the name on, by its own
-    name in its own module, and through `self` to the class around it and its parents; one through any other object is
-    not, nor a name the calling function binds itself, nor a definition a test file holds or whose signature and
-    docstring the diff shows, nor one in a file holding a private key, named there and never shown."""
+    name in its own module, and into a method of the class an object is of and its parents, where a line says the
+    class, as `_classes_of` reads it; never through what a call returns, nor a name the calling function binds itself,
+    nor to a definition a test file holds or whose lines shown the diff shows already, nor one in a file holding a
+    private key, named there and never shown."""
     if tree is None:
         return ""
     bound, seen = _bound(tree), _shown(files)
@@ -595,7 +689,7 @@ def callees_of(tree: Tree | None, files: list[Entry]) -> str:
     chosen: dict[tuple[str, int], tuple[str, str, str, str, ast.AST]] = {}
     # The source's calls first, which correctness and security judge, then the tests'.
     for path, _line, verb, label, (file, node) in sorted(relied, key=lambda site: (is_test(site[0]), *site[:2])):
-        if (file, node.lineno) in chosen or _head(node) <= seen.get(file, set()) or is_test(file):
+        if (file, node.lineno) in chosen or set(_first_lines(node)) <= seen.get(file, set()) or is_test(file):
             continue
         chosen[file, node.lineno] = (path, verb, label, file, node)
     # Only those shown are rendered, each file read for a key once: read by review, 3,000 called were 13 s.
@@ -615,22 +709,20 @@ def _shown(files: list[Entry]) -> dict[str, set[int]]:
     }
 
 
-def _head(node: ast.AST) -> set[int]:
-    """A definition's head: its decorators, signature and docstring, what a caller reads of its contract."""
+def _first_lines(node: ast.AST) -> range:
+    """The lines of a definition the guidelines are shown, its first `CALLEE_LINES` from its first decorator: what a
+    diff that shows them all already shows. Read by an outside audit, and reproduced: skipped where the diff showed its
+    `def` line alone, a function's `return None` a new call relied on was not shown."""
     assert isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef)
-    first, body = min(_span(node)), node.body[0]
-    documented = (
-        isinstance(body, ast.Expr) and isinstance(body.value, ast.Constant) and isinstance(body.value.value, str)
-    )
-    last = (body.end_lineno or body.lineno) if documented else max(node.lineno, body.lineno - 1)
-    return set(range(first, last + 1))
+    return range(min(_span(node)), (node.end_lineno or node.lineno) + 1)[:CALLEE_LINES]
 
 
 def _relied_on(
     tree: Tree, path: str, module: ast.Module, added: Collection[int], bound: Callable[[str], Mapping]
 ) -> list[tuple[str, int, str, str, _Defined]]:
     """What the lines `added` of `path` call or override, each as `(path, line, verb, label, definition)`."""
-    parents = {child: node for node in ast.walk(module) for child in ast.iter_child_nodes(node)}
+    scopes = _Scopes(module)
+    parents = scopes.parents
     lines = set(added)
     found = []
     for node in ast.walk(module):
@@ -640,11 +732,12 @@ def _relied_on(
             name = _dotted(node.func)
             if name and "." not in name and name in _own_names(node, parents):
                 continue  # a parameter, a local or a nested definition: never the module's
-            if name.startswith("self.") and name.count(".") == 1 and (cls := _class_around(node, parents)):
-                if method := _method(tree, [(path, cls)], name[5:], bound):
-                    found.append((path, node.lineno, "calls", f"{method[2]}.{method[1].name}", method[:2]))
-            elif defined := _resolved(tree, path, name, bound):
+            if defined := _resolved(tree, path, name, bound):
                 found.append((path, node.lineno, "calls", defined[1].name, defined))
+            elif isinstance(node.func, ast.Attribute):
+                classes = _classes_of(tree, path, node.func.value, scopes, bound)
+                if method := _method(tree, classes, node.func.attr, bound):
+                    found.append((path, node.lineno, "calls", f"{method[2]}.{method[1].name}", method[:2]))
         elif isinstance(node, ast.ClassDef):
             parents_of = [found_ for base in node.bases if (found_ := _resolved(tree, path, _dotted(base), bound))]
             classes = [(file, cls) for file, cls in parents_of if isinstance(cls, ast.ClassDef)]
