@@ -1495,6 +1495,16 @@ class TestWhereAMemberIsDefined:
         )
         assert self._found(text, "B", "run") == 6
 
+    def test_a_method_an_except_handler_defines_is_a_fallback_never_the_method(self) -> None:
+        """Read by review, and reproduced against CPython: a class body's except handler was read as running after its
+        `try`, so its fallback stood for the method, where Python runs the `try`'s. A handler is read nowhere, as at a
+        module's top."""
+        text = (
+            "class B:\n    try:\n        def run(self):\n            return 2\n    except ImportError:\n"
+            "        def run(self):\n            return 3\n"
+        )
+        assert self._found(text, "B", "run") == 3
+
     def test_a_definition_under_a_block_at_a_modules_top_is_found(self) -> None:
         """Found by cross-checking definitions against codegraph: a function or class defined under an `if`, a `with`
         or a `try` at a module's top was found nowhere, only the module's direct statements read: over four libraries,

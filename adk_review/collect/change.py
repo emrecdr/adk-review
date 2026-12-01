@@ -778,7 +778,7 @@ def _relied_on(
                 for file, cls in _classes_of(tree, path, node.func.value, scopes, bound):
                     if method := _method(tree, [(file, cls)], node.func.attr, bound):
                         found.append((path, node.lineno, "calls", f"{method[2]}.{method[1].name}", method[:2]))
-        elif isinstance(node, ast.ClassDef):
+        elif isinstance(node, ast.ClassDef) and _span(node) & lines:  # read by review: every class's bases were read
             classes = [parent for base in node.bases for parent in _project_class(tree, path, _origin(base), bound)]
             methods = [item for item in _body(node) if isinstance(item, ast.FunctionDef | ast.AsyncFunctionDef)]
             found += [
@@ -851,7 +851,9 @@ def _bindings(owner: ast.Module | ast.ClassDef) -> dict[str, _Definition | Liter
     deleter keeps its getter, `del` unbinds, and a bare annotation binds nothing. Read by review, each reproduced
     against CPython: a classmethod so made lost its def and its callers, a mixin's `save: Callable` hid its host's
     method, and two modules read one name two ways. Measured, every binding read as hiding: textual's and aiohttp's
-    speedup imports hid 8 classes, and pydantic v1's alternative hid its `ConfigDict`."""
+    speedup imports hid 8 classes, and pydantic v1's alternative hid its `ConfigDict`. Known limit, measured: of
+    alternatives, `if ...: def f` then `else: def f`, the later in the text is kept, not always the one that runs.
+    About 17 in 36 libraries hold such at a module's top, none in six project repositories."""
     held: dict[str, _Definition | Literal[False]] = {}
     always = set(owner.body)  # what runs whenever the body runs
     for node in _body(owner):
@@ -916,10 +918,10 @@ _OWN_SCOPES = (ast.stmt, ast.Lambda, ast.ListComp, ast.SetComp, ast.DictComp, as
 def _body(owner: ast.Module | ast.ClassDef) -> Iterator[ast.stmt]:
     """The statements of a module's or a class's body in the order Python runs them, those of a block inside it too,
     never a nested function's or class's, nor what only a type checker reads: an `if TYPE_CHECKING:` block runs its
-    `else` alone, and `if not TYPE_CHECKING:` its body. A class's except handlers are read, a module's never: there a
-    handler's def stands in for an import that runs. Read by a review of codegraph's `lookup`: a stub under
-    `if TYPE_CHECKING:` read as the class's method, where Python finds its base's."""
-    handlers = isinstance(owner, ast.ClassDef)
+    `else` alone, and `if not TYPE_CHECKING:` its body. An except handler is never read: its def stands in for what
+    the `try` runs, an import or a definition. Read by a review of codegraph's `lookup`: a stub under
+    `if TYPE_CHECKING:` read as the class's method, where Python finds its base's; and by review, a class's handler
+    stood for the method its `try` defines."""
     waiting: list[Iterator[ast.stmt]] = [iter(owner.body)]
     while waiting:
         if (node := next(waiting[-1], None)) is None:
@@ -934,8 +936,7 @@ def _body(owner: ast.Module | ast.ClassDef) -> Iterator[ast.stmt]:
         elif isinstance(node, ast.With | ast.AsyncWith):
             blocks = [node.body]
         elif isinstance(node, ast.Try | ast.TryStar):
-            caught = [handler.body for handler in node.handlers] if handlers else []
-            blocks = [node.body, *caught, node.orelse, node.finalbody]
+            blocks = [node.body, node.orelse, node.finalbody]
         elif isinstance(node, ast.Match):
             blocks = [case.body for case in node.cases]
         if blocks:
@@ -997,9 +998,7 @@ _TOPS: weakref.WeakKeyDictionary[ast.Module, dict[str, _Definition]] = weakref.W
 def _tops(module: ast.Module) -> dict[str, _Definition]:
     """`module`'s top-level functions and classes by name, each the last binding of its name, as `_bindings` reads the
     module: one under an `if`, a `with`, a loop or a `try` among them, never one the body itself rebinds after it.
-    Found by cross-checking against codegraph: over four libraries, 300 definitions under a block were found nowhere.
-    Known limit, measured: of alternatives, `if ...: def f` then `else: def f`, the later in the text is kept. About 17
-    in 36 libraries hold such, none in six project repositories."""
+    Found by cross-checking against codegraph: over four libraries, 300 definitions under a block were found nowhere."""
     if (held := _TOPS.get(module)) is None:
         held = _TOPS[module] = {name: node for name, node in _bindings(module).items() if node is not False}
     return held
