@@ -378,14 +378,15 @@ def _touched(tree: Tree, files: list[Entry]) -> set[tuple[str, str]]:
         if isinstance(module, str):
             continue
         lines = item["added_at"] | {line for line, raw in hunk_lines(item["diff"] or "") if raw[:1] == "-"}
+        top = list(_run(module.body, handlers=False))  # read as `_tops` reads the module's definitions
         touched |= {
             (item["path"], node.name)
-            for node in module.body
+            for node in top
             if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef) and lines & _span(node)
         }
         touched |= {
             (item["path"], f"{node.name}.{method.name}")
-            for node in module.body
+            for node in top
             if isinstance(node, ast.ClassDef)
             for method in _class_statements(node)
             if isinstance(method, ast.FunctionDef | ast.AsyncFunctionDef) and lines & _span(method)
@@ -806,7 +807,7 @@ def _relied_on(
                 if method := _method(tree, classes, node.func.attr, bound):
                     found.append((path, node.lineno, "calls", f"{method[2]}.{method[1].name}", method[:2]))
         elif isinstance(node, ast.ClassDef):
-            parents_of = [found_ for base in node.bases if (found_ := _resolved(tree, path, _dotted(base), bound))]
+            parents_of = [found_ for base in node.bases if (found_ := _resolved(tree, path, _base_name(base), bound))]
             classes = [(file, cls) for file, cls in parents_of if isinstance(cls, ast.ClassDef)]
             methods = [
                 item for item in _class_statements(node) if isinstance(item, ast.FunctionDef | ast.AsyncFunctionDef)
@@ -843,7 +844,7 @@ def _method(
             if (member := _member(cls, name)) is not None:
                 return (file, member, cls.name) if member is not False else None
             # Each base named once, and each class read once: read by review, `class A(A, A, ...)` multiplied them.
-            for base in dict.fromkeys(_dotted(base) for base in cls.bases):
+            for base in dict.fromkeys(_base_name(base) for base in cls.bases):
                 where, parent = _resolved(tree, file, base, bound) or ("", None)
                 if isinstance(parent, ast.ClassDef) and (where, parent.lineno) not in read:
                     read.add((where, parent.lineno))
@@ -915,11 +916,16 @@ def _targets(node: ast.AST) -> list[ast.expr]:
 
 
 def _class_statements(cls: ast.ClassDef) -> Iterator[ast.stmt]:
-    """The statements of a class body in the order Python runs them, those of a block inside it too, never a nested
+    """The statements of a class body as `_run` reads them, an except handler's among them."""
+    return _run(cls.body, handlers=True)
+
+
+def _run(body: list[ast.stmt], *, handlers: bool) -> Iterator[ast.stmt]:
+    """The statements of `body` in the order Python runs them, those of a block inside it too, never a nested
     function's or class's, nor what only a type checker reads: an `if TYPE_CHECKING:` block runs its `else` alone, and
-    `if not TYPE_CHECKING:` its body. Read by a review of codegraph's `lookup`: a stub under `if TYPE_CHECKING:` read as
-    the class's method, where Python finds its base's."""
-    waiting: list[Iterator[ast.stmt]] = [iter(cls.body)]
+    `if not TYPE_CHECKING:` its body; an except handler's only where `handlers` says. Read by a review of codegraph's
+    `lookup`: a stub under `if TYPE_CHECKING:` read as the class's method, where Python finds its base's."""
+    waiting: list[Iterator[ast.stmt]] = [iter(body)]
     while waiting:
         if (node := next(waiting[-1], None)) is None:
             waiting.pop()
@@ -933,7 +939,8 @@ def _class_statements(cls: ast.ClassDef) -> Iterator[ast.stmt]:
         elif isinstance(node, ast.With | ast.AsyncWith):
             blocks = [node.body]
         elif isinstance(node, ast.Try | ast.TryStar):
-            blocks = [node.body, *(handler.body for handler in node.handlers), node.orelse, node.finalbody]
+            caught = [handler.body for handler in node.handlers] if handlers else []
+            blocks = [node.body, *caught, node.orelse, node.finalbody]
         elif isinstance(node, ast.Match):
             blocks = [case.body for case in node.cases]
         if blocks:
@@ -947,6 +954,13 @@ def _type_checking(test: ast.expr) -> bool | None:
     while isinstance(test, ast.UnaryOp) and isinstance(test.op, ast.Not):
         negated, test = not negated, test.operand
     return (not negated) if _dotted(test) in ("TYPE_CHECKING", "typing.TYPE_CHECKING") else None
+
+
+def _base_name(base: ast.expr) -> str:
+    """A class's base as a dotted name, a generic one's by what it subscripts: `Repository[Blog]` is `Repository`.
+    Found by cross-checking members against codegraph's `lookup`: a generic base was followed to nothing, so the
+    methods a typed repository, a stack or a pydantic model inherits were found nowhere."""
+    return _dotted(base.value if isinstance(base, ast.Subscript) else base)
 
 
 def _resolved(tree: Tree, path: str, name: str, bound: Callable[[str], Mapping]) -> _Defined | None:
@@ -992,11 +1006,14 @@ _TOPS: weakref.WeakKeyDictionary[ast.Module, dict[str, ast.FunctionDef | ast.Asy
 
 
 def _tops(module: ast.Module) -> dict[str, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef]:
-    """`module`'s top-level functions and classes by name, the last definition of each, as Python binds it."""
+    """`module`'s top-level functions and classes by name, the last definition of each, as Python binds it, one under
+    an `if`, a `with`, a loop or a `try` among them, as `_run` reads a module's top; never an except handler's, a
+    fallback for an import that runs. Found by cross-checking definitions against codegraph: over four libraries, 300
+    definitions under a block at a module's top were found nowhere."""
     if (held := _TOPS.get(module)) is None:
         held = _TOPS[module] = {
             node.name: node
-            for node in module.body
+            for node in _run(module.body, handlers=False)
             if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef)
         }
     return held

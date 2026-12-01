@@ -291,6 +291,19 @@ class TestTheBlastRadius:
         by_path = {r.path: describe(r, floor=False) for r in blast_radius(parsed(sources), changed).radii}
         assert "pkg/u.py" in by_path["pkg/repo.py"], by_path
 
+    def test_a_scripts_or_a_tests_own_folder_comes_before_every_other_file_of_the_name(self) -> None:
+        """Found by cross-checking definitions against codegraph over six repositories: a script beside `game.py`
+        importing `game`, with five more `game.py` in other folders, bound nothing, the six read as ambiguous, where
+        Python runs a script with its own folder first, as pytest puts a test's. In arjancodes-examples, 377 imports."""
+        from adk_review.core.blast import index
+
+        tree = index(
+            ["a/game.py", "a/main.py", "b/game.py", "c/game.py", "tests/helpers.py", "tests/test_x.py", "x/helpers.py"]
+        )
+        assert tree.one("a/main.py", 0, ("game",)) == "a/game.py"
+        assert tree.one("tests/test_x.py", 0, ("helpers",)) == "tests/helpers.py"
+        assert tree.one("x/helpers.py", 0, ("game",)) is None, "a file with no game.py beside it still reads several"
+
     def test_a_module_beside_a_package_of_its_name_is_no_imports_target_whatever_the_order(self) -> None:
         """Found by codegraph's golden cases: with `pkg/repo.py` beside `pkg/repo/__init__.py`, an import of `pkg.repo`
         named whichever of the two a set gave last, so the answer turned on the hash seed, where Python imports the
@@ -1129,6 +1142,21 @@ class TestCallsIntoAChangedMethod:
         )
         assert "Billing().charge(1)" in callers, callers
 
+    def test_a_changed_function_under_a_block_at_a_modules_top_gets_its_callers(
+        self, tmp_path: Path, monkeypatch
+    ) -> None:
+        """A function defined under an `if` at a module's top is read where its definitions are: a change to it shows
+        the calls the change left alone into it."""
+        lib = "import sys\n\nif sys.version_info >= (3, 0):\n    def total(n):\n        return n\n"
+        use = "from shop.lib import total\n\n\ndef pay():\n    return total(1)\n"
+        callers = self._callers(
+            tmp_path,
+            monkeypatch,
+            {"shop/lib.py": lib, "shop/use.py": use},
+            {"shop/lib.py": lib.replace("return n", "return n * 2")},
+        )
+        assert "return total(1)" in callers, callers
+
     def test_a_type_hint_of_any_length_is_read_and_ends_no_review(self, tmp_path: Path, monkeypatch) -> None:
         """Read by review, and reproduced: a union of 1,200 members in a file the change left alone, which Python
         parses, raised a RecursionError as its members were read, and the review ended unfinished, exit 3."""
@@ -1269,6 +1297,14 @@ class TestWhereAMemberIsDefined:
         ),
         ("an own method beside a base's", BASE + "class B(A):\n    def run(self):\n        return 2\n", "B", "B.run"),
         (
+            "a method of a generic base",
+            "from typing import Generic, TypeVar\n\nT = TypeVar('T')\n\n\n"
+            + BASE.replace("class A:", "class A(Generic[T]):")
+            + "class B(A[int]):\n    pass\n",
+            "B",
+            "A.run",
+        ),
+        (
             "a method only a type checker reads",
             "from typing import TYPE_CHECKING\n\n\n"
             + BASE
@@ -1297,6 +1333,27 @@ class TestWhereAMemberIsDefined:
             "            return 2\n    else:\n        def run(self) -> int: ...\n"
         )
         assert self._found(text, "B", "run") == 6
+
+    def test_a_definition_under_a_block_at_a_modules_top_is_found(self) -> None:
+        """Found by cross-checking definitions against codegraph: a function or class defined under an `if`, a `with`
+        or a `try` at a module's top was found nowhere, only the module's direct statements read: over four libraries,
+        300 such, pydantic's `LazyClassAttribute` under `if TYPE_CHECKING: ... else:` among them. A module's top is read
+        as Python runs it, a type checker's block aside, as a class body is; an except handler's fallback stays unread,
+        where the import it stands in for runs."""
+        from adk_review.collect import change
+        from adk_review.core.rules import Tree
+
+        text = (
+            "import sys\nfrom typing import TYPE_CHECKING\n\nif TYPE_CHECKING:\n    def lazy(name): ...\nelse:\n"
+            "    class lazy:\n        pass\n\nif sys.version_info >= (3, 0):\n    def modern():\n        return 1\n\n"
+            "try:\n    from fast import speedy\nexcept ImportError:\n    def speedy():\n        return 0\n"
+        )
+        tree = Tree(["m.py"], {"m.py": text})
+        bound = change._bound(tree)
+        lazy, modern, speedy = (change._top_level(tree, ("m.py", name), bound) for name in ("lazy", "modern", "speedy"))
+        assert lazy is not None and isinstance(lazy[1], __import__("ast").ClassDef), lazy
+        assert modern is not None and modern[1].name == "modern"
+        assert speedy is None, "an except handler's fallback is not the module's definition"
 
     @staticmethod
     def _method(text: str, cls: str, name: str) -> tuple | None:
