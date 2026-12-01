@@ -1217,6 +1217,14 @@ class TestWhereAMemberIsDefined:
             None,
         ),
         ("an own method beside a base's", BASE + "class B(A):\n    def run(self):\n        return 2\n", "B", "B.run"),
+        (
+            "a method only a type checker reads",
+            "from typing import TYPE_CHECKING\n\n\n"
+            + BASE
+            + "class B(A):\n    if TYPE_CHECKING:\n        def run(self) -> int: ...\n",
+            "B",
+            "A.run",
+        ),
     )
 
     @pytest.mark.parametrize(("case", "text", "cls", "expected"), CASES, ids=[case[0] for case in CASES])
@@ -1237,6 +1245,20 @@ class TestWhereAMemberIsDefined:
         assert found is not None and isinstance(found[1], ast.ClassDef)
         method = change._method(tree, [found], "run", change._bound(tree))
         assert (f"{method[2]}.{method[1].name}" if method else None) == expected, case
+
+    def test_the_method_python_runs_is_the_one_not_only_a_type_checker_reads(self) -> None:
+        """`if not TYPE_CHECKING:` holds what runs, its `else` what a type checker reads: the first is the method."""
+        from adk_review.collect import change
+        from adk_review.core.rules import Tree
+
+        text = (
+            "import typing\n\n\nclass B:\n    if not typing.TYPE_CHECKING:\n        def run(self):\n"
+            "            return 2\n    else:\n        def run(self) -> int: ...\n"
+        )
+        tree = Tree(["m.py"], {"m.py": text})
+        found = change._top_level(tree, ("m.py", "B"), change._bound(tree))
+        method = change._method(tree, [found], "run", change._bound(tree))
+        assert method is not None and method[1].lineno == 6, method
 
 
 class TestTheHealthOfAWholeProject:

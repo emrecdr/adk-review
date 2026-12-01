@@ -916,7 +916,9 @@ def _targets(node: ast.AST) -> list[ast.expr]:
 
 def _class_statements(cls: ast.ClassDef) -> Iterator[ast.stmt]:
     """The statements of a class body in the order Python runs them, those of a block inside it too, never a nested
-    function's or class's."""
+    function's or class's, nor what only a type checker reads: an `if TYPE_CHECKING:` block runs its `else` alone, and
+    `if not TYPE_CHECKING:` its body. Read by a review of codegraph's `lookup`: a stub under `if TYPE_CHECKING:` read as
+    the class's method, where Python finds its base's."""
     waiting: list[Iterator[ast.stmt]] = [iter(cls.body)]
     while waiting:
         if (node := next(waiting[-1], None)) is None:
@@ -924,7 +926,9 @@ def _class_statements(cls: ast.ClassDef) -> Iterator[ast.stmt]:
             continue
         yield node
         blocks: list[list[ast.stmt]] = []
-        if isinstance(node, ast.If | ast.For | ast.AsyncFor | ast.While):
+        if isinstance(node, ast.If) and (checked := _type_checking(node.test)) is not None:
+            blocks = [node.orelse] if checked else [node.body]
+        elif isinstance(node, ast.If | ast.For | ast.AsyncFor | ast.While):
             blocks = [node.body, node.orelse]
         elif isinstance(node, ast.With | ast.AsyncWith):
             blocks = [node.body]
@@ -934,6 +938,15 @@ def _class_statements(cls: ast.ClassDef) -> Iterator[ast.stmt]:
             blocks = [case.body for case in node.cases]
         if blocks:
             waiting.append(iter([statement for block in blocks for statement in block]))
+
+
+def _type_checking(test: ast.expr) -> bool | None:
+    """True for `TYPE_CHECKING` or `typing.TYPE_CHECKING`, False for `not` either, each `not` turning it, None for any
+    other test. A loop, never recursion: a test may hold as many `not`s as the parser takes."""
+    negated = False
+    while isinstance(test, ast.UnaryOp) and isinstance(test.op, ast.Not):
+        negated, test = not negated, test.operand
+    return (not negated) if _dotted(test) in ("TYPE_CHECKING", "typing.TYPE_CHECKING") else None
 
 
 def _resolved(tree: Tree, path: str, name: str, bound: Callable[[str], Mapping]) -> _Defined | None:
