@@ -1571,12 +1571,18 @@ def still_standing(previous: Earlier | None, evidence: Evidence) -> tuple[str, .
     read while the texts are held: the command asks it as the change is read, before the rules let them go."""
     if previous is None:
         return ()
-    texts = {entry["path"]: text for entry in evidence.get("files", ()) if isinstance(text := entry.get("text"), str)}
-    quoted = {path: _as_quoted(text) for path, text in texts.items()}  # once a file, not once a finding
-    return tuple(sorted(key for key, found in previous.findings.items() if _stands_in(found, quoted)))
+    # Each file a previous finding names read once, not once a finding, and no other: read by review, every changed
+    # file read took 1.78 s over 4,391 files for one finding.
+    named = {str(found.get("file", "")) for found in previous.findings.values()}
+    quoted = {
+        entry["path"]: _as_quoted(text)
+        for entry in evidence.get("files", ())
+        if entry["path"] in named and isinstance(text := entry.get("text"), str)
+    }
+    return tuple(sorted(key for key, found in previous.findings.items() if _stands(found, quoted)))
 
 
-def _stands(found: dict, texts: Mapping[str, str]) -> bool:
+def _stands(found: dict, quoted: Mapping[str, tuple[tuple[str, str], ...]]) -> bool:
     """Whether an earlier finding's quoted lines all still stand, whole and in order, in its file at the head, each
     side's spaces squashed: the report writes a quote on one line, its spaces made one, as the file never reads it.
     Asked by the owner, and reproduced: a finding no check reported again was counted fixed though its lines stood
@@ -1584,13 +1590,8 @@ def _stands(found: dict, texts: Mapping[str, str]) -> bool:
     change deleted, a credential redacted, one cut, a linter's roll-up of codes, never stands, and is counted as before;
     nor does part of a line, `x = 1` in `max = 10`. The head's lines are read as the report writes a quote, but for
     the credential it hides: read by an outside audit, and reproduced, a quote holding `<!--`, a CI runner's command
-    opener or a character no reader sees was counted fixed where its lines stood unchanged."""
-    text = texts.get(str(found.get("file", "")))
-    return text is not None and _stands_in(found, {str(found.get("file", "")): _as_quoted(text)})
-
-
-def _stands_in(found: dict, quoted: Mapping[str, tuple[tuple[str, str], ...]]) -> bool:
-    """`_stands`, each file's lines already read as `_as_quoted` reads them."""
+    opener or a character no reader sees was counted fixed where its lines stood unchanged. `quoted` holds each file's
+    lines as `_as_quoted` reads them."""
     head = quoted.get(str(found.get("file", "")))
     quote = " ".join(str(found.get("evidence", "")).split())
     if head is None or not quote:

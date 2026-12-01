@@ -1412,27 +1412,27 @@ class TestThePreviousReportAndTheHandoff:
         """The report writes a quote on one line, its spaces squashed, as the file never reads: held to the file's
         lines squashed the same way, a quote of several lines, or of aligned code, still stands; one that is only part
         of a line, `x = 1` in `max = 10`, does not."""
-        from adk_review.deliver.report import _stands, safe_line
+        from adk_review.deliver.report import _as_quoted, _stands, safe_line
 
-        texts = {"a.py": "max = 10\ndef f():\n    return  x  + 1\n"}
+        quoted = {"a.py": _as_quoted("max = 10\ndef f():\n    return  x  + 1\n")}
         quote = {"file": "a.py", "evidence": safe_line("def f():\n    return  x  + 1")}
-        assert _stands(quote, texts)
-        assert not _stands({"file": "a.py", "evidence": "x = 1"}, texts)
-        assert not _stands({"file": "a.py", "evidence": "def g():"}, texts)
+        assert _stands(quote, quoted)
+        assert not _stands({"file": "a.py", "evidence": "x = 1"}, quoted)
+        assert not _stands({"file": "a.py", "evidence": "def g():"}, quoted)
 
     def test_a_quote_the_report_made_safe_still_stands_where_its_lines_do(self) -> None:
         """Read by an outside audit, and reproduced: the report breaks an HTML comment's opener, a CI runner's command
         opener and a character no reader sees in every quote it writes, and the head's lines were never read the same
         way, so a quote holding one was counted fixed where its lines stood unchanged. A credential the report hid
         still never stands: a key rotated on that line would read as the same."""
-        from adk_review.deliver.report import _stands, safe_line
+        from adk_review.deliver.report import _as_quoted, _stands, safe_line
 
         lines = ["<!-- keep this -->", "::error::boom", "k = '##vso[task.setvariable]'", "a\u200bb = 2"]
-        texts = {"a.md": "x = 1\n" + "\n".join(lines) + "\n"}
-        assert [_stands({"file": "a.md", "evidence": safe_line(line)}, texts) for line in lines] == [True] * 4
-        assert _stands({"file": "a.md", "evidence": safe_line("::error::boom\nk = '##vso[task.setvariable]'")}, texts)
+        quoted = {"a.md": _as_quoted("x = 1\n" + "\n".join(lines) + "\n")}
+        assert [_stands({"file": "a.md", "evidence": safe_line(line)}, quoted) for line in lines] == [True] * 4
+        assert _stands({"file": "a.md", "evidence": safe_line("::error::boom\nk = '##vso[task.setvariable]'")}, quoted)
         key = "k = 'AKIA" + "IOSFODNN7EXAMPLE'"  # joined here: no line of this file holds a key's shape
-        assert not _stands({"file": "a.py", "evidence": safe_line(key)}, {"a.py": key + "\n"})
+        assert not _stands({"file": "a.py", "evidence": safe_line(key)}, {"a.py": _as_quoted(key + "\n")})
 
     def test_a_previous_reports_unchanged_findings_are_still_open_to_the_next(self, tmp_path: Path) -> None:
         """Read by an outside audit: a third round read the second's findings alone, so one the second listed as not

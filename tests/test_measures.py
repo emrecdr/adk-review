@@ -1110,13 +1110,58 @@ class TestCallsIntoAChangedMethod:
             "from shop.billing import Billing\n\n\n"
             "def run(others):\n    bill = Billing()\n    done = [bill.charge(1) for bill in others]\n"
             "    for bill in others:\n        bill.charge(2)\n"
-            "    return done, list(map(lambda bill: bill.charge(3), others))\n"
+            "    return done, list(map(lambda bill: bill.charge(3), others))\n\n\n"
+            "def stars():\n    bill = Billing()\n"
+            "    return (lambda *bill: bill.charge(4)), (lambda **bill: bill.charge(5))\n"
         )
         changed = self.BILLING.replace("self.total += cents\n", "self.total += cents * 2\n")
         callers = self._callers(
             tmp_path, monkeypatch, {"shop/billing.py": self.BILLING, "shop/use.py": use}, {"shop/billing.py": changed}
         )
-        assert not any(f"bill.charge({n})" in callers for n in (1, 2, 3)), callers
+        assert not any(f"bill.charge({n})" in callers for n in (1, 2, 3, 4, 5)), callers
+
+    def test_a_loop_rebinds_its_variable_inside_it_alone(self, tmp_path: Path, monkeypatch) -> None:
+        """Read by review, and reproduced: a loop anywhere in a function read its variable as unknown everywhere, so
+        `client = MockClient()` then `await client.connect()`, beside a later `for i, client in enumerate(...)`, lost
+        its caller (ruview), and so did a parameter typed `Billing` beside a later loop over the same name."""
+        use = (
+            "from shop.billing import Billing\n\n\n"
+            "def before(others):\n    for bill in others:\n        pass\n"
+            "    bill = Billing()\n    return bill.charge(11)\n"
+            "\n\ndef typed(bill: Billing, others):\n    bill.charge(12)\n"
+            "    for bill in others:\n        bill.charge(14)\n"
+            "\n\ndef pairs(others):\n    bill = Billing()\n    bill.charge(13)\n"
+            "    for i, bill in enumerate(others):\n        bill.charge(15)\n"
+        )
+        changed = self.BILLING.replace("self.total += cents\n", "self.total += cents * 2\n")
+        callers = self._callers(
+            tmp_path, monkeypatch, {"shop/billing.py": self.BILLING, "shop/use.py": use}, {"shop/billing.py": changed}
+        )
+        assert all(f"bill.charge({n})" in callers for n in (11, 12, 13)), callers
+        assert callers.count("- `shop/use.py` calls") == 3, "the calls inside a loop, 14 and 15, are not listed"
+
+    def test_a_call_each_branch_may_send_to_a_touched_method_is_listed_under_each(
+        self, tmp_path: Path, monkeypatch
+    ) -> None:
+        """Read by review, and reproduced: a change to both `Email.send` and `Sms.send` listed `sender.send(to)`, where
+        `sender` is an Email or an Sms, under one of them alone."""
+        senders = (
+            "class Email:\n    def send(self, to):\n        return to\n\n\n"
+            "class Sms:\n    def send(self, to):\n        return to\n"
+        )
+        use = (
+            "from shop.senders import Email, Sms\n\n\n"
+            "def notify(to, by_mail):\n    if by_mail:\n        sender = Email()\n    else:\n        sender = Sms()\n"
+            "    return sender.send(to)\n"
+        )
+        callers = self._callers(
+            tmp_path,
+            monkeypatch,
+            {"shop/senders.py": senders, "shop/use.py": use},
+            {"shop/senders.py": senders.replace("return to\n", "return [to]\n")},
+        )
+        assert "calls `Email.send()`" in callers and "calls `Sms.send()`" in callers, callers
+        assert callers.count("sender.send(to)") == 2, callers
 
 
 class TestTheHealthOfAWholeProject:

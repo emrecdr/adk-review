@@ -447,13 +447,15 @@ def _method_calls(
     scopes = _Scopes(module)
     for node in calls:
         assert isinstance(node.func, ast.Attribute)
-        # Each class a line says the object is of, until one's method is touched: read by review, `Email()` in one
-        # branch and `Sms()` in the other, the first class decided, and a change to the other's method had no caller.
+        # Each touched method of each class a line says the object is of, once: read by review, `Email()` in one branch
+        # and `Sms()` in the other, the first class decided, and a change to the other's method had no caller.
+        reached = []
         for file, cls in _classes_of(tree, path, node.func.value, scopes, bound):
             found = _method(tree, [(file, cls)], node.func.attr, bound)
             if found and (key := (found[0], f"{found[2]}.{node.func.attr}")) in touched:
-                yield key, (node.lineno, node.end_lineno or node.lineno)
-                break
+                reached.append(key)
+        for key in dict.fromkeys(reached):
+            yield key, (node.lineno, node.end_lineno or node.lineno)
 
 
 def _classes_of(
@@ -527,18 +529,11 @@ class _Scopes:
                 for argument in (*arguments.posonlyargs, *arguments.args, *arguments.kwonlyargs):
                     if argument.annotation is not None:
                         said[argument.arg] += _hinted(argument.annotation)
-            looped: set[str] = set()
             for node in _own_nodes(scope):
                 if isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
                     said[node.target.id] += _hinted(node.annotation)
                 elif (made := _made(node)) and isinstance(made[0], ast.Name):
                     said[made[0].id].append(made[1])
-                elif isinstance(node, ast.For | ast.AsyncFor):
-                    looped |= {target.id for target in ast.walk(node.target) if isinstance(target, ast.Name)}
-            # A loop's variable is another object each turn: read by review, `for user in items` after `user =
-            # Admin()` read each item as an Admin.
-            for variable in looped:
-                said[variable] = []
         return said.get(name, [])
 
     def own_names(self, node: ast.AST) -> set[str]:
@@ -587,9 +582,11 @@ class _Scopes:
 
 
 def _rebound(value: ast.Name, scope: ast.AST | None, parents: Mapping[ast.AST, ast.AST]) -> bool:
-    """Whether a comprehension or a lambda between `value` and its function binds its name again, as its own: read by
-    review, and reproduced, `[user.render() for user in items]` after `user = Admin()` read each item as an Admin."""
-    up = parents.get(value)
+    """Whether a comprehension, a lambda or a loop between `value` and its function binds its name again, another
+    object each time: read by review, and reproduced, `[user.render() for user in items]` and `for user in items:`
+    after `user = Admin()` read each item as an Admin. A loop binds its name inside it alone, never in what it loops
+    over: read by review, a loop anywhere in a function lost the class a line said before it."""
+    child, up = value, parents.get(value)
     while up is not None and up is not scope:
         if isinstance(up, ast.ListComp | ast.SetComp | ast.GeneratorExp | ast.DictComp) and any(
             isinstance(name, ast.Name) and name.id == value.id
@@ -597,12 +594,22 @@ def _rebound(value: ast.Name, scope: ast.AST | None, parents: Mapping[ast.AST, a
             for name in ast.walk(generator.target)
         ):
             return True
-        if isinstance(up, ast.Lambda) and value.id in {
-            argument.arg for argument in (*up.args.posonlyargs, *up.args.args, *up.args.kwonlyargs)
-        }:
+        if isinstance(up, ast.For | ast.AsyncFor) and child is not up.iter and _stores(up.target, value.id):
             return True
-        up = parents.get(up)
+        if isinstance(up, ast.Lambda):
+            arguments = up.args
+            named = (*arguments.posonlyargs, *arguments.args, *arguments.kwonlyargs, arguments.vararg, arguments.kwarg)
+            if value.id in {argument.arg for argument in named if argument is not None}:
+                return True
+        child, up = up, parents.get(up)
     return False
+
+
+def _stores(target: ast.expr, name: str) -> bool:
+    """Whether a loop's target binds `name`: `bill`, `i, bill`; never a name it only reads, as `d[bill]` does."""
+    return any(
+        isinstance(node, ast.Name) and node.id == name and isinstance(node.ctx, ast.Store) for node in ast.walk(target)
+    )
 
 
 def _made(node: ast.AST) -> tuple[ast.expr, str] | None:
