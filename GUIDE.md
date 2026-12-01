@@ -549,6 +549,10 @@ run on 3.14, is no syntax error to `lint`: no check that parses names it, and no
 ruff's rules still read it, but `lint` cannot weigh there a string ruff names as a possible password, S105 to S107,
 and keeps it as a major.
 
+`callers` reads a function or a class defined directly at a module's top. It skips one defined under an `if`, a
+`with`, a loop or a `try` there: measured over six projects, 11 of their 3,442 Python files define one so.
+`radius-types` still names a call that no longer fits such a function, and the guidelines are shown its callers.
+
 The workflow rules, `pinned-actions` and `script-injection`, read a workflow line by line, as YAML is written: a key
 with its value on its line, or on the line under it, plain or as a block. A spelling written only to hide the value
 passes them: a quoted escape, a tag such as `!!str`, or an anchor. YAML reads each as the same value, and the workflow

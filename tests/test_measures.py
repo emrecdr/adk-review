@@ -149,7 +149,7 @@ class TestTheBlastRadius:
             {"path": "gone.py", "status": "D"},
             {"path": "lonely.py", "status": "A"},
         ]
-        blast = blast_radius(parsed(sources), changed, skipped=2)
+        blast = blast_radius(parsed(sources), changed, unread=("big.py", "huge.py"))
         by_path = {r.path: describe(r, blast.floor) for r in blast.radii}
         assert blast.unparsed == ("broken.py",) and blast.skipped == 2 and blast.floor
         assert by_path["README.md"] == "not measured: not a Python file"
@@ -291,6 +291,20 @@ class TestTheBlastRadius:
         by_path = {r.path: describe(r, floor=False) for r in blast_radius(parsed(sources), changed).radii}
         assert "pkg/u.py" in by_path["pkg/repo.py"], by_path
 
+    def test_a_head_module_not_read_whole_keeps_the_package_it_replaced_out_and_its_importers_in(self) -> None:
+        """Read by review: the radius indexed the parsed files alone, where the resolver indexes every Python file at
+        the head. A module past the size cap showed no importer, and the package it replaced came back, so its
+        importers read as importing the deleted one."""
+        from adk_review.core.blast import blast_radius, describe, parsed
+
+        sources = {"pkg/__init__.py": "", "pkg/u.py": "from pkg import repo\n"}
+        changed = [{"path": "pkg/repo.py", "status": "A"}, {"path": "pkg/repo/__init__.py", "status": "D"}]
+        blast = blast_radius(parsed(sources), changed, unread=("pkg/repo.py",))
+        by_path = {r.path: describe(r, floor=False) for r in blast.radii}
+        assert "pkg/u.py" in by_path["pkg/repo.py"], by_path
+        assert "pkg/u.py" not in by_path["pkg/repo/__init__.py"], by_path
+        assert blast.skipped == 1
+
     def test_a_scripts_or_a_tests_own_folder_comes_before_every_other_file_of_the_name(self) -> None:
         """Found by cross-checking definitions against codegraph over six repositories: a script beside `game.py`
         importing `game`, with five more `game.py` in other folders, bound nothing, the six read as ambiguous, where
@@ -314,7 +328,7 @@ class TestTheBlastRadius:
         for order in (paths, paths[::-1]):
             tree = blast._Tree(order)
             assert tree.one("pkg/u.py", 1, ("repo",)) == "pkg/repo/__init__.py", order
-            assert tree.one("pkg/u.py", 0, ("pkg", "repo")) in (None, "pkg/repo/__init__.py"), order
+            assert tree.one("pkg/u.py", 0, ("pkg", "repo")) == "pkg/repo/__init__.py", order
             assert "pkg/repo.py" not in tree.absolute("pkg/u.py", "pkg", ["repo"]), order
 
     def test_a_test_reaches_a_submodule_it_imports_from_a_package_under_a_folder_above_it(self) -> None:
@@ -1023,6 +1037,57 @@ class TestWhatTheChangeCalls:
         assert all("   6 |     return USERS.get(uid)" in text for text in instructions)
         assert "## What the change calls" in verify.calls("", self.SHOWN)
 
+    REPOSITORY = "class Repository:\n    def save(self, item):\n        return None\n\n\nclass Blog:\n    pass\n"
+    GENERIC = (
+        ("a type hint", "def f(repo: Repository[Blog]):\n    return repo.save(1)\n", "Repository.save"),
+        ("an assignment", "def f():\n    repo = Repository[Blog]()\n    return repo.save(1)\n", "Repository.save"),
+        ("a call on what it makes", "def f():\n    return Repository[Blog]().save(1)\n", "Repository.save"),
+        ("a call of the class", "def f():\n    return Repository[Blog]()\n", "Repository"),
+    )
+
+    @staticmethod
+    def _callees(files: dict[str, str], path: str) -> str:
+        """What `callees_of` shows where the change added every line of `path`."""
+        from adk_review.collect import change
+        from adk_review.core.rules import Tree
+
+        added = frozenset(range(1, files[path].count("\n") + 2))
+        return change.callees_of(Tree(files.keys(), files), [{"path": path, "added_at": added, "diff": ""}])
+
+    @pytest.mark.parametrize(("case", "text", "label"), GENERIC, ids=[case[0] for case in GENERIC])
+    def test_a_generic_class_named_by_a_hint_or_a_call_is_the_class_it_subscripts(
+        self, case: str, text: str, label: str
+    ) -> None:
+        """Read by review, and reproduced: a base `Repository[Blog]` was read as `Repository`, but a hint, a call and
+        an assignment naming the same generic class read as no class, so a typed repository's method showed no
+        contract. Each reads the class it subscripts, as `typing.get_origin` does."""
+        shown = self._callees({"r.py": self.REPOSITORY, "u.py": "from r import Blog, Repository\n\n\n" + text}, "u.py")
+        assert f"calls `{label}()`" in shown, (case, shown)
+
+    def test_a_hint_in_a_class_body_under_type_checking_types_the_attribute(self) -> None:
+        """Read by review, and reproduced: a class's `bill: Billing` gave `self.bill` its class, but not under
+        `if TYPE_CHECKING:`, where a hint is often written, though a name's hint there did. The class body is read as a
+        function's is."""
+        files = {
+            "b.py": "class Billing:\n    def pay(self, amount):\n        return None\n",
+            "s.py": "from typing import TYPE_CHECKING\n\nfrom b import Billing\n\n\nclass Shop:\n"
+            "    if TYPE_CHECKING:\n        bill: Billing\n\n    def buy(self):\n        return self.bill.pay(1)\n",
+        }
+        assert "calls `Billing.pay()`" in self._callees(files, "s.py")
+
+    def test_a_call_on_a_name_each_branch_assigns_its_own_class_shows_each_method(self) -> None:
+        """Read by review, and reproduced: `Email()` in one branch and `Sms()` in the other, and the call on the name
+        showed one class's method, the first that held it, where the other's `return None` was the contract the new
+        line could break. Each class is looked up on its own, as the callers are."""
+        files = {
+            "n.py": "class Email:\n    def send(self, text):\n        return None\n\n\n"
+            "class Sms:\n    def send(self, text):\n        return {}\n",
+            "u.py": "from n import Email, Sms\n\n\ndef notify(flag):\n    if flag:\n        s = Email()\n"
+            "    else:\n        s = Sms()\n    return s.send('x')\n",
+        }
+        shown = self._callees(files, "u.py")
+        assert "calls `Email.send()`" in shown and "calls `Sms.send()`" in shown, shown
+
 
 class TestCallsIntoAChangedMethod:
     """Each call the change left alone into a method it changed, as into a module-level function: measured over 150
@@ -1277,7 +1342,9 @@ class TestCallsIntoAChangedMethod:
 class TestWhereAMemberIsDefined:
     """Where a class's member is defined, as `_method` answers for the callers and callees shown: as Python finds it on
     an object, each case run as real modules and agreed with codegraph's session as golden cases both tools hold. A
-    diamond answers the first base's, as Python's order picks it; a base outside the repository answers nothing."""
+    diamond answers the first base's, as Python's order picks it; a base outside the repository answers nothing. The
+    search goes level by level, which differs from Python's order where a later base defines what an earlier base
+    inherits: measured, 3 of 1,170 lookups over ten codebases, none in project code."""
 
     BASE = "class A:\n    def run(self):\n        return 1\n\n\n"
     CASES = (
@@ -1330,6 +1397,52 @@ class TestWhereAMemberIsDefined:
             "B",
             "A.run",
         ),
+        (
+            "a method only a type checker reads, typing imported by another name",
+            "import typing as t\n\n\n"
+            + BASE
+            + "class B(A):\n    if t.TYPE_CHECKING:\n        def run(self) -> int: ...\n",
+            "B",
+            "A.run",
+        ),
+        (
+            "a method the class wraps by its own name",
+            BASE + "class B(A):\n    def run(cls):\n        return 2\n\n    run = classmethod(run)\n",
+            "B",
+            "B.run",
+        ),
+        ("a bare annotation hides nothing", BASE + "class B(A):\n    run: int\n", "B", "A.run"),
+        (
+            "a method the class deletes",
+            BASE + "class B(A):\n    def run(self):\n        return 2\n\n    del run\n",
+            "B",
+            "A.run",
+        ),
+        (
+            "a class variable under an if hides nothing",
+            BASE + "import sys\n\n\nclass B(A):\n    if sys.version_info >= (3, 0):\n        run = None\n",
+            "B",
+            "A.run",
+        ),
+        (
+            "an import in the class body hides a base's method",
+            BASE + "class B(A):\n    from os import sep as run\n",
+            "B",
+            None,
+        ),
+        (
+            "a loop's variable in the class body hides a base's method",
+            BASE + "class B(A):\n    for run in (1, 2):\n        pass\n",
+            "B",
+            None,
+        ),
+        (
+            "a setter of a base's property",
+            "class A:\n    @property\n    def run(self):\n        return 1\n\n\n"
+            "class B(A):\n    @A.run.setter\n    def run(self, value):\n        pass\n",
+            "B",
+            "A.run",
+        ),
     )
 
     @pytest.mark.parametrize(("case", "text", "cls", "expected"), CASES, ids=[case[0] for case in CASES])
@@ -1374,6 +1487,72 @@ class TestWhereAMemberIsDefined:
         assert lazy is not None and isinstance(lazy[1], ast.ClassDef), lazy
         assert modern is not None and modern[1].name == "modern"
         assert speedy is None, "an except handler's fallback is not the module's definition"
+
+    FAST = "def f(a):\n    return a\n"
+    BINDINGS = (
+        (
+            "an import after the def binds the name",
+            "def f(x, y):\n    return x\n\n\nfrom pkg.fast import f\n",
+            "pkg/fast.py",
+        ),
+        (
+            "a def after the import binds the name",
+            "from pkg.fast import f\n\n\ndef f(x, y):\n    return x\n",
+            "pkg/m.py",
+        ),
+        (
+            "an optional import under a try after the def",
+            "def f(x, y):\n    return x\n\n\ntry:\n    from pkg.fast import f\nexcept ImportError:\n    pass\n",
+            "pkg/m.py",
+        ),
+        (
+            "of a def and an import as alternatives, the def first",
+            "import sys\n\nif sys.version_info >= (3, 11):\n    def f(x, y):\n        return x\nelse:\n"
+            "    from pkg.fast import f\n",
+            "pkg/m.py",
+        ),
+        (
+            "of an import and a def as alternatives, the def last",
+            "import sys\n\nif sys.version_info >= (3, 11):\n    from pkg.fast import f\nelse:\n"
+            "    def f(x, y):\n        return x\n",
+            "pkg/m.py",
+        ),
+        (
+            "a type checker's import beside the class that runs",
+            "from typing import TYPE_CHECKING\n\nif TYPE_CHECKING:\n    from pkg.fast import f\nelse:\n"
+            "    class f:\n        pass\n",
+            "pkg/m.py",
+        ),
+        (
+            "an except handler's def for an import that runs",
+            "try:\n    from pkg.fast import f\nexcept ImportError:\n    def f(x, y):\n        return x\n",
+            "pkg/fast.py",
+        ),
+        (
+            "a def a call on its own name rebinds",
+            "import functools\n\n\ndef f(x, y):\n    return x\n\n\nf = functools.cache(f)\n",
+            "pkg/m.py",
+        ),
+        ("a def another value rebinds", "def f(x, y):\n    return x\n\n\nf = None\n", None),
+    )
+
+    @pytest.mark.parametrize(("case", "text", "expected"), BINDINGS, ids=[case[0] for case in BINDINGS])
+    def test_a_modules_name_is_its_last_binding_read_from_the_module_or_another(
+        self, case: str, text: str, expected: str | None
+    ) -> None:
+        """Read by review, and reproduced: a name a module both imports and defines was followed through the import
+        from the module itself and to the definition from another module, where Python binds whichever runs last. An
+        import under an `if` and a def under its `else` read two ways, one way each. Every reader now takes the last
+        binding, a call on the name's own value keeping it, as `_members` reads a class."""
+        from adk_review.collect import change
+        from adk_review.core.rules import Tree
+
+        files = {"pkg/__init__.py": "", "pkg/fast.py": self.FAST, "pkg/m.py": text, "user.py": "from pkg.m import f\n"}
+        tree = Tree(files.keys(), files)
+        bound = change._bound(tree)
+        for reader in ("pkg/m.py", "user.py"):
+            found = change._resolved(tree, reader, "f", bound)
+            assert (found[0] if found else None) == expected, (case, reader)
 
     @staticmethod
     def _method(text: str, cls: str, name: str) -> tuple | None:

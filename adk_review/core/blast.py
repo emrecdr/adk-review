@@ -64,7 +64,7 @@ import re
 import sys
 import warnings
 from collections import defaultdict
-from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import PurePosixPath
 
@@ -194,12 +194,11 @@ class _Tree:
     """The files an import may name, indexed both ways an import names one."""
 
     def __init__(self, paths: Iterable[str]) -> None:
-        listed = list(dict.fromkeys(paths))
-        held = set(listed)
+        held = set(paths)
         self.exact: dict[tuple[str, ...], str] = {}
         self.by_tail: dict[tuple[str, ...], set[str]] = defaultdict(set)
         self.tails: dict[tuple[str, ...], set[str]] = defaultdict(set)
-        self.packages = {PurePosixPath(p).parent for p in listed if PurePosixPath(p).name == "__init__.py"}
+        self.packages = {PurePosixPath(p).parent for p in held if PurePosixPath(p).name == "__init__.py"}
         trie: dict = {}  # the packages' folders, a part a level, `None` marking one that is a package
         for folder in self.packages:
             node = trie
@@ -209,8 +208,8 @@ class _Tree:
         # A module beside a package of its name, `pkg/repo.py` beside `pkg/repo/__init__.py`, is no import's target:
         # Python imports the package. Found by codegraph's golden cases: which of the two an import named turned on the
         # order of a set.
-        shadowed = {path for path in listed if path.endswith(".py") and f"{path[:-3]}/__init__.py" in held}
-        for path in (path for path in listed if path not in shadowed):
+        shadowed = {path for path in held if path.endswith(".py") and f"{path[:-3]}/__init__.py" in held}
+        for path in held - shadowed:
             parts = _module(path)
             if parts:
                 self.exact[parts] = path
@@ -396,11 +395,15 @@ def _imports(path: str, module: ast.Module, tree: _Tree) -> set[str]:
 
 
 def blast_radius(
-    modules: Mapping[str, ast.Module | None], changed: Sequence[Entry], skipped: int = 0, *, listed: bool = True
+    modules: Mapping[str, ast.Module | None],
+    changed: Sequence[Entry],
+    unread: Collection[str] = (),
+    *,
+    listed: bool = True,
 ) -> Blast:
     """Each changed file's radius over the Python files at the head, `modules` as parsed by path, None for one the
-    parser refused; `skipped` were not read, and `listed` is False when the tree could not be listed, so `modules`
-    is empty for want of looking.
+    parser refused; `unread` were not read, yet still what an import names, as the resolver indexes them, and `listed`
+    is False when the tree could not be listed, so `modules` is empty for want of looking.
 
     A file the change deleted is still looked for: what at the head imports it
     now imports nothing, which is the widest radius of all.
@@ -408,8 +411,9 @@ def blast_radius(
     deleted = {c["path"] for c in changed if c["status"] == "D" and c["path"].endswith(".py")}
     # A deleted path is looked for only where the head holds no file for its module, as `Tree._index_before` reads one:
     # read by review, a deleted package shadowed the module that took its place, which read as a leaf.
-    held = {_module(path) for path in modules}
-    tree = _Tree(set(modules) | {path for path in deleted if _module(path) not in held})
+    head = {*modules, *(path for path in unread if path.endswith(".py"))}
+    held = {_module(path) for path in head}
+    tree = _Tree(head | {path for path in deleted if _module(path) not in held})
     dependents: dict[str, set[str]] = defaultdict(set)
     unparsed: list[str] = []
     for path, module in modules.items():
@@ -444,7 +448,7 @@ def blast_radius(
     radii.sort(
         key=lambda r: (not r.measured, not r.counted, -len(set(r.direct) - test_files), -r.modules, -r.tests, r.path)
     )
-    return Blast(tuple(radii), tuple(sorted(unparsed)), skipped, listed)
+    return Blast(tuple(radii), tuple(sorted(unparsed)), len(unread), listed)
 
 
 def _components(edges: Mapping[str, set[str]], roots: Iterable[str]) -> dict[str, int]:

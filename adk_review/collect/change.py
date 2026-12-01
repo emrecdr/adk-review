@@ -33,7 +33,7 @@ def radius_of(tree: Tree | None, files: list[Entry]) -> Blast:
     for the radius and the tree rules alike; None, a tree not listed, is a floor."""
     if tree is None:
         return blast_radius({}, files, listed=False)
-    return blast_radius(tree.parsed, files, len(tree.unread))
+    return blast_radius(tree.parsed, files, tree.unread)
 
 
 #: A file Git LFS stores is committed as the pointer to its content: a version line, the object's id and its size,
@@ -378,7 +378,7 @@ def _touched(tree: Tree, files: list[Entry]) -> set[tuple[str, str]]:
         if isinstance(module, str):
             continue
         lines = item["added_at"] | {line for line, raw in hunk_lines(item["diff"] or "") if raw[:1] == "-"}
-        top = list(_run(module.body, handlers=False))  # read as `_tops` reads the module's definitions
+        top = list(_body(module))  # read as `_tops` reads the module's definitions
         touched |= {
             (item["path"], node.name)
             for node in top
@@ -388,7 +388,7 @@ def _touched(tree: Tree, files: list[Entry]) -> set[tuple[str, str]]:
             (item["path"], f"{node.name}.{method.name}")
             for node in top
             if isinstance(node, ast.ClassDef)
-            for method in _class_statements(node)
+            for method in _body(node)
             if isinstance(method, ast.FunctionDef | ast.AsyncFunctionDef) and lines & _span(method)
         }
     return touched
@@ -473,7 +473,7 @@ def _classes_of(
     if isinstance(value, ast.Name) and value.id in ("self", "cls"):
         return [(path, cls)] if (cls := _class_around(value, scopes.parents)) else []
     if isinstance(value, ast.Call):
-        key: tuple[ast.AST | None, str] = (None, _dotted(value.func))
+        key: tuple[ast.AST | None, str] = (None, _origin(value.func))
     elif isinstance(value, ast.Name):
         scope = _scope_of(value, scopes.parents)
         if _rebound(value, scope, scopes.parents):
@@ -514,7 +514,7 @@ class _Scopes:
         self.parents = {child: node for node in ast.walk(module) for child in ast.iter_child_nodes(node)}
         #: The names the module defines at its top, as `_top_level` looks a name up: read by review, a class under an
         #: `if` at its top was followed from another module, never in its own.
-        self.tops = set(_tops(module))
+        self.tops = _tops(module)
         self.classes: dict[tuple[ast.AST | None, str], list[tuple[str, ast.ClassDef]]] = {}
         self._names: dict[ast.AST, dict[str, list[str]]] = {}
         self._attributes: dict[ast.ClassDef, dict[str, list[str]]] = {}
@@ -564,7 +564,7 @@ class _Scopes:
         `self.bill` in a method, and the callee each assignment of a call to it calls, `self.bill = Billing()`."""
         if (said := self._attributes.get(cls)) is None:
             said = self._attributes[cls] = defaultdict(list)
-            for node in cls.body:
+            for node in _own_nodes(cls):  # read by review: a hint under `if TYPE_CHECKING:` typed nothing
                 if isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
                     said[node.target.id] += _hinted(node.annotation)
             for node in ast.walk(cls):
@@ -618,7 +618,7 @@ def _made(node: ast.AST) -> tuple[ast.expr, str] | None:
     """The target of an assignment of a call to one target, and the callee's dotted name it calls: `bill = Billing()`
     gives `bill` and `Billing`; None for any other node."""
     if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.value, ast.Call):
-        return node.targets[0], _dotted(node.value.func)
+        return node.targets[0], _origin(node.value.func)
     return None
 
 
@@ -637,8 +637,9 @@ def _scope_of(node: ast.AST, parents: Mapping[ast.AST, ast.AST]) -> ast.AST | No
 
 def _hinted(annotation: ast.expr) -> list[str]:
     """The dotted names a type hint names a class by: `Billing`, `shop.Billing`, `'Billing'`, either side of
-    `Billing | None`, and `Optional[Billing]`'s. Read with a stack, never by recursion: read by review, and reproduced,
-    a union of 1,200 members, which Python parses, raised a RecursionError and ended the review unfinished."""
+    `Billing | None`, `Optional[Billing]`'s, and a generic class's, `Repository[Blog]`. Read with a stack, never by
+    recursion: read by review, and reproduced, a union of 1,200 members, which Python parses, raised a RecursionError
+    and ended the review unfinished."""
     names: list[str] = []
     waiting = [annotation]
     while waiting:
@@ -652,7 +653,7 @@ def _hinted(annotation: ast.expr) -> list[str]:
             waiting += [node.right, node.left]
         elif isinstance(node, ast.Subscript) and _dotted(node.value).rpartition(".")[2] == "Optional":
             waiting.append(node.slice)
-        elif (dotted := _dotted(node)) and dotted != "None":
+        elif (dotted := _origin(node)) and dotted != "None":
             names.append(dotted)
     return names
 
@@ -725,7 +726,8 @@ CALLEES_SHOWN = 8
 #: At most how many lines of each of those definitions the guidelines are shown, from its first.
 CALLEE_LINES = 20
 
-type _Defined = tuple[str, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef]
+type _Definition = ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef
+type _Defined = tuple[str, _Definition]
 
 
 def callees_of(tree: Tree | None, files: list[Entry]) -> str:
@@ -796,21 +798,21 @@ def _relied_on(
         if isinstance(node, ast.Call) and not lines.isdisjoint(
             range(node.lineno, (node.end_lineno or node.lineno) + 1)
         ):
-            name = _dotted(node.func)
+            name = _origin(node.func)
             if name and "." not in name and name in scopes.own_names(node):
                 continue  # a parameter, a local or a nested definition: never the module's
             if defined := _resolved(tree, path, name, bound):
                 found.append((path, node.lineno, "calls", defined[1].name, defined))
             elif isinstance(node.func, ast.Attribute):
-                classes = _classes_of(tree, path, node.func.value, scopes, bound)
-                if method := _method(tree, classes, node.func.attr, bound):
-                    found.append((path, node.lineno, "calls", f"{method[2]}.{method[1].name}", method[:2]))
+                # Each class a line says the object is of, looked up on its own, as the callers are: read by review,
+                # `Email()` in one branch and `Sms()` in the other showed the first class's method alone.
+                for file, cls in _classes_of(tree, path, node.func.value, scopes, bound):
+                    if method := _method(tree, [(file, cls)], node.func.attr, bound):
+                        found.append((path, node.lineno, "calls", f"{method[2]}.{method[1].name}", method[:2]))
         elif isinstance(node, ast.ClassDef):
-            parents_of = [found_ for base in node.bases if (found_ := _resolved(tree, path, _base_name(base), bound))]
+            parents_of = [found_ for base in node.bases if (found_ := _resolved(tree, path, _origin(base), bound))]
             classes = [(file, cls) for file, cls in parents_of if isinstance(cls, ast.ClassDef)]
-            methods = [
-                item for item in _class_statements(node) if isinstance(item, ast.FunctionDef | ast.AsyncFunctionDef)
-            ]
+            methods = [item for item in _body(node) if isinstance(item, ast.FunctionDef | ast.AsyncFunctionDef)]
             found += [
                 (path, item.lineno, "overrides", f"{method[2]}.{item.name}", method[:2])
                 for item in methods
@@ -835,7 +837,9 @@ def _method(
     level up, with the class's name; None where the first to hold the name holds no method by it, as `_member` reads
     a class. Each class is read once, so a cycle of bases ends. Read by cross-checking against codegraph's `lookup`
     and CPython, and agreed as golden cases: a class variable, a staticmethod or an attribute a method sets hid nothing,
-    so a call on the class read as one into its base's method, and a method six levels up was not found."""
+    so a call on the class read as one into its base's method, and a method six levels up was not found. Known limit,
+    read by review: level by level is not Python's order where a later base defines what an earlier base inherits, and
+    Python runs the inherited one. Measured over ten codebases: 3 of 1,170 lookups, none in project code."""
     level, read = classes, {(file, cls.lineno) for file, cls in classes}
     while level:
         upper: list[tuple[str, ast.ClassDef]] = []
@@ -843,7 +847,7 @@ def _method(
             if (member := _member(cls, name)) is not None:
                 return (file, member, cls.name) if member is not False else None
             # Each base named once, and each class read once: read by review, `class A(A, A, ...)` multiplied them.
-            for base in dict.fromkeys(_base_name(base) for base in cls.bases):
+            for base in dict.fromkeys(_origin(base) for base in cls.bases):
                 where, parent = _resolved(tree, file, base, bound) or ("", None)
                 if isinstance(parent, ast.ClassDef) and (where, parent.lineno) not in read:
                     read.add((where, parent.lineno))
@@ -872,59 +876,92 @@ def _member(cls: ast.ClassDef, name: str) -> ast.FunctionDef | ast.AsyncFunction
 
 
 def _members(cls: ast.ClassDef) -> dict[str, ast.FunctionDef | ast.AsyncFunctionDef | Literal[False]]:
-    """Each name `cls` binds, by the last of its body's statements to bind it, as Python runs them, one under an `if`,
-    a `try`, a `with`, a loop or a `match` among them: the function, or False for any other binding."""
-    held: dict[str, ast.FunctionDef | ast.AsyncFunctionDef | Literal[False]] = {}
-    for node in _class_statements(cls):
-        # A property's setter or deleter is no new member: read by review, an override was shown the setter.
-        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef) and not (
-            _accessor(node) and isinstance(held.get(node.name), ast.FunctionDef | ast.AsyncFunctionDef)
-        ):
+    """Each name `cls` binds, as `_bindings` reads its body: the method, or False for any other binding, a nested
+    class's among them."""
+    return {
+        name: node if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef) else False
+        for name, node in _bindings(cls).items()
+    }
+
+
+def _bindings(owner: ast.Module | ast.ClassDef) -> dict[str, _Definition | Literal[False]]:
+    """Each name `owner` binds, by the last of its body's statements to bind it, as `_body` reads them: the function or
+    the class it defines, or False for any other binding, an import's among them. A binding under a block, an `if`, a
+    `try` or a loop, may not run, so it never hides a definition: an optional speedup's import, or an alternative's
+    assignment. A call on the name's own value keeps what it held, `run = classmethod(run)`. A property's setter or
+    deleter keeps its getter, `del` unbinds, and a bare annotation binds nothing. Read by review, each reproduced
+    against CPython: a classmethod so made lost its def and its callers, a mixin's `save: Callable` hid its host's
+    method, and two modules read one name two ways. Measured, every binding read as hiding: textual's and aiohttp's
+    speedup imports hid 8 classes, and pydantic v1's alternative hid its `ConfigDict`."""
+    held: dict[str, _Definition | Literal[False]] = {}
+    always = set(owner.body)  # what runs whenever the body runs
+    for node in _body(owner):
+        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef) and _accessor(node):
+            continue  # read by review: an override was shown a property's setter
+        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef):
             held[node.name] = node
-        for name in _names_bound(node):
-            held[name] = False
+        elif node not in always or _wraps(node):
+            continue
+        elif isinstance(node, ast.Delete):
+            for target in node.targets:
+                if isinstance(target, ast.Name):
+                    held.pop(target.id, None)
+        else:
+            for name in _stored(node):
+                held[name] = False
     return held
 
 
 def _accessor(node: ast.FunctionDef | ast.AsyncFunctionDef) -> bool:
-    """Whether `node` is a property's setter or deleter, `@x.setter` above `def x`."""
+    """Whether `node` is a property's setter or deleter, `@x.setter` above `def x`, or a base's, `@A.x.setter`."""
     return any(
         isinstance(decorator, ast.Attribute)
         and decorator.attr in ("setter", "deleter")
-        and isinstance(decorator.value, ast.Name)
-        and decorator.value.id == node.name
+        and _dotted(decorator.value).rpartition(".")[2] == node.name
         for decorator in node.decorator_list
     )
 
 
-def _names_bound(node: ast.stmt) -> Iterator[str]:
-    """The names a statement binds as no function: a class's, and each name an assignment stores."""
-    if isinstance(node, ast.ClassDef):
-        yield node.name
-    for target in _targets(node):
-        yield from (
-            bound.id for bound in ast.walk(target) if isinstance(bound, ast.Name) and isinstance(bound.ctx, ast.Store)
-        )
+def _wraps(node: ast.stmt) -> bool:
+    """Whether an assignment rebinds a name to a call on its own value, `run = functools.cache(run)`: what it held
+    still runs."""
+    return (
+        isinstance(node, ast.Assign)
+        and len(node.targets) == 1
+        and isinstance(target := node.targets[0], ast.Name)
+        and isinstance(node.value, ast.Call)
+        and any(isinstance(argument, ast.Name) and argument.id == target.id for argument in node.value.args)
+    )
 
 
-def _targets(node: ast.AST) -> list[ast.expr]:
-    """What an assignment binds, as written: none for any other node."""
-    if isinstance(node, ast.Assign):
-        return node.targets
-    return [node.target] if isinstance(node, ast.AnnAssign | ast.AugAssign) else []
+def _stored(node: ast.stmt) -> Iterator[str]:
+    """The names a statement binds itself: what it assigns, a loop's or a `with`'s target, an import, a walrus. None of
+    a block inside it, which `_body` reads, nor of a comprehension or a lambda, scopes of their own, nor of a bare
+    annotation, which binds no name."""
+    if isinstance(node, ast.Import | ast.ImportFrom):
+        yield from (alias.asname or alias.name.partition(".")[0] for alias in node.names if alias.name != "*")
+    elif not (isinstance(node, ast.AnnAssign) and node.value is None):
+        waiting = list(ast.iter_child_nodes(node))
+        while waiting:
+            child = waiting.pop()
+            if isinstance(child, ast.Name) and isinstance(child.ctx, ast.Store):
+                yield child.id
+            elif not isinstance(child, _OWN_SCOPES):
+                waiting += ast.iter_child_nodes(child)
 
 
-def _class_statements(cls: ast.ClassDef) -> Iterator[ast.stmt]:
-    """The statements of a class body as `_run` reads them, an except handler's among them."""
-    return _run(cls.body, handlers=True)
+#: What `_stored` never reads inside: a statement, which `_body` reads, and a scope of its own.
+_OWN_SCOPES = (ast.stmt, ast.Lambda, ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)
 
 
-def _run(body: list[ast.stmt], *, handlers: bool) -> Iterator[ast.stmt]:
-    """The statements of `body` in the order Python runs them, those of a block inside it too, never a nested
-    function's or class's, nor what only a type checker reads: an `if TYPE_CHECKING:` block runs its `else` alone, and
-    `if not TYPE_CHECKING:` its body; an except handler's only where `handlers` says. Read by a review of codegraph's
-    `lookup`: a stub under `if TYPE_CHECKING:` read as the class's method, where Python finds its base's."""
-    waiting: list[Iterator[ast.stmt]] = [iter(body)]
+def _body(owner: ast.Module | ast.ClassDef) -> Iterator[ast.stmt]:
+    """The statements of a module's or a class's body in the order Python runs them, those of a block inside it too,
+    never a nested function's or class's, nor what only a type checker reads: an `if TYPE_CHECKING:` block runs its
+    `else` alone, and `if not TYPE_CHECKING:` its body. A class's except handlers are read, a module's never: there a
+    handler's def stands in for an import that runs. Read by a review of codegraph's `lookup`: a stub under
+    `if TYPE_CHECKING:` read as the class's method, where Python finds its base's."""
+    handlers = isinstance(owner, ast.ClassDef)
+    waiting: list[Iterator[ast.stmt]] = [iter(owner.body)]
     while waiting:
         if (node := next(waiting[-1], None)) is None:
             waiting.pop()
@@ -947,24 +984,25 @@ def _run(body: list[ast.stmt], *, handlers: bool) -> Iterator[ast.stmt]:
 
 
 def _type_checking(test: ast.expr) -> bool | None:
-    """True for `TYPE_CHECKING` or `typing.TYPE_CHECKING`, False for `not` either, each `not` turning it, None for any
-    other test. A loop, never recursion: a test may hold as many `not`s as the parser takes."""
+    """True for `TYPE_CHECKING` however its module is named, `typing.TYPE_CHECKING` or `t.TYPE_CHECKING`, False for
+    `not` it, each `not` turning it, None for any other test. A loop, never recursion: a test may hold as many `not`s as
+    the parser takes."""
     negated = False
     while isinstance(test, ast.UnaryOp) and isinstance(test.op, ast.Not):
         negated, test = not negated, test.operand
-    return (not negated) if _dotted(test) in ("TYPE_CHECKING", "typing.TYPE_CHECKING") else None
+    return (not negated) if _dotted(test).rpartition(".")[2] == "TYPE_CHECKING" else None
 
 
-def _base_name(base: ast.expr) -> str:
-    """A class's base as a dotted name, a generic one's by what it subscripts: `Repository[Blog]` is `Repository`.
-    Found by cross-checking members against codegraph's `lookup`: a generic base was followed to nothing, so the
-    methods a typed repository, a stack or a pydantic model inherits were found nowhere."""
-    return _dotted(base.value if isinstance(base, ast.Subscript) else base)
+def _origin(node: ast.expr) -> str:
+    """The dotted name `node` names a class by, a generic one's by what it subscripts, as `typing.get_origin` reads it:
+    `Repository[Blog]` is `Repository`. Found by cross-checking members against codegraph's `lookup`: a generic base was
+    followed to nothing, so the methods a typed repository, a stack or a pydantic model inherits were found nowhere."""
+    return _dotted(node.value if isinstance(node, ast.Subscript) else node)
 
 
 def _resolved(tree: Tree, path: str, name: str, bound: Callable[[str], Mapping]) -> _Defined | None:
     """The module-level function or class `name`, as `path` spells it, defines: through an import, a module's name
-    and an attribute of it, or its own module."""
+    and an attribute of it, or its own module, whichever binds the name last there."""
     if not name:
         return None
     imports = bound(path)
@@ -972,9 +1010,10 @@ def _resolved(tree: Tree, path: str, name: str, bound: Callable[[str], Mapping])
         owner, _, attribute = name.rpartition(".")
         target = imports.get(owner)
         return _top_level(tree, (target[0], attribute), bound) if target and target[1] is None else None
-    if (target := imports.get(name)) is not None:
-        return _top_level(tree, target, bound) if target[1] is not None else None
-    return _top_level(tree, (path, name), bound)
+    target = imports.get(name)
+    if target is None or name in _tops_of(tree, path):
+        return _top_level(tree, (path, name), bound)
+    return _top_level(tree, target, bound) if target[1] is not None else None
 
 
 def _top_level(tree: Tree, target: tuple[str, str], bound: Callable[[str], Mapping]) -> _Defined | None:
@@ -982,13 +1021,7 @@ def _top_level(tree: Tree, target: tuple[str, str], bound: Callable[[str], Mappi
     `PASSED_ON` files deep where it only passes the name on, as `callers` follows it. Read by cross-checking against
     codegraph and CPython: of a class defined twice, the first answered."""
     for _ in range(PASSED_ON + 1):
-        try:
-            module = tree.module(target[0])
-        except UnreadError:
-            return None
-        if not isinstance(module, ast.Module):
-            return None
-        if (node := _tops(module).get(target[1])) is not None:
+        if (node := _tops_of(tree, target[0]).get(target[1])) is not None:
             return target[0], node
         passed = bound(target[0]).get(target[1])
         if passed is None or passed[1] is None:
@@ -999,26 +1032,27 @@ def _top_level(tree: Tree, target: tuple[str, str], bound: Callable[[str], Mappi
 
 #: Each module's top-level functions and classes by name, the last of each, kept while its syntax tree lives: read
 #: again at each step up a class's bases, a chain of 2,000 classes took 24 s where it took 0.7.
-_TOPS: weakref.WeakKeyDictionary[ast.Module, dict[str, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef]] = (
-    weakref.WeakKeyDictionary()
-)
+_TOPS: weakref.WeakKeyDictionary[ast.Module, dict[str, _Definition]] = weakref.WeakKeyDictionary()
 
 
-def _tops(module: ast.Module) -> dict[str, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef]:
-    """`module`'s top-level functions and classes by name, the last definition of each, as Python binds it, one under
-    an `if`, a `with`, a loop or a `try` among them, as `_run` reads a module's top; never an except handler's, a
-    fallback for an import that runs. Found by cross-checking definitions against codegraph: over four libraries, 300
-    definitions under a block at a module's top were found nowhere. Known limit, measured by review: of alternatives,
-    `if ...: def f` then `else: def f`, the later in the text is kept, not always the one that runs (about 17 in 36
-    libraries, pydantic v1 and vendored six among them, none in six project repositories); reading the `else` first
-    traded those for others."""
+def _tops(module: ast.Module) -> dict[str, _Definition]:
+    """`module`'s top-level functions and classes by name, each the last binding of its name, as `_bindings` reads the
+    module: one under an `if`, a `with`, a loop or a `try` among them, never one the body itself rebinds after it.
+    Found by cross-checking against codegraph: over four libraries, 300 definitions under a block were found nowhere.
+    Known limit, measured: of alternatives, `if ...: def f` then `else: def f`, the later in the text is kept. About 17
+    in 36 libraries hold such, none in six project repositories."""
     if (held := _TOPS.get(module)) is None:
-        held = _TOPS[module] = {
-            node.name: node
-            for node in _run(module.body, handlers=False)
-            if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef)
-        }
+        held = _TOPS[module] = {name: node for name, node in _bindings(module).items() if node is not False}
     return held
+
+
+def _tops_of(tree: Tree, path: str) -> dict[str, _Definition]:
+    """What `_tops` reads of `path`'s module; nothing where the head holds no module there, or did not read it."""
+    try:
+        module = tree.module(path)
+    except UnreadError:
+        return {}
+    return _tops(module) if isinstance(module, ast.Module) else {}
 
 
 def _definition_shown(tree: Tree, path: str, verb: str, label: str, file: str, node: ast.AST) -> str:

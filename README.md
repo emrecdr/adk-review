@@ -1164,9 +1164,11 @@ by itself; a review whose profile names a guideline does.
   but without them as a guess that callers may break, and with them naming the caller and what it relied on; neither
   raised anything on a branch that kept its behaviour. A method's callers are followed where a line says the object's
   class: `self`, the class, or a local or a `self` attribute a type hint or a project class's call says the class of,
-  every assignment read, never a loop's, a comprehension's or a lambda's own variable, and the method as Python finds
-  it, up every base, a name the class binds otherwise hiding its base's. Measured live on Copilot over
-  four planted method changes, three runs each: with them the callers that break were named, and a required
+  every assignment read, never a loop's, a comprehension's or a lambda's own variable, and the method up every base,
+  level by level, a name the class binds otherwise hiding its base's: Python's own order differs only where a later
+  base defines what an earlier base inherits, 3 of 1,170 lookups over ten codebases, none in project code. Measured
+  live on Copilot over four planted method changes, three runs each: with them the callers that break were named,
+  and a required
   parameter added was found as the TypeError every caller meets, 3 of 3, where without them it read as an unused
   parameter, 3 of 3; a branch that kept the behaviour drew nothing either way, on both arms. They read too the first
   twenty lines of each project function,
