@@ -280,6 +280,19 @@ class TestTheBlastRadius:
         assert tree.absolute("pkg/sub/client.py", "openai", ["types"]) == set()
         assert tree.one("scripts/run.py", 0, ("openai", "types")) == "tests/fixtures/openai/types.py"
 
+    def test_a_module_beside_a_package_of_its_name_is_no_imports_target_whatever_the_order(self) -> None:
+        """Found by codegraph's golden cases: with `pkg/repo.py` beside `pkg/repo/__init__.py`, an import of `pkg.repo`
+        named whichever of the two a set gave last, so the answer turned on the hash seed, where Python imports the
+        package. The module beside it is no import's target."""
+        from adk_review.core import blast
+
+        paths = ["pkg/__init__.py", "pkg/repo.py", "pkg/repo/__init__.py", "pkg/u.py"]
+        for order in (paths, paths[::-1]):
+            tree = blast._Tree(order)
+            assert tree.one("pkg/u.py", 1, ("repo",)) == "pkg/repo/__init__.py", order
+            assert tree.one("pkg/u.py", 0, ("pkg", "repo")) in (None, "pkg/repo/__init__.py"), order
+            assert "pkg/repo.py" not in tree.absolute("pkg/u.py", "pkg", ["repo"]), order
+
     def test_a_test_reaches_a_submodule_it_imports_from_a_package_under_a_folder_above_it(self) -> None:
         """Found by cross-checking against codegraph: `from standards_audit import ledger` in a test, the package under
         a folder above it, was read as importing nothing: the rule read `standards_audit` alone, one part, where the

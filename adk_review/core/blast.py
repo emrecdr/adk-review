@@ -193,18 +193,24 @@ def parsed(sources: Mapping[str, str]) -> dict[str, ast.Module | None]:
 class _Tree:
     """The files an import may name, indexed both ways an import names one."""
 
-    def __init__(self, paths: set[str]) -> None:
+    def __init__(self, paths: Iterable[str]) -> None:
+        listed = list(dict.fromkeys(paths))
+        held = set(listed)
         self.exact: dict[tuple[str, ...], str] = {}
         self.by_tail: dict[tuple[str, ...], set[str]] = defaultdict(set)
         self.tails: dict[tuple[str, ...], set[str]] = defaultdict(set)
-        self.packages = {PurePosixPath(p).parent for p in paths if PurePosixPath(p).name == "__init__.py"}
+        self.packages = {PurePosixPath(p).parent for p in listed if PurePosixPath(p).name == "__init__.py"}
         trie: dict = {}  # the packages' folders, a part a level, `None` marking one that is a package
         for folder in self.packages:
             node = trie
             for part in folder.parts:
                 node = node.setdefault(part, {})
             node[None] = True
-        for path in paths:
+        # A module beside a package of its name, `pkg/repo.py` beside `pkg/repo/__init__.py`, is no import's target:
+        # Python imports the package. Found by codegraph's golden cases: which of the two an import named turned on the
+        # order of a set.
+        shadowed = {path for path in listed if path.endswith(".py") and f"{path[:-3]}/__init__.py" in held}
+        for path in (path for path in listed if path not in shadowed):
             parts = _module(path)
             if parts:
                 self.exact[parts] = path
