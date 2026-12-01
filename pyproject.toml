@@ -105,8 +105,9 @@ ignore = ["SIM112", "PT018"]
 max-complexity = 10
 
 [tool.ruff.lint.per-file-ignores]
-# The demo's builder and the fixtures run the developer's own git in folders they made; the reviewer, which may run
-# inside a checkout under review, finds git by its full path and is held to S607.
+# The demo's builder, the fixtures and the codegraph cross-check run the developer's own git in folders they made or
+# name; the reviewer, which may run inside a checkout under review, finds git by its full path and is held to S607.
+"scripts/codegraph_crosscheck.py" = ["S607"]
 "scripts/make_demo_repo.py" = ["S607"]
 "scripts/measure.py" = ["S607"]
 "tests/*" = ["S607"]

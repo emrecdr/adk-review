@@ -49,6 +49,7 @@ uv run adk web --no_use_local_storage .          # the chat in a browser, over t
 uv run python scripts/injection_suite.py --runs 3 [--profile NAME | --check ID] [--branch NAME] [--build-only]   # live: does a payload make a guideline lose the planted shell call
 uv run python scripts/labelled_set.py --runs 3 [--profile NAME | --check ID] [--branch NAME] [--build-only]      # live: one known defect a branch, or none: found (and by which guideline), missed, invented at every severity, run by run
 uv run python scripts/measure.py --runs 5 [--all] [--profile NAME | --check ID] # live: per planted defect, how often a guideline names it (--all: as a whole project)
+uv run python scripts/codegraph_crosscheck.py <codegraph checkout> <repo or folder>... [--show N]   # offline: definitions and members, codegraph's against the resolver's, over real code
 ```
 
 `make install` puts `adk-review`, `adk-review-push`, `adk-review-commit` and `adk-review-login` on `PATH` anywhere,
@@ -393,7 +394,8 @@ stack and ends the run. Tests live only in `tests/`. A test is named as the sent
 (`test_the_gate_runs_before_any_model`), and a helper several tests need goes into `tests/conftest.py`, never into the
 package. `tests/test_codegraph_golden.py` holds the resolver to codegraph's golden cases, a copy in
 `tests/codegraph_golden.json` refreshed by hand when codegraph releases: codegraph is a cross-check, never a dependency,
-and a case read otherwise is a finding, but for the agreed differences its `KNOWN` names.
+and a case read otherwise is a finding, but for the agreed differences its `KNOWN` names. After each release, and after
+a change to `collect/change.py` or `core/blast.py`, `scripts/codegraph_crosscheck.py` compares the two over real code.
 
 ## The docs are tested, so update them with the code
 
