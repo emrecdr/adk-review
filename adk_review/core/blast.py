@@ -404,7 +404,10 @@ def blast_radius(
     now imports nothing, which is the widest radius of all.
     """
     deleted = {c["path"] for c in changed if c["status"] == "D" and c["path"].endswith(".py")}
-    tree = _Tree(set(modules) | deleted)
+    # A deleted path is looked for only where the head holds no file for its module, as `Tree._index_before` reads one:
+    # read by review, a deleted package shadowed the module that took its place, which read as a leaf.
+    held = {_module(path) for path in modules}
+    tree = _Tree(set(modules) | {path for path in deleted if _module(path) not in held})
     dependents: dict[str, set[str]] = defaultdict(set)
     unparsed: list[str] = []
     for path, module in modules.items():

@@ -387,7 +387,7 @@ def _touched(tree: Tree, files: list[Entry]) -> set[tuple[str, str]]:
             (item["path"], f"{node.name}.{method.name}")
             for node in module.body
             if isinstance(node, ast.ClassDef)
-            for method in node.body
+            for method in _class_statements(node)
             if isinstance(method, ast.FunctionDef | ast.AsyncFunctionDef) and lines & _span(method)
         }
     return touched
@@ -874,13 +874,29 @@ def _members(cls: ast.ClassDef) -> dict[str, ast.FunctionDef | ast.AsyncFunction
     held: dict[str, ast.FunctionDef | ast.AsyncFunctionDef | Literal[False]] = {}
     statements = list(_class_statements(cls))
     for node in statements:
-        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
+        # A property's setter or deleter is no new member: read by review, an override was shown the setter.
+        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef) and not (
+            _accessor(node) and isinstance(held.get(node.name), ast.FunctionDef | ast.AsyncFunctionDef)
+        ):
             held[node.name] = node
         for name in _names_bound(node):
             held[name] = False
+    # An attribute set on `self` hides a base's method, never a name the class binds: a property keeps it, and a method
+    # wrapped on the object, `self.f = cache(self.f)`, still runs the `def`. Read by review: callers were lost.
     for name in _set_on_self(statements):
-        held[name] = False
+        held.setdefault(name, False)
     return held
+
+
+def _accessor(node: ast.FunctionDef | ast.AsyncFunctionDef) -> bool:
+    """Whether `node` is a property's setter or deleter, `@x.setter` above `def x`."""
+    return any(
+        isinstance(decorator, ast.Attribute)
+        and decorator.attr in ("setter", "deleter")
+        and isinstance(decorator.value, ast.Name)
+        and decorator.value.id == node.name
+        for decorator in node.decorator_list
+    )
 
 
 def _names_bound(node: ast.stmt) -> Iterator[str]:
@@ -899,12 +915,14 @@ def _set_on_self(statements: Sequence[ast.stmt]) -> Iterator[str]:
         if isinstance(method, ast.FunctionDef | ast.AsyncFunctionDef):
             for node in ast.walk(method):
                 for target in _targets(node):
-                    if (
-                        isinstance(target, ast.Attribute)
-                        and isinstance(target.value, ast.Name)
-                        and target.value.id == "self"
-                    ):
-                        yield target.attr
+                    yield from (
+                        part.attr
+                        for part in ast.walk(target)
+                        if isinstance(part, ast.Attribute)
+                        and isinstance(part.ctx, ast.Store)
+                        and isinstance(part.value, ast.Name)
+                        and part.value.id == "self"
+                    )
 
 
 def _targets(node: ast.AST) -> list[ast.expr]:
@@ -975,14 +993,31 @@ def _top_level(tree: Tree, target: tuple[str, str], bound: Callable[[str], Mappi
             return None
         if not isinstance(module, ast.Module):
             return None
-        for node in reversed(module.body):
-            if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef) and node.name == target[1]:
-                return target[0], node
+        if (node := _tops(module).get(target[1])) is not None:
+            return target[0], node
         passed = bound(target[0]).get(target[1])
         if passed is None or passed[1] is None:
             return None
         target = (passed[0], passed[1])
     return None
+
+
+#: Each module's top-level functions and classes by name, the last of each, kept while its syntax tree lives: read
+#: again at each step up a class's bases, a chain of 2,000 classes took 24 s where it took 0.7.
+_TOPS: weakref.WeakKeyDictionary[ast.Module, dict[str, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef]] = (
+    weakref.WeakKeyDictionary()
+)
+
+
+def _tops(module: ast.Module) -> dict[str, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef]:
+    """`module`'s top-level functions and classes by name, the last definition of each, as Python binds it."""
+    if (held := _TOPS.get(module)) is None:
+        held = _TOPS[module] = {
+            node.name: node
+            for node in module.body
+            if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef)
+        }
+    return held
 
 
 def _definition_shown(tree: Tree, path: str, verb: str, label: str, file: str, node: ast.AST) -> str:

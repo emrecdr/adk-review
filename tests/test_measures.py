@@ -280,6 +280,17 @@ class TestTheBlastRadius:
         assert tree.absolute("pkg/sub/client.py", "openai", ["types"]) == set()
         assert tree.one("scripts/run.py", 0, ("openai", "types")) == "tests/fixtures/openai/types.py"
 
+    def test_a_package_turned_back_into_a_module_keeps_its_importers(self) -> None:
+        """Read by review, and reproduced: with `pkg/repo/__init__.py` deleted and `pkg/repo.py` added, the deleted
+        package shadowed the head's module, which read as a leaf. A path the change deleted is looked for only where the
+        head holds no file for its module, as `Tree._index_before` reads one."""
+        from adk_review.core.blast import blast_radius, describe, parsed
+
+        sources = {"pkg/__init__.py": "", "pkg/repo.py": "x = 1\n", "pkg/u.py": "from pkg import repo\n"}
+        changed = [{"path": "pkg/repo.py", "status": "A"}, {"path": "pkg/repo/__init__.py", "status": "D"}]
+        by_path = {r.path: describe(r, floor=False) for r in blast_radius(parsed(sources), changed).radii}
+        assert "pkg/u.py" in by_path["pkg/repo.py"], by_path
+
     def test_a_module_beside_a_package_of_its_name_is_no_imports_target_whatever_the_order(self) -> None:
         """Found by codegraph's golden cases: with `pkg/repo.py` beside `pkg/repo/__init__.py`, an import of `pkg.repo`
         named whichever of the two a set gave last, so the answer turned on the hash seed, where Python imports the
@@ -1078,6 +1089,22 @@ class TestCallsIntoAChangedMethod:
         assert evidence["status"] == "success", evidence
         return evidence["callers"]
 
+    def test_a_changed_method_under_an_if_in_its_class_body_gets_its_callers(self, tmp_path: Path, monkeypatch) -> None:
+        """Read by review, and reproduced: the methods a change touched were read from a class body's top statements
+        alone, so a change to one under an `if` showed no caller."""
+        billing = (
+            "import sys\n\n\nclass Billing:\n    if sys.version_info >= (3, 0):\n"
+            "        def charge(self, cents):\n            return cents\n"
+        )
+        use = "from shop.billing import Billing\n\n\ndef pay():\n    return Billing().charge(1)\n"
+        callers = self._callers(
+            tmp_path,
+            monkeypatch,
+            {"shop/billing.py": billing, "shop/use.py": use},
+            {"shop/billing.py": billing.replace("return cents", "return cents * 2")},
+        )
+        assert "Billing().charge(1)" in callers, callers
+
     def test_a_type_hint_of_any_length_is_read_and_ends_no_review(self, tmp_path: Path, monkeypatch) -> None:
         """Read by review, and reproduced: a union of 1,200 members in a file the change left alone, which Python
         parses, raised a RecursionError as its members were read, and the review ended unfinished, exit 3."""
@@ -1259,6 +1286,37 @@ class TestWhereAMemberIsDefined:
         found = change._top_level(tree, ("m.py", "B"), change._bound(tree))
         method = change._method(tree, [found], "run", change._bound(tree))
         assert method is not None and method[1].lineno == 6, method
+
+    def _found(self, text: str, cls: str, name: str) -> int | None:
+        """The line of the definition `_method` answers for `cls`'s `name` in a module `m.py` holding `text`."""
+        from adk_review.collect import change
+        from adk_review.core.rules import Tree
+
+        tree = Tree(["m.py"], {"m.py": text})
+        found = change._top_level(tree, ("m.py", cls), change._bound(tree))
+        method = change._method(tree, [found], name, change._bound(tree))
+        return method[1].lineno if method else None
+
+    def test_a_propertys_setter_or_deleter_never_stands_for_its_getter(self) -> None:
+        """Read by review, and reproduced: the last `def` of a property's name is its setter, `@x.setter`, so an
+        override of aiohttp's `content_length` was shown the setter, and 227 properties of installed packages answered
+        so. The getter is the property."""
+        text = (
+            "class A:\n    @property\n    def x(self):\n        return 1\n\n    @x.setter\n"
+            "    def x(self, value):\n        pass\n\n    @x.deleter\n    def x(self):\n        pass\n"
+        )
+        assert self._found(text, "A", "x") == 3
+
+    def test_an_attribute_set_on_self_hides_no_name_its_own_class_binds(self) -> None:
+        """Read by review, and reproduced: `self.f = cache(self.f)` in `__init__`, and a property set through its
+        setter, hid the class's own `def`, so its callers were lost (fsspec, _pytest, google-auth); Python keeps a
+        property over an object's attribute, and a wrapped method still runs the `def`. A base's method stays hidden."""
+        text = (
+            "import functools\n\n\nclass A:\n    def __init__(self):\n        self.f = functools.cache(self.f)\n"
+            "        self.p = 1\n\n    def f(self):\n        return 1\n\n    @property\n    def p(self):\n"
+            "        return 2\n\n    @p.setter\n    def p(self, value):\n        pass\n"
+        )
+        assert (self._found(text, "A", "f"), self._found(text, "A", "p")) == (9, 13)
 
 
 class TestTheHealthOfAWholeProject:
