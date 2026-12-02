@@ -14,7 +14,8 @@ silent log, progress with a heartbeat at a terminal, and a pre-push hook and a c
 the long form of these instructions, which Copilot in VS Code and the cloud agent read as well, so the two agree;
 `README.md` is the developer's guide and `GUIDE.md` the user's. Path-specific rules sit in `.github/instructions/`, and
 the recurring tasks in `.github/skills/`, each a slash command in VS Code's chat: `/new-rule`, `/new-guideline`,
-`/review-a-branch` and `/update-docs`, which keeps the docs true after a change.
+`/review-a-branch`, `/update-docs`, which keeps the docs true after a change, and `/simplify` and `/code-review`, the
+owner's finishing rule before a branch merges into `main`, shared word for word with codegraph and adk-spec.
 
 ## Hard rules for every change
 

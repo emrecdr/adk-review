@@ -24,6 +24,10 @@ and `GUIDE.md` the user's: every flag, check, JSON field and limit, held to the 
 - Make the user's life easier, always, as the owner asks again and again: a sensible default wherever one fits, so a
   common task needs no extra flag or file; an example of each common task in the guides, ready to copy; and every
   message, error or report naming what to do next. Where a choice is the user's, offer it with a recommendation.
+- Before a finished branch merges into `main`, and before calling the task finished, follow the owner's finishing
+  rule as `.github/skills/code-review/SKILL.md` holds it word for word: one simplify pass, review rounds by validated
+  majors, at most three, then the gate, CI on the branch and the merge. codegraph and adk-spec hold the same rule and
+  the same shared text of the two skills, changed only together, agreed on amb.
 
 ## Commands
 
@@ -417,7 +421,8 @@ guide says it. The docs state no static counts of the repository's current state
 ## Copilot's files
 
 `.github/copilot-instructions.md` is the short form of this file for GitHub Copilot, with path-specific rules in
-`.github/instructions/`, skills for the recurring tasks in `.github/skills/`, each a slash command in VS Code's chat, a
+`.github/instructions/`, skills for the recurring tasks in `.github/skills/`, each a slash command in VS Code's chat,
+`simplify` and `code-review` among them, the finishing rule's steps for an agent without Claude Code's own, a
 custom agent in `.github/agents/` and the cloud agent's setup in `.github/workflows/copilot-setup-steps.yml`. Copilot in
 VS Code and the cloud agent read this file too, so a rule that changes here changes there too; `tests/test_copilot.py`
 holds those files to their format. `.vscode/` recommends Copilot Chat beside Ruff, Pyrefly and SonarQube for IDE, has

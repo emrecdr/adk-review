@@ -1,0 +1,81 @@
+---
+name: code-review
+description: Review a branch before it merges, in rounds by validated majors as the owner's finishing rule asks - each finding reproduced first, given a severity, and fixed or declined with its reason. Use on a branch, a pull request or a diff of this repository.
+---
+
+# Review a branch
+
+<!-- shared word for word by codegraph, adk-spec and adk-review, front matter and title too; changed only together -->
+Report a finding only after reproducing it with a probe or a test that fails first; say what was checked and how.
+
+## The owner's rule
+
+The owner's rule. Before a finished branch merges into `main`, and before calling the task finished:
+
+1. **Simplify, once.** Run `/simplify --fix` on the branch's diff. Apply what holds up. One pass only.
+2. **Review round 1.** Run `/code-review xhigh` on the branch.
+3. **Validate every finding before fixing it.** Reproduce it with a probe or a test that fails first. A finding that
+   does not reproduce is reported, never fixed.
+4. **Fix every valid finding.** Use the smallest sound fix. Where a fix would be large and the case is rare, a
+   sentence in the guide that names the limit may be the fix. Name each declined finding with its reason.
+5. **More rounds only for majors** (a major is a real defect at major severity or above):
+   - **Round 2** runs only if round 1 found at least one major.
+   - **Round 3** runs only if round 2 found **two or more** majors.
+   - Otherwise, fix every valid finding of the last round and finish there.
+   - **Never run a fourth round.**
+6. **Gate and merge.** Run lint, the type check and the full test suite, then commit, push and wait for CI on all
+   platforms. Merge only when CI is green, then delete the branch and its worktree.
+
+**Skip steps 1–5** for a version-number bump, a very small change or a docs-only change. Step 6 still applies. The
+agent decides which case applies and says why.
+
+## How a round runs
+
+Steps 2 to 5 of the rule, for an agent without Claude Code's `/code-review`.
+
+- **Scope:** the branch's diff against `main`, after the simplify pass.
+- **Each finding** carries: the file and line; what is wrong; its **severity**, one of blocker, major, minor,
+  pre-existing or nit, where a blocker or a major is a real defect at major severity or above, as this repository
+  defines it below; **how it was validated**, the probe or the test that fails first; and its **verdict**: valid, not
+  reproduced (reported, never fixed), or declined with its reason.
+- **Fix** every valid finding with the smallest sound fix; for a large fix of a rare case, a sentence in the guide
+  that names the limit may be the fix.
+- **Count the majors**, blockers among them, in a round's valid findings: round 2 only if round 1 found at least one,
+  round 3 only if round 2 found two or more, never a fourth.
+- **Report** each round's findings in that form, the majors counted, and whether another round runs.
+- **Never** run a command that calls a model or spends the owner's quota without the owner's word, nor one this
+  repository's limits forbid; each repository lists those commands in its own section.
+<!-- end shared -->
+
+## This repository
+
+### A major here
+
+A real defect at major severity or above, a blocker among them: a crash or a hole (exit 3) on some input; a secret
+printed, logged or shown to a model; "did not look" read as "found nothing"; a write into the repository under
+review; a security rule got round; a wrong verdict or exit code; a model called without the owner's word. A
+documented limit, a missing nicety or a nit is no major.
+
+### What to check
+
+- "Did not look" never reads as "found nothing": a rule or a guideline that could not look is a hole, exit 3.
+- No secret is printed, logged or shown to a model: every quote and code is scrubbed, and a file that holds a private
+  key is shown to no model.
+- Nothing is written into the repository under review; git runs read-only verbs, by its full path, in
+  `_environment`, with a timeout.
+- The verdict and the exit code are decided by code, never by a model: 0 approved, 1 a finding at the bar, 2 a usage
+  error before any model call, 3 a hole.
+- Both arms work, Copilot first; `judge/config.py` alone builds a provider's model; temperature zero.
+- `root_agent.name` is the folder's; no sub-package module is named `agent.py`; `__init__.py` imports nothing.
+- Each new test fails on the commit before, and is named as the sentence it proves.
+- The docs are tested: `GUIDE.md` holds every flag, check, JSON field and limit; a change says itself in every guide
+  `.github/skills/update-docs` names.
+- What a cleanup keeps, in `.github/skills/simplify`.
+
+### Limits
+
+- No command that calls a model without the owner's word: `adk web`, `adk run`, a profile that names a guideline,
+  `--check guideline.<name>` and the `live:` scripts. The suite is offline. The reviewer may review a branch
+  model-free, `uv run adk-review . --head <branch> --base main --profile rules-only`, as an optional step.
+- Never read, print or quote `.env`, a key, or the Copilot token or its folder; never run `adk-review-login`.
+- Push only when the owner asks, and only after the push check exits 0 on what the push sends.
