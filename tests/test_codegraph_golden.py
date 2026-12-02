@@ -19,7 +19,7 @@ from adk_review.core import blast
 from adk_review.core.rules import Tree
 
 #: The codegraph commit the copy is of.
-GOLDEN_FROM = "3a80c56 (codegraph 0.2.13)"
+GOLDEN_FROM = "5210f12 (codegraph 0.2.14)"
 GOLDEN = json.loads((Path(__file__).parent / "codegraph_golden.json").read_text(encoding="utf-8"))
 #: Each case adk-review reads otherwise by agreement, and why: as the golden file's `about` names them.
 KNOWN = {
@@ -39,6 +39,22 @@ KNOWN = {
         "adk-review follows the import where the definition is an except handler's fallback, as the import runs; a"
         " name an import binds after its definition reaches none, as both read it (amb #778)"
     ),
+    # codegraph 0.2.14's import shapes, kept: measured, the cross-check over litellm, ADK, fsspec and adk-review, 3,744
+    # files, gives the same counts with codegraph 0.2.13 and 0.2.14, so no real code there holds them (amb #985).
+    "a plain module holds no submodule, by any import's form": (
+        "adk-review binds `import a.b` beside a plain a.py to a/b.py, where Python raises (amb #985)"
+    ),
+    "a regular package's submodule no folder of it holds, one other folder holding it": (
+        "adk-review takes the one other folder's shop/repo.py, where Python raises (amb #985)"
+    ),
+    "library code's own root holds a dotted name's first part over another root's folder": (
+        "adk-review takes another root's folder where the top's module or package comes first and Python raises"
+        " (amb #985)"
+    ),
+    "library code below a folder of no __init__.py reads its imports from any folder above": (
+        "adk-review binds src/foo/bar.py, as Python does, and reaches src/company/foo/__init__.py on the way too"
+        " (amb #985)"
+    ),
 }
 #: Each member adk-review answers otherwise by agreement, with its answer: the base's method where a method sets the
 #: name on `self`, as every such attribute measured wrapped the method (amb #801), where codegraph answers the
@@ -46,7 +62,8 @@ KNOWN = {
 #: class, since adk-review follows no star (amb #744, #830), where codegraph reads the base as unknown; and the module's
 #: last binding of a base's name where it binds the name again after the class, as `_bindings` reads a name once a
 #: module, where CPython takes the binding the class statement met: measured, 8 such bases in 10,305 files, of which
-#: one file, a class defined twice, answers otherwise (amb #879).
+#: one file, a class defined twice, answers otherwise (amb #879). codegraph 0.2.14's two star cases are of the same
+#: kind, the import's base where a star runs between it and the class (amb #985).
 KNOWN_MEMBERS = {
     ("an attribute set in __init__ hides a base's method", "m.py::B", "run"): "m.py::A.run",
     ("a star run between a base's definition and its class leaves the base unknown", "m.py::Sub", "run"): (
@@ -54,6 +71,12 @@ KNOWN_MEMBERS = {
     ),
     ("a base an import binds and a later star passes on otherwise is unknown", "m.py::Sub", "run"): "y.py::Base.run",
     ("a base the module defines after its class is not bound yet", "m.py::Sub", "run"): "m.py::Base.run",
+    ("a base's import made again after the class hides no star run before it", "m.py::Sub", "run"): "y.py::Base.run",
+    (
+        "a star chain four deep after a base's import: unknown where it passes another, the import's where the same",
+        "m.py::Sub",
+        "run",
+    ): "y.py::Base.run",
 }
 
 

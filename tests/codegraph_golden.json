@@ -1,5 +1,5 @@
 {
-  "about": "Resolution cases shared by codegraph and adk-review's own resolver (adk_review/core/blast.py). They are binding semantics, adk-review's `_Tree.one`, not its blast radius `absolute`: an import resolves to the one file it names, and to none where several could be meant. Each tree gives a file's direct importers, tests included, and the definitions each file's imports reach, in the order of the file's imports. Both tools run this file; a difference is a finding for both. Each may also give `members`: for a class by its id, where each member named is defined, as codegraph's `lookup` reads it, every nearest definition up the class's bases, several where a diamond gives several, checked against CPython (adk-review's cases, amb #764). Known differences, each measured by adk-review and agreed: in members, its single pick in a diamond, which is always one of codegraph's nearest definitions, so the runner holds it as agreeing (amb #764); the base's method where a method sets an attribute of that name on its object, as adk-review shows contracts and every such attribute it measured wrapped the method (amb #801), where lookup answers the attribute as CPython does; a nested class's base, which adk-review reads at module level (amb #791); and a star import between a base and its class, where adk-review keeps the module's own base, as it follows no star (amb #744, #830). In symbols, a name passed on through a file not read, unknown to both, written '' here and none there; a variable a test's one-file fallback reaches, as adk-review follows functions and classes alone; the import-then-star shape of two imports passing a name on differently (amb #744); and a name a module both defines and imports, where the definition is an except handler's fallback, whose import adk-review follows (amb #778, #827). In importers and symbols, a name only a star import may pass on, where adk-review follows no star: before a submodule, the submodule stands; after a definition, the module's own definition stands (amb #744, #825). In importers, a path git never lists, which adk-review never indexes (amb #762).",
+  "about": "Resolution cases shared by codegraph and adk-review's own resolver (adk_review/core/blast.py). They are binding semantics, adk-review's `_Tree.one`, not its blast radius `absolute`: an import resolves to the one file it names, and to none where several could be meant. Each tree gives a file's direct importers, tests included, and the definitions each file's imports reach, in the order of the file's imports. Both tools run this file; a difference is a finding for both. Each may also give `members`: for a class by its id, where each member named is defined, as codegraph's `lookup` reads it, every nearest definition up the class's bases, several where a diamond gives several, checked against CPython (adk-review's cases, amb #764). Known differences, each measured by adk-review and agreed: in members, its single pick in a diamond, which is always one of codegraph's nearest definitions, so the runner holds it as agreeing (amb #764); the base's method where a method sets an attribute of that name on its object, as adk-review shows contracts and every such attribute it measured wrapped the method (amb #801), where lookup answers the attribute as CPython does; a nested class's base, which adk-review reads at module level (amb #791); a star import between a base and its class, where adk-review keeps the module's own base, as it follows no star (amb #744, #830); a star import between a base's import and its class, where adk-review keeps the import's, for the same reason (amb #744, #879); and a base the module defines after its class, where adk-review reads a base by the module's last binding of its name, and Python takes the binding in place when the class statement runs (amb #879). In symbols, a name passed on through a file not read, unknown to both, written '' here and none there; a variable a test's one-file fallback reaches, as adk-review follows functions and classes alone; the import-then-star shape of two imports passing a name on differently (amb #744); and a name a module both defines and imports, where the definition is an except handler's fallback, whose import adk-review follows (amb #778, #827). In importers and symbols, a name only a star import may pass on, where adk-review follows no star: before a submodule, the submodule stands; after a definition, the module's own definition stands (amb #744, #825). In importers, a path git never lists, which adk-review never indexes (amb #762).",
   "cases": [
     {
       "name": "a relative import and a src layout both reach the file",
@@ -877,6 +877,148 @@
         "u.py": [
           ""
         ]
+      }
+    },
+    {
+      "name": "a base's import made again after the class hides no star run before it",
+      "from": "the Gemini audit's pass 11 (1.4n), against CPython: Sub's base is x.Base, the star's",
+      "files": {
+        "m.py": "from y import Base\nfrom x import *\n\n\nclass Sub(Base):\n    pass\n\n\nfrom y import Base\n",
+        "x.py": "class Base:\n    def run(self):\n        return 'x'\n",
+        "y.py": "class Base:\n    def run(self):\n        return 'y'\n"
+      },
+      "members": {
+        "m.py::Sub": {
+          "run": []
+        }
+      }
+    },
+    {
+      "name": "a star that passes a name only for the type checker leaves a base the import's",
+      "from": "the review of 0.2.14, against CPython: z binds Base under TYPE_CHECKING alone, so Sub's base is y.Base",
+      "files": {
+        "m.py": "from y import Base\nfrom z import *\n\n\nclass Sub(Base):\n    pass\n",
+        "z.py": "from typing import TYPE_CHECKING\n\nif TYPE_CHECKING:\n    from x import Base\n",
+        "x.py": "class Base:\n    def run(self):\n        return 'x'\n",
+        "y.py": "class Base:\n    def run(self):\n        return 'y'\n"
+      },
+      "members": {
+        "m.py::Sub": {
+          "run": [
+            "y.py::Base.run"
+          ]
+        }
+      }
+    },
+    {
+      "name": "a star chain four deep after a base's import: unknown where it passes another, the import's where the same",
+      "from": "the Gemini audit's pass 11 (1.4n) and the code review of 0.2.14, against CPython: both bases are d.Base",
+      "files": {
+        "m.py": "from y import Base\nfrom a import *\n\n\nclass Sub(Base):\n    pass\n",
+        "n.py": "from d import Base\nfrom a import *\n\n\nclass Sub(Base):\n    pass\n",
+        "y.py": "class Base:\n    def run(self):\n        return 'y'\n",
+        "a.py": "from b import *\n",
+        "b.py": "from c import *\n",
+        "c.py": "from d import *\n",
+        "d.py": "class Base:\n    def run(self):\n        return 'd'\n"
+      },
+      "members": {
+        "m.py::Sub": {
+          "run": []
+        },
+        "n.py::Sub": {
+          "run": [
+            "d.py::Base.run"
+          ]
+        }
+      }
+    },
+    {
+      "name": "a plain module holds no submodule, by any import's form",
+      "from": "the Gemini audit's pass 11, against CPython: beside a.py, `import a.b`, `from a.b import X` and, in a package, `from .a.b import X` raise \"'a' is not a package\", never a/b.py (`from a import b`: the code review of 0.2.10)",
+      "files": {
+        "a.py": "x = 1\n",
+        "a/b.py": "X = 1\n",
+        "main.py": "import a.b\nfrom a.b import X\n",
+        "pkg/__init__.py": "",
+        "pkg/a.py": "",
+        "pkg/a/b.py": "X = 1\n",
+        "pkg/m.py": "from .a.b import X\n"
+      },
+      "importers": {
+        "a/b.py": [],
+        "pkg/a/b.py": []
+      }
+    },
+    {
+      "name": "a regular package's submodule no folder of it holds, one other folder holding it",
+      "from": "the Gemini audit's pass 11, against CPython: a script's own folder is first on the path, so `shop` is shop/__init__.py and ImportError follows; one copy elsewhere, as two (the audit of v0.2.5), is never taken",
+      "files": {
+        "shop/__init__.py": "x = 1\n",
+        "other/shop/repo.py": "",
+        "m.py": "from shop import repo\n"
+      },
+      "importers": {
+        "shop/__init__.py": [
+          "m.py"
+        ],
+        "other/shop/repo.py": []
+      },
+      "symbols": {
+        "m.py": [
+          ""
+        ]
+      }
+    },
+    {
+      "name": "library code's own root holds a dotted name's first part over another root's folder",
+      "from": "the code review of #13 and #14, against CPython: pkg/m.py runs only with the top on the path, and the top's shop and a.py beat other/shop and lib/a, folders of no __init__.py, in any order: each import raises",
+      "files": {
+        "shop/__init__.py": "",
+        "other/shop/repo.py": "",
+        "a.py": "",
+        "lib/a/b.py": "",
+        "pkg/__init__.py": "",
+        "pkg/m.py": "from shop import repo\nimport shop.repo\nimport a.b\n"
+      },
+      "importers": {
+        "shop/__init__.py": [
+          "pkg/m.py"
+        ],
+        "other/shop/repo.py": [],
+        "lib/a/b.py": []
+      }
+    },
+    {
+      "name": "a dotted name behind a plain module picks no other root's file alone",
+      "from": "the code review of #13 and #14, against CPython: with lib first, a.b is lib/a/b.py; with the top first, a.py runs and raises; a/b.py never",
+      "files": {
+        "a.py": "",
+        "a/b.py": "",
+        "lib/a/__init__.py": "",
+        "lib/a/b.py": "",
+        "pkg/__init__.py": "",
+        "pkg/m.py": "import a.b\n"
+      },
+      "importers": {
+        "a/b.py": [],
+        "lib/a/b.py": []
+      }
+    },
+    {
+      "name": "library code below a folder of no __init__.py reads its imports from any folder above",
+      "from": "the code review of #13 and #14, round 2, against CPython: with src on the path, company.product's `import foo.bar` and `from foo import bar` import src/foo/bar.py; src/company/foo is company.foo, never foo",
+      "files": {
+        "src/company/product/__init__.py": "",
+        "src/company/product/m.py": "import foo.bar\nfrom foo import bar\n",
+        "src/company/foo/__init__.py": "",
+        "src/foo/bar.py": ""
+      },
+      "importers": {
+        "src/foo/bar.py": [
+          "src/company/product/m.py"
+        ],
+        "src/company/foo/__init__.py": []
       }
     }
   ]
