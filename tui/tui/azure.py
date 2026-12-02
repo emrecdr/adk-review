@@ -243,6 +243,19 @@ def suggests(row: FindingRow) -> bool:
     return row.suggestable and _FENCE not in row.code
 
 
+def suggestion_note(row: FindingRow) -> str:
+    """What the editor says of the draft's code: that its author applies it in one click, or why it is only to read,
+    where the screen knows why; nothing where the finding holds no code. Read by an outside audit: the draft fell back
+    to code to read with no word why, and a person could not tell a missing button from a fault."""
+    if not row.code.strip():
+        return ""
+    if suggests(row):
+        return "Its suggestion block replaces them when the author applies it."
+    if _FENCE in row.code:
+        return "Its code is to read: a ``` fence in it would end a suggestion block early."
+    return "Its code is to read: the report says it cannot replace these lines in one click."
+
+
 def draft(row: FindingRow) -> str:
     """The comment drafted from `row`'s own fields, for the person to edit: its severity and title, its reason, what
     to change, its corrected code, and its mark. Each line of prose is the reviewer's `prose`, so `@name`, `#12` and

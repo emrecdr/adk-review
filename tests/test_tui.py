@@ -4243,6 +4243,116 @@ def _billing(app):  # the second repository, as the screen lists it
     return next(project for project in app.projects if project.name == "b_billing")
 
 
+class TestThePolishAnAuditAskedFor:
+    """Small changes to the screen an outside audit asked for, each reproduced by a test that failed first."""
+
+    @pytest.mark.asyncio
+    async def test_the_editor_says_how_its_code_applies_and_ctrl_s_posts(self, tmp_path: Path) -> None:
+        """The comment editor said a suggestion replaces the lines whatever the draft held, and Post took the mouse or
+        Tab after Tab from the text. It says what the draft's code does, and Ctrl+S posts, as the Post button does."""
+        pytest.importorskip("textual")
+        from tui.modals import CommentModal
+
+        app = _payments_screen(tmp_path)
+        async with app.run_test(size=(120, 40)) as pilot:
+            await _wait_for_branches(app, pilot)
+            got: list[tuple[bool, str]] = []
+            note = "Its code is to read: the report says it cannot replace these lines in one click."
+            app.push_screen(CommentModal("**major**: Round the tax", "src/app.py, line 1", ["x = 1"], note), got.append)
+            await _shown(app, pilot, CommentModal)
+            said = str(app.screen.query_one("#comment-replaces").render())
+            await pilot.press("ctrl+s")
+            await pilot.pause()
+        assert note in said, said
+        assert got == [(True, "**major**: Round the tax")], got
+
+    @pytest.mark.asyncio
+    async def test_an_approved_review_says_how_many_findings_it_left_unchanged(
+        self, tmp_path: Path, monkeypatch
+    ) -> None:
+        """Read by an outside audit: a review that approved and kept findings unchanged since the last opened on them,
+        and the banner said only that it approved. It says how many it left unchanged."""
+        pytest.importorskip("textual")
+        import asyncio
+        import json
+
+        from textual.widgets import Static
+
+        kept = [
+            {"check": "rule.lint", "file": "a.py", "line": n, "severity": "minor", "title": f"t{n}", "evidence": "x"}
+            for n in (1, 2)
+        ]
+        report = json.dumps(
+            {"schema": 2, "verdict": "APPROVED", "findings": [], "unchanged": kept, "reviewed": {"head_sha": "b" * 40}}
+        )
+
+        async def run(cmd: list[str]) -> tuple[int, str]:
+            await asyncio.to_thread(Path(cmd[cmd.index("--json") + 1]).write_text, report, "utf-8")
+            return 0, "## Verdict: APPROVED\n"
+
+        app = _payments_screen(tmp_path)
+        async with app.run_test(size=(140, 45)) as pilot:
+            await _wait_for_branches(app, pilot)
+            app.selected_base = "main"
+            monkeypatch.setattr(app, "_stream_subprocess", run)
+            await _reviewed_once(app, pilot)
+            banner = str(app.query_one("#status-banner", Static).render())
+        assert "APPROVED, 2 unchanged since the last review" in banner, banner
+
+    @pytest.mark.asyncio
+    async def test_the_banner_names_the_commit_of_the_saved_review_it_compares_with(self, tmp_path: Path) -> None:
+        """Read by an outside audit: the banner said a prior baseline was there, never which; a person could not tell
+        last week's review from this morning's. It names the commit the saved review read."""
+        pytest.importorskip("textual")
+        from textual.widgets import Static
+
+        app = _payments_screen(tmp_path)
+        async with app.run_test(size=(140, 45)) as pilot:
+            await _wait_for_branches(app, pilot)
+            app.selected_base = "main"
+            _saved_report(app, _report("APPROVED"))
+            app.action_refresh_repo()
+            await pilot.pause()
+            await app.workers.wait_for_complete()
+            await pilot.pause()
+            banner = str(app.query_one("#status-banner", Static).render())
+        assert "prior baseline bbbbbbbb" in banner, banner
+
+    @pytest.mark.asyncio
+    async def test_each_tier_of_a_finding_is_drawn_its_own_way(self, tmp_path: Path) -> None:
+        """Read by an outside audit: NEW, Active, Unchanged, Old and Resolved read alike in the table. A new finding
+        stands out, one already there or gone steps back, in weight and strike, never in color alone."""
+        pytest.importorskip("textual")
+        from dataclasses import replace
+
+        from textual.widgets import DataTable
+
+        from tui.findings import FindingRow
+
+        base = FindingRow(
+            severity="major",
+            tier="NEW",
+            check="rule.lint",
+            file="a.py",
+            line=1,
+            title="t",
+            evidence="e",
+            suggestion="s",
+        )
+        tiers = ("NEW", "Active", "Unchanged", "Old", "Resolved")
+        app = _payments_screen(tmp_path)
+        async with app.run_test(size=(140, 45)) as pilot:
+            await _wait_for_branches(app, pilot)
+            app.findings_rows = [replace(base, tier=tier, line=n) for n, tier in enumerate(tiers, 1)]
+            app._render_findings_table()
+            await pilot.pause()
+            table = app.query_one("#findings-table", DataTable)
+            styles = {str(table.get_row_at(n)[1]): str(table.get_row_at(n)[1].style) for n in range(table.row_count)}
+        assert styles == {"NEW": "bold", "Active": "", "Unchanged": "dim", "Old": "dim", "Resolved": "dim strike"}, (
+            styles
+        )
+
+
 class TestACommentOnThePullRequest:
     """`c`: the draft, the person's edit, a confirmation, and one post, to the file's line in the pull request."""
 

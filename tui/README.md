@@ -97,7 +97,8 @@ served from the cache with no model call.
 Before you run a review, the banner says what it would read, as the review's own collector reads it: the commits
 since the merge base with the target, and the changed files, how many the change added, modified, deleted or
 renamed. Where the review would stop before it reads, as for two branches that share no history, the banner gives
-the review's own sentence. The review's log names the same commits. Its count of the files it read can be lower:
+the review's own sentence. It names the saved review a new one compares with by the commit it read, `prior baseline
+1a2b3c4d`, or says none is saved yet. The review's log names the same commits. Its count of the files it read can be lower:
 it counts apart the files of a kind `[review] scan` does not name, which only the credential rules read, those under
 a third-party folder, and those outside `--path` or under `--path-exclude`, and names how many.
 
@@ -113,12 +114,14 @@ the last tab. Its results stay with the target they came from: choose another br
 tabs clear. The comment and the hand-off tabs show what the last review wrote, or that it wrote none. A dry run, and
 a review the reviewer refused, decide nothing and write no report: each leaves them and the findings as they are. A run
 that ends with no report shows what it said in the Report tab, and its last line in the banner, as a review refused
-for an arm with no login does. The banner names the verdict a review reached, and the Findings tab of a review that
+for an arm with no login does. The banner names the verdict a review reached, and how many of its findings are unchanged since the last
+review, and the Findings tab of a review that
 could not check everything says so: in its name, `(2, DEGRADED)`, and where it kept no finding, never that it found
 none. F5, or the same branch picked again, keeps the review this session ran of it over an older saved one, until
 you choose another target: back on it, the saved one shows, marked `prior`, since a review that could not check
 everything is never saved. A review that writes its report minimizes every panel, so its results take the screen;
-`Ctrl+O` restores them. A review that kept findings opens on the Findings tab, its table focused on the first. A dry
+`Ctrl+O` restores them. A review that kept findings opens on the Findings tab, its table focused on the first. In the table a new finding
+is bold, one unchanged or older than the change dim, and one resolved struck through. A dry
 run, or a review refused, leaves them open, the step to change among them. A review you stop says so in the Report
 tab, and that is what `Ctrl+Y` copies from it. Stopped, or unable to run, after you chose another target, it says so
 on the banner alone: the tab is the new target's.
@@ -178,13 +181,14 @@ Edit it as you like: you are its author. Where the review's report calls the cod
 block, which the pull request's author applies with one click. The report says so only where every line the finding
 stands on is one the change added, its quote holds no deleted line, the code is the model's own, with nothing
 cut, hidden or changed by the report, and it fits the file: it repeats no line it leaves beside it, and a Python file
-still parses with it in place. Any other code is shown and cannot be applied. The editor shows the lines your
+still parses with it in place. Any other code is shown and cannot be applied, and the editor says why where it knows: the report's word, or a
+code fence in it. The editor shows the lines your
 comment stands on, which a suggestion replaces: check that it fits, or delete the block. The last line names the
 tool, the check and the finding. Keep it: it finds the comment again. A comment with the same words is found too, so
 a finding is not posted twice, by you or by a teammate. A report written before this field was added drafts no
 suggestion: review the branch again.
 
-**Post** asks once more, naming the file, the lines and the pull request. Then one comment is posted, as you, on
+**Post**, or `Ctrl+S` in the editor, asks once more, naming the file, the lines and the pull request. Then one comment is posted, as you, on
 those lines. **Copy** gives you the text to paste by hand. Nothing is sent before the confirmation, and never more
 than one comment a click.
 

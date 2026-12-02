@@ -253,6 +253,16 @@ class TestTheDraftOfAComment:
         assert not azure.suggests(plain)
         assert "```suggestion" not in text and "Corrected code:\n\n```\ntotal = with_tax(" in text
 
+    def test_the_editor_says_whether_the_drafts_code_applies_in_one_click_and_why_not(
+        self, azure: ModuleType, row
+    ) -> None:
+        """Read by an outside audit: code the report did not call suggestable was drafted to read, with no word why, so
+        a person could not tell a missing button from a fault. The editor says which, and why where it knows."""
+        assert "applies it" in azure.suggestion_note(row)
+        assert "cannot replace" in azure.suggestion_note(replace(row, suggestable=False))
+        assert "fence" in azure.suggestion_note(replace(row, code="```python\nx = 1\n```"))
+        assert azure.suggestion_note(replace(row, code="  \n")) == "", "no code, no word about it"
+
     def test_a_report_of_the_reviewer_drafts_a_suggestion_only_where_it_says_so(
         self, azure: ModuleType, findings: ModuleType, tmp_path: Path
     ) -> None:

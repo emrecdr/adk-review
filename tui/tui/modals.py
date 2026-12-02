@@ -228,15 +228,21 @@ class CommentModal(ModalScreen[tuple[bool, str]]):
     drafted the words, and the person is their author: every string a model, a repository or a person wrote is
     drawn as text, never as markup."""
 
-    BINDINGS: ClassVar[list[BindingType]] = [Binding("escape", "cancel", "Cancel")]
+    # Ctrl+S posts from the text, as the Post button does: read by an outside audit, Post took the mouse or Tab after
+    # Tab. Bound on this dialog alone, so it acts behind none; a terminal sends Ctrl+Enter as Enter.
+    BINDINGS: ClassVar[list[BindingType]] = [
+        Binding("escape", "cancel", "Cancel"),
+        Binding("ctrl+s", "post", "Post", priority=True),
+    ]
     #: The most lines shown of those a suggestion replaces: the rest are counted.
     REPLACED_SHOWN = 12
 
-    def __init__(self, text: str, target: str, lines: Sequence[str]) -> None:
+    def __init__(self, text: str, target: str, lines: Sequence[str], note: str = "") -> None:
         super().__init__()
         self.text = text
         self.target = target
         self.lines = tuple(lines)  # what the comment stands on, as the commit reviewed holds them
+        self.note = note  # what the draft's code does, `azure.suggestion_note`'s
 
     def compose(self) -> ComposeResult:
         with Vertical(id="comment-dialog"):
@@ -247,7 +253,8 @@ class CommentModal(ModalScreen[tuple[bool, str]]):
             more = len(self.lines) - self.REPLACED_SHOWN
             lines = [_seen(line) for line in self.lines[: self.REPLACED_SHOWN]]
             shown = [*lines, *([f"({more} more lines)"] if more > 0 else [])]
-            said = "Your comment stands on these lines. A suggestion block replaces them when its author applies it."
+            told = self.note or "A suggestion block replaces them when its author applies it."
+            said = f"Your comment stands on these lines. {told}"
             yield Static(said, id="comment-replaces", markup=False)
             # In a box that scrolls, so a small screen keeps the buttons and a large one cuts no line in silence:
             # read by an audit, at 80 by 24 the lines pushed Post, Copy and Cancel out of the dialog.
@@ -266,7 +273,7 @@ class CommentModal(ModalScreen[tuple[bool, str]]):
         return self.query_one("#comment-text", TextArea).text
 
     @on(Button.Pressed, "#btn-comment-post")
-    def _post(self) -> None:
+    def action_post(self) -> None:
         if self._edited().strip():
             self.dismiss((True, self._edited()))
         else:
