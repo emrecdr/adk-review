@@ -128,6 +128,7 @@ class LockfileSources(FileRule):
         )
         if registry is None:
             return []
+        registry = (*registry, *map(_tenant, file.indexes))  # a uv index the project declared before the change
         found: dict[str, tuple[int | None, str]] = {}  # by origin, the first line that names it
         # Each added line as the diff shows it: a lockfile past the size limits is not read whole, and needs not be.
         # A comment fetches nothing, and pub writes `https://dart.dev` in the header of every pubspec.lock.
@@ -139,11 +140,7 @@ class LockfileSources(FileRule):
             if _in_pieces(line):  # by no origin: once a file, on the first such line
                 found.setdefault("", (number, f"{file.path} {WRITTEN_IN_PIECES}"))
             for source in _sources(line):
-                if (
-                    any(_within(source, start) for start in registry)
-                    or _of_the_operators(source, self.own_registries)
-                    or any(_within(source, _tenant(index)) for index in file.indexes)
-                ):
+                if any(_within(source, start) for start in registry) or _of_the_operators(source, self.own_registries):
                     continue
                 origin = ORIGIN.match(source)
                 where = f"{origin[1]}://{origin[2]}" if origin else source
@@ -171,7 +168,7 @@ def _in_pieces(line: str) -> bool:
 
 
 #: A declared index's scheme, host and first part of its path, a user's name before the host left out.
-_TENANT = re.compile(r"(?i)(https://)(?:[^/@\s]*@)?([^/\\?#@\s]+)(/[^/\\?#\s]+/)?")
+_TENANT = re.compile(r"(?i)https://(?:[^/@\s]*@)?([^/\\?#@\s]+)(/[^/\\?#\s]+/)?")
 
 
 def _tenant(index: str) -> str:
@@ -180,7 +177,7 @@ def _tenant(index: str) -> str:
     under the organization, by ids its index address never names. One that is no address over TLS holds nothing: a
     start no source has."""
     found = _TENANT.match(index)
-    return f"https://{found[2].lower()}{found[3] or '/'}" if found else "\x00"
+    return f"https://{found[1].lower()}{found[2] or '/'}" if found else "\x00"
 
 
 def _of_the_operators(source: str, own: Sequence[str]) -> bool:

@@ -844,26 +844,23 @@ def _declared_indexes(resolved: dict, files: list[Entry]) -> None:
     the base, for `lockfile-sources` to know: reported by the owner, every change to a lock drew a finding for the
     company's own index, which the project declares. At the base alone, so one the change declares itself is still a
     source a person reads; none where git cannot give the base."""
-    locks = {
-        f["path"]: str(PurePosixPath(f["path"]).parent) for f in files if PurePosixPath(f["path"]).name == "uv.lock"
-    }
-    if not locks:
-        return
     beside = {
-        folder: [name if folder == "." else f"{folder}/{name}" for name in UV_MANIFESTS] for folder in locks.values()
+        f["path"]: [str(PurePosixPath(f["path"]).with_name(name)) for name in UV_MANIFESTS]
+        for f in files
+        if PurePosixPath(f["path"]).name == "uv.lock"
     }
+    if not beside:
+        return
     try:
         texts = base_files(resolved, {path for paths in beside.values() for path in paths})
     except GitError:
         return
     for file in files:
-        if (folder := locks.get(file["path"])) is not None:
-            file["indexes"] = tuple(
-                dict.fromkeys(url for path in beside[folder] for url in indexes_of(path, texts.get(path)))
-            )
+        if (paths := beside.get(file["path"])) is not None:
+            file["indexes"] = tuple(url for path in paths for url in _indexes_of(path, texts.get(path)))
 
 
-def indexes_of(path: str, text: str | None) -> list[str]:
+def _indexes_of(path: str, text: str | None) -> list[str]:
     """The package indexes a pyproject.toml's `[tool.uv]` or a uv.toml declares over TLS: each `[[index]]`'s `url`,
     `index-url` and `extra-index-url`, as uv reads them; none for a file that does not parse."""
     if not text:
