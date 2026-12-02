@@ -10,7 +10,12 @@ Report a finding only after reproducing it with a probe or a test that fails fir
 
 ## The owner's rule
 
-The owner's rule. Before a finished branch merges into `main`, and before calling the task finished:
+The owner's rule. `main` is production; `develop` gathers the work. Each approved task is built on its own feature
+branch cut from `develop`, often in its own worktree, and joins `develop` once its gate passes (lint, the type check and
+the full test suite), with no CI run, simplify pass or review of its own. A task approved while `develop` is open joins
+it; one that cannot go with the rest (it conflicts, waits on another repository, or is not approved yet) waits, and the
+agent says why. When the work in `develop` is done, before `develop` merges into `main` and before calling the work
+finished:
 
 1. **Simplify, once.** Run `/simplify --fix` on the branch's diff. Apply what holds up. One pass only.
 2. **Review round 1.** Run `/code-review xhigh` on the branch.
@@ -24,10 +29,13 @@ The owner's rule. Before a finished branch merges into `main`, and before callin
    - Otherwise, fix every valid finding of the last round and finish there.
    - **Never run a fourth round.**
 6. **Gate and merge.** Run lint, the type check and the full test suite, then commit, push and wait for CI on all
-   platforms. Merge only when CI is green, then delete the branch and its worktree.
+   platforms. Merge `develop` into `main` only when CI is green, then delete the feature branches and their
+   worktrees; `develop` stays.
 
 **Skip steps 1–5** for a version-number bump, a very small change or a docs-only change. Step 6 still applies. The
 agent decides which case applies and says why.
+
+A fix that cannot wait branches from `main` and merges under the same steps; `develop` then takes it in.
 
 ## How a round runs
 

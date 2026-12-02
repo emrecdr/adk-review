@@ -24,10 +24,14 @@ and `GUIDE.md` the user's: every flag, check, JSON field and limit, held to the 
 - Make the user's life easier, always, as the owner asks again and again: a sensible default wherever one fits, so a
   common task needs no extra flag or file; an example of each common task in the guides, ready to copy; and every
   message, error or report naming what to do next. Where a choice is the user's, offer it with a recommendation.
-- Before a finished branch merges into `main`, and before calling the task finished, follow the owner's finishing
-  rule as `.github/skills/code-review/SKILL.md` holds it word for word: one simplify pass, review rounds by validated
-  majors, at most three, then the gate, CI on the branch and the merge. codegraph and adk-spec hold the same rule and
-  the same shared text of the two skills, changed only together, agreed on amb.
+- Two long-lived branches: `main`, the production branch, and `develop`, where the work gathers. Each feature or fix
+  is built on its own branch from `develop`, in its own worktree where several run at once, and merges back into
+  `develop` once its gate passes: lint, the type check and the full test suite. When the planned work is done, and
+  before `develop` merges into `main`, follow the owner's finishing rule as `.github/skills/code-review/SKILL.md` holds
+  it word for word: one simplify pass and review rounds by validated majors, at most three, over `develop`'s whole
+  change against `main`, never once for each feature, then the gate, CI on `develop` and the merge into `main`.
+  codegraph and adk-spec hold the same rule and the same shared text of the two skills, changed only together, agreed
+  on amb.
 
 ## Commands
 

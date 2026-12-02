@@ -6,8 +6,8 @@ description: One cleanup pass over a branch's diff before it merges - reuse, sim
 # Simplify a branch, once
 
 <!-- shared word for word by codegraph, adk-spec and adk-review, front matter and title too; changed only together -->
-Run it once per branch, on `git diff main...HEAD` and any changes not yet committed. It is no bug hunt, which is
-`.github/skills/code-review`: every change it makes leaves what the code does as it was.
+Run it once per branch, over all of the branch's tasks, on `git diff main...HEAD` and any changes not yet committed.
+It is no bug hunt, which is `.github/skills/code-review`: every change it makes leaves what the code does as it was.
 
 Step 1 of the owner's rule, which `.github/skills/code-review` holds word for word, for an agent without Claude
 Code's `/simplify`.
