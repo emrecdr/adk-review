@@ -1,5 +1,5 @@
 {
-  "about": "Resolution cases shared by codegraph and adk-review's own resolver (adk_review/core/blast.py). They are binding semantics, adk-review's `_Tree.one`, not its blast radius `absolute`: an import resolves to the one file it names, and to none where several could be meant. Each tree gives a file's direct importers, tests included, and the definitions each file's imports reach, in the order of the file's imports. Both tools run this file; a difference is a finding for both. Each may also give `members`: for a class by its id, where each member named is defined, as codegraph's `lookup` reads it, every nearest definition up the class's bases, several where a diamond gives several, checked against CPython (adk-review's cases, amb #764). Known differences, each measured by adk-review and agreed: in members, its single pick in a diamond; the base's method where a method sets an attribute of that name on its object, as adk-review shows contracts and every such attribute it measured wrapped the method (amb #801), where lookup answers the attribute as CPython does; and a nested class's base, which adk-review reads at module level (amb #791). In symbols, a name passed on through a file not read, unknown to both, written '' here and none there; a variable a test's one-file fallback reaches, as adk-review follows functions and classes alone; the import-then-star shape of two imports passing a name on differently (amb #744); and a name a module both defines and imports, where adk-review follows the import behind an except fallback and keeps the module's own definition before a later import of its name (amb #778, #815). In importers and symbols, a name a package binds itself before its submodule, where adk-review takes the submodule (amb #812). In importers, a path git never lists, which adk-review never indexes (amb #762).",
+  "about": "Resolution cases shared by codegraph and adk-review's own resolver (adk_review/core/blast.py). They are binding semantics, adk-review's `_Tree.one`, not its blast radius `absolute`: an import resolves to the one file it names, and to none where several could be meant. Each tree gives a file's direct importers, tests included, and the definitions each file's imports reach, in the order of the file's imports. Both tools run this file; a difference is a finding for both. Each may also give `members`: for a class by its id, where each member named is defined, as codegraph's `lookup` reads it, every nearest definition up the class's bases, several where a diamond gives several, checked against CPython (adk-review's cases, amb #764). Known differences, each measured by adk-review and agreed: in members, its single pick in a diamond; the base's method where a method sets an attribute of that name on its object, as adk-review shows contracts and every such attribute it measured wrapped the method (amb #801), where lookup answers the attribute as CPython does; and a nested class's base, which adk-review reads at module level (amb #791). In symbols, a name passed on through a file not read, unknown to both, written '' here and none there; a variable a test's one-file fallback reaches, as adk-review follows functions and classes alone; the import-then-star shape of two imports passing a name on differently (amb #744); and a name a module both defines and imports, where the definition is an except handler's fallback, whose import adk-review follows (amb #778, #827). In importers and symbols, a name a package binds itself before its submodule, where adk-review takes the submodule (amb #812). In importers, a path git never lists, which adk-review never indexes (amb #762).",
   "cases": [
     {
       "name": "a relative import and a src layout both reach the file",
@@ -742,6 +742,19 @@
           "x": [
             "m.py::B.x"
           ]
+        }
+      }
+    },
+    {
+      "name": "a star run between a base's definition and its class leaves the base unknown",
+      "from": "the audit of 0.2.11, against CPython: Sub's base is other.Base, the star's, and Sub().run() is 2",
+      "files": {
+        "m.py": "class Base:\n    def run(self):\n        return 1\n\n\nfrom other import *\n\n\nclass Sub(Base):\n    pass\n",
+        "other.py": "class Base:\n    def run(self):\n        return 2\n"
+      },
+      "members": {
+        "m.py::Sub": {
+          "run": []
         }
       }
     }

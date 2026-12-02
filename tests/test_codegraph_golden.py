@@ -19,7 +19,7 @@ from adk_review.core import blast
 from adk_review.core.rules import Tree
 
 #: The codegraph commit the copy is of.
-GOLDEN_FROM = "8dd0f94 (codegraph 0.2.11)"
+GOLDEN_FROM = "08948ed (codegraph 0.2.12)"
 GOLDEN = json.loads((Path(__file__).parent / "codegraph_golden.json").read_text(encoding="utf-8"))
 #: Each case adk-review reads otherwise by agreement, and why: as the golden file's `about` names them.
 KNOWN = {
@@ -37,9 +37,16 @@ KNOWN = {
         " name an import binds after its definition reaches none, as both read it (amb #778)"
     ),
 }
-#: A member adk-review answers otherwise by agreement: the base's method where a method sets the name on `self`, as
-#: every such attribute measured wrapped the method (amb #801), where codegraph answers the attribute, as CPython does.
-KNOWN_MEMBERS = {("an attribute set in __init__ hides a base's method", "m.py::B", "run"): "m.py::A.run"}
+#: Each member adk-review answers otherwise by agreement, with its answer: the base's method where a method sets the
+#: name on `self`, as every such attribute measured wrapped the method (amb #801), where codegraph answers the
+#: attribute, as CPython does; and the module's own base where a star import runs between it and the class, since
+#: adk-review follows no star (amb #744, #830), where codegraph reads the base as unknown.
+KNOWN_MEMBERS = {
+    ("an attribute set in __init__ hides a base's method", "m.py::B", "run"): "m.py::A.run",
+    ("a star run between a base's definition and its class leaves the base unknown", "m.py::Sub", "run"): (
+        "m.py::Base.run"
+    ),
+}
 
 
 def test_every_known_difference_names_a_case_the_golden_file_holds() -> None:
