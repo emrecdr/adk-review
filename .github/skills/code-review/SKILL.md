@@ -11,10 +11,11 @@ Report a finding only after reproducing it with a probe or a test that fails fir
 ## The owner's rule
 
 The owner's rule. `main` is production; `develop` gathers the work. Each approved task is built on its own feature
-branch cut from `develop`, often in its own worktree, and joins `develop` with no gate, CI run, simplify pass or review
-of its own: they run once, over `develop`. A task approved while `develop` is open joins it; one that cannot go with the
-rest (it conflicts, waits on another repository, or is not approved yet) waits, and the agent says why. When the work in
-`develop` is done, before `develop` merges into `main` and before calling the work finished:
+branch cut from `develop`, in its own worktree where several run at once, and joins `develop` with no gate, CI run,
+simplify pass or review of its own: they run once, over `develop`. A task approved while `develop` is open joins it; one
+that cannot go with the rest (it conflicts, waits on another repository, or is not approved yet) waits, and the agent
+says why; a task not done stays on its branch and holds back no other. When the work in `develop` is done, before
+`develop` merges into `main` and before calling the work finished:
 
 1. **Simplify, once.** Run `/simplify --fix` on the branch's diff. Apply what holds up. One pass only.
 2. **Review round 1.** Run `/code-review xhigh` on the branch. Only round 1 runs at `xhigh`.
@@ -28,11 +29,18 @@ rest (it conflicts, waits on another repository, or is not approved yet) waits, 
    - Otherwise, fix every valid finding of the last round and finish there.
    - **Never run a fourth round.**
 6. **Gate and merge.** Run lint, the type check and the full test suite, then commit, push and wait for CI on all
-   platforms. Merge `develop` into `main` only when CI is green, then delete the feature branches and their
-   worktrees; `develop` stays.
+   platforms. Merge `develop` into `main` only when CI is green.
+7. **Clean up** once `main` holds the work: delete each merged feature branch, here and on `origin`, with its worktree,
+   and remove the temporary files the work made; `git fetch --prune` drops what `origin` no longer holds. Then check the
+   clean state: `main` and `develop` match `origin`, and nothing the work made is left: no branch, worktree, stash or
+   uncommitted file of its own. Report any other branch, worktree or stash, and delete none the work did not make.
+   `develop` stays.
 
-**Skip steps 1–5** for a version-number bump, a very small change or a docs-only change. Step 6 still applies. The
+**Skip steps 1–5** for a version-number bump, a very small change or a docs-only change. Steps 6 and 7 still apply. The
 agent decides which case applies and says why.
+
+**Simplest design first.** Build the simplest design that does what was asked. Name a harder one as an option for the
+owner; never build it unasked.
 
 A fix that cannot wait branches from `main` and merges under the same steps; `develop` then takes it in.
 

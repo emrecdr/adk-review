@@ -24,18 +24,44 @@ and `GUIDE.md` the user's: every flag, check, JSON field and limit, held to the 
 - Make the user's life easier, always, as the owner asks again and again: a sensible default wherever one fits, so a
   common task needs no extra flag or file; an example of each common task in the guides, ready to copy; and every
   message, error or report naming what to do next. Where a choice is the user's, offer it with a recommendation.
-- Two long-lived branches: `main`, the production branch, and `develop`, where the work gathers. Each feature or fix
-  is built on its own branch from `develop`, in its own worktree where several run at once, and merges back into
-  `develop` with no gate of its own: no lint, type check or test run, no CI, simplify pass or review. When the
-  planned work is done, and before `develop` merges into `main`, all of them run once, over `develop`'s whole change
-  against `main`: one simplify pass and review rounds by validated majors, at most three, round 1 at `xhigh` and
-  rounds 2 and 3 at `high`, as the owner's finishing rule in `.github/skills/code-review/SKILL.md` runs them, then one
-  gate (lint, the type check and the full test suite), CI on `develop` and the merge into `main`. Once `main` holds
-  them, each merged feature branch is deleted, here and on `origin`, with its worktree; `develop` stays. A version
-  bump, a very small change or a change to the docs alone skips the simplify pass and the review rounds, never the
-  gate. Build the simplest design that does what was asked, and name a harder one as an option, never built unasked.
-  codegraph and adk-spec hold the same rule and the same shared text of the two skills, changed only together, agreed
-  on amb.
+- Finish every branch as **Finishing a branch** below says: the owner's rule, shared word for word with codegraph
+  and adk-spec, and changed only as all three agree on amb, codegraph drafting the one text.
+
+## Finishing a branch
+
+The owner's rule. `main` is production; `develop` gathers the work. Each approved task is built on its own feature
+branch cut from `develop`, in its own worktree where several run at once, and joins `develop` with no gate, CI run,
+simplify pass or review of its own: they run once, over `develop`. A task approved while `develop` is open joins it; one
+that cannot go with the rest (it conflicts, waits on another repository, or is not approved yet) waits, and the agent
+says why; a task not done stays on its branch and holds back no other. When the work in `develop` is done, before
+`develop` merges into `main` and before calling the work finished:
+
+1. **Simplify, once.** Run `/simplify --fix` on the branch's diff. Apply what holds up. One pass only.
+2. **Review round 1.** Run `/code-review xhigh` on the branch. Only round 1 runs at `xhigh`.
+3. **Validate every finding before fixing it.** Reproduce it with a probe or a test that fails first. A finding that
+   does not reproduce is reported, never fixed.
+4. **Fix every valid finding.** Use the smallest sound fix. Where a fix would be large and the case is rare, a
+   sentence in the guide that names the limit may be the fix. Name each declined finding with its reason.
+5. **More rounds only for majors** (a major is a real defect at major severity or above):
+   - **Round 2** runs only if round 1 found at least one major, with `/code-review high`.
+   - **Round 3** runs only if round 2 found **two or more** majors, with `/code-review high`.
+   - Otherwise, fix every valid finding of the last round and finish there.
+   - **Never run a fourth round.**
+6. **Gate and merge.** Run lint, the type check and the full test suite, then commit, push and wait for CI on all
+   platforms. Merge `develop` into `main` only when CI is green.
+7. **Clean up** once `main` holds the work: delete each merged feature branch, here and on `origin`, with its worktree,
+   and remove the temporary files the work made; `git fetch --prune` drops what `origin` no longer holds. Then check the
+   clean state: `main` and `develop` match `origin`, and nothing the work made is left: no branch, worktree, stash or
+   uncommitted file of its own. Report any other branch, worktree or stash, and delete none the work did not make.
+   `develop` stays.
+
+**Skip steps 1–5** for a version-number bump, a very small change or a docs-only change. Steps 6 and 7 still apply. The
+agent decides which case applies and says why.
+
+**Simplest design first.** Build the simplest design that does what was asked. Name a harder one as an option for the
+owner; never build it unasked.
+
+A fix that cannot wait branches from `main` and merges under the same steps; `develop` then takes it in.
 
 ## Commands
 
