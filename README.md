@@ -749,8 +749,9 @@ and last the next steps, by the verdict and what was kept. "The report" in `GUID
   its change, other readings of its lines counted (`_briefed`): asked by the owner, 16 such points filled 255 lines of a
   comment, and the report and the hand-off keep each whole. One at the bar stays a point to fix, and a tidy at the bar
   is listed with the points at it. An approval names its bar, and every comment counts the major issues below it: asked
-  by the owner, a major read as nothing much. A blocker or a major says why it matters, a rule's `why` or ruff's page
-  for its code, and shows the corrected code a guideline gave; every guideline's finding, a minor's too, says why it
+  by the owner, a major read as nothing much. A blocker or a major says why it matters, a rule's `why` or ruff's own
+  reason from its page for the code, and shows the corrected code, a guideline's or ruff's own fix; every guideline's
+  finding, a minor's too, says why it
   matters, in the comment and the hand-off (`_why`), a rule's minor keeping to its line, and in the text report,
   which prints no rule's reason, a guideline's alone (`_judged_why`). Each place sits in a code span, and each quote in one, or
   in a fenced block that keeps its lines where it spans several, and the whole holds at most 60,000 characters, under

@@ -1748,7 +1748,7 @@ class AdkReviewTuiApp(App[int]):
             return
         row, pr = ready
         thread = self._posted_threads.get(row.fingerprint)
-        self._open(files_link(pr, row.file) if thread is None else thread_link(pr, thread))
+        self._open(files_link(pr, row.file, row.span()) if thread is None else thread_link(pr, thread))
 
     def _unplaced(self, row: FindingRow) -> str:
         """Why `row` has no lines to open or to comment on in the commit reviewed, as a sentence, or nothing where

@@ -141,8 +141,13 @@ class TestAFindingsLinks:
             azure.line_link(_pr(azure), commit, "a.py", 1, 1)
 
     def test_the_files_tab_and_a_threads_link(self, azure: ModuleType) -> None:
+        """Asked by the owner: the Files tab opened on the file's top, and a big file hid the finding's lines. The link
+        names them as the page's own copied links do, on the new side, `type=2`, each line whole. Microsoft documents
+        none of it: the guide lists it among the checks to make once on a pull request of one's own."""
         pr = _pr(azure)
-        assert azure.files_link(pr, "src/app.py") == pr.web + "?_a=files&path=%2Fsrc%2Fapp.py"
+        lines = "&line=42&lineEnd=58&lineStartColumn=1&lineEndColumn=1&type=2&lineStyle=plain"
+        assert azure.files_link(pr, "src/app.py", (42, 57)) == pr.web + "?_a=files&path=%2Fsrc%2Fapp.py" + lines
+        assert azure.files_link(pr, "src/app.py") == pr.web + "?_a=files&path=%2Fsrc%2Fapp.py", "no line, the file"
         assert azure.files_link(pr, "a&b=c#d.py") == pr.web + "?_a=files&path=%2Fa%26b%3Dc%23d.py"
         assert azure.thread_link(pr, 148) == pr.web + "?discussionId=148"
 

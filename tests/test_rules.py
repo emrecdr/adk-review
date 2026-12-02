@@ -1389,6 +1389,94 @@ class TestTheLintRule:
         assert (one.line, one.source, one.code) == (2, "import os", "F401"), one
         assert (two.line, two.source, two.code) == (9, "", "invalid-syntax"), two
 
+    def test_a_fix_ruff_makes_on_a_findings_own_lines_is_its_corrected_code(self) -> None:
+        """Asked by the owner: a finding's fix said what to do, and a simple one showed no code. Where every edit of
+        ruff's fix stays on the finding's own lines and leaves a line, the finding carries those lines as the fix
+        leaves them: ruff's own edit, no model's guess. Its columns are characters, as Python counts them."""
+        text = 'n = "\u00e9\u00e9"; f = n == None\nif n == True:\n    pass\n'
+        found = lint_findings({"files": [_entry("m.py", text)], "tree": None})
+        code = {f.title.split()[1]: f.code for f in found}
+        assert code["E711"] == 'n = "\u00e9\u00e9"; f = n is None', code
+        assert code["E712"] == "if n:", code
+
+    def test_a_fix_that_removes_a_line_or_reaches_another_gives_no_code(self) -> None:
+        """A removal leaves no line to show, and a fix that edits another line too would stand for lines the finding
+        does not name: neither gives code, and the fix's words still say what to do. Nor does a file whose lone CR
+        makes ruff's rows and git's lines differ."""
+        from adk_review.collect import ruff
+
+        def hit(row: int, edits: list[tuple[int, int, int, int, str]]) -> str:
+            return json.dumps(
+                {
+                    "filename": "0/app.py",
+                    "code": "X1",
+                    "message": "m",
+                    "url": None,
+                    "location": {"row": row, "column": 1},
+                    "end_location": {"row": row, "column": 4},
+                    "fix": {
+                        "message": "fix it",
+                        "applicability": "safe",
+                        "edits": [
+                            {
+                                "content": text,
+                                "location": {"row": a, "column": b},
+                                "end_location": {"row": c, "column": d},
+                            }
+                            for a, b, c, d, text in edits
+                        ],
+                    },
+                }
+            )
+
+        rows = {"app.py": ruff.rows_of("import os\nx = 1\ny = 2\n")}
+        (removed,) = ruff._parsed([hit(1, [(1, 1, 2, 1, "")])], rows)["app.py"]
+        (elsewhere,) = ruff._parsed([hit(2, [(2, 1, 2, 2, "z"), (3, 1, 3, 2, "w")])], rows)["app.py"]
+        (kept,) = ruff._parsed([hit(2, [(2, 5, 2, 6, "9")])], rows)["app.py"]
+        (lone,) = ruff._parsed([hit(2, [(2, 5, 2, 6, "9")])], {"app.py": ruff.rows_of("a\rx = 1\n")})["app.py"]
+        assert (removed.corrected, elsewhere.corrected, kept.corrected) == (None, None, "x = 9"), (removed, kept)
+        assert lone.corrected is None, lone
+
+    def test_ruffs_own_reason_says_why_a_finding_matters(self) -> None:
+        """Asked by the owner: a ruff finding's reason was a link to ruff's page, so the explorer said nothing of why
+        it mattered. Ruff ships each code's page: its "Why is this bad?" part is the finding's reason, read offline,
+        with the page's address after it."""
+        found = lint_findings({"files": [_entry("m.py", "try:\n    x = 1\nexcept:\n    pass\n")], "tree": None})
+        (bare,) = [f for f in found if f.title.startswith("lint: E722")]
+        assert "KeyboardInterrupt" in bare.why and bare.why.endswith("https://docs.astral.sh/ruff/rules/bare-except")
+
+    def test_a_ruff_that_gave_no_pages_once_is_asked_again(self, monkeypatch) -> None:
+        """Read by the suite: a ruff that could not answer once was kept as one with no pages, and every later review
+        of the process named no reason. What was read is kept, and a failure is not."""
+        from adk_review.collect import ruff
+
+        page = json.dumps([{"code": "X1", "explanation": "## Why is this bad?\nIt breaks.\n"}])
+        answers = iter([OSError("busy"), page])
+
+        def answered(_argv: list[str], _cwd: str):
+            if isinstance(said := next(answers), Exception):
+                raise said
+            yield said
+
+        monkeypatch.setattr(ruff, "_ruff", answered)
+        monkeypatch.setattr(ruff, "_EXPLAINED", {})
+        assert (ruff.explanations("ruff-x"), ruff.explanations("ruff-x")) == ({}, {"X1": "It breaks."})
+        assert ruff.explanations("ruff-x") == {"X1": "It breaks."}, "kept once read: no third call"
+
+    def test_the_reason_is_the_why_part_of_ruffs_page_in_plain_sentences(self) -> None:
+        """Its lines joined, its code blocks left out, cut between sentences: a reason the explorer shows, never a
+        page of Markdown."""
+        from adk_review.collect import ruff
+
+        page = (
+            "## What it does\nChecks for a thing.\n\n## Why is this bad?\nIt breaks one case.\nIt hides a "
+            "second.\n\n```python\nx = 1\n```\n\nA third reason.\n\n## Example\n```python\ny = 2\n```\n"
+        )
+        assert ruff.reason_of(page) == "It breaks one case. It hides a second. A third reason."
+        assert ruff.reason_of("## What it does\nChecks for a thing.\n") == ""
+        long = "## Why is this bad?\n" + "A sentence of some words here. " * 40
+        assert len(ruff.reason_of(long)) <= ruff.REASON_CHARS and ruff.reason_of(long).endswith(".")
+
     def test_a_ruff_that_fails_did_not_look_and_says_so(self, demo_repo: Path) -> None:
         """Measured before: a ruff that could not run exited 2 with nothing on stdout, and the rule read the empty
         answer as no findings, a clean rule where there was a hole. Its cause sits on no fixed line — the last for a

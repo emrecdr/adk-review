@@ -1149,7 +1149,15 @@ class TestFindingsExplorer:
         )
         explained = format_finding_detail(load_report(report)[0][0])
         assert "Why it matters: The coupon path adds the tax again" in explained, explained
-        assert "Corrected code:\n    def charge(total):\n        return total" in explained, explained
+        # Asked by the owner: code for a simple fix wherever there is one, and said whose it is, a model's to check.
+        drafted = (
+            "Corrected code, a model's draft to check before you use it:\n    def charge(total):\n        return total"
+        )
+        assert drafted in explained, explained
+        from dataclasses import replace
+
+        ruffs = replace(load_report(report)[0][0], check="rule.lint")
+        assert "Corrected code, the tool's own fix:\n    def charge(total):" in format_finding_detail(ruffs)
         assert "rule.secrets" in explain_check_markdown("rule.secrets")
         assert "Unknown Check" in explain_check_markdown("rule.does_not_exist")
 
@@ -4182,7 +4190,8 @@ class TestAzureDevOpsOnTheScreen:
             assert str(table.get_row_at(0)[-1]) == "148", "the thread it was posted as"
             await pilot.press("p")
             await pilot.pause()
-            assert opened == [files_link(pr, "src/app.py"), thread_link(pr, 148)]
+            assert opened == [files_link(pr, "src/app.py", app.findings_rows[0].span()), thread_link(pr, 148)]
+            assert "&line=" in opened[0], "at the finding's lines, not the file's top"
 
 
 #: The file a comment is placed in: its line 2 is the finding's, and "Apply changes" would replace it.
@@ -5127,7 +5136,7 @@ class TestWhatTheFirstRoundOfReviewFound:
             assert str(banner.render()) == "Opening in your browser: " + line_link(pr, "a" * 40, "src/app.py", 42, 57)
             await pilot.press("p")
             await pilot.pause()
-            assert str(banner.render()) == "Opening in your browser: " + files_link(pr, "src/app.py")
+            assert str(banner.render()) == "Opening in your browser: " + files_link(pr, "src/app.py", (42, 57))
 
     @pytest.mark.asyncio
     async def test_the_state_file_is_read_and_written_when_the_pull_request_changes_and_not_at_each_key(

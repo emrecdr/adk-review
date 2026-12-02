@@ -56,6 +56,8 @@ class Hit:
     severity: Severity | None = None
     fix: str | None = None
     why: str | None = None
+    #: The lines it stands on as the fix leaves them, where a tool gives them exactly: the finding's corrected code.
+    code: str | None = None
     #: Whether it was already in the file before the change, not caused by it: listed apart, never at the bar.
     old: bool = False
 
@@ -83,6 +85,12 @@ class Diagnostic:
     #: The last line ruff says it covers, past `line` for a string over several lines or a keyword whose value stands
     #: below it. None where a tool names none.
     last: int | None = None
+    #: Its lines, `line` to `last`, as the fix ruff offers would leave them: where every edit of it stays on them and
+    #: leaves a line. None otherwise, a fix that removes the lines or edits another among them.
+    corrected: str | None = None
+    #: Why the code matters, in the sentences of the "Why is this bad?" part of ruff's own page for it. None where the
+    #: page holds none or ruff could not give its pages.
+    explained: str | None = None
 
 
 class AnyRule(ABC):
@@ -475,6 +483,7 @@ def run_rule(rule: AnyRule, files: list[Entry], tree: Tree | None) -> Checked:
                 evidence=_evidence(hit.text, keyed=hit.path in keyed),
                 suggestion=hit.fix or rule.fix,
                 why=hit.why or rule.why,
+                code=hit.code or "",
             )
             for hit in hits
         ]

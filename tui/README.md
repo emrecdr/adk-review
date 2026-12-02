@@ -128,10 +128,11 @@ is bold, one older than the change dim, and one resolved dim and struck through,
 classic console draws neither: there the Tier column tells them apart. One the last review left open stays plain: it is
 open still.
 
-A finding is drawn as plain text, with its reason, "Why it matters", and its corrected code where there are
-some: a reason at any severity, and the corrected code where a model gave one. A guideline's words are a model's, and
-no link in them can be clicked: the comment and the hand-off, drawn as Markdown, show an address as a link and open
-none.
+A finding is drawn as plain text, with its reason, "Why it matters", and its corrected code where there are some: a
+reason at any severity, and the corrected code for a fix of a few lines, said whose it is. Ruff's own fix is exact. A
+model's is a draft to check before you use it. A ruff finding's reason is ruff's own, from its page for the code. A
+guideline's words are a model's, and no link in them can be clicked: the comment and the hand-off, drawn as Markdown,
+show an address as a link and open none.
 
 ## Comment on an Azure DevOps pull request
 
@@ -231,7 +232,7 @@ what you should see. Where you see something else, keep the banner's sentence: i
 
 - Post a comment after a fresh `az login`. The banner says `Posted as thread` and its number.
 - Press `o` on a finding of three lines, in a file whose path holds a space. Azure DevOps highlights those lines.
-- Press `p` before you post. The Files tab opens on the finding's file.
+- Press `p` before you post. The Files tab opens on the finding's file, scrolled to its lines and with them chosen.
 - Apply a suggestion on a line that ends in `ö`, and one on three lines that end in an emoji. Only those lines change.
 - Comment on a finding of the `Old` tier, on a line the change left alone. The thread stands on that line.
 - Push a commit, then open an earlier comment. Note where Azure DevOps now shows it.
@@ -275,7 +276,7 @@ As the reviewer does, the screen reads a repository, and writes into it only whe
 | `F5` | Fetch the chosen repository with `--prune` and list its branches again, the branches you chose kept where they are still there |
 | A number key | Minimize or restore the panel of that number, where no text field has the focus |
 | `o` | Open the chosen finding's lines in Azure DevOps, in the file as the commit reviewed holds it |
-| `p` | Open the pull request at the chosen finding: its comment thread once posted, else its file in the Files tab |
+| `p` | Open the pull request at the chosen finding: its comment thread once posted, else its file in the Files tab, at its lines |
 | `c` | Comment on the chosen finding in its pull request: a draft to edit, a confirmation, then one post |
 | `q` | Quit, where no review runs and no text field has the focus. Over a comment not posted yet it asks first: a second `q` within 5 seconds quits without it. While a review runs, it says to stop it first |
 

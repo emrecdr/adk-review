@@ -17,7 +17,7 @@ import subprocess
 import sysconfig
 import tempfile
 import threading
-from collections.abc import Callable, Generator, Iterable, Iterator, Sequence
+from collections.abc import Callable, Generator, Iterable, Iterator, Mapping, Sequence
 from contextlib import closing
 from dataclasses import replace
 from pathlib import Path, PurePath, PurePosixPath
@@ -33,6 +33,15 @@ RUFF_TIMEOUT_S = 60
 #: Ruff's answer is read a finding at a time, and past this many none is: what it named past them is a hole. Measured
 #: by review, three files of unary minus chains made ruff write 589 MB of JSON each, read whole: 90 s and 4.5 GB.
 RUFF_FINDINGS_MAX = 500_000
+#: The most characters of ruff's own reason for a code a finding gives, cut between its sentences: with the page's
+#: address after it, it fits a finding's reason. Asked by the owner: a reason that was a link alone said nothing.
+REASON_CHARS = 600
+#: A code block of ruff's page, from its opening fence to its closing one.
+_FENCED = re.compile(r"^```.*?^```[ \t]*$", re.MULTILINE | re.DOTALL)
+#: A sentence that leads into a code block, `For example:`, left with nothing to lead into once the block is out.
+_LEAD_IN = re.compile(r"[^.!?\x00]*:\s*\x00")
+#: Where one sentence ends and the next starts.
+_SENTENCE_END = re.compile(r"(?<=[.!?])\s+")
 
 
 #: The most characters one command line that runs ruff holds, its program's path among them: Windows holds a command
@@ -288,7 +297,7 @@ def _ruffed(
         # Closed before the folder goes, a reader that stopped early stopping ruff: measured on Windows, which deletes
         # no file a process holds open, the folder's removal failed under a ruff still running, and its error was named.
         with closing(_answers(_batches(argv, targets), tmp)) as answer:
-            return _parsed(answer, sources)
+            return _parsed(answer, sources, explanations(ruff))
 
 
 def _batches(argv: list[str], targets: Sequence[str]) -> Iterator[list[str]]:
@@ -372,11 +381,14 @@ def _ruff(argv: list[str], cwd: str) -> Generator[str]:
             raise _UntakenError(squash(words))
 
 
-def _parsed(answer: Iterable[str], sources: dict[str, Rows]) -> dict[str, list[Diagnostic]]:
+def _parsed(
+    answer: Iterable[str], sources: dict[str, Rows], explained: Mapping[str, str] | None = None
+) -> dict[str, list[Diagnostic]]:
     """Ruff's answer read back, a line of JSON a finding: each under the path whose index names its folder, `sources`
     in the order `laid_out` numbered them, with the line it names as the file holds it; `ValueError`, `KeyError`,
     `IndexError` or `TypeError` for an answer of another shape, `_FloodError` past `RUFF_FINDINGS_MAX`. A finding keeps
-    no more than a `Diagnostic` holds, never its fix's edits, and each text said again is kept once."""
+    no more than a `Diagnostic` holds: of its fix's edits, the lines they leave where `_corrected` can say, and of
+    `explained`, its code's reason. Each text said again is kept once."""
     paths = list(sources)
     found: dict[str, list[Diagnostic]] = {}
     texts: dict[str, str] = {}
@@ -411,9 +423,88 @@ def _parsed(answer: Iterable[str], sources: dict[str, Rows]) -> dict[str, list[D
             url and once(url),
             column=hit["location"].get("column"),
             last=sources[path].place(last)[0],
+            corrected=_corrected(offered, sources[path], hit["location"]["row"], last),
+            explained=(explained or {}).get(code),
         )
         found.setdefault(path, []).append(said)
     return found
+
+
+def _corrected(fix: Mapping, rows: Rows, first: int, last: int) -> str | None:
+    """Ruff's rows `first` to `last` as `fix`'s edits leave them: a finding's corrected code, ruff's own and no model's
+    guess. None where an edit reaches past those rows, where a lone CR makes ruff's rows and git's lines differ there,
+    where the edits leave no line, or where a fix holds none: a removal says what to do in its words alone. Its columns
+    are characters, from 1, as Python counts them; an edit's end is past its last character."""
+    edits = fix.get("edits") if isinstance(fix, Mapping) else None
+    if not edits or not 0 < first <= last <= len(rows.at) or rows.at[first - 1 : last] != list(range(first, last + 1)):
+        return None
+    lines = rows.lines[first - 1 : last]
+    text = "".join(f"{line}\n" for line in lines)
+    starts = [0]
+    for line in lines:
+        starts.append(starts[-1] + len(line) + 1)
+
+    def at(where: Mapping) -> int:
+        row, column = where["row"], where["column"]
+        if row == last + 1 and column == 1:
+            return len(text)
+        if not first <= row <= last or not 1 <= column <= len(lines[row - first]) + 1:
+            raise ValueError(row)
+        return starts[row - first] + column - 1
+
+    try:
+        spans = sorted(((at(e["location"]), at(e["end_location"]), str(e["content"])) for e in edits), reverse=True)
+    except KeyError, TypeError, ValueError:
+        return None
+    for start, end, content in spans:
+        text = text[:start] + content + text[end:]
+    fixed = text.removesuffix("\n")
+    return fixed if fixed.strip() and fixed != "\n".join(lines) else None
+
+
+def reason_of(page: str) -> str:
+    """The "Why is this bad?" part of one of ruff's pages as plain sentences: its lines joined, its code blocks and the
+    sentence that leads into each left out, cut between sentences at `REASON_CHARS`; "" where the page holds none."""
+    _, found, rest = page.partition("## Why is this bad?")
+    if not found:
+        return ""
+    part = _LEAD_IN.sub(" ", _FENCED.sub("\x00", rest.split("\n## ", 1)[0]))
+    text = " ".join(part.replace("\x00", " ").split())
+    if len(text) <= REASON_CHARS:
+        return text
+    kept = ""
+    for sentence in _SENTENCE_END.split(text):
+        if len(kept) + len(sentence) + 1 > REASON_CHARS:
+            break
+        kept = f"{kept} {sentence}".strip()
+    return kept or text[:REASON_CHARS].rsplit(" ", 1)[0]
+
+
+#: Each ruff's reasons by code, by its path, kept once read: `explanations`' own.
+_EXPLAINED: dict[str, dict[str, str]] = {}
+
+
+def explanations(ruff: str) -> dict[str, str]:
+    """Each code's reason as `reason_of` reads ruff's own page for it, from one `ruff rule --all` of the ruff that
+    names the findings, read once a process, offline. {} where ruff gives no pages: each finding then names the page's
+    address alone, as before, and no check is a hole for it. Only what was read is kept: read by the suite, a ruff that
+    could not answer once, kept as none, gave every later review of the process no reason."""
+    if (kept := _EXPLAINED.get(ruff)) is not None:
+        return kept
+    try:
+        pages = json.loads("".join(_ruff([ruff, "rule", "--all", "--output-format", "json"], tempfile.gettempdir())))
+    except OSError, subprocess.SubprocessError, _UntakenError, ValueError:
+        return {}
+    if not isinstance(pages, list):  # read by the suite: an answer of another shape made lint a rule that did not look
+        return {}
+    read = {
+        page["code"]: why
+        for page in pages
+        if isinstance(page, dict)
+        and isinstance(page.get("code"), str)
+        and (why := reason_of(str(page.get("explanation") or "")))
+    }
+    return _EXPLAINED.setdefault(ruff, read)
 
 
 def identity() -> str:

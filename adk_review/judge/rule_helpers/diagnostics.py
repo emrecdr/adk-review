@@ -109,11 +109,20 @@ def listed(
             title=f"{found.code} {found.message}{_spanned(found) if id(found) in runs else ''}",
             severity=severity,
             fix=fix_of(fixes, found.code, found.fix, found.applicability),
-            why=found.url and f"Ruff's page for {found.code} says why it matters, with an example: {found.url}",
+            why=_reason(found),
+            code=None if id(found) in runs else found.corrected,  # a run's lines are several findings' own
         )
         for found, severity in rated
     ]
     return hits + tail
+
+
+def _reason(found: Diagnostic) -> str | None:
+    """Why a finding of ruff matters: ruff's own reason for its code with the page's address after it, or the address
+    alone where ruff gave none. Asked by the owner: a reason that was a link alone said nothing in the explorer."""
+    if found.explained:
+        return f"{found.explained} Ruff's page: {found.url}" if found.url else found.explained
+    return found.url and f"Ruff's page for {found.code} says why it matters, with an example: {found.url}"
 
 
 def _blocks(
