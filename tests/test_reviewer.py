@@ -1245,6 +1245,29 @@ class TestTheCodeInAChange:
         assert fix_parts("Use: retries = 3.") == [Part(False, "Use:"), Part(True, "retries = 3", "python")]
         assert fix_parts("Example: x = 1\n    y = 2") == [Part(False, "Example:"), Part(True, "x = 1\ny = 2", "python")]
 
+    def test_a_word_and_its_parenthesis_or_a_word_above_the_code_stay_words(self) -> None:
+        """Read by review, round 2: `Use: retry (once)` parsed as a call of a name; a word on the line above the code,
+        `untested`, was taken into it; an annotation that assigns, `Timeout: float = 3.0`, ended the code as a remark;
+        and a fence's language that a pull request's page draws as a diagram, `mermaid`, was kept."""
+        from adk_review.core.verdict import Part, fix_parts
+
+        for said in ("Delete (it is unused).", "Use: retry (once)", "Owner: team (backend)"):
+            assert fix_parts(said) == [Part(False, said)], said
+        assert fix_parts("Note: untested\nretries = 3") == [
+            Part(False, "Note: untested"),
+            Part(True, "retries = 3", "python"),
+        ]
+        assert fix_parts("Instead\nresult = fetch(url)") == [
+            Part(False, "Instead"),
+            Part(True, "result = fetch(url)", "python"),
+        ]
+        assert fix_parts("Set it:\nx = load()\nTimeout: float = 3.0\ny = 2") == [
+            Part(False, "Set it:"),
+            Part(True, "x = load()\nTimeout: float = 3.0\ny = 2", "python"),
+        ]
+        assert fix_parts("Example:\n```mermaid\ngraph TD; A-->B\n```")[1] == Part(True, "graph TD; A-->B")
+        assert fix_parts("Pin it:\n```YAML\nuses: x\n```")[1] == Part(True, "uses: x", "yaml")
+
     def test_a_change_of_any_shape_is_read_in_milliseconds(self) -> None:
         from adk_review.core.text import SUGGESTION_MAX_CHARS
         from adk_review.core.verdict import fix_parts
@@ -1252,7 +1275,7 @@ class TestTheCodeInAChange:
         started = time.perf_counter()  # measured: 600 one-word lines took 0.4 s, each place parsed to the end
         for said in ("a: " * 400, "x\n" * 600, "x\n" * 599 + "f(", "f(: " * 300, "Note: a b " * 120):
             fix_parts(said[:SUGGESTION_MAX_CHARS])
-        assert time.perf_counter() - started < 0.5
+        assert time.perf_counter() - started < 1.0  # about 0.1 s here: room for a slower runner, none for 0.4 s a shape
 
 
 class TestWhatTheLanesRead:

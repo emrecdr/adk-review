@@ -280,9 +280,16 @@ CODE_STARTS_MAX = 20
 _FENCE_OPENS = re.compile(r"\s*(`{3,}|~{3,})\s*([A-Za-z0-9_+#.-]*)\s*")
 #: The languages a fence names that are Python: their code alone is laid out a statement a line.
 _PYTHON = frozenset({"py", "python", "python3"})
-#: The language a fence never keeps: a pull request's page offers to apply a `suggestion` block in one click, which only
-#: the report's own code may be, where it says so (`suggestable`).
-_APPLIED = "suggestion"
+#: The languages a fence keeps, each a language of code, in lower case: any other a fence names is dropped. Read by
+#: review: a pull request's page offers a `suggestion` block to apply in one click, which only the report's own code
+#: may be, where it says so (`suggestable`), and draws a `mermaid`, `geojson` or `math` block as a diagram, a map or a
+#: formula.
+_LANGUAGES = _PYTHON | {
+    *("bash", "sh", "shell", "console", "zsh", "powershell", "ps1", "bat", "cmd", "yaml", "yml", "json", "toml"),
+    *("ini", "cfg", "diff", "text", "sql", "javascript", "js", "typescript", "ts", "jsx", "tsx", "html", "xml", "css"),
+    *("dockerfile", "makefile", "go", "rust", "java", "kotlin", "c", "cpp", "csharp", "cs", "ruby", "php", "markdown"),
+    *("md", "csv", "hcl"),
+}
 #: What words that parse as a test of names hold: names, and the signs between them, as in `thread-safe`.
 _WORDY = (ast.Name, ast.BinOp, ast.UnaryOp, ast.operator, ast.unaryop, ast.expr_context)
 #: The times a piece of code is cut shorter, where the parser stopped or at a lead-in, before it is read as words.
@@ -333,7 +340,7 @@ def _split(text: str, *, python: bool) -> tuple[Part, ...]:
             at += 1
             continue
         fence, language = opened.groups()
-        language = "" if language.lower() == _APPLIED else language
+        language = language.lower() if language.lower() in _LANGUAGES else ""
         closes = re.compile(rf"\s*{re.escape(fence[0])}{{{len(fence)},}}\s*")
         end = next((n for n in range(at + 1, len(lines)) if closes.fullmatch(lines[n])), len(lines))
         body = textwrap.dedent("\n".join(lines[at + 1 : end])).strip("\n")
@@ -407,11 +414,13 @@ def _read(lines: Sequence[str]) -> str | int:
             if again is None and tree and candidate != inside:
                 again = tree - 1 + above
             continue
-        if not tree.body or _lead_in(tree.body[0]):
-            continue
-        if (remark := next((node for node in tree.body[1:] if _lead_in(node)), None)) is not None:
+        first = tree.body[0] if tree.body else None
+        if first is None or _lead_in(first) or (isinstance(first, ast.Expr) and not _holds_code(first, candidate)):
+            continue  # a lead-in or a word opens it, `Instead`: the code starts at a place further on
+        remark = next((node for node in tree.body[1:] if _lead_in(node) and not _assigned(node)), None)
+        if remark is not None:
             return remark.lineno - 1 + above
-        if any((isinstance(node, _CODE_NODES) and not _spoken(node)) or _assigned(node) for node in ast.walk(tree)):
+        if _holds_code(tree, candidate):
             return candidate
     return again or 0
 
@@ -422,9 +431,23 @@ def _lead_in(node: ast.stmt) -> bool:
     return isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name) and node.target.id.istitle()
 
 
-def _spoken(node: ast.AST) -> bool:
-    """Whether `node` is words that parse as a test of names, `this is intentional`, `it is not thread-safe`: `is` or
-    `in` between names alone. Code tests a value, `x is None`, or a call. Read by review."""
+def _holds_code(tree: ast.AST, source: str) -> bool:
+    """Whether `tree`, read from `source`, holds code: a call, an assignment, a comparison, an import or a block, none
+    of them words that parse."""
+    return any(
+        (isinstance(node, _CODE_NODES) and not _spoken(node, source)) or _assigned(node) for node in ast.walk(tree)
+    )
+
+
+def _spoken(node: ast.AST, source: str) -> bool:
+    """Whether `node` is words that parse: a test of names, `this is intentional`, `it is not thread-safe`, with `is` or
+    `in` between names alone, or a word and its parenthesis, `retry (once)`, a space before it, which code never
+    writes. Code tests a value, `x is None`, or calls one, `retry(once)`. Read by review, rounds 1 and 2."""
+    if isinstance(node, ast.Call):
+        if not isinstance(node.func, ast.Name) or node.func.end_lineno is None:
+            return False
+        line = source.split("\n")[node.func.end_lineno - 1].encode()  # the parser counts a column in UTF-8 bytes
+        return line[node.func.end_col_offset : (node.func.end_col_offset or 0) + 1] == b" "
     return (
         isinstance(node, ast.Compare)
         and all(isinstance(op, (ast.Is, ast.IsNot, ast.In, ast.NotIn)) for op in node.ops)

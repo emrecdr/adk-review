@@ -2126,8 +2126,8 @@ def _safe_finding(found: dict) -> dict:
         "code": safe_code,
         "suggestion": functools.partial(safe_fix, python=False),
     }
-    safe = safe_value({key: value for key, value in found.items() if key not in lined})
-    return safe | {key: made(found[key]) for key, made in lined.items() if isinstance(found.get(key), str)}
+    lines = {key: made(value) for key, made in lined.items() if isinstance(value := found.get(key), str)}
+    return safe_value({key: value for key, value in found.items() if key not in lines}) | lines  # a null kept
 
 
 def safe_code(code: str) -> str:
@@ -2149,8 +2149,8 @@ def safe_fix(change: str, *, python: bool = True) -> str:
     line already. Reported by the owner: the front end showed an example's Python on one line, in its sentence."""
     lines = []
     for part in fix_parts(scrub(change)[0], python=python):  # the scrub reads a line whole: before the words are one
-        if not part.code:
-            lines.append(safe_line(part.text))
+        if not part.code:  # a line made safe can open a fence, an invisible character after it a space: escaped
+            lines.append(as_words(line) if (line := safe_line(part.text)).lstrip().startswith(("```", "~~~")) else line)
         elif code := safe_code(part.text):
             fence = make_fence(code)
             lines += [f"{fence}{part.language}", code, fence]

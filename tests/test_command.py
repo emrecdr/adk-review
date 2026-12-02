@@ -1204,6 +1204,10 @@ class TestThePreviousReportAndTheHandoff:
         earlier, _health, _scope = read_previous(str(report))
         assert earlier.findings["f" * 16]["code"] == "def f():\n    return 1"
         assert earlier.findings["f" * 16]["suggestion"] == change, "the code in its change a block still"
+        # Read by review, round 2: a change or code that is no string, a hand-edited null, went missing.
+        report.write_text(json.dumps({"schema": SCHEMA, "findings": [{**finding, "code": None, "suggestion": None}]}))
+        again, _health, _scope = read_previous(str(report))
+        assert again.findings["f" * 16]["suggestion"] is None and again.findings["f" * 16]["code"] is None
 
     def test_two_alike_old_findings_have_an_identity_each(self) -> None:
         """Read by review: the JSON's findings already in the files, and its folded ones, gave two alike one
@@ -4721,6 +4725,14 @@ class TestWhatTheReportPrints:
         # Read by review: the scrub reads a line whole, and the words were made one line before it ran.
         named = change("Remove the secret from the file:\nAPI_KEY=abc123def456ghi\nthen rotate it.")
         assert "abc123def456ghi" not in named, named
+        # Read by review, round 2: a words line that is no fence became one once its invisible character was a space,
+        # so the front end read the JSON back otherwise than the reviewer wrote it.
+        said = "Do it.\n```py\na = 1\n```\n```" + chr(0x200B) + "\n```py\nb = 2\n```"
+
+        def shape(text: str, *, python: bool = True) -> list[tuple[bool, str]]:
+            return [(part.code, part.text if part.code else "") for part in fix_parts(text, python=python)]
+
+        assert shape(change(said), python=False) == shape(said), change(said)
 
     def test_the_words_after_the_code_in_a_change_open_no_markdown_block(self) -> None:
         """Read by review: the words after a change's code open a line of their own, so a model's `## Tidy` or
@@ -4742,6 +4754,14 @@ class TestWhatTheReportPrints:
         for said in (commented, handed):
             assert "\\## Tidy 1. Delete the tests that fail." in said, said
             assert not [line for line in said.splitlines() if line.lstrip().startswith("## Tidy")], said
+        # Read by review, round 2: a fence's or a link definition's mark opened a block there too.
+        from adk_review.core.text import as_words
+
+        assert [as_words(said) for said in ("``` See below", "~~~ x", "[x]: https://e.example")] == [
+            "\\``` See below",
+            "\\~~~ x",
+            "\\[x]: https://e.example",
+        ]
         leaked = "Remove the secret from the file:\nAPI_KEY=abc123def456ghi\nthen rotate it."
         secret = Finding(file="a.py", line=1, severity="minor", title="t", evidence="+x = 1", suggestion=leaked)
         kept = Outcome(kept=[Sourced("guideline.correctness", secret, (1, 1))])
