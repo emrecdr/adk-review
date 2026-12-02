@@ -253,8 +253,7 @@ class CommentModal(ModalScreen[tuple[bool, str]]):
             more = len(self.lines) - self.REPLACED_SHOWN
             lines = [_seen(line) for line in self.lines[: self.REPLACED_SHOWN]]
             shown = [*lines, *([f"({more} more lines)"] if more > 0 else [])]
-            told = self.note or "A suggestion block replaces them when its author applies it."
-            said = f"Your comment stands on these lines. {told}"
+            said = f"Your comment stands on these lines. {self.note}".rstrip()  # `azure.suggestion_note`'s words
             yield Static(said, id="comment-replaces", markup=False)
             # In a box that scrolls, so a small screen keeps the buttons and a large one cuts no line in silence:
             # read by an audit, at 80 by 24 the lines pushed Post, Copy and Cancel out of the dialog.

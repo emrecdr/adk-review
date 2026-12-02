@@ -4273,31 +4273,38 @@ class TestThePolishAnAuditAskedFor:
         """Read by an outside audit: a review that approved and kept findings unchanged since the last opened on them,
         and the banner said only that it approved. It says how many it left unchanged."""
         pytest.importorskip("textual")
-        import asyncio
-        import json
-
         from textual.widgets import Static
-
-        kept = [
-            {"check": "rule.lint", "file": "a.py", "line": n, "severity": "minor", "title": f"t{n}", "evidence": "x"}
-            for n in (1, 2)
-        ]
-        report = json.dumps(
-            {"schema": 2, "verdict": "APPROVED", "findings": [], "unchanged": kept, "reviewed": {"head_sha": "b" * 40}}
-        )
-
-        async def run(cmd: list[str]) -> tuple[int, str]:
-            await asyncio.to_thread(Path(cmd[cmd.index("--json") + 1]).write_text, report, "utf-8")
-            return 0, "## Verdict: APPROVED\n"
 
         app = _payments_screen(tmp_path)
         async with app.run_test(size=(140, 45)) as pilot:
             await _wait_for_branches(app, pilot)
             app.selected_base = "main"
-            monkeypatch.setattr(app, "_stream_subprocess", run)
+            monkeypatch.setattr(app, "_stream_subprocess", _stubbed_run("APPROVED", 0, unchanged=("t1", "t2")))
             await _reviewed_once(app, pilot)
             banner = str(app.query_one("#status-banner", Static).render())
         assert "APPROVED, 2 unchanged since the last review" in banner, banner
+
+    @pytest.mark.asyncio
+    async def test_a_dry_run_after_a_review_says_nothing_of_its_unchanged_findings(
+        self, tmp_path: Path, monkeypatch
+    ) -> None:
+        """Read by the simplify pass, and reproduced: the count was read from the table, so a dry run, which reads no
+        report, said the review before it had left findings unchanged. Only a report the run read is counted."""
+        pytest.importorskip("textual")
+        from textual.widgets import Static
+
+        app = _payments_screen(tmp_path)
+        async with app.run_test(size=(140, 45)) as pilot:
+            await _wait_for_branches(app, pilot)
+            app.selected_base = "main"
+            monkeypatch.setattr(app, "_stream_subprocess", _stubbed_run("APPROVED", 0, unchanged=("t1", "t2")))
+            await _reviewed_once(app, pilot)
+            await pilot.press("ctrl+d")
+            await pilot.pause()
+            await app.workers.wait_for_complete()
+            await pilot.pause()
+            banner = str(app.query_one("#status-banner", Static).render())
+        assert "dry" in banner.lower() and "unchanged" not in banner, banner
 
     @pytest.mark.asyncio
     async def test_the_banner_names_the_commit_of_the_saved_review_it_compares_with(self, tmp_path: Path) -> None:
@@ -5552,8 +5559,9 @@ def _child_runs(monkeypatch: pytest.MonkeyPatch, code: str) -> None:
     monkeypatch.setattr(screen, "review_command", lambda _argv: [sys.executable, "-c", code])
 
 
-def _report(verdict: str, titles: tuple[str, ...] = ()) -> str:
-    """A review's JSON report: its verdict, and a major for each of `titles`."""
+def _report(verdict: str, titles: tuple[str, ...] = (), unchanged: tuple[str, ...] = ()) -> str:
+    """A review's JSON report: its verdict, a major for each of `titles`, and a minor unchanged since the last review
+    for each of `unchanged`."""
     import json
 
     found = [
@@ -5569,18 +5577,26 @@ def _report(verdict: str, titles: tuple[str, ...] = ()) -> str:
         }
         for n, title in enumerate(titles, 1)
     ]
-    return json.dumps({"schema": 2, "verdict": verdict, "findings": found, "reviewed": {"head_sha": "b" * 40}})
+    kept = [
+        {"check": "rule.lint", "file": "b.py", "line": n, "severity": "minor", "title": title, "evidence": "+ y = 2"}
+        for n, title in enumerate(unchanged, 1)
+    ]
+    report = {"schema": 2, "verdict": verdict, "findings": found, "reviewed": {"head_sha": "b" * 40}}
+    return json.dumps({**report, "unchanged": kept} if kept else report)
 
 
-def _stubbed_run(verdict: str, code: int, titles: tuple[str, ...] = (), stdout: str | None = None):
-    """A review run in place of the reviewer's child: `_report`'s JSON written where the command names it, and
-    `stdout` as its text report, the verdict's heading where none is given."""
+def _stubbed_run(
+    verdict: str, code: int, titles: tuple[str, ...] = (), stdout: str | None = None, unchanged: tuple[str, ...] = ()
+):
+    """A review run in place of the reviewer's child: `_report`'s JSON written where the command names it, none for a
+    dry run, which names none, and `stdout` as its text report, the verdict's heading where none is given."""
     import asyncio
 
-    report = _report(verdict, titles)
+    report = _report(verdict, titles, unchanged)
 
     async def run(cmd: list[str]) -> tuple[int, str]:
-        await asyncio.to_thread(Path(cmd[cmd.index("--json") + 1]).write_text, report, "utf-8")
+        if "--json" in cmd:
+            await asyncio.to_thread(Path(cmd[cmd.index("--json") + 1]).write_text, report, "utf-8")
         return code, f"## Verdict: {verdict}\n" if stdout is None else stdout
 
     return run

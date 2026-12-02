@@ -94,13 +94,13 @@ served from the cache with no model call.
    or `--check`; `--fail-on`; `--diff-cap`.
 7. The outputs: `--comment`, `--handoff`, `--verify`, the cache and `--previous`.
 
-Before you run a review, the banner says what it would read, as the review's own collector reads it: the commits
-since the merge base with the target, and the changed files, how many the change added, modified, deleted or
-renamed. Where the review would stop before it reads, as for two branches that share no history, the banner gives
-the review's own sentence. It names the saved review a new one compares with by the commit it read, `prior baseline
-1a2b3c4d`, or says none is saved yet. The review's log names the same commits. Its count of the files it read can be lower:
-it counts apart the files of a kind `[review] scan` does not name, which only the credential rules read, those under
-a third-party folder, and those outside `--path` or under `--path-exclude`, and names how many.
+Before you run a review, the banner says what it would read, as the review's own collector reads it: the commits since
+the merge base with the target, and the changed files, how many the change added, modified, deleted or renamed. Where
+the review would stop before it reads, as for two branches that share no history, the banner gives the review's own
+sentence. It names the saved review a new one compares with by the commit it read, `prior baseline 1a2b3c4d`, or says
+none is saved yet. The review's log names the same commits. Its count of the files it read can be lower: it counts apart
+the files of a kind `[review] scan` does not name, which only the credential rules read, those under a third-party
+folder, and those outside `--path` or under `--path-exclude`, and names how many.
 
 Each step is a panel. A panel you minimize leaves its row and docks into one line at the top, as a chip that names
 its step and its choice, `▶ 2 Review: main`; a row with no open panel goes, so the results take the screen. On a
@@ -109,22 +109,21 @@ A dialog wider than the screen, the comment's editor at macOS Terminal's 80 colu
 width, its buttons in view.
 Click a chip, or press its number, to restore that panel; `Ctrl+T` minimizes every panel and `Ctrl+O` restores them.
 
-The line under the steps shows the command it will run, ready to paste. While a review runs, its progress shows in
-the last tab. Its results stay with the target they came from: choose another branch, mode or repository, and the
-tabs clear. The comment and the hand-off tabs show what the last review wrote, or that it wrote none. A dry run, and
-a review the reviewer refused, decide nothing and write no report: each leaves them and the findings as they are. A run
-that ends with no report shows what it said in the Report tab, and its last line in the banner, as a review refused
-for an arm with no login does. The banner names the verdict a review reached, and how many of its findings are unchanged since the last
-review, and the Findings tab of a review that
-could not check everything says so: in its name, `(2, DEGRADED)`, and where it kept no finding, never that it found
-none. F5, or the same branch picked again, keeps the review this session ran of it over an older saved one, until
-you choose another target: back on it, the saved one shows, marked `prior`, since a review that could not check
-everything is never saved. A review that writes its report minimizes every panel, so its results take the screen;
-`Ctrl+O` restores them. A review that kept findings opens on the Findings tab, its table focused on the first. In the table a new finding
-is bold, one unchanged or older than the change dim, and one resolved struck through. A dry
-run, or a review refused, leaves them open, the step to change among them. A review you stop says so in the Report
-tab, and that is what `Ctrl+Y` copies from it. Stopped, or unable to run, after you chose another target, it says so
-on the banner alone: the tab is the new target's.
+The line under the steps shows the command it will run, ready to paste. While a review runs, its progress shows in the
+last tab. Its results stay with the target they came from: choose another branch, mode or repository, and the tabs
+clear. The comment and the hand-off tabs show what the last review wrote, or that it wrote none. A dry run, and a review
+the reviewer refused, decide nothing and write no report: each leaves them and the findings as they are. A run that ends
+with no report shows what it said in the Report tab, and its last line in the banner, as a review refused for an arm
+with no login does. The banner names the verdict a review reached, and how many of its findings are unchanged since the
+last review, and the Findings tab of a review that could not check everything says so: in its name, `(2, DEGRADED)`, and
+where it kept no finding, never that it found none. F5, or the same branch picked again, keeps the review this session
+ran of it over an older saved one, until you choose another target: back on it, the saved one shows, marked `prior`,
+since a review that could not check everything is never saved. A review that writes its report minimizes every panel, so
+its results take the screen; `Ctrl+O` restores them. A review that kept findings opens on the Findings tab, its table
+focused on the first. In the table a new finding is bold, one unchanged or older than the change dim, and one resolved
+struck through. A dry run, or a review refused, leaves them open, the step to change among them. A review you stop says
+so in the Report tab, and that is what `Ctrl+Y` copies from it. Stopped, or unable to run, after you chose another
+target, it says so on the banner alone: the tab is the new target's.
 
 A finding is drawn as plain text, with its reason, "Why it matters", and its corrected code where there are
 some: a reason at any severity, and the corrected code where a model gave one. A guideline's words are a model's, and
@@ -176,21 +175,20 @@ when you ask. The reviewer itself posts nothing, as before: this is the screen's
 address field takes nothing while a repository's branches load. No comment opens while a review runs, so in the
 editor `Ctrl+X` is always its own cut.
 
-The draft is the finding's own words: its severity and title, its reason, what to change, and its corrected code.
-Edit it as you like: you are its author. Where the review's report calls the code `suggestable`, it is a `suggestion`
-block, which the pull request's author applies with one click. The report says so only where every line the finding
-stands on is one the change added, its quote holds no deleted line, the code is the model's own, with nothing
-cut, hidden or changed by the report, and it fits the file: it repeats no line it leaves beside it, and a Python file
-still parses with it in place. Any other code is shown and cannot be applied, and the editor says why where it knows: the report's word, or a
-code fence in it. The editor shows the lines your
-comment stands on, which a suggestion replaces: check that it fits, or delete the block. The last line names the
-tool, the check and the finding. Keep it: it finds the comment again. A comment with the same words is found too, so
-a finding is not posted twice, by you or by a teammate. A report written before this field was added drafts no
-suggestion: review the branch again.
+The draft is the finding's own words: its severity and title, its reason, what to change, and its corrected code. Edit
+it as you like: you are its author. Where the review's report calls the code `suggestable`, it is a `suggestion` block,
+which the pull request's author applies with one click. The report says so only where every line the finding stands on
+is one the change added, its quote holds no deleted line, the code is the model's own, with nothing cut, hidden or
+changed by the report, and it fits the file: it repeats no line it leaves beside it, and a Python file still parses with
+it in place. Any other code is shown and cannot be applied, and the editor says why where it knows: the report's word,
+or a code fence in it. The editor shows the lines your comment stands on, which a suggestion replaces: check that it
+fits, or delete the block. The last line names the tool, the check and the finding. Keep it: it finds the comment again.
+A comment with the same words is found too, so a finding is not posted twice, by you or by a teammate. A report written
+before this field was added drafts no suggestion: review the branch again.
 
-**Post**, or `Ctrl+S` in the editor, asks once more, naming the file, the lines and the pull request. Then one comment is posted, as you, on
-those lines. **Copy** gives you the text to paste by hand. Nothing is sent before the confirmation, and never more
-than one comment a click.
+**Post**, or `Ctrl+S` in the editor, asks once more, naming the file, the lines and the pull request. Then one comment
+is posted, as you, on those lines. **Copy** gives you the text to paste by hand. Nothing is sent before the
+confirmation, and never more than one comment a click.
 
 A post is refused, with what to do next, where:
 

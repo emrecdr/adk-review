@@ -261,7 +261,7 @@ class TestTheDraftOfAComment:
         assert "applies it" in azure.suggestion_note(row)
         assert "cannot replace" in azure.suggestion_note(replace(row, suggestable=False))
         assert "fence" in azure.suggestion_note(replace(row, code="```python\nx = 1\n```"))
-        assert azure.suggestion_note(replace(row, code="  \n")) == "", "no code, no word about it"
+        assert "A suggestion block replaces them" in azure.suggestion_note(replace(row, code="  \n")), "no code"
 
     def test_a_report_of_the_reviewer_drafts_a_suggestion_only_where_it_says_so(
         self, azure: ModuleType, findings: ModuleType, tmp_path: Path

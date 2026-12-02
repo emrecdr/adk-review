@@ -158,7 +158,7 @@ def filter_findings(
     tier: str = "all",
     query: str = "",
 ) -> list[FindingRow]:
-    """Filter finding rows by severity, tier (`Active`/`NEW`/`Old`/`Resolved`), and free-text query."""
+    """Filter finding rows by severity, tier (`Active`/`NEW`/`Unchanged`/`Old`/`Resolved`), and free-text query."""
     needle = query.strip().lower()
     kept: list[FindingRow] = []
     for row in rows:

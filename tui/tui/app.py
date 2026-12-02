@@ -203,10 +203,10 @@ NOTHING_TO_COPY = {
 #: The last lines a run that wrote no report said, shown in the report's place: read by review, a run cut short
 #: repeated its every progress line there, and its last is what it said as it ended.
 NO_REPORT_LINES = 20
-#: The most of a line the banner shows, a run's error line or git's among them.
 #: How each tier of a finding is drawn in the table: a new one stands out, one already there or gone steps back, in
 #: weight and strike, never in color alone. Read by an outside audit: every tier read alike.
 TIER_STYLES = {"NEW": "bold", "Unchanged": "dim", "Old": "dim", "Resolved": "dim strike"}
+#: The most of a line the banner shows, a run's error line or git's among them.
 BANNER_CHARS = 300
 #: How long a second `q` quits over a comment not posted yet, in seconds.
 QUIT_AGAIN_S = 5
@@ -2154,8 +2154,9 @@ class AdkReviewTuiApp(App[int]):
             told = f"The {label} ended with no report (exit code {code}). The Report tab says why."
         else:
             # Read by an outside audit: a review that approved yet kept findings unchanged opened on them, and the
-            # banner said only that it approved.
-            held = sum(row.tier == "Unchanged" for row in self.findings_rows)
+            # banner said only that it approved. Counted from a report this run read alone: read by the simplify pass,
+            # a dry run, which reads none, told the last review's.
+            held = sum(row.tier == "Unchanged" for row in self.findings_rows) if decided is not None else 0
             reached = f": {decided}" if decided else ""
             reached += f", {held} unchanged since the last review" if held else ""
             self._set_banner(f"Finished {label} on {project.name}{reached} (exit code {code}).")

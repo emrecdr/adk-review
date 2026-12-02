@@ -245,10 +245,11 @@ def suggests(row: FindingRow) -> bool:
 
 def suggestion_note(row: FindingRow) -> str:
     """What the editor says of the draft's code: that its author applies it in one click, or why it is only to read,
-    where the screen knows why; nothing where the finding holds no code. Read by an outside audit: the draft fell back
-    to code to read with no word why, and a person could not tell a missing button from a fault."""
+    where the screen knows why; where the finding holds no code, what a suggestion block the person writes would do.
+    Read by an outside audit: the draft fell back to code to read with no word why, and a person could not tell a
+    missing button from a fault."""
     if not row.code.strip():
-        return ""
+        return "A suggestion block replaces them when its author applies it."
     if suggests(row):
         return "Its suggestion block replaces them when the author applies it."
     if _FENCE in row.code:
