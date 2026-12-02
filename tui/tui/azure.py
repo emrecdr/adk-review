@@ -244,17 +244,19 @@ def suggests(row: FindingRow) -> bool:
 
 
 def suggestion_note(row: FindingRow) -> str:
-    """What the editor says of the draft's code: that its author applies it in one click, or why it is only to read,
-    where the screen knows why; where the finding holds no code, what a suggestion block the person writes would do.
-    Read by an outside audit: the draft fell back to code to read with no word why, and a person could not tell a
-    missing button from a fault."""
+    """What the editor says of the draft as it opened: that it holds a suggestion block, or why its code is only to
+    read, where the screen knows why; nothing where the finding holds no code. Read by an outside audit: the draft fell
+    back to code to read with no word why. Read by review: said as the draft opened, since an edit can change it, and
+    never that the report refused, since a report older than the field says nothing."""
     if not row.code.strip():
-        return "A suggestion block replaces them when its author applies it."
+        return ""
     if suggests(row):
-        return "Its suggestion block replaces them when the author applies it."
+        return "As drafted, the comment holds a suggestion block."
     if _FENCE in row.code:
-        return "Its code is to read: a ``` fence in it would end a suggestion block early."
-    return "Its code is to read: the report says it cannot replace these lines in one click."
+        return "As drafted, its code is to read: a ``` fence in it would end a suggestion block early."
+    if row.already_held:
+        return "As drafted, its code is to read: the branch may already hold it."
+    return "As drafted, its code is to read: the report does not offer it as a one-click suggestion."
 
 
 def draft(row: FindingRow) -> str:

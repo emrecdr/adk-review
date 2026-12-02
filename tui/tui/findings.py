@@ -121,6 +121,17 @@ def _verdict(raw: dict) -> str:
     return verdict if verdict in VERDICTS else ""
 
 
+def saved_baseline(json_path: Path) -> tuple[bool, str | None]:
+    """Whether a saved report is at `json_path`, and the commit it reviewed, None where it names none: the banner names
+    the review a new one compares with, whatever the Findings tab shows. Read in the one call that asked whether the
+    file is there, so the banner is drawn as soon as before: read by review, drawn after the findings were read, a
+    review ending meanwhile had its own banner replaced."""
+    if not json_path.is_file():
+        return False, None
+    raw = _read(json_path)
+    return True, None if raw is None else _commit(raw)
+
+
 def load_report(json_path: Path) -> tuple[list[FindingRow], str | None, str | None]:
     """A report's findings, sorted by priority, the commit it reviewed and the verdict it reached, from one read of
     the file: the screen shows them together, and a commit read apart from its findings was, for a moment, the last

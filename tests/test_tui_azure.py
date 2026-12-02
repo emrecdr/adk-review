@@ -258,10 +258,12 @@ class TestTheDraftOfAComment:
     ) -> None:
         """Read by an outside audit: code the report did not call suggestable was drafted to read, with no word why, so
         a person could not tell a missing button from a fault. The editor says which, and why where it knows."""
-        assert "applies it" in azure.suggestion_note(row)
-        assert "cannot replace" in azure.suggestion_note(replace(row, suggestable=False))
+        assert azure.suggestion_note(row) == "As drafted, the comment holds a suggestion block."
+        plain = azure.suggestion_note(replace(row, suggestable=False))
+        assert "to read" in plain and "does not offer it" in plain, "true of a report too old to say, as of a refusal"
+        assert "may already hold" in azure.suggestion_note(replace(row, suggestable=False, already_held=True))
         assert "fence" in azure.suggestion_note(replace(row, code="```python\nx = 1\n```"))
-        assert "A suggestion block replaces them" in azure.suggestion_note(replace(row, code="  \n")), "no code"
+        assert azure.suggestion_note(replace(row, code="  \n")) == "", "no code, no word about it"
 
     def test_a_report_of_the_reviewer_drafts_a_suggestion_only_where_it_says_so(
         self, azure: ModuleType, findings: ModuleType, tmp_path: Path

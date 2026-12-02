@@ -1516,7 +1516,7 @@ class TestWindowsAndItsShells:
             closed.set()
 
     @pytest.mark.asyncio
-    @pytest.mark.parametrize("slow", ["list_branches", "read_change", "is_file", "load_report"])
+    @pytest.mark.parametrize("slow", ["list_branches", "read_change", "saved_baseline", "load_report"])
     async def test_a_listing_that_ends_as_the_screen_closes_draws_nothing(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, slow: str
     ) -> None:
@@ -4257,21 +4257,21 @@ class TestThePolishAnAuditAskedFor:
         async with app.run_test(size=(120, 40)) as pilot:
             await _wait_for_branches(app, pilot)
             got: list[tuple[bool, str]] = []
-            note = "Its code is to read: the report says it cannot replace these lines in one click."
+            note = "As drafted, its code is to read: the report does not offer it as a one-click suggestion."
             app.push_screen(CommentModal("**major**: Round the tax", "src/app.py, line 1", ["x = 1"], note), got.append)
             await _shown(app, pilot, CommentModal)
             said = str(app.screen.query_one("#comment-replaces").render())
             await pilot.press("ctrl+s")
             await pilot.pause()
-        assert note in said, said
+        assert note in said and "A suggestion block replaces them when its author applies it." in said, said
         assert got == [(True, "**major**: Round the tax")], got
 
     @pytest.mark.asyncio
     async def test_an_approved_review_says_how_many_findings_it_left_unchanged(
         self, tmp_path: Path, monkeypatch
     ) -> None:
-        """Read by an outside audit: a review that approved and kept findings unchanged since the last opened on them,
-        and the banner said only that it approved. It says how many it left unchanged."""
+        """Read by an outside audit: a review that approved while findings of the last one it did not find again stood
+        open opened on them, and the banner said only that it approved. It says how many are still open."""
         pytest.importorskip("textual")
         from textual.widgets import Static
 
@@ -4282,7 +4282,7 @@ class TestThePolishAnAuditAskedFor:
             monkeypatch.setattr(app, "_stream_subprocess", _stubbed_run("APPROVED", 0, unchanged=("t1", "t2")))
             await _reviewed_once(app, pilot)
             banner = str(app.query_one("#status-banner", Static).render())
-        assert "APPROVED, 2 unchanged since the last review" in banner, banner
+        assert "APPROVED, 2 from the last review still open" in banner, banner
 
     @pytest.mark.asyncio
     async def test_a_dry_run_after_a_review_says_nothing_of_its_unchanged_findings(
@@ -4304,31 +4304,42 @@ class TestThePolishAnAuditAskedFor:
             await app.workers.wait_for_complete()
             await pilot.pause()
             banner = str(app.query_one("#status-banner", Static).render())
-        assert "dry" in banner.lower() and "unchanged" not in banner, banner
+        assert "dry" in banner.lower() and "still open" not in banner, banner
 
     @pytest.mark.asyncio
-    async def test_the_banner_names_the_commit_of_the_saved_review_it_compares_with(self, tmp_path: Path) -> None:
+    async def test_the_banner_names_the_commit_of_the_saved_review_it_compares_with(
+        self, tmp_path: Path, monkeypatch
+    ) -> None:
         """Read by an outside audit: the banner said a prior baseline was there, never which; a person could not tell
-        last week's review from this morning's. It names the commit the saved review read."""
+        last week's review from this morning's. It names the commit the saved review read, at 12 characters as the
+        screen names a commit elsewhere, the saved review shown or this session's own over it."""
         pytest.importorskip("textual")
         from textual.widgets import Static
+
+        async def refreshed(app, pilot) -> str:
+            app.action_refresh_repo()
+            await pilot.pause()
+            await app.workers.wait_for_complete()
+            await pilot.pause()
+            return str(app.query_one("#status-banner", Static).render())
 
         app = _payments_screen(tmp_path)
         async with app.run_test(size=(140, 45)) as pilot:
             await _wait_for_branches(app, pilot)
             app.selected_base = "main"
             _saved_report(app, _report("APPROVED"))
-            app.action_refresh_repo()
-            await pilot.pause()
-            await app.workers.wait_for_complete()
-            await pilot.pause()
-            banner = str(app.query_one("#status-banner", Static).render())
-        assert "prior baseline bbbbbbbb" in banner, banner
+            saved = await refreshed(app, pilot)
+            monkeypatch.setattr(app, "_stream_subprocess", _stubbed_run("APPROVED", 0))
+            await _reviewed_once(app, pilot)
+            own = await refreshed(app, pilot)
+        assert "prior baseline bbbbbbbbbbbb |" in saved, saved
+        assert "prior baseline bbbbbbbbbbbb |" in own, own
 
     @pytest.mark.asyncio
     async def test_each_tier_of_a_finding_is_drawn_its_own_way(self, tmp_path: Path) -> None:
-        """Read by an outside audit: NEW, Active, Unchanged, Old and Resolved read alike in the table. A new finding
-        stands out, one already there or gone steps back, in weight and strike, never in color alone."""
+        """Read by an outside audit: NEW, Active, Unchanged, Old and Resolved read alike in the table. A new finding's
+        row stands out, one older than the change or resolved steps back, in weight and strike, never in color alone;
+        one the last review left open stays plain, being open still. Read by review: the whole row, not one cell."""
         pytest.importorskip("textual")
         from dataclasses import replace
 
@@ -4354,10 +4365,15 @@ class TestThePolishAnAuditAskedFor:
             app._render_findings_table()
             await pilot.pause()
             table = app.query_one("#findings-table", DataTable)
-            styles = {str(table.get_row_at(n)[1]): str(table.get_row_at(n)[1].style) for n in range(table.row_count)}
-        assert styles == {"NEW": "bold", "Active": "", "Unchanged": "dim", "Old": "dim", "Resolved": "dim strike"}, (
-            styles
-        )
+            rows = [table.get_row_at(n) for n in range(table.row_count)]
+            styles = {str(row[1]): {str(cell.style) for cell in row} for row in rows}
+        assert styles == {
+            "NEW": {"bold"},
+            "Active": {""},
+            "Unchanged": {""},
+            "Old": {"dim"},
+            "Resolved": {"dim strike"},
+        }, styles
 
 
 class TestACommentOnThePullRequest:
@@ -4415,7 +4431,12 @@ class TestACommentOnThePullRequest:
             "open": modals.OpenPullRequestModal,
             "diverged": lambda: modals.DivergedBranchModal("head", status),
             "explain": lambda: modals.ExplainCheckModal("rule.lint"),
-            "comment": lambda: modals.CommentModal("**major**: " + "word " * 80, target, ["    x = 1"] * 30),
+            "comment": lambda: modals.CommentModal(
+                "**major**: " + "word " * 80,
+                target,
+                ["    x = 1"] * 30,
+                "As drafted, its code is to read: the report does not offer it as a one-click suggestion.",
+            ),
             "confirm": lambda: modals.ConfirmPostModal(target),
         }
         app = _payments_screen(tmp_path)
@@ -4451,6 +4472,8 @@ class TestACommentOnThePullRequest:
             assert text.startswith("**major**: `charge()` adds tax twice") and "```suggestion" in text
             assert "src/app.py, line 2, pull request 123" in str(editor.query_one("#comment-target", Static).render())
             assert TAXED in str(editor.query_one("#comment-replaced", Static).render()), "the line it stands on"
+            said = str(editor.query_one("#comment-replaces", Static).render())
+            assert "As drafted, the comment holds a suggestion block." in said, "the row's own note, passed on"
             await pilot.click("#btn-comment-cancel")
             await pilot.pause()
             assert not isinstance(app.screen, CommentModal) and fake_ado.seen == []

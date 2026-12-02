@@ -86,6 +86,7 @@ from .findings import (
     filter_findings,
     format_finding_detail,
     load_report,
+    saved_baseline,
 )
 from .git_sync import (
     BranchInfo,
@@ -203,9 +204,9 @@ NOTHING_TO_COPY = {
 #: The last lines a run that wrote no report said, shown in the report's place: read by review, a run cut short
 #: repeated its every progress line there, and its last is what it said as it ended.
 NO_REPORT_LINES = 20
-#: How each tier of a finding is drawn in the table: a new one stands out, one already there or gone steps back, in
-#: weight and strike, never in color alone. Read by an outside audit: every tier read alike.
-TIER_STYLES = {"NEW": "bold", "Unchanged": "dim", "Old": "dim", "Resolved": "dim strike"}
+#: How each tier of a finding's row is drawn in the table: a new one stands out, one older than the change or resolved
+#: steps back, in weight and strike, never in color alone. Read by an outside audit: every tier read alike.
+TIER_STYLES = {"NEW": "bold", "Old": "dim", "Resolved": "dim strike"}  # Unchanged is open still: drawn plain
 #: The most of a line the banner shows, a run's error line or git's among them.
 BANNER_CHARS = 300
 #: How long a second `q` quits over a comment not posted yet, in seconds.
@@ -1068,18 +1069,14 @@ class AdkReviewTuiApp(App[int]):
         finally:
             self._syncing_paths = False
         prev_file = baseline_path(repo, self.selected_base, self.selected_head, self.selected_mode)
-        has_prev = await asyncio.to_thread(prev_file.is_file)
-        if self._left(project, "#output-tabs") or self._target() != target:
-            return
-        await self._sync_prior_baseline_findings(project, prev_file, has_prev=has_prev)
+        has_prev, prev_commit = await asyncio.to_thread(saved_baseline, prev_file)
         if self._left(project, "#output-tabs") or self._target() != target:
             return
         # Read by an outside audit: the badge said a prior baseline was there, never which. It names the commit the
-        # saved review read, where the tabs show it.
-        known = self._prior and self._reviewed
+        # saved review read, as the screen names a commit elsewhere, whatever the Findings tab shows.
         prev_badge = "prior baseline available" if has_prev else "no prior baseline yet"
-        if known:
-            prev_badge = f"prior baseline {known[:8]}"
+        if prev_commit:
+            prev_badge = f"prior baseline {prev_commit[:12]}"
         # Asked by the owner: what a review would read, told before it runs, as the review's own collector reads it.
         commits = "" if change.commits is None else f"{change.commits} commit(s), "
         by_kind = f" ({kinds})" if (kinds := kinds_of(change.statuses)) else ""
@@ -1088,6 +1085,7 @@ class AdkReviewTuiApp(App[int]):
             f"{project.name} ({self.selected_base or self.selected_mode} -> {self.selected_head}): "
             f"{change.refused or commits + files} | {prev_badge} | F5 fetches"
         )
+        await self._sync_prior_baseline_findings(project, prev_file, has_prev=has_prev)
         self._update_cli_preview()
 
     async def _sync_prior_baseline_findings(self, project: ProjectInfo, prev_file: Path, *, has_prev: bool) -> None:
@@ -2158,7 +2156,7 @@ class AdkReviewTuiApp(App[int]):
             # a dry run, which reads none, told the last review's.
             held = sum(row.tier == "Unchanged" for row in self.findings_rows) if decided is not None else 0
             reached = f": {decided}" if decided else ""
-            reached += f", {held} unchanged since the last review" if held else ""
+            reached += f", {held} from the last review still open" if held else ""
             self._set_banner(f"Finished {label} on {project.name}{reached} (exit code {code}).")
             told = f"Finished {label}{reached} (exit code {code})."
         self.notify(told, severity="information" if code == 0 else "warning", timeout=4, markup=False)
@@ -2285,14 +2283,15 @@ class AdkReviewTuiApp(App[int]):
         for row in filtered:
             thread = posted.get(row.fingerprint)
             cells = (
-                Text(row.severity),
-                Text(row.tier, style=TIER_STYLES.get(row.tier, "")),
-                Text(row.check),
-                Text(row.location()),
-                Text(row.title),
-                Text("" if thread is None else str(thread)),
+                row.severity,
+                row.tier,
+                row.check,
+                row.location(),
+                row.title,
+                "" if thread is None else str(thread),
             )
-            table.add_row(*cells)  # each cell as Text: one given as a string is read as markup
+            style = TIER_STYLES.get(row.tier, "")  # the whole row: read by review, one cell styled was missed
+            table.add_row(*(Text(cell, style=style) for cell in cells))  # as Text: a string is read as markup
         if filtered:
             chosen = filtered.index(keep) if keep in filtered else 0  # the finding just posted stays the one chosen
             table.move_cursor(row=chosen)

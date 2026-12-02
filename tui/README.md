@@ -97,9 +97,9 @@ served from the cache with no model call.
 Before you run a review, the banner says what it would read, as the review's own collector reads it: the commits since
 the merge base with the target, and the changed files, how many the change added, modified, deleted or renamed. Where
 the review would stop before it reads, as for two branches that share no history, the banner gives the review's own
-sentence. It names the saved review a new one compares with by the commit it read, `prior baseline 1a2b3c4d`, or says
-none is saved yet. The review's log names the same commits. Its count of the files it read can be lower: it counts apart
-the files of a kind `[review] scan` does not name, which only the credential rules read, those under a third-party
+sentence. It names the saved review a new one compares with by the commit it read, `prior baseline 1a2b3c4d5e6f`, or
+says none is saved yet. The review's log names the same commits. Its count of the files it read can be lower: it counts
+apart the files of a kind `[review] scan` does not name, which only the credential rules read, those under a third-party
 folder, and those outside `--path` or under `--path-exclude`, and names how many.
 
 Each step is a panel. A panel you minimize leaves its row and docks into one line at the top, as a chip that names
@@ -114,16 +114,17 @@ last tab. Its results stay with the target they came from: choose another branch
 clear. The comment and the hand-off tabs show what the last review wrote, or that it wrote none. A dry run, and a review
 the reviewer refused, decide nothing and write no report: each leaves them and the findings as they are. A run that ends
 with no report shows what it said in the Report tab, and its last line in the banner, as a review refused for an arm
-with no login does. The banner names the verdict a review reached, and how many of its findings are unchanged since the
-last review, and the Findings tab of a review that could not check everything says so: in its name, `(2, DEGRADED)`, and
-where it kept no finding, never that it found none. F5, or the same branch picked again, keeps the review this session
-ran of it over an older saved one, until you choose another target: back on it, the saved one shows, marked `prior`,
-since a review that could not check everything is never saved. A review that writes its report minimizes every panel, so
-its results take the screen; `Ctrl+O` restores them. A review that kept findings opens on the Findings tab, its table
-focused on the first. In the table a new finding is bold, one unchanged or older than the change dim, and one resolved
-struck through. A dry run, or a review refused, leaves them open, the step to change among them. A review you stop says
-so in the Report tab, and that is what `Ctrl+Y` copies from it. Stopped, or unable to run, after you chose another
-target, it says so on the banner alone: the tab is the new target's.
+with no login does. The banner names the verdict a review reached, and how many findings of the last review it did not
+find again are still open, and the Findings tab of a review that could not check everything says so: in its name, `(2,
+DEGRADED)`, and where it kept no finding, never that it found none. F5, or the same branch picked again, keeps the
+review this session ran of it over an older saved one, until you choose another target: back on it, the saved one shows,
+marked `prior`, since a review that could not check everything is never saved. A review that writes its report minimizes
+every panel, so its results take the screen; `Ctrl+O` restores them. A review that kept findings opens on the Findings
+tab, its table focused on the first. A dry run, or a review refused, leaves them open, the step to change among them. A
+review you stop says so in the Report tab, and that is what `Ctrl+Y` copies from it. Stopped, or unable to run, after
+you chose another target, it says so on the banner alone: the tab is the new target's. In the table a new finding's row
+is bold, and one older than the change dim, as one resolved is, which is also struck through where the terminal draws
+it. One the last review left open stays plain: it is open still.
 
 A finding is drawn as plain text, with its reason, "Why it matters", and its corrected code where there are
 some: a reason at any severity, and the corrected code where a model gave one. A guideline's words are a model's, and
@@ -180,11 +181,12 @@ it as you like: you are its author. Where the review's report calls the code `su
 which the pull request's author applies with one click. The report says so only where every line the finding stands on
 is one the change added, its quote holds no deleted line, the code is the model's own, with nothing cut, hidden or
 changed by the report, and it fits the file: it repeats no line it leaves beside it, and a Python file still parses with
-it in place. Any other code is shown and cannot be applied, and the editor says why where it knows: the report's word,
-or a code fence in it. The editor shows the lines your comment stands on, which a suggestion replaces: check that it
-fits, or delete the block. The last line names the tool, the check and the finding. Keep it: it finds the comment again.
-A comment with the same words is found too, so a finding is not posted twice, by you or by a teammate. A report written
-before this field was added drafts no suggestion: review the branch again.
+it in place. Any other code is shown and cannot be applied, and the editor says so of the draft as it opened, and why
+where it knows: a code fence in it, or code the branch may already hold. The editor shows the lines your comment stands
+on, which a suggestion replaces: check that it fits, or delete the block. The last line names the tool, the check and
+the finding. Keep it: it finds the comment again. A comment with the same words is found too, so a finding is not posted
+twice, by you or by a teammate. A report written before this field was added drafts no suggestion: review the branch
+again.
 
 **Post**, or `Ctrl+S` in the editor, asks once more, naming the file, the lines and the pull request. Then one comment
 is posted, as you, on those lines. **Copy** gives you the text to paste by hand. Nothing is sent before the
@@ -260,11 +262,11 @@ As the reviewer does, the screen reads a repository, and writes into it only whe
 | `q` | Quit, where no review runs and no text field has the focus. Over a comment not posted yet it asks first: a second `q` within 5 seconds quits without it. While a review runs, it says to stop it first |
 
 The action keys work wherever the focus is, a text field included. `Ctrl+X` stops a review while one runs, and only
-then: with none running it is a text field's own cut. While a dialog is open, only `Ctrl+X` and `Ctrl+Q` work, and
-while a review runs, `Ctrl+R` and `Ctrl+D` wait for it to end: they never restart it. The line under the screen
-shows the keys that act now: Stop while a review runs, Run and Dry Run while none does. `o`, `p` and `c` are plain
-letters: they act on the Findings tab alone, where no text field has the focus, and they need the pull request's
-address in the field above the table.
+then: with none running it is a text field's own cut. While a dialog is open, only `Ctrl+X` and `Ctrl+Q` of these keys
+work, and the comment editor's own `Ctrl+S` posts. While a review runs, `Ctrl+R` and `Ctrl+D` wait for it to end: they
+never restart it. The line under the screen shows the keys that act now: Stop while a review runs, Run and Dry Run while
+none does. `o`, `p` and `c` are plain letters: they act on the Findings tab alone, where no text field has the focus,
+and they need the pull request's address in the field above the table.
 
 `Ctrl+Y` and the comment editor's Copy send the text through the terminal, which Windows Terminal, iTerm2 and kitty
 take. On Windows and on a Mac they also put it into the system's own clipboard, so they work in the classic console
