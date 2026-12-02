@@ -359,6 +359,30 @@ class TestTheBlastRadius:
         }
         assert Tree(files.keys(), files).imports("m.py")["helper"] == expected, case
 
+    def test_two_imports_of_a_name_that_reach_one_definition_bind_it(self) -> None:
+        """Found by cross-checking against codegraph: fsspec's `asyn.py` imports `AbstractFileSystem` at its top from
+        `.spec`, and in a function from `fsspec`, whose package passes on the same class, so the name read as bound two
+        ways and bound nothing, and 304 of `AsyncFileSystem`'s members were found nowhere. Two imports that reach one
+        definition, each followed through a module that only passes the name on, agree. Two that reach two still bind
+        nothing, whatever scope holds them: a function's own import of another `catalog` is its own, and the file's
+        answer would be wrong there."""
+        from adk_review.core.rules import Tree
+
+        files = {
+            "pkg/__init__.py": "from .spec import Base\n",
+            "pkg/spec.py": "class Base:\n    pass\n",
+            "pkg/other.py": "class Base:\n    pass\n",
+            "pkg/asyn.py": "from .spec import Base\n\n\ndef make():\n    from pkg import Base\n\n    return Base\n",
+            "pkg/lazy.py": "def make():\n    from .spec import Base\n\n    return Base\n",
+            "pkg/apart.py": "from .spec import Base\n\n\ndef make():\n    from .other import Base\n\n    return Base\n",
+            "pkg/both.py": "try:\n    from .spec import Base\nexcept ImportError:\n    from .other import Base\n",
+        }
+        tree = Tree(files.keys(), files)
+        assert tree.imports("pkg/asyn.py")["Base"] == ("pkg/spec.py", "Base")
+        assert tree.imports("pkg/lazy.py")["Base"] == ("pkg/spec.py", "Base")
+        assert "Base" not in tree.imports("pkg/apart.py")
+        assert "Base" not in tree.imports("pkg/both.py")
+
     def test_a_module_that_is_no_package_holds_no_submodule(self) -> None:
         """Agreed with codegraph 0.2.11 as a golden case: `from a import b`, where `a.py` sits beside a folder `a/` with
         no `__init__.py`, imports `a.py`, which Python finds before the folder, and a module holds no submodule: the
@@ -1334,6 +1358,22 @@ class TestCallsIntoAChangedMethod:
         )
         assert inherited.count("users.User.from_dict(d)") == 1, inherited
         assert own.count("users.User.make()") == 1, own
+
+    def test_a_call_on_a_name_the_calling_function_binds_itself_is_no_caller(self, tmp_path: Path, monkeypatch) -> None:
+        """Read by review, and measured over eleven codebases: a call on a parameter or a local named like an imported
+        function, `base_line(item.line)` in a function whose parameter `base_line` is a callable, or a pytest fixture's
+        value, was a caller of the imported function, where Python calls the local: 78 such calls, 16 in this
+        repository. The callees already read a function's own names so."""
+        diff = "def base_line(n):\n    return n\n"
+        ruff = (
+            "from shop.diff import base_line\n\n\ndef marked(item, base_line):\n    return base_line(item)\n\n\n"
+            "def plain(item):\n    return base_line(item)\n"
+        )
+        files = {"shop/diff.py": diff, "shop/ruff.py": ruff}
+        callers = self._callers(
+            tmp_path, monkeypatch, files, {"shop/diff.py": diff.replace("return n", "return n + 1")}
+        )
+        assert "return base_line(item)" in callers and callers.count("base_line(item)") == 1, callers
 
     def test_a_call_on_a_class_by_its_name_in_its_own_module_is_shown_once(self, tmp_path: Path, monkeypatch) -> None:
         """Read by review: `Billing.charge()` in the class's own module was read by the name map and by the method

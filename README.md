@@ -1157,9 +1157,9 @@ by itself; a review whose profile names a guideline does.
   another, tests counted apart: read from git in one batch and parsed with Python's own `ast`, never run. The guidelines
   read it beside the diff, told to weigh a change to shared behaviour by how far it reaches, as context and never as
   evidence: a finding that quotes it is dropped. Beside it they read each call into a function or method the change
-  touched, one
-  it did not add or edit, with three lines each way and three calls a function at most, a call from each file
-  before a second: a side effect no diff shows, which a finding reports on the changed lines. Measured live over five
+  touched, one it did not add or edit, never one on a name the calling function binds itself, with three lines each
+  way and three calls a function at most, a call from each file before a second: a side effect no diff shows, which a
+  finding reports on the changed lines. Measured live over five
   planted side effects, each a behaviour change a caller relied on: both arms raised each one with or without the calls,
   but without them as a guess that callers may break, and with them naming the caller and what it relied on; neither
   raised anything on a branch that kept its behaviour. A method's callers are followed where a line says the object's

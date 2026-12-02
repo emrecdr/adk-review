@@ -418,21 +418,30 @@ def _sites(
             elif (found := _top_level(tree, (file, attribute), bound)) and (found[0], found[1].name) in touched:
                 spelled[name] = (found[0], found[1].name)  # the module's last binding, as the callees follow a name
         new = added.get(path, frozenset())
+        scoped = functools.cache(functools.partial(_Scopes, module))  # built where a call asks it, once a module
         for node in ast.walk(module) if spelled else ():
             if (
                 isinstance(node, ast.Call)
                 and (target := spelled.get(_dotted(node.func)))
                 and new.isdisjoint(range(node.lineno, (node.end_lineno or node.lineno) + 1))
+                # A parameter, a local or a nested definition is never the module's, as the callees read it: read by
+                # review, a fixture's value or a callable parameter named like an import was its caller, 78 calls.
+                and not (isinstance(node.func, ast.Name) and node.func.id in scoped().own_names(node))
             ):
                 sites[target].append((path, node.lineno))
-        for target, line in _method_calls(tree, path, module, touched, bound):
+        for target, line in _method_calls(tree, path, module, touched, bound, scoped):
             if new.isdisjoint(range(line[0], line[1] + 1)):
                 sites[target].append((path, line[0]))
     return sites
 
 
 def _method_calls(
-    tree: Tree, path: str, module: ast.Module, touched: set[tuple[str, str]], bound: Callable[[str], Mapping]
+    tree: Tree,
+    path: str,
+    module: ast.Module,
+    touched: set[tuple[str, str]],
+    bound: Callable[[str], Mapping],
+    scoped: Callable[[], _Scopes],
 ) -> Iterator[tuple[tuple[str, str], tuple[int, int]]]:
     """Each call in `module` into a touched method, by the method and the call's first and last lines, where the
     object's class is known without running anything: `self` or `cls` through the class around the call and its parents,
@@ -453,7 +462,7 @@ def _method_calls(
     ]
     if not calls:
         return
-    scopes = _Scopes(module)
+    scopes = scoped()
     for node in calls:
         assert isinstance(node.func, ast.Attribute)
         # Each touched method of each class a line says the object is of, once: read by review, `Email()` in one branch

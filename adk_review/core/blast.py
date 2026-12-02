@@ -328,32 +328,57 @@ def bindings(
     """Each name an import in `module` binds, at any depth, to the one file it names and the name it takes from that
     file, None for the module itself: `import a.b` binds `a.b`, as a call spells it; `from a import b` binds `b` to
     `a/b.py` where the tree holds that file, `a` is a package, and it binds no `b` of its own, as `parsed` reads it,
-    else to `b` in `a`'s file. A name bound to two things, an import two files could answer, and `*` bind nothing."""
-    bound: dict[str, tuple[str, str | None] | None] = {}
+    else to `b` in `a`'s file. A name bound to two things binds nothing, unless each reaches one definition through
+    modules that only pass the name on: found by cross-checking against codegraph, fsspec's `AbstractFileSystem`,
+    imported from `.spec` and from the package that passes it on, bound nothing. An import two files could answer, and
+    `*`, bind nothing."""
+    bound: defaultdict[str, set[tuple[str, str | None] | None]] = defaultdict(set)
     for node in _statements(module):
-        made: list[tuple[str, tuple[str, str | None] | None]]
         if isinstance(node, ast.Import):
-            pairs = [
-                (alias.asname or alias.name, tree.one(path, 0, tuple(alias.name.split(".")))) for alias in node.names
-            ]
-            made = [(name, (target, None) if target else None) for name, target in pairs]
-        elif isinstance(node, ast.ImportFrom):
-            parts = tuple(node.module.split(".")) if node.module else ()
-            base = tree.one(path, node.level, parts)
-            made = []
             for alias in node.names:
-                if alias.name == "*":
-                    continue
-                sub = tree.one(path, node.level, (*parts, alias.name)) if _holds_submodules(base) else None
-                if sub and not (base and base != path and _binds_itself(tree, base, parsed.get(base), alias.name, sub)):
-                    made.append((alias.asname or alias.name, (sub, None)))
-                else:
-                    made.append((alias.asname or alias.name, (base, alias.name) if base else None))
-        else:
-            continue
-        for name, target in made:
-            bound[name] = target if bound.get(name, target) == target else None
-    return {name: target for name, target in bound.items() if target is not None}
+                file = tree.one(path, 0, tuple(alias.name.split(".")))
+                bound[alias.asname or alias.name].add((file, None) if file else None)
+        elif isinstance(node, ast.ImportFrom):
+            for alias in node.names:
+                if alias.name != "*":
+                    bound[alias.asname or alias.name].add(_taken(tree, path, node, alias, parsed))
+    held: dict[str, tuple[str, str | None]] = {}
+    for name, targets in bound.items():
+        if len(targets) > 1:  # read again where each leads: two ways that meet are one
+            targets = {_passed_on(tree, target, parsed) for target in targets}
+        if len(targets) == 1 and (target := next(iter(targets))) is not None:
+            held[name] = target
+    return held
+
+
+def _taken(
+    tree: _Tree, path: str, node: ast.ImportFrom, alias: ast.alias, parsed: Mapping[str, ast.Module | None]
+) -> tuple[str, str | None] | None:
+    """What `from ... import name` in `path` binds, as `bindings` reads it: the submodule, where a package holds one
+    and binds no such name itself, else the name in the module's file; None where the tree holds neither."""
+    parts = tuple(node.module.split(".")) if node.module else ()
+    base = tree.one(path, node.level, parts)
+    sub = tree.one(path, node.level, (*parts, alias.name)) if _holds_submodules(base) else None
+    if sub and not (base and base != path and _binds_itself(tree, base, parsed.get(base), alias.name, sub)):
+        return sub, None
+    return (base, alias.name) if base else None
+
+
+def _passed_on(
+    tree: _Tree, target: tuple[str, str | None] | None, parsed: Mapping[str, ast.Module | None]
+) -> tuple[str, str | None] | None:
+    """Where `target` leads, followed `PASSED_ON` files deep through each module that binds the name by one import at
+    its top alone, as `pkg/__init__.py`'s `from .spec import Base` passes `Base` on."""
+    for _ in range(PASSED_ON):
+        if target is None or target[1] is None or (module := parsed.get(target[0])) is None:
+            break
+        held = _top_names(module).get(target[1], [])
+        if len(held) != 1 or not isinstance(node := held[0][0], ast.ImportFrom) or (alias := held[0][1]) is None:
+            break
+        if (passed := _taken(tree, target[0], node, alias, parsed)) in (None, target):
+            break
+        target = passed
+    return target
 
 
 def _holds_submodules(base: str | None) -> bool:
