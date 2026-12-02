@@ -6135,8 +6135,8 @@ def _split(app) -> tuple[int, int]:
 
 
 class TestTheDividerBetweenTheFindingsAndTheDetail:
-    """The line between the findings list and a finding's detail, which the person drags, or moves with `+` and `-`, to
-    give either more rows. Asked by the owner: a long detail needed more room to read, a long list more to scan."""
+    """The line between the findings list and a finding's detail, which the person drags to give either more rows, and
+    which holds no words. Asked by the owner: a long detail needed more room to read, a long list more to scan."""
 
     @pytest.mark.asyncio
     async def test_a_drag_gives_the_list_or_the_detail_more_rows_and_each_keeps_its_least(self, tmp_path: Path) -> None:
@@ -6161,43 +6161,12 @@ class TestTheDividerBetweenTheFindingsAndTheDetail:
             await pilot.mouse_up(None, offset=(5, 44))  # far past the bottom
             lowest = _split(app)
             captured = app.mouse_captured
+            words = str(app.query_one("#findings-divider").render())
+        assert not words.strip(), f"a line alone, no words: {words!r}"
         assert lower == (rows + 4, detail - 4), (rows, detail, lower)
         assert highest == (4, rows + detail - 4), highest
         assert lowest == (rows + detail - 3, 3), lowest
         assert captured is None
-
-    @pytest.mark.asyncio
-    async def test_plus_and_minus_move_the_divider_on_the_findings_tab_alone(self, tmp_path: Path) -> None:
-        pytest.importorskip("textual")
-        from textual.widgets import Input, TabbedContent
-
-        app = _payments_screen(tmp_path)
-        async with app.run_test(size=(140, 45)) as pilot:
-            await _wait_for_branches(app, pilot)
-            await _show_findings(app, pilot, _pull_request_report(tmp_path))
-            await _panels_minimized(pilot)
-            rows, detail = _split(app)
-            await pilot.press("plus")
-            await pilot.pause()
-            grown = _split(app)
-            await pilot.press("minus", "minus")
-            await pilot.pause()
-            shrunk = _split(app)
-            app.query_one("#finding-search", Input).focus()
-            await pilot.press("minus")  # text, in a text field
-            await pilot.pause()
-            typed, in_field = _split(app), app.query_one("#finding-search", Input).value
-            app.query_one("#output-tabs", TabbedContent).active = "tab-log"
-            await pilot.pause()
-            app.query_one("#progress-log").focus()
-            heights = str(app.query_one("#findings-table").styles.height)
-            await pilot.press("plus")
-            await pilot.pause()
-            elsewhere = str(app.query_one("#findings-table").styles.height)
-        assert grown == (rows - 3, detail + 3), (rows, detail, grown)
-        assert shrunk == (rows + 3, detail - 3), shrunk
-        assert typed == shrunk and in_field == "-", (typed, in_field)
-        assert elsewhere == heights, (heights, elsewhere)
 
     @pytest.mark.asyncio
     async def test_a_drag_ends_where_the_button_came_up_outside_the_window(self, tmp_path: Path) -> None:
@@ -6233,10 +6202,10 @@ class TestTheDividerBetweenTheFindingsAndTheDetail:
             table = app.query_one("#findings-table", DataTable)
             table.move_cursor(row=29)
             await pilot.pause()
-            for _ in range(4):
-                await pilot.press("plus")
+            await pilot.mouse_down("#findings-divider")
+            await pilot.mouse_up(None, offset=(5, 0))  # far up: the list at its least
+            for _ in range(5):
                 await pilot.pause()
-            await pilot.pause()
             chosen = table.cursor_row
             top, shown = round(table.scroll_y), table.scrollable_content_region.height - 1  # the header's row
         assert chosen == 29, chosen

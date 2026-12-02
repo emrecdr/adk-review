@@ -1,5 +1,5 @@
-"""The line between the findings list and a finding's detail, which the person drags, or moves with `+` and `-`, to give
-either more rows. Asked by the owner: a long detail needed more room to read, a long list more to scan."""
+"""The line between the findings list and a finding's detail, which the person drags to give either more rows. Asked
+by the owner: a long detail needed more room to read, a long list more to scan."""
 
 from __future__ import annotations
 
@@ -10,8 +10,6 @@ from textual.widgets import DataTable
 #: The rows the list keeps, its header among them, and the rows the detail keeps: their styles' least heights.
 LIST_ROWS_MIN = 4
 DETAIL_ROWS_MIN = 3
-#: The rows `+` and `-` move the divider.
-KEY_STEP = 3
 
 
 class Divider(Widget):
@@ -19,7 +17,7 @@ class Divider(Widget):
     with no button held ends the drag: a terminal tells no release outside its window."""
 
     ALLOW_SELECT = False  # a drag moves the divider, never selects the text around it
-    FOCUS_ON_CLICK = False  # the table keeps the focus, and with it `+` and `-`
+    FOCUS_ON_CLICK = False  # the table keeps the focus
 
     def __init__(self, above: str, below: str, *, id: str) -> None:
         super().__init__(id=id)
@@ -27,10 +25,7 @@ class Divider(Widget):
         self._grab: tuple[float, int] | None = None  # where a drag started: the mouse's row, the list's rows
 
     def render(self) -> str:
-        return "Drag this line, or press + or -, to resize"
-
-    def move_by(self, rows: int) -> None:
-        self.set_rows(self._table().outer_size.height + rows)
+        return ""  # a line alone, no words on it
 
     def set_rows(self, rows: int) -> None:
         """The list `rows` high, as near as each one's least allows, and the rest the detail's. Each is given its rows
@@ -74,3 +69,5 @@ class Divider(Widget):
     def _end(self) -> None:
         self._grab = None
         self.release_mouse()
+        if (table := self._table()).row_count:  # the last height is laid out by now: a fast drag scrolled for the old
+            table.call_after_refresh(table.move_cursor, row=table.cursor_row)

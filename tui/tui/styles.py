@@ -209,8 +209,6 @@ Screen {
 #findings-divider {
     height: 1;
     background: $primary-darken-2;
-    color: $text;
-    content-align: center middle;
     pointer: ns-resize;
 }
 #findings-divider:hover {

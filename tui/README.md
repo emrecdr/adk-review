@@ -128,10 +128,9 @@ is bold, one older than the change dim, and one resolved dim and struck through,
 classic console draws neither: there the Tier column tells them apart. One the last review left open stays plain: it is
 open still.
 
-A line splits the table from the chosen finding's detail. Drag it up or down to give either more rows, or press `+` for
-a taller detail and `-` for a shorter one, where no text field has the focus. The table keeps 4 rows, its header among
-them, and the detail 3; the chosen finding stays in view, and each keeps its part as the window resizes. Windows'
-classic console sends no mouse to the screen: there `+` and `-` move the line.
+A line splits the table from the chosen finding's detail. Drag it up or down to give either more rows. The table keeps
+4 rows, its header among them, and the detail 3; the chosen finding stays in view, and each keeps its part as the window
+resizes.
 
 A finding is drawn as plain text, with its reason, "Why it matters", and its corrected code where there are some: a
 reason at any severity, and the corrected code where there is one, said whose it is: ruff's own fix, where ruff labels
@@ -287,15 +286,13 @@ As the reviewer does, the screen reads a repository, and writes into it only whe
 | `o` | Open the chosen finding's lines in Azure DevOps, in the file as the commit reviewed holds it |
 | `p` | Open the pull request at the chosen finding: its comment thread once posted, else its file in the Files tab, at its lines |
 | `c` | Comment on the chosen finding in its pull request: a draft to edit, a confirmation, then one post |
-| `+` | Give the chosen finding's detail 3 more rows, and the table 3 fewer |
-| `-` | Give the chosen finding's detail 3 fewer rows, and the table 3 more |
 | `q` | Quit, where no review runs and no text field has the focus. Over a comment not posted yet it asks first: a second `q` within 5 seconds quits without it. While a review runs, it says to stop it first |
 
 The action keys work wherever the focus is, a text field included. `Ctrl+X` stops a review while one runs, and only
 then: with none running it is a text field's own cut. While a dialog is open, only `Ctrl+X` and `Ctrl+Q` of these keys
 work, and the comment editor's own `Ctrl+S` posts. While a review runs, `Ctrl+R` and `Ctrl+D` wait for it to end: they
 never restart it. The line under the screen shows the keys that act now: Stop while a review runs, Run and Dry Run while
-none does. `o`, `p`, `c`, `+` and `-` are plain keys: they act on the Findings tab alone, where no text field has the
+none does. `o`, `p` and `c` are plain keys: they act on the Findings tab alone, where no text field has the
 focus, and `o`, `p` and `c` need the pull request's address in the field above the table.
 
 `Ctrl+Y` and the comment editor's Copy send the text through the terminal, which Windows Terminal, iTerm2 and kitty
@@ -310,8 +307,8 @@ It runs in cmd, in PowerShell and in Windows Terminal alike.
 - The command it shows reads the same in cmd and in PowerShell. Where an argument holds a character one of them
   reads, such as `$`, `%` or `!`, it says the command cannot be pasted, and `Ctrl+R` still runs it.
 - `Ctrl+Y` copies into Windows' own clipboard, so it works in the classic console window too.
-- The classic console window sends no mouse to the screen: `+` and `-` move the line between the findings and a
-  finding's detail, which Windows Terminal also lets you drag.
+- The classic console window sends no mouse to the screen, so the line between the findings and a finding's detail
+  does not move there: Windows Terminal lets you drag it.
 - No key is one a terminal sends as another key, as it sends Enter for `Ctrl+M`, or one the classic console keeps for
   itself: `Ctrl+A`, `Ctrl+C`, `Ctrl+F`, `Ctrl+M` and `Ctrl+V`.
 - A review it runs writes its text in UTF-8, so a branch's or a file's name reads as written.
@@ -332,7 +329,7 @@ It runs in cmd, in PowerShell and in Windows Terminal alike.
 | `azure.py` | Azure DevOps, with no call made: a pull request's address read, the repository a clone's address names, a finding's links built, the comment drafted from a finding, with the mark that finds it again, the thread it is posted as, and which of a pull request's threads is a finding's already |
 | `azure_client.py` | The calls to Azure DevOps and their login: a token from `az`, with fixed arguments, kept in memory alone, a pull request's branches and last push read, its open and decided threads and linked work items read, and one comment's post, with the checks before it |
 | `azure_state.py` | `azure.json` in the state folder: the pull request's address given for a branch, and the thread each finding was posted as |
-| `divider.py` | The line between the findings and a finding's detail, dragged or moved with `+` and `-` |
+| `divider.py` | The line between the findings and a finding's detail, which you drag |
 | `modals.py` | The dialogs: a branch behind or apart from its remote, a pull request's address to open, a check's explanation, and a comment's editor and the question before its post |
 | `commands.py` | The command palette |
 | `clipboard.py` | Copying, through the terminal and through the system's own clipboard on Windows and on a Mac |
