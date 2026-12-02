@@ -847,6 +847,7 @@ def _read_bases(resolved: dict, files: list[Entry]) -> dict[str, str] | None:
     olds = {f.get("old", f["path"]) for f in files if f["status"] != "A" and is_python_text(f["path"], f["text"])}
     beside = _manifests_beside(files)
     changed = {f["path"]: f["text"] or "" for f in files}  # a manifest the change touched, as it leaves it
+    changed |= {f["old"]: "" for f in files if f.get("old") and f["status"] == "R"}  # one it moved away is gone
     asked = olds | {path for paths in beside.values() for path in paths if path not in changed}
     try:
         held: dict[str, str] | None = base_files(resolved, asked) if asked else {}

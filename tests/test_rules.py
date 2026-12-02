@@ -4676,7 +4676,7 @@ class TestTheShippedRules:
         assert named('source = { registry = "https://pypi.org/simple" }') == [], "and as one does"
         assert named(":git: https://github.com/CocoaPods/Specs.git", "ios/Podfile.lock") == [], "a key is no scheme"
 
-    def test_an_index_the_project_declared_before_the_change_is_known(self, tmp_path: Path) -> None:
+    def test_an_index_the_repository_declares_is_known(self, tmp_path: Path) -> None:
         """Reported by the owner: `[tool.uv]` index in pyproject.toml named the company's registry, and a change to
         uv.lock that fetched from it drew a minor. An index declared over TLS before the change, in the pyproject.toml
         or uv.toml beside the lock, as the change leaves it, is known by its scheme, host and port: the owner's call,
@@ -4711,6 +4711,13 @@ class TestTheShippedRules:
             {"pyproject.toml": declared, "uv.lock": lock("1.1")},
         )
         assert itself == [], "the owner's call: an index the repository declares is safe, one the change declares too"
+        # Read by the second review, and reproduced: a manifest the change moved away was read from the base still.
+        (moved := tmp_path / "moved").mkdir()
+        repo = branched(moved, {"pyproject.toml": declared, "uv.lock": lock("1.0")}, {"uv.lock": lock("1.1")})
+        _git_in(repo, "mv", "pyproject.toml", "old.toml")
+        _git_in(repo, "commit", "-qm", "moved")
+        evidence = collect_evidence(str(repo), "main", "change")
+        assert next(f.get("indexes", ()) for f in evidence["files"] if f["path"] == "uv.lock") == (), "moved away"
         elsewhere = lock("1.1").replace("https://pkgs.dev.azure.com/acme/0f1e", "https://pkgs.evil.example/acme/0f1e")
         other = named({"pyproject.toml": declared, "uv.lock": lock("1.0")}, {"uv.lock": elsewhere})
         assert len(other) == 1 and "https://pkgs.evil.example" in other[0], "another host"
@@ -4751,6 +4758,24 @@ class TestTheShippedRules:
         assert named(held, "https://pypi.corp.example/packages/x.whl") == [], "the host after the last @"
         assert len(named(held, "https://ss/packages/x.whl")) == 1, "never the password's tail"
         assert len(named("http://pypi.corp.example/simple/", "http://pypi.corp.example/x.whl")) == 1, "no TLS"
+        # Read by the second review, each reproduced: uv writes a git or a direct URL source with no `git+`, and the
+        # declared host made one of any user's there known; an index named with the default port, which uv drops,
+        # held no source of it; and the fix told a hand-off's agent to declare what it found, which silenced it.
+        gitlab = "https://gitlab.com/api/v4/projects/123/packages/pypi/simple"
+        file = ChangedFile(
+            "uv.lock",
+            text='source = { git = "https://gitlab.com/anyone/evil?rev=main#abc" }\n'
+            'source = { url = "https://gitlab.com/anyone/evil/-/raw/main/x.whl" }\n',
+            added=[1, 2],
+            module=None,
+            diagnostics=(),
+            unread="",
+            changed=frozenset(),
+            indexes=(gitlab,),
+        )
+        assert len(LockfileSources().check(file)) == 1, "a git or a direct source is no index's"
+        assert named("https://pypi.corp.example:443/simple/", "https://pypi.corp.example/simple/x.whl") == []
+        assert "pyproject" not in LockfileSources.fix and "uv.toml" not in LockfileSources.fix
 
     def test_the_declared_indexes_are_read_whatever_their_file_holds(self, tmp_path: Path) -> None:
         """Read by review, each reproduced: a manifest of another shape, `index = 5`, crashed every review of a change

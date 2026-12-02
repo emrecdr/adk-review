@@ -77,8 +77,8 @@ class LockfileSources(FileRule):
     security = True  # a verifier may dispute its finding, never drop it
     title = "a lockfile fetches a package from outside its public registry"
     fix = (
-        "Confirm the source before an install fetches it. Name your own registry in REVIEW_REGISTRIES. For uv, "
-        "declare its index in pyproject.toml or uv.toml. Use an index the team trusts, over TLS."
+        "Confirm the source before an install fetches it. Name a registry of your own in REVIEW_REGISTRIES, or use "
+        "one the team trusts, over TLS."
     )
     bad = (
         ("uv.lock", 'source = { registry = "https://pypi.evil.example/simple" }\n'),
@@ -128,7 +128,7 @@ class LockfileSources(FileRule):
         )
         if registry is None:
             return []
-        own = (*self.own_registries, *filter(None, map(_origin_of, file.indexes)))  # and a uv index it declares
+        declared = tuple(filter(None, map(_origin_of, file.indexes)))  # a uv index the repository declares
         found: dict[str, tuple[int | None, str]] = {}  # by origin, the first line that names it
         # Each added line as the diff shows it: a lockfile past the size limits is not read whole, and needs not be.
         # A comment fetches nothing, and pub writes `https://dart.dev` in the header of every pubspec.lock.
@@ -140,6 +140,9 @@ class LockfileSources(FileRule):
             if _in_pieces(line):  # by no origin: once a file, on the first such line
                 found.setdefault("", (number, f"{file.path} {WRITTEN_IN_PIECES}"))
             for source in _sources(line):
+                # A declared index holds its packages, never a git or a direct source uv writes on its host: read by
+                # review, and reproduced, a declared GitLab index made any user's repository there known.
+                own = self.own_registries if _NO_INDEX.search(line) else (*self.own_registries, *declared)
                 if any(_within(source, start) for start in registry) or _of_the_operators(source, own):
                     continue
                 origin = ORIGIN.match(source)
@@ -168,16 +171,20 @@ def _in_pieces(line: str) -> bool:
 
 
 #: A declared index's host and port over TLS, a user's name read to the last `@` before the host.
-_INDEX_ORIGIN = re.compile(r"(?i)^https://(?:[^/\\?#\s]*@)?([^/\\?#:\s@]+)(:\d{1,5})?(?=[/\\?#]|$)")
+_INDEX_ORIGIN = re.compile(r"(?i)^https://(?:[^/\\?#\s]*@)?([^/\\?#:\s@]+)(?::(\d{1,5}))?(?=[/\\?#]|$)")
+#: A uv source no index serves: a git repository, a direct URL, a path, which uv writes with no `git+` before it.
+_NO_INDEX = re.compile(r"\bsource\s*=\s*\{\s*(?:git|url|path|directory|editable|virtual)\s*=")
 
 
 def _origin_of(index: str) -> str | None:
     """A package index the repository declares, as an address the rule knows a source under: its scheme, host and
-    port, as an address in `REVIEW_REGISTRIES` is. Chosen by the owner: the repository's own declaration is trusted,
-    by its host, since read by two reviews, a match on its path was got round with `..`, an encoded slash and an
-    address cut short. None for an address not over TLS."""
-    found = _INDEX_ORIGIN.match(index)
-    return f"https://{found[1].lower()}{found[2] or ''}/" if found else None
+    port: its whole host, wider than an address in `REVIEW_REGISTRIES` that names a path. Chosen by the owner: the
+    repository's own declaration is trusted, by its host, since read by two reviews, a match on its path was got
+    round with `..`, an encoded slash and an address cut short. None for an address not over TLS."""
+    if (found := _INDEX_ORIGIN.match(index)) is None:
+        return None
+    port = int(found[2] or 443)  # read by review: uv drops the default port, `:443`, from the lock it writes
+    return f"https://{found[1].lower()}{'' if port == 443 else f':{port}'}/"
 
 
 def _of_the_operators(source: str, own: Sequence[str]) -> bool:

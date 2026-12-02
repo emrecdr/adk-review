@@ -3,8 +3,8 @@
 A code reviewer for a Python project's git branch, built on Google ADK. It reads what a branch changes and judges it two
 ways. Rules, decided by code, read every line the change added. Guidelines, judged by a model, read the diff. Code then
 decides the verdict and the exit code: a model never decides whether a build passes. The repository under review is only
-read, through read-only git: none of its code runs, no setting of the review comes from it, and nothing is written into
-it.
+read, through read-only git: none of its code runs, no setting of the review comes from it but the uv indexes its
+manifests declare, which `lockfile-sources` takes as known, and nothing is written into it.
 
 It is built for Python projects. Its rules read Python with ruff and Python's own parser, and its default scan reads
 Python's files and the configs beside them. Only the credential rules read files of every kind: another language's code
@@ -602,7 +602,8 @@ What a rule may do, and may not:
   test's file in neither, every path written but a name one system reads otherwise than another. Another
   tool is one adapter more in `collect/tools.py`, and the contract stays as it is.
 - It never reads the repository under review's configuration: a branch must not be able to switch off the rule that
-  judges it.
+  judges it. The one exception is the owner's: `lockfile-sources` takes a uv index the repository's pyproject.toml or
+  uv.toml declares as known, by its host.
 - It reads no test unless it says so: a rule about the product's code is handed no file `is_test` names, so a test's
   fakes are no findings, while `file.changed` and `tree.paths` still list every test. A rule about what runs, leaks or
   steers sets `reads_tests = True`, as `secrets` and `steering-files` do: a test runs in CI with its keys, and a
@@ -966,7 +967,7 @@ by itself; a review whose profile names a guideline does.
   a reader already knows, and the one choice left to the command line is which list to run.
 - **Nothing of the review comes from the repository under review.** A branch that could choose its own profile could
   switch its own secrets rule off, and the reviewer would depend on what it reviews. So no rule, profile, setting or
-  ruff configuration is read from it: ruff runs `--isolated`, with the rule's own codes, and `--ignore-noqa`, so no
+  ruff configuration is read from it, but a uv index its manifests declare, the owner's call: ruff runs `--isolated`, with the rule's own codes, and `--ignore-noqa`, so no
   comment in the branch silences it. No review is filtered by the repository's `.gitignore` either: git keeps an
   ignored file out of every commit, so it never reaches a review, and a filter by it would skip only what was
   committed anyway, a force-added `.env` holding a key. Under `--staged`, git's own ignore rules decide only which

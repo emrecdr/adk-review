@@ -257,16 +257,17 @@ outside the package manager's public registry, in any spelling a URL's parser re
 `\u0068ttps`, or over several lines, is named too, for what it may hide. A registry of your own, a company's Nexus say,
 is yours to name in `REVIEW_REGISTRIES`, below, never in a file of the reviewer: a lockfile that fetches from it then
 raises no finding, where another port, plain HTTP and any other host still do. A uv index your pyproject.toml's
-`[tool.uv]` or uv.toml beside the lock declares over TLS, as the change leaves it, is known too, as an address in
-`REVIEW_REGISTRIES` is: by its scheme, host and port. The repository's own declaration is trusted, one the change makes
-included. Known limit: on a host many share, Azure Artifacts' say, another organization's feed is known too. A company
-that serves its packages from several hosts of one domain names the domain once, as `*.example.com`. Known limit: an
-address a YAML lockfile writes over several lines of one string is not read. The other lockfiles the list names are read
-by the credential rules alone: `go.sum`, `gradle.lockfile` and NuGet's `packages.lock.json` name no source, Swift's
-`Package.resolved`, Nix's `flake.lock` and Composer's `composer.lock` name a URL for every package, and Deno's
-`deno.lock` imports from URLs by design. A keystore can carry a credential, and `scan` names it, so it stays a hole
-until the list names it too; an archive or a document is no file `scan` names, and is ignored. A text file a glob names
-is still read by the rules, as any file the review reads is.
+`[tool.uv]` or uv.toml beside the lock declares over TLS, as the change leaves it, is known too, by its scheme, host and
+port: its whole host, wider than an address in `REVIEW_REGISTRIES` that names a path. A git or a direct source uv writes
+there is still named. The repository's own declaration is trusted, one the change makes included. Known limit: on a host
+many share, Azure Artifacts' say, another organization's feed is known too. A company that serves its packages from
+several hosts of one domain names the domain once, as `*.example.com`. Known limit: an address a YAML lockfile writes
+over several lines of one string is not read. The other lockfiles the list names are read by the credential rules alone:
+`go.sum`, `gradle.lockfile` and NuGet's `packages.lock.json` name no source, Swift's `Package.resolved`, Nix's
+`flake.lock` and Composer's `composer.lock` name a URL for every package, and Deno's `deno.lock` imports from URLs by
+design. A keystore can carry a credential, and `scan` names it, so it stays a hole until the list names it too; an
+archive or a document is no file `scan` names, and is ignored. A text file a glob names is still read by the rules, as
+any file the review reads is.
 
 A review reads the change between two local branches, and of it only the files `scan` names — Python's and notebooks,
 the configs beside them (TOML, CFG, INI, YAML, JSON, `.env`, requirements, lockfiles, Dockerfiles), a credential's own
