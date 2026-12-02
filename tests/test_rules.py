@@ -4679,9 +4679,8 @@ class TestTheShippedRules:
     def test_an_index_the_project_declared_before_the_change_is_known(self, tmp_path: Path) -> None:
         """Reported by the owner: `[tool.uv]` index in pyproject.toml named the company's registry, and a change to
         uv.lock that fetched from it drew a minor. An index declared over TLS before the change, in the pyproject.toml
-        or uv.toml beside the lock, is known by its host and the first part of its path: Azure Artifacts serves a
-        feed's files under the organization, by ids the index never names. One the change declares itself is still a
-        source to read, as is another organization on the same host."""
+        or uv.toml beside the lock, as the change leaves it, is known by its scheme, host and port: the owner's call,
+        the repository's own declaration is safe. Another host and plain HTTP are still sources to read."""
         from adk_review.collect.git import collect_evidence
         from adk_review.judge.checks import run_rules
         from adk_review.judge.rules.lockfile_sources import LockfileSources
@@ -4711,19 +4710,19 @@ class TestTheShippedRules:
             {"pyproject.toml": project, "uv.lock": "version = 1\n"},
             {"pyproject.toml": declared, "uv.lock": lock("1.1")},
         )
-        assert len(itself) == 1 and "https://pkgs.dev.azure.com" in itself[0], "declared by the change itself"
-        other = named({"pyproject.toml": declared, "uv.lock": lock("1.0")}, {"uv.lock": lock("1.1", org="evil")})
-        assert len(other) == 1 and "https://pkgs.dev.azure.com" in other[0], "another organization on the same host"
+        assert itself == [], "the owner's call: an index the repository declares is safe, one the change declares too"
+        elsewhere = lock("1.1").replace("https://pkgs.dev.azure.com/acme/0f1e", "https://pkgs.evil.example/acme/0f1e")
+        other = named({"pyproject.toml": declared, "uv.lock": lock("1.0")}, {"uv.lock": elsewhere})
+        assert len(other) == 1 and "https://pkgs.evil.example" in other[0], "another host"
         plain = declared.replace("https://", "http://")
         assert len(named({"pyproject.toml": plain, "uv.lock": lock("1.0")}, {"uv.lock": lock("1.1")})) == 1, "no TLS"
 
-    def test_a_declared_index_holds_its_own_files_and_nothing_a_url_parser_reads_elsewhere(self) -> None:
-        """Read by review, each reproduced: a source that began inside the declared organization and climbed out with
-        `..` or `%2e%2e` was trusted, where uv fetches from another; on GitLab the first part of the path, `/api/`,
-        trusted every user's packages; an index with no trailing slash trusted its whole host; and a password holding
-        an `@` made a nonsense host trusted. An address is read as a URL's parser reads it, its dot-segments
-        resolved, and held segment by segment to what the index serves: the path above its `simple`, or on Azure
-        Artifacts, whose layout was measured in a real lockfile, the organization."""
+    def test_a_declared_index_is_known_by_its_scheme_host_and_port(self) -> None:
+        """Chosen by the owner over its path: read by two reviews, a match on the path was got round with `..`, an
+        encoded slash and an address cut short, and on GitLab the first part of the path trusted every user. A declared
+        index is known as an address in REVIEW_REGISTRIES is, by its scheme, host and port, a user's name read to the
+        last `@`. Known limit, named in the guide: another organization on a host many share, Azure Artifacts' among
+        them, is known too."""
         from adk_review.core.rules import ChangedFile
         from adk_review.judge.rules.lockfile_sources import LockfileSources
 
@@ -4743,31 +4742,21 @@ class TestTheShippedRules:
 
         azure = "https://pkgs.dev.azure.com/acme/_packaging/feed/pypi/simple/"
         assert named(azure, "https://pkgs.dev.azure.com/acme/0f1e/_packaging/9a8b/pypi/download/x/1/x.tar.gz") == []
-        for climbed in ("/acme/../evil/x.tar.gz", "/acme/%2e%2e/evil/x.tar.gz", "/acme/.%2E/evil/x.tar.gz"):
-            said = named(azure, f"https://pkgs.dev.azure.com{climbed}")
-            assert len(said) == 1 and "https://pkgs.dev.azure.com/evil" in said[0], (climbed, said)
-        assert len(named("https://pkgs.dev.azure.com/acme", "https://pkgs.dev.azure.com/evil/x.tar.gz")) == 1
-        assert named("https://pkgs.dev.azure.com/acme", "https://pkgs.dev.azure.com/acme/x/x.tar.gz") == []
-        gitlab = "https://gitlab.com/api/v4/projects/123/packages/pypi/simple"
-        assert named(gitlab, "https://gitlab.com/api/v4/projects/123/packages/pypi/files/h/x.tar.gz") == []
-        assert len(named(gitlab, "https://gitlab.com/api/v4/projects/666/packages/pypi/files/h/x.tar.gz")) == 1
-        assert named("https://pypi.fury.io/acme", "https://pypi.fury.io/acme/-/ver_1/x.tar.gz") == []
-        assert len(named("https://pypi.fury.io/acme", "https://pypi.fury.io/evil/-/ver_1/x.tar.gz")) == 1
-        assert named("https://pypi.corp.example/simple/", "https://pypi.corp.example/packages/x.whl") == [], (
-            "pypiserver"
-        )
-        held = "https://user:p@ss@pypi.corp.example/simple/"
-        assert named(held, "https://pypi.corp.example/packages/x.whl") == [], "the host after the last @"
-        assert len(named(held, "https://ss/packages/x.whl")) == 1, "never the password's tail"
+        assert named(azure, "https://pkgs.dev.azure.com/other/x.tar.gz") == [], "the known limit: one host, many owners"
+        assert len(named(azure, "https://pkgs.evil.example/acme/x.tar.gz")) == 1, "another host"
         nexus = "https://nexus.example.com:8443/repository/py/simple"
         assert named(nexus, "https://nexus.example.com:8443/repository/py/packages/x.whl") == []
         assert len(named(nexus, "https://nexus.example.com/repository/py/packages/x.whl")) == 1, "another port"
+        held = "https://user:p@ss@pypi.corp.example/simple/"
+        assert named(held, "https://pypi.corp.example/packages/x.whl") == [], "the host after the last @"
+        assert len(named(held, "https://ss/packages/x.whl")) == 1, "never the password's tail"
+        assert len(named("http://pypi.corp.example/simple/", "http://pypi.corp.example/x.whl")) == 1, "no TLS"
 
     def test_the_declared_indexes_are_read_whatever_their_file_holds(self, tmp_path: Path) -> None:
         """Read by review, each reproduced: a manifest of another shape, `index = 5`, crashed every review of a change
         to uv.lock; a UTF-8 BOM, as a Windows editor writes it, hid the declaration uv reads; and under --all, with
         no base, the project's own index was named. Each of uv's spellings is read, `index-url` and
-        `extra-index-url` too, a manifest of another shape reads as none, and --all reads the head's."""
+        `extra-index-url` too, and a manifest of another shape reads as none."""
         from adk_review.collect.git import collect_evidence
 
         index = "https://pkgs.dev.azure.com/acme/_packaging/feed/pypi/simple/"
@@ -4784,10 +4773,20 @@ class TestTheShippedRules:
             assert indexes({"pyproject.toml": project + declared, "uv.lock": "version = 1\n"}, lock) == (index,)
         for shape in ("[tool.uv]\nindex = 5\n", "[tool.uv]\nextra-index-url = 5\n", 'tool = "x"\n'):
             assert indexes({"pyproject.toml": project + shape, "uv.lock": "version = 1\n"}, lock) == (), shape
+        for hostile in ("x = " + "[" * 600 + "]" * 600 + "\n", "x = " + "9" * 5_000 + "\n"):
+            assert indexes({"pyproject.toml": project + hostile, "uv.lock": "version = 1\n"}, lock) == (), hostile[:9]
         bom = "\ufeff" + project + f'[[tool.uv.index]]\nurl = "{index}"\n'
         assert indexes({"pyproject.toml": bom, "uv.lock": "version = 1\n"}, lock) == (index,), "a BOM"
         head = {"pyproject.toml": project + f'[[tool.uv.index]]\nurl = "{index}"\n', **lock}
         assert indexes({"README.md": "x\n"}, head, whole=True) == (index,), "--all reads the head's"
+        # Before a first commit, as the commit hook reads one: the staged manifest, as it stands.
+        (first := tmp_path / "first").mkdir()
+        _git_in(first, "init", "-q", "-b", "main")
+        for name, text in head.items():
+            (first / name).write_text(text, encoding="utf-8", newline="\n")
+        _git_in(first, "add", "-A")
+        staged = collect_evidence(str(first), None, "HEAD", staged=True)
+        assert next(f.get("indexes", ()) for f in staged["files"] if f["path"] == "uv.lock") == (index,), "--staged"
 
     def test_a_lockfile_source_is_named_by_the_host_a_url_parser_fetches_from(self) -> None:
         """Read by an audit, and reproduced: `https://evil.example?@pypi.corp.example.com/simple` read as the company's

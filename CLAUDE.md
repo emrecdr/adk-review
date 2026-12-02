@@ -106,7 +106,7 @@ are read too, and `REVIEW_<ID>_MODEL` gives one guideline its own model, over th
 `REVIEW_REGISTRIES` names the operator's own package registries, addresses over TLS or domains, `*.example.com`, each
 domain with every host under it, a comma between two, which
 `judge/settings.py` reads, the catalog hands each rule as `own_registries` and `lockfile-sources` takes as known, as it
-does a uv index the pyproject.toml or uv.toml beside the lock declared before the change (`indexes`), the
+does a uv index the pyproject.toml or uv.toml beside the lock declares (`indexes`), the
 cache key reading them too: a company's host is that setting, never a line of a rule, a guide or a test, since the
 repository is public. Copilot needs a one-time `uv run adk-review-login`; Gemini needs `GOOGLE_API_KEY`, or through
 Vertex AI a project, `GOOGLE_CLOUD_PROJECT` or the one Application Default Credentials name — `require_ready` asks
@@ -180,6 +180,8 @@ or the groups `rules` and `guidelines`, `default` the basics — and the review 
 is exit 2. With no `--profile`, `default` runs, and a check runs only where a profile names it, or alone with `--check
 ID`. `--profile` is the only choice, and nothing is read from the repository under review, `.gitignore` included: git
 keeps ignored files out of commits (under `--staged` git reads it only to name the untracked files the report lists).
+The one exception, the owner's call: a uv index its pyproject.toml or uv.toml declares, which `lockfile-sources` takes
+as known, by its host.
 What a review covers: `--path DIR` a folder of the change, the rest counted in the report; `--path-exclude DIR` a folder
 or file whose changes no check reads, counted too, outweighing `--path` (a tree rule still names a line there that the
 change breaks); `--all` every file at the head, diffed against git's empty tree; `--head` defaults to the branch checked

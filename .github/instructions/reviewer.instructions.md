@@ -37,7 +37,7 @@ applyTo: "adk_review/**"
   pairs, the line quoted and `what` the finding's title, over each changed file whole at the head (`file.lines`,
   `file.added`, `file.changed`,
   `file.module`, `file.before`, a Python file's text before the change, empty for one the change added and None
-  where none was read, `file.indexes`, the uv indexes the manifests beside a lockfile declared before the change,
+  where none was read, `file.indexes`, the uv indexes the manifests beside a lockfile declare as the change leaves them,
   `file.arrived(*globs)` where a file renamed or copied into a rule's paths brings every line of it
   there, `file.new_lines(*globs)` the lines a rule over those paths reads, `file.line(n)`, `file.near(n)` for a file
   past the size limits, as far as its diff shows it, and `file.diagnostics`, an outside tool's, for a rule that names
@@ -70,8 +70,9 @@ applyTo: "adk_review/**"
   `rule_id` or `guideline_id`, and `state_key`.
 - `config.toml` beside `review.py` is the one config file, nothing naming another: `[review]` the flags' defaults,
   `[profiles]` named lists of check ids or the groups `rules` and `guidelines`. It is read whole, so a misspelt key is
-  exit 2. No setting of the review is read from the repository under review, and no review is filtered by its
-  `.gitignore`. `default` holds the basics and a check runs only where a profile names it: a new rule joins `demo`
+  exit 2. No setting of the review is read from the repository under review, but a uv index its manifests declare,
+  which `lockfile-sources` takes as known, and no review is filtered by its `.gitignore`. `default` holds the basics
+  and a check runs only where a profile names it: a new rule joins `demo`
   through the group, `rules-only` and `full` when its id is added to both, which a test holds to every rule whose id
   does not start with `demo-`, and `default`, `default-rules` and `code-review` when its id is added to all three, since
   tests keep `default-rules` to the default's rules and `code-review` opening with them; a file with no `default` is

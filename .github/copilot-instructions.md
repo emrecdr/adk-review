@@ -37,7 +37,7 @@ One `.env` at the root (gitignored, copied from `.env.example`) holds `REVIEW_PR
 the shell wins over it at every entry point. A guideline may name its own model per arm in its file,
 `models = Models(copilot=…, gemini=…)`, which `REVIEW_<ID>_MODEL` overrides; `REVIEW_VERIFIER_MODEL` gives `--verify`
 its own. `REVIEW_REGISTRIES` names the operator's own package registries, which `lockfile-sources` takes as known, as it
-does a uv index the project declared before the change: a
+does a uv index the project declares: a
 company's host is that setting, never a line of a rule, a guide or a test, since the repository is public. Never read,
 print or quote `.env`, a key, or the Copilot token or its folder (`~/.config/litellm/github_copilot`, or
 `GITHUB_COPILOT_TOKEN_DIR`), and never run `adk-review-login`: it needs the person at a browser, and `--force` replaces

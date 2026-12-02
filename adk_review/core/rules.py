@@ -238,8 +238,8 @@ class ChangedFile:
         #: weighs the change against what was there reads. Empty for a file the change added, which held nothing, and
         #: None where the collector read none: a file of another kind, or one git gave no base of.
         self.before = before
-        #: For a uv lockfile, each package index over TLS the pyproject.toml or uv.toml beside it declared before the
-        #: change: a source the project chose, where one the change declares itself is still to read.
+        #: For a uv lockfile, each package index over TLS the pyproject.toml or uv.toml beside it declares, as the
+        #: change leaves them: a source the repository chose, which the owner trusts.
         self.indexes = indexes
         #: Every path the change touched, this file's among them: what a rule about the change as a whole asks — a
         #: source file changed and no test with it, a manifest changed and its lock file not. One set for every file

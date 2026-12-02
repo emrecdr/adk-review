@@ -842,12 +842,12 @@ UV_MANIFESTS = ("pyproject.toml", "uv.toml")
 def _read_bases(resolved: dict, files: list[Entry]) -> dict[str, str] | None:
     """Each modified Python file's text at the base, read once as the head's is, for a tool's finding to be set
     against, and given to its entry as `before`: None where git cannot give it, and a tool then reads every finding on
-    an untouched line as there before. And each changed uv lockfile given the indexes its manifests declare, read in
-    the same listing: read by review, a second one was made."""
+    an untouched line as there before. And each changed uv lockfile given the indexes its manifests declare as the
+    change leaves them, those it left alone read in the same listing: read by review, a second one was made."""
     olds = {f.get("old", f["path"]) for f in files if f["status"] != "A" and is_python_text(f["path"], f["text"])}
     beside = _manifests_beside(files)
-    whole = resolved["merge_base"] in EMPTY_TREE.values()  # under --all no base holds them: the head's are read
-    asked = olds | (set() if whole else {path for paths in beside.values() for path in paths})
+    changed = {f["path"]: f["text"] or "" for f in files}  # a manifest the change touched, as it leaves it
+    asked = olds | {path for paths in beside.values() for path in paths if path not in changed}
     try:
         held: dict[str, str] | None = base_files(resolved, asked) if asked else {}
     except GitError:
@@ -856,7 +856,7 @@ def _read_bases(resolved: dict, files: list[Entry]) -> dict[str, str] | None:
     for file in files:
         if file["status"] != "A":  # one the change added held nothing, as its entry says
             file["before"] = (base_texts or {}).get(file.get("old", file["path"]))
-    manifests = {f["path"]: f["text"] or "" for f in files} if whole else (held or {})
+    manifests = {**(held or {}), **changed}  # one the change left alone is the base's, as at the head
     for file in files:
         if (paths := beside.get(file["path"])) is not None:
             file["indexes"] = tuple(url for path in paths for url in _indexes_of(path, manifests.get(path)))
@@ -865,9 +865,9 @@ def _read_bases(resolved: dict, files: list[Entry]) -> dict[str, str] | None:
 
 def _manifests_beside(files: list[Entry]) -> dict[str, list[str]]:
     """Each changed uv lockfile, by its path, with the pyproject.toml and uv.toml beside it, whose package indexes
-    `lockfile-sources` knows, as declared at the base, or at the head under --all: reported by the owner, every
-    change to a lock drew a finding for the company's own index, which the project declares. At the base, so one the
-    change declares itself is still a source a person reads."""
+    `lockfile-sources` knows: reported by the owner, every change to a lock drew a finding for the company's own
+    index, which the project declares. Chosen by the owner: an index the repository declares is safe, one the change
+    declares too."""
     return {
         f["path"]: [str(PurePosixPath(f["path"]).with_name(name)) for name in UV_MANIFESTS]
         for f in files
@@ -878,11 +878,14 @@ def _manifests_beside(files: list[Entry]) -> dict[str, list[str]]:
 def _indexes_of(path: str, text: str | None) -> list[str]:
     """The package indexes a pyproject.toml's `[tool.uv]` or a uv.toml declares over TLS: each `[[index]]`'s `url`,
     `index-url` and `extra-index-url`, as uv reads them, a UTF-8 BOM taken off as uv takes it; none for a file that
-    does not parse, nor for a value of another shape. Read by review, and reproduced: `index = 5` crashed every review
-    of a change to the lock, and a BOM, as a Windows editor writes one, hid the declaration."""
+    does not parse, nests too deep or holds a number Python refuses, nor for a value of another shape. Read by
+    review, and reproduced: `index = 5` crashed every review of a change to the lock, and a BOM, as a Windows editor
+    writes one, hid the declaration."""
     try:
         data = tomllib.loads((text or "").removeprefix("\ufeff"))
-    except tomllib.TOMLDecodeError:
+    # Read by review, and reproduced: a manifest nested 600 deep, or a number of 5,000 digits, stopped the review. A
+    # decode error and a number past Python's digits are ValueError's own.
+    except RecursionError, ValueError:
         return []
     tool = data.get("tool") if path.endswith("pyproject.toml") else {"uv": data}
     uv = tool.get("uv") if isinstance(tool, dict) else None
