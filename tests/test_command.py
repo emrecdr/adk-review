@@ -2725,6 +2725,37 @@ class TestTheJsonReport:
             ("other.yml", False),
         ], said
 
+    def test_a_suggestion_is_held_to_the_first_line_of_every_block_it_stands_in(self) -> None:
+        """Read by an outside audit, and reproduced: only the nearest block's first line was held to a suggestion's
+        first, so a function rewritten from its `def`, its docstring left out, passed under an `if` as a second
+        definition, and a sound `try:` of its own inside a `try:` was offered none. Each enclosing block's first line
+        is held, a bare `try:`, `else:` or `finally:` aside, which a fix may open itself."""
+        from adk_review.core.findings import Finding
+        from adk_review.core.verdict import Outcome, Sourced
+
+        nested = (
+            'def handle(uid):\n    """The name."""\n    if uid > 0:\n        user = load(uid)\n'
+            '        return user["name"]\n    return None\n'
+        )
+        guarded = (
+            "def f(s):\n    try:\n        log(s)\n        n = int(s)\n        return n\n"
+            "    except KeyError:\n        return 0\n"
+        )
+
+        def at(file: str, line: int, code: str) -> Sourced:
+            found = Finding(file=file, line=line, severity="major", title=code, evidence="e", suggestion="s", code=code)
+            return Sourced("guideline.correctness", found, (line, line))
+
+        rewritten = 'def handle(uid):\n    if uid > 0:\n        user = load(uid)\n        return user.get("name")'
+        kept = [
+            at("a.py", 5, rewritten),
+            at("b.py", 4, "        try:\n            n = int(s)\n        except ValueError:\n            n = 0"),
+        ]
+        files = [{"path": path, "added_at": frozenset(range(1, 8))} for path in ("a.py", "b.py")]
+        heads = {"a.py": nested, "b.py": guarded}
+        data = as_json(Outcome(kept=kept), files, checks=("guideline.correctness",), heads=heads)
+        assert [(f["file"], f["suggestable"]) for f in data["findings"]] == [("a.py", False), ("b.py", True)], data
+
     def test_a_fix_that_ends_like_a_line_below_it_at_another_depth_is_offered(self) -> None:
         """Read by review, and reproduced: lines below the quote were held to the code with their indentation stripped,
         so a call's inner `)` above the outer one, and an early `return None` inside an `if` above the function's own,

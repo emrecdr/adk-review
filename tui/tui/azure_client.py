@@ -381,7 +381,7 @@ class Client:
                 # No route, no answer in time, a certificate, or an answer cut short or no HTTP at all, which is
                 # none of the network's own errors. Uncaught, it ended the screen with this call's headers shown.
                 # A post sent this way may have arrived.
-                raise AzureError(_unreached(failed), unsure=posting) from None
+                raise AzureError(_unreached(failed, reading), unsure=posting) from None
         raise AssertionError("a second 429 is a sentence")
 
     def _answered(self, status: int, raw: bytes, headers: Message, posting: bool, reading: str) -> dict:
@@ -425,9 +425,10 @@ class Client:
                     f"Azure DevOps asked to wait {seconds} s. {_again(reading).capitalize()} after that."
                 ) from None
             return float(seconds)
-        # A post a server failed on may have arrived: the screen says so, and what to press. A read posted nothing.
+        # A post a server failed on may have arrived: the screen says so, and what to press. A read the person asked
+        # for says to read again: read by an outside audit, it said that nothing was posted.
         unsure = posting and code >= HTTPStatus.INTERNAL_SERVER_ERROR
-        ended = "" if unsure else " Nothing was posted."
+        ended = "" if unsure else f" {_again(reading).capitalize()}." if reading else " Nothing was posted."
         raise AzureError(f"Azure DevOps answered {code}: {_said(refused)}.{ended}", unsure=unsure) from None
 
     def _no_login(self, headers: Message, reading: str) -> AzureError:
@@ -522,15 +523,17 @@ def _object(raw: str | bytes) -> dict | None:
     return answer if isinstance(answer, dict) else None
 
 
-def _unreached(failed: Exception) -> str:
-    """The sentence for a call that got no whole answer, with what to check."""
+def _unreached(failed: Exception, reading: str = "") -> str:
+    """The sentence for a call that got no whole answer, with what to check, and what to do again, `_again`'s: read
+    by an outside audit, a read said to post again."""
+    again = _again(reading)
     if isinstance(failed, http.client.HTTPException):  # its text is the other side's own bytes: not repeated
-        return "Azure DevOps did not answer whole. Check the network and the proxy, then post again."
+        return f"Azure DevOps did not answer whole. Check the network and the proxy, then {again}."
     reason = getattr(failed, "reason", failed)
     if isinstance(reason, ssl.SSLCertVerificationError):
         return (
             "Azure DevOps' certificate was not trusted. "
-            "Set SSL_CERT_FILE to a PEM bundle that holds your proxy's root, then post again."
+            f"Set SSL_CERT_FILE to a PEM bundle that holds your proxy's root, then {again}."
         )
     why = f"no answer within {HTTP_TIMEOUT_S} s" if isinstance(reason, TimeoutError) else squash(str(reason))
-    return f"Azure DevOps did not answer: {why[:_SAID_MAX_CHARS]}. Check the network and the proxy, then post again."
+    return f"Azure DevOps did not answer: {why[:_SAID_MAX_CHARS]}. Check the network and the proxy, then {again}."

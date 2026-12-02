@@ -992,6 +992,21 @@ class TestTheClient:
             client.Client(fake_ado.pr, FakeToken()).status()
         assert not failed.value.unsure
 
+    def test_a_read_that_failed_says_to_read_again_and_never_to_post(
+        self, client: ModuleType, fake_ado: FakeAdo
+    ) -> None:
+        """Read by an outside audit: a read of the open comments that a server failed, or that got no whole answer,
+        ended with `Nothing was posted.` or `then post again.`, words for a post the person never made."""
+        fake_ado.answer("GET", "/threads", status=502)
+        with pytest.raises(client.AzureError) as refused:
+            client.Client(fake_ado.pr, FakeToken()).open_threads()
+        fake_ado.instead("GET", "/threads", status=200, broken="garbage")
+        with pytest.raises(client.AzureError) as unreached:
+            client.Client(fake_ado.pr, FakeToken()).open_threads()
+        for failed in (refused, unreached):
+            said = str(failed.value)
+            assert "read again" in said.lower() and "post" not in said.lower(), said
+
     def test_a_refusals_own_body_broken_on_its_way_is_still_its_sentence(
         self, client: ModuleType, fake_ado: FakeAdo
     ) -> None:

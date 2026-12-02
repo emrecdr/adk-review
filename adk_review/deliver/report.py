@@ -2225,12 +2225,12 @@ def _fits(path: str, head: str, code: str, placed: Sequence[int]) -> bool:
 
 
 def _repeats(lines: Sequence[str], code: Sequence[str], placed: Sequence[int]) -> bool:
-    """Whether `code` opens with the lines just above the lines `placed` of `lines`, or closes with those just below,
-    or opens with the first line of the block they stand in, its header: lines a suggestion leaves in place. Those
-    above and the header are read with their spaces at either end aside, as a model re-indents what it rewrites; those
-    below with their indentation, since a call's inner `)` above its outer one, or an `if`'s `return None` above the
-    function's own, ends a sound fix: read by review, and reproduced. Measured on those 32: each of the 18 is one, and
-    none of the 14 others."""
+    """Whether `code` opens with the lines just above the lines `placed` of `lines`, or closes with those just below, or
+    opens with the first line of a block they stand in, as `_headers` reads them: lines a suggestion leaves in place.
+    Those above and the headers are read with their spaces at either end aside, as a model re-indents what it rewrites;
+    those below with their indentation, since a call's inner `)` above its outer one, or an `if`'s `return None` above
+    the function's own, ends a sound fix: read by review, and reproduced. Measured on those 32: each of the 18 is one,
+    and none of the 14 others."""
     said = [line.strip() for line in code]
     above = [line.strip() for line in lines[: placed[0] - 1]]
     if any(said[:count] == above[-count:] for count in range(1, min(len(said), len(above)) + 1)):
@@ -2239,11 +2239,25 @@ def _repeats(lines: Sequence[str], code: Sequence[str], placed: Sequence[int]) -
     below = [line.rstrip() for line in lines[placed[-1] :]]
     if any(ends[-count:] == below[:count] for count in range(1, min(len(ends), len(below)) + 1)):
         return True
-    depth = _depth(lines[placed[0] - 1])
-    header = next(
-        (line.strip() for line in reversed(lines[: placed[0] - 1]) if line.strip() and _depth(line) < depth), None
-    )
-    return said[0] == header
+    return said[0] in _headers(lines[: placed[0] - 1], _depth(lines[placed[0] - 1]))
+
+
+#: The first lines of a block a sound fix may open itself, a `try:` of its own inside the one it stands in.
+_BARE = frozenset({"try:", "else:", "finally:"})
+
+
+def _headers(above: Sequence[str], depth: int) -> set[str]:
+    """The first line of each block a line at `depth` stands in, out to the file's top, each with its spaces at either
+    end aside, a bare `try:`, `else:` or `finally:` aside. Read by an outside audit, and reproduced: the nearest block's
+    alone was held, so a function rewritten from its `def`, its docstring left out, passed under an `if`, and a sound
+    `try:` of its own inside a `try:` was offered none."""
+    found: set[str] = set()
+    for line in reversed(above):
+        if line.strip() and _depth(line) < depth:
+            depth = _depth(line)
+            if line.strip() not in _BARE:
+                found.add(line.strip())
+    return found
 
 
 def _depth(line: str) -> int:

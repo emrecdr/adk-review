@@ -1125,6 +1125,29 @@ class TestWhatTheChangeCalls:
         }
         assert "calls `Billing.pay()`" in self._callees(files, "s.py")
 
+    def test_a_class_method_called_through_its_modules_name_shows_its_definition(self) -> None:
+        """Read by an outside audit, and reproduced: `users.User.from_dict(d)` named a class by its module, and no
+        method was shown, the class's own or the one it inherits."""
+        users = (
+            "class Base:\n    @classmethod\n    def from_dict(cls, d):\n        return cls()\n\n\n"
+            "class User(Base):\n    @classmethod\n    def make(cls):\n        return cls()\n"
+        )
+        app = "import users\n\n\ndef go(d):\n    return users.User.from_dict(d), users.User.make()\n"
+        shown = self._callees({"users.py": users, "app.py": app}, "app.py")
+        assert "calls `Base.from_dict()`" in shown and "calls `User.make()`" in shown, shown
+
+    def test_an_outer_functions_parameter_called_in_a_nested_scope_is_no_module_function(self) -> None:
+        """Read by an outside audit, and reproduced: a parameter of an enclosing function, called in a nested `def` or
+        a lambda, was read as the module's function of that name, whose contract it was shown. A nested scope sees
+        each enclosing function's names. 18 such calls in pydantic."""
+        app = (
+            "from users import find_user\n\n\ndef run(find_user, items):\n    def inner(x):\n"
+            "        return find_user(x)\n\n    each = lambda x: find_user(x)\n"
+            "    return [inner(i) for i in items], [each(i) for i in items]\n"
+        )
+        shown = self._callees({"users.py": "def find_user(uid):\n    return None\n", "app.py": app}, "app.py")
+        assert "find_user" not in shown, shown
+
     def test_a_call_on_a_name_each_branch_assigns_its_own_class_shows_each_method(self) -> None:
         """Read by review, and reproduced: `Email()` in one branch and `Sms()` in the other, and the call on the name
         showed one class's method, the first that held it, where the other's `return None` was the contract the new
@@ -1273,6 +1296,44 @@ class TestCallsIntoAChangedMethod:
             tmp_path, monkeypatch, files, {"shop/tools/spin.py": spin.replace("return n", "return n * 2")}
         )
         assert "return spin(1)" in callers, callers
+
+    def test_a_call_on_a_name_the_module_defines_after_importing_it_is_no_caller_of_the_import(
+        self, tmp_path: Path, monkeypatch
+    ) -> None:
+        """Read by an outside audit, and reproduced: `from shop.other import helper`, then a `def helper` of the
+        module's own, which the change left alone, and each call on `helper` read as one into the import's function,
+        where Python runs the module's own."""
+        other = "def helper(x):\n    return x\n"
+        app = "from shop.other import helper\n\n\ndef helper(x):\n    return 2\n\n\ndef go():\n    return helper(1)\n"
+        files = {"shop/other.py": other, "shop/app.py": app}
+        callers = self._callers(
+            tmp_path, monkeypatch, files, {"shop/other.py": other.replace("return x", "return x * 2")}
+        )
+        assert "return helper(1)" not in callers, callers
+
+    def test_a_class_method_called_through_its_modules_name_gets_its_callers_once(
+        self, tmp_path: Path, monkeypatch
+    ) -> None:
+        """Read by an outside audit, and reproduced: `users.User.from_dict(d)` named a method of `User` by its module,
+        and the class of no such object was read, so a change to a base's `from_dict` showed none of those calls; a
+        method the class defines itself was found by its spelled name alone. 107 such calls over twelve codebases."""
+        users = (
+            "class Base:\n    @classmethod\n    def from_dict(cls, d):\n        return cls()\n\n\n"
+            "class User(Base):\n    @classmethod\n    def make(cls):\n        return cls()\n"
+        )
+        app = "from shop import users\n\n\ndef go(d):\n    return users.User.from_dict(d), users.User.make()\n"
+        files = {"shop/users.py": users, "shop/app.py": app}
+        inherited = self._callers(
+            tmp_path / "a", monkeypatch, files, {"shop/users.py": users.replace("return cls()", "return cls(d)", 1)}
+        )
+        own = self._callers(
+            tmp_path / "b",
+            monkeypatch,
+            files,
+            {"shop/users.py": users.replace("return cls()\n", "return cls(1)\n").replace("cls(1)", "cls()", 1)},
+        )
+        assert inherited.count("users.User.from_dict(d)") == 1, inherited
+        assert own.count("users.User.make()") == 1, own
 
     def test_a_call_on_a_class_by_its_name_in_its_own_module_is_shown_once(self, tmp_path: Path, monkeypatch) -> None:
         """Read by review: `Billing.charge()` in the class's own module was read by the name map and by the method
@@ -1641,6 +1702,7 @@ class TestWhereAMemberIsDefined:
             "pkg/m.py",
         ),
         ("a def another value rebinds", "def f(x, y):\n    return x\n\n\nf = None\n", None),
+        ("an import another value rebinds", "from pkg.fast import f\n\nf = lambda a: a\n", None),
     )
 
     @pytest.mark.parametrize(("case", "text", "expected"), BINDINGS, ids=[case[0] for case in BINDINGS])

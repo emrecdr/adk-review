@@ -405,9 +405,16 @@ def _sites(
         # A method by its class's name, `Billing.charge()`, is `_method_calls`' to find: read by review, read here too
         # it was shown twice, 2,135 calls over twelve codebases.
         spelled = {function: (owner, function) for owner, function in touched if owner == path and "." not in function}
+        own = _tops_of(tree, path)
         for name, (file, attribute) in bound(path).items():
+            if isinstance(own.get(name), _DEFINITIONS) or own.get(name) is False:
+                continue  # read by an outside audit: the module binds the name itself after the import
             if attribute is None:
-                spelled |= {f"{name}.{function}": (owner, function) for owner, function in touched if owner == file}
+                spelled |= {
+                    f"{name}.{function}": (owner, function)
+                    for owner, function in touched
+                    if owner == file and "." not in function  # `users.User.m()` is `_method_calls`', as above
+                }
             elif (found := _top_level(tree, (file, attribute), bound)) and (found[0], found[1].name) in touched:
                 spelled[name] = (found[0], found[1].name)  # the module's last binding, as the callees follow a name
         new = added.get(path, frozenset())
@@ -482,6 +489,8 @@ def _classes_of(
         if (cls := _class_around(value, scopes.parents)) is None:
             return []
         key = (cls, value.attr)
+    elif isinstance(value, ast.Attribute) and (dotted := _dotted(value)):
+        key = (None, dotted)  # a class by its module's name, `users.User`: read by an outside audit, 107 calls
     else:
         return []
     if (found := scopes.classes.get(key)) is None:
@@ -529,9 +538,11 @@ class _Scopes:
         return said.get(name, [])
 
     def own_names(self, node: ast.AST) -> set[str]:
-        """The names the function or lambda around `node` binds itself: its parameters, what it assigns and what it
-        defines, read once a function. Read by review: a parameter named as a module-level function was shown that
-        function's contract; and read again for each call, 1,000 calls in one function took 4.4 s."""
+        """The names the function or lambda around `node` binds itself, its parameters, what it assigns and what it
+        defines, and those of each function around it, which a nested scope sees, read once a function. Read by
+        review: a parameter named as a module-level function was shown that function's contract, and by an outside
+        audit, so was one of an enclosing function, 18 calls in pydantic; read again for each call, 1,000 calls in one
+        function took 4.4 s."""
         up = self.parents.get(node)
         while up is not None and not isinstance(up, ast.FunctionDef | ast.AsyncFunctionDef | ast.Lambda):
             up = self.parents.get(up)
@@ -546,6 +557,7 @@ class _Scopes:
                     names.add(inner.id)
                 elif inner is not up and isinstance(inner, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef):
                     names.add(inner.name)
+            names |= self.own_names(up)
             self._own[up] = names
         return names
 
@@ -700,6 +712,9 @@ CALLEES_SHOWN = 8
 CALLEE_LINES = 20
 
 type _Definition = ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef
+#: A name's binding as `_bindings` reads it: what defines it, the import that binds it, or False for any other.
+type _Binding = _Definition | ast.Import | ast.ImportFrom | Literal[False]
+_DEFINITIONS = (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)
 type _Defined = tuple[str, _Definition]
 
 
@@ -826,7 +841,7 @@ def _method(
 
 #: Each class's bindings, as `_bindings` reads them, kept while its syntax tree lives: read again for each call, the
 #: member lookup took litellm's 35,000 calls from 12.7 s to 82.8 s.
-_MEMBERS: weakref.WeakKeyDictionary[ast.ClassDef, dict[str, _Definition | Literal[False]]] = weakref.WeakKeyDictionary()
+_MEMBERS: weakref.WeakKeyDictionary[ast.ClassDef, dict[str, _Binding]] = weakref.WeakKeyDictionary()
 
 
 def _member(cls: ast.ClassDef, name: str) -> ast.FunctionDef | ast.AsyncFunctionDef | Literal[False] | None:
@@ -840,21 +855,22 @@ def _member(cls: ast.ClassDef, name: str) -> ast.FunctionDef | ast.AsyncFunction
     if (held := _MEMBERS.get(cls)) is None:
         held = _MEMBERS[cls] = _bindings(cls)
     member = held.get(name)
-    return False if isinstance(member, ast.ClassDef) else member
+    return member if member is None or isinstance(member, ast.FunctionDef | ast.AsyncFunctionDef) else False
 
 
-def _bindings(owner: ast.Module | ast.ClassDef) -> dict[str, _Definition | Literal[False]]:
+def _bindings(owner: ast.Module | ast.ClassDef) -> dict[str, _Binding]:
     """Each name `owner` binds, by the last of its body's statements to bind it, as `_body` reads them: the function or
-    the class it defines, or False for any other binding, an import's among them. A binding under a block, an `if`, a
-    `try` or a loop, may not run, so it never hides a definition: an optional speedup's import, or an alternative's
-    assignment. A call on the name's own value keeps what it held, `run = classmethod(run)`. A property's setter or
-    deleter keeps its getter, `del` unbinds, and a bare annotation binds nothing. Read by review, each reproduced
-    against CPython: a classmethod so made lost its def and its callers, a mixin's `save: Callable` hid its host's
-    method, and two modules read one name two ways. Measured, every binding read as hiding: textual's and aiohttp's
-    speedup imports hid 8 classes, and pydantic v1's alternative hid its `ConfigDict`. Known limit, measured: of
-    alternatives, `if ...: def f` then `else: def f`, the later in the text is kept, not always the one that runs.
+    the class it defines, the import that binds it, or False for any other binding, which an import before it never
+    reaches: read by an outside audit, `find_user = lambda ...` after the import read as the import's. A binding under a
+    block, an `if`, a `try` or a loop, may not run, so it never hides a definition: an optional speedup's import, or an
+    alternative's assignment. A call on the name's own value keeps what it held, `run = classmethod(run)`. A property's
+    setter or deleter keeps its getter, `del` unbinds, and a bare annotation binds nothing. Read by review, each
+    reproduced against CPython: a classmethod so made lost its def and its callers, a mixin's `save: Callable` hid its
+    host's method, and two modules read one name two ways. Measured, every binding read as hiding: textual's and
+    aiohttp's speedup imports hid 8 classes, and pydantic v1's alternative hid its `ConfigDict`. Known limit, measured:
+    of alternatives, `if ...: def f` then `else: def f`, the later in the text is kept, not always the one that runs.
     About 17 in 36 libraries hold such at a module's top, none in six project repositories."""
-    held: dict[str, _Definition | Literal[False]] = {}
+    held: dict[str, _Binding] = {}
     always = set(owner.body)  # what runs whenever the body runs
     for node in _body(owner):
         if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef) and _accessor(node):
@@ -869,7 +885,7 @@ def _bindings(owner: ast.Module | ast.ClassDef) -> dict[str, _Definition | Liter
                     held.pop(target.id, None)
         else:
             for name in _stored(node):
-                held[name] = False
+                held[name] = node if isinstance(node, ast.Import | ast.ImportFrom) else False
     return held
 
 
@@ -912,10 +928,11 @@ def _resolved(tree: Tree, path: str, name: str, bound: Callable[[str], Mapping])
         owner, _, attribute = name.rpartition(".")
         target = imports.get(owner)
         return _top_level(tree, (target[0], attribute), bound) if target and target[1] is None else None
-    if (node := _tops_of(tree, path).get(name)) is not None:
-        return path, node
+    own = _tops_of(tree, path).get(name)
+    if isinstance(own, _DEFINITIONS):
+        return path, own
     target = imports.get(name)
-    return _top_level(tree, target, bound) if target and target[1] is not None else None
+    return _top_level(tree, target, bound) if own is not False and target and target[1] is not None else None
 
 
 def _top_level(tree: Tree, target: tuple[str, str], bound: Callable[[str], Mapping]) -> _Defined | None:
@@ -923,8 +940,11 @@ def _top_level(tree: Tree, target: tuple[str, str], bound: Callable[[str], Mappi
     `PASSED_ON` files deep where it only passes the name on, as `callers` follows it. Read by cross-checking against
     codegraph and CPython: of a class defined twice, the first answered."""
     for _ in range(PASSED_ON + 1):
-        if (node := _tops_of(tree, target[0]).get(target[1])) is not None:
-            return target[0], node
+        own = _tops_of(tree, target[0]).get(target[1])
+        if isinstance(own, _DEFINITIONS):
+            return target[0], own
+        if own is False:
+            return None
         passed = bound(target[0]).get(target[1])
         if passed is None or passed[1] is None:
             return None
@@ -932,21 +952,21 @@ def _top_level(tree: Tree, target: tuple[str, str], bound: Callable[[str], Mappi
     return None
 
 
-#: Each module's top-level functions and classes by name, the last of each, kept while its syntax tree lives: read
-#: again at each step up a class's bases, a chain of 2,000 classes took 24 s where it took 0.7.
-_TOPS: weakref.WeakKeyDictionary[ast.Module, dict[str, _Definition]] = weakref.WeakKeyDictionary()
+#: Each module's top-level bindings by name, the last of each, kept while its syntax tree lives: read again at each
+#: step up a class's bases, a chain of 2,000 classes took 24 s where it took 0.7.
+_TOPS: weakref.WeakKeyDictionary[ast.Module, dict[str, _Binding]] = weakref.WeakKeyDictionary()
 
 
-def _tops(module: ast.Module) -> dict[str, _Definition]:
-    """`module`'s top-level functions and classes by name, each the last binding of its name, as `_bindings` reads the
-    module: one under an `if`, a `with`, a loop or a `try` among them, never one the body itself rebinds after it.
+def _tops(module: ast.Module) -> dict[str, _Binding]:
+    """Each name `module` binds at its top, by the last binding of it, as `_bindings` reads the module: a function or a
+    class it defines, one under an `if`, a `with`, a loop or a `try` among them, the import that binds it, or False.
     Found by cross-checking against codegraph: over four libraries, 300 definitions under a block were found nowhere."""
     if (held := _TOPS.get(module)) is None:
-        held = _TOPS[module] = {name: node for name, node in _bindings(module).items() if node is not False}
+        held = _TOPS[module] = _bindings(module)
     return held
 
 
-def _tops_of(tree: Tree, path: str) -> dict[str, _Definition]:
+def _tops_of(tree: Tree, path: str) -> dict[str, _Binding]:
     """What `_tops` reads of `path`'s module; nothing where `_module_of` finds none."""
     return _tops(module) if (module := _module_of(tree, path)) else {}
 
