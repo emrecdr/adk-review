@@ -2288,14 +2288,26 @@ def _suggestable(
     return head is not None and _fits(item.finding.file, head, written, placed)
 
 
+_DEFINES = re.compile(r"\s*(?:async\s+def|def|class)\s+(\w+)")
+
+
+def _defined(lines: Sequence[str]) -> set[str]:
+    """The functions and classes `lines` define, by name."""
+    return {found[1] for line in lines if (found := _DEFINES.match(line))}
+
+
 def _fits(path: str, head: str, code: str, placed: Sequence[int]) -> bool:
     """Whether `code`, put in place of the lines `placed` stands on in `head`, writes no line twice that it leaves
     beside it, and leaves a file Python runs one Python parses. Measured on the 41 suggestions three live measurements
     kept: 9 broke their file once applied, and of the 32 it still parsed with, 18 began with lines above their quote, a
     function's first line and its docstring most often, which applying wrote twice, as a second definition or one
-    nested in the first. Each of the 27 rewrote more than the lines it stood on."""
+    nested in the first. Each of the 27 rewrote more than the lines it stood on. Read by review: code that defines a
+    function or a class its lines did not, a missing test's new test most often, is code to add elsewhere, and applying
+    it replaced the function it tests."""
     lines = head.split("\n")
     if placed[-1] > len(lines) or _repeats(lines, code.split("\n"), placed):  # the file holds no such line: none fits
+        return False
+    if _defined(code.split("\n")) - _defined(lines[placed[0] - 1 : placed[-1]]):  # code to add elsewhere, a new test
         return False
     spliced = "\n".join([*lines[: placed[0] - 1], code, *lines[placed[-1] :]])
     return not is_python_text(path, head) or parse(spliced) is not None

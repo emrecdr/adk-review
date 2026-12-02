@@ -22,25 +22,29 @@ class Divider(Widget):
     def __init__(self, above: str, below: str, *, id: str) -> None:
         super().__init__(id=id)
         self._above, self._below = above, below
-        # Where a drag started: the mouse's row and the list's rows, and the rows it last asked for.
-        self._grab: tuple[float, int, int] | None = None
+        # Where a drag started: the mouse's row and the list's rows; the rows it last asked for, and whether it moved.
+        self._grab: tuple[float, int, int, bool] | None = None
 
     def render(self) -> str:
         return ""  # a line alone, no words on it
 
-    def set_rows(self, rows: int) -> None:
+    def set_rows(self, rows: int) -> bool:
         """The list `rows` high, as near as each one's least allows, and the rest the detail's. Each is given its rows
         as whole shares, so each keeps its part as the screen resizes. Measured: a share such as 2.357fr lost a row, as
-        Textual places a widget at the whole row below its fraction. The chosen finding stays in view."""
+        Textual places a widget at the whole row below its fraction. Where the list's rows change, the chosen finding
+        stays in view, and it says whether they did."""
         table, below = self._table(), self.screen.query_one(self._below)
         room = table.outer_size.height + below.outer_size.height
         if room < LIST_ROWS_MIN + DETAIL_ROWS_MIN:
-            return
+            return False
         rows = min(max(rows, LIST_ROWS_MIN), room - DETAIL_ROWS_MIN)
         table.styles.height = f"{rows}fr"
         below.styles.height = f"{room - rows}fr"
+        if rows == table.outer_size.height:  # past the least or the most: the list stays where it was scrolled
+            return False
         if table.row_count:
             table.call_after_refresh(table.move_cursor, row=table.cursor_row)
+        return True
 
     def _table(self) -> DataTable:
         return self.screen.query_one(self._above, DataTable)
@@ -48,7 +52,7 @@ class Divider(Widget):
     def on_mouse_down(self, event: events.MouseDown) -> None:
         if event.button == 1:
             rows = self._table().outer_size.height
-            self._grab = (event.screen_y, rows, rows)
+            self._grab = (event.screen_y, rows, rows, False)
             self.capture_mouse()
             event.stop()
 
@@ -58,11 +62,10 @@ class Divider(Widget):
         if not event.button:
             self._end()
             return
-        started, rows, asked = self._grab
+        started, rows, asked, moved = self._grab
         wanted = rows + round(event.screen_y - started)
         if wanted != asked:  # a click, or a move along the line, asks nothing: the list stays where it was scrolled
-            self._grab = (started, rows, wanted)
-            self.set_rows(wanted)
+            self._grab = (started, rows, wanted, self.set_rows(wanted) or moved)
 
     def on_mouse_up(self) -> None:
         if self._grab is not None:
@@ -75,6 +78,7 @@ class Divider(Widget):
         grab, self._grab = self._grab, None
         self.release_mouse()
         table = self._table()
-        # A drag that moved the line: the last height is laid out by now, and a fast drag scrolled for an old one.
-        if grab and grab[2] != grab[1] and table.row_count:
+        # A drag that moved the line, back to its start too: the last height is laid out by now, and the moves
+        # scrolled for heights before it.
+        if grab and grab[3] and table.row_count:
             table.call_after_refresh(table.move_cursor, row=table.cursor_row)
