@@ -6,6 +6,7 @@ what was removed and why. Nothing here calls a model or a process.
 
 from __future__ import annotations
 
+import ast
 import bisect
 import re
 import textwrap
@@ -14,7 +15,10 @@ from bisect import bisect_left, bisect_right
 from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from functools import lru_cache
+from itertools import islice
+from typing import NamedTuple
 
+from .blast import parse
 from .evidence import Entry
 from .findings import RANK, Checked, Finding, Review, at_or_above
 from .profiles import guideline_id
@@ -257,6 +261,141 @@ def echoes(code: str, quote: str) -> bool:
         textwrap.dedent("\n".join(quoted[start : start + len(lines)])) == given
         for start in range(len(quoted) - len(lines) + 1)
     )
+
+
+class Part(NamedTuple):
+    """One part of a model's suggested change, in order: its words, as one line, or a piece of its code, its lines as
+    written and the language its fence named, `python` where the parser found it."""
+
+    code: bool
+    text: str
+    language: str = ""
+
+
+#: The places in a model's change where Python is looked for, each a line's start or just after a `: `: past them, its
+#: words are shown as they are. Measured: 600 one-word lines took 0.4 s, each place parsed to the end.
+CODE_STARTS_MAX = 40
+#: A fence that opens a block: three or more backticks or tildes, alone on their line but for the language they name.
+_FENCE_OPENS = re.compile(r"\s*(`{3,}|~{3,})\s*([\w+#.-]*)\s*")
+#: The languages a fence names that are Python, or none.
+_PYTHON = frozenset({"", "py", "python", "python3"})
+#: A code span's backticks round code in words.
+_SPANNED = re.compile(r"(`+)(.+)\1", re.DOTALL)
+#: What makes a text Python parses code, not words that happen to parse: a call, an assignment, a comparison, an
+#: import or a block. A lone name, `retry or fail` and `return result` hold none.
+_CODE_NODES = (
+    ast.Call,
+    ast.Assign,
+    ast.AugAssign,
+    ast.Compare,
+    ast.Import,
+    ast.ImportFrom,
+    ast.If,
+    ast.For,
+    ast.AsyncFor,
+    ast.While,
+    ast.With,
+    ast.AsyncWith,
+    ast.Try,
+    ast.FunctionDef,
+    ast.AsyncFunctionDef,
+    ast.ClassDef,
+)
+
+
+def fix_parts(text: str, *, python: bool = True) -> list[Part]:
+    """A model's suggested change as its words and its code, in order: each fenced block is code, and where `python`,
+    so is Python run into the words, from a line's start or after a `: ` to their end, as in `Example: if x: raise E`.
+    Reported by the owner: the front end showed such an example on one line, part of its sentence. Python's parser
+    decides, never a guess from the look: English parses as Python almost never, and a lone name or `Note: x` holds no
+    code. A report's reader asks for fences alone: the reviewer found the Python, and the report's words, one line
+    each, parse otherwise, `Use:\nretry\n(once)` as `Use: retry (once)`."""
+    return list(_split(text, python=python))
+
+
+@lru_cache(maxsize=1024)  # read by the simplify pass: the JSON, the comment and the hand-off each split one change
+def _split(text: str, *, python: bool) -> tuple[Part, ...]:
+    lines = text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
+    parts: list[Part] = []
+    run: list[str] = []
+    at = 0
+    while at < len(lines):
+        if (opened := _FENCE_OPENS.fullmatch(lines[at])) is None:
+            run.append(lines[at])
+            at += 1
+            continue
+        fence, language = opened.groups()
+        closes = re.compile(rf"\s*{re.escape(fence[0])}{{{len(fence)},}}\s*")
+        end = next((n for n in range(at + 1, len(lines)) if closes.fullmatch(lines[n])), len(lines))
+        body = textwrap.dedent("\n".join(lines[at + 1 : end])).strip("\n")
+        parts += _worded(run, python=python)
+        if body.strip():  # laid out only as Python: `x=1; y=2` parses as Python in a shell's block too
+            parts.append(Part(True, _laid_out(body) if language.lower() in _PYTHON else body, language))
+        run, at = [], end + 1
+    return (*parts, *_worded(run, python=python))
+
+
+def _worded(lines: Sequence[str], *, python: bool) -> list[Part]:
+    """Lines outside any fence as their words and, where `python`, from the first point where Python finds code to
+    their end, that code: a line's start, or just after a `: ` in it, the first `CODE_STARTS_MAX` of them."""
+    starts = ((row, start) for row, line in enumerate(lines) for start in (0, *_lead_ins(line)))
+    for row, start in islice(starts, CODE_STARTS_MAX if python else 0):
+        code = _code_of("\n".join([lines[row][start:], *lines[row + 1 :]]))
+        if code is not None:
+            words = squash(" ".join([*lines[:row], lines[row][:start]]))
+            return [*([Part(False, words)] if words else []), Part(True, _laid_out(code), "python")]
+    words = squash(" ".join(lines))
+    return [Part(False, words)] if words else []
+
+
+def _lead_ins(line: str) -> list[int]:
+    """Where code may start inside `line`: just after each `: `, as in `Example: x = 1`."""
+    return [found.end() for found in re.finditer(": ", line)]
+
+
+def _code_of(text: str) -> str | None:
+    """`text` as code, a full stop or a code span round it aside, where Python parses it and finds code in it; None
+    where it reads as words. A lead-in, `Example: x = 1`, parses as an annotation of a name in title case."""
+    text = textwrap.dedent(text).strip()
+    stopped = text.removesuffix(".")
+    spanned = _SPANNED.fullmatch(stopped)
+    for candidate in dict.fromkeys((text, stopped, spanned.group(2).strip() if spanned else "")):
+        tree = parse(candidate) if candidate else None
+        if tree is None or not tree.body:
+            continue
+        first = tree.body[0]
+        if isinstance(first, ast.AnnAssign) and isinstance(first.target, ast.Name) and first.target.id.istitle():
+            continue
+        if any(isinstance(node, _CODE_NODES) or _assigned(node) for node in ast.walk(tree)):
+            return candidate
+    return None
+
+
+def _assigned(node: ast.AST) -> bool:
+    """Whether `node` is an annotation that assigns, `count: int = 0`: one that assigns nothing, `Note: x`, reads as a
+    lead-in."""
+    return isinstance(node, ast.AnnAssign) and node.value is not None
+
+
+def _laid_out(code: str) -> str:
+    """One line of Python that holds a block or several statements, `if x: raise E`, on the lines Python writes it on,
+    each statement as the model wrote it; any other code as written, a line with a comment too."""
+    tree = None if "\n" in code or "#" in code else parse(code)
+    if tree is None:
+        return code
+    raw = code.encode()  # the parser counts a column in UTF-8 bytes
+
+    def written(node: ast.stmt, end: int | None) -> str:
+        return raw[node.col_offset : end].decode().rstrip()
+
+    rows = []
+    for node in tree.body:
+        body = getattr(node, "body", None)
+        if isinstance(body, list) and body:
+            rows += [written(node, body[0].col_offset), *(f"    {written(each, each.end_col_offset)}" for each in body)]
+        else:
+            rows.append(written(node, node.end_col_offset))
+    return "\n".join(rows)
 
 
 def drop_ungrounded(

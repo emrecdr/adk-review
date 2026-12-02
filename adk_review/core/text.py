@@ -99,6 +99,12 @@ def backticks(text: str) -> int:
     return max((len(run) for run in re.findall(r"`+", text)), default=0)
 
 
+def fence(text: str) -> str:
+    """A code fence longer than any run of backticks in `text`, three at least: measured, a markdown file's own fence
+    of three, a context line of the change, closed the fence of three the change was written in."""
+    return "`" * max(3, 1 + backticks(text))
+
+
 #: How a cut names itself after what it kept: a reader of a capped text knows it is not whole.
 CUT_MARK = "[… cut at "
 

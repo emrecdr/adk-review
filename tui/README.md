@@ -132,7 +132,9 @@ A finding is drawn as plain text, with its reason, "Why it matters", and its cor
 reason at any severity, and the corrected code where there is one, said whose it is: ruff's own fix, where ruff labels
 it safe, or a model's draft for a blocker or a major, to check before you use it. A ruff finding's reason is ruff's own,
 from its page for the code. A guideline's words are a model's, and no link in them can be clicked: the comment and the
-hand-off, drawn as Markdown, show an address as a link and open none.
+hand-off, drawn as Markdown, show an address as a link and open none. The code in its suggested fix is shown as
+indented lines under it: a block the model fenced, or Python it wrote into its words, as Python's parser reads it, an
+`if` on one line laid out on its two.
 
 ## Comment on an Azure DevOps pull request
 
@@ -181,8 +183,9 @@ when you ask. The reviewer itself posts nothing, as before: this is the screen's
 address field takes nothing while a repository's branches load. No comment opens while a review runs, so in the
 editor `Ctrl+X` is always its own cut.
 
-The draft is the finding's own words: its severity and title, its reason, what to change, and its corrected code. Edit
-it as you like: you are its author. Where the review's report calls the code `suggestable`, it is a `suggestion` block,
+The draft is the finding's own words: its severity and title, its reason, what to change, and its corrected code. The
+code in what to change is a fenced block, ```` ```python ```` for Python, which the pull request shows as code. Edit
+it as you like: you are its author, and the post is the text as you leave it, in Markdown. Where the review's report calls the code `suggestable`, it is a `suggestion` block,
 which the pull request's author applies with one click. The report says so only where every line the finding stands on
 is one the change added, its quote holds no deleted line, the code is the model's own, with nothing cut, hidden or
 changed by the report, and it fits the file: it repeats no line it leaves beside it, and a Python file still parses with

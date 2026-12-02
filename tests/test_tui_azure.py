@@ -237,6 +237,26 @@ class TestTheDraftOfAComment:
             "*adk-review, guideline.correctness, finding 1a2b3c4d5e6f7a8b*"
         )
 
+    def test_the_code_in_a_suggested_fix_is_a_python_block_in_the_draft_and_indented_lines_in_the_detail(
+        self, azure: ModuleType, findings: ModuleType, row
+    ) -> None:
+        """Reported by the owner: the suggested fix's example ran into its sentence on one line, in the detail and in
+        the comment's draft, which is posted as written. The draft holds it as a fenced Python block, Markdown the
+        pull request renders, and the detail as indented lines, as it shows corrected code. The report holds the block:
+        the reviewer finds the Python, and a reader of its words, one line each, finds none, which parse otherwise."""
+        code = 'if not isinstance(mode, Mode):\n    raise ValueError("bad mode")'
+        typed = replace(row, suggestion=f"Check the type. Example:\n```python\n{code}\n```")
+        assert f"Suggested fix: Check the type. Example:\n\n```python\n{code}\n```\n\n" in azure.draft(typed)
+        indented = "\n".join(f"    {line}" for line in code.splitlines())
+        assert f"Suggested fix: Check the type. Example:\n{indented}" in findings.format_finding_detail(typed)
+        worded = replace(row, suggestion="Use: retry (once)")  # read by review: Python to a parser, words to its writer
+        assert "Suggested fix: Use: retry (once)\n\n" in azure.draft(worded)
+        assert "Suggested fix: Use: retry (once)" in findings.format_finding_detail(worded).splitlines()
+        ticks = replace(row, suggestion="Quote it:\n```\nx = '```'\n```")
+        assert "Suggested fix: Quote it:\n\n````\nx = '```'\n````" in azure.draft(ticks), (
+            "a fence its code cannot close"
+        )
+
     def test_a_minor_with_no_reason_and_no_code_is_its_title_fix_and_mark(self, azure: ModuleType, row) -> None:
         minor = replace(row, severity="minor", why="  ", code="\n")
         assert azure.draft(minor).split("\n\n") == [

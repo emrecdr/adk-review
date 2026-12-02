@@ -1149,6 +1149,84 @@ class TestWhatAsksToRemoveWhatIsGone:
         )
 
 
+class TestTheCodeInAChange:
+    """`fix_parts`: a model's suggested change as its words and its code. Reported by the owner: the front end showed
+    an example's Python on one line, run into the sentence before it, in the detail and in the comment's draft."""
+
+    #: The owner's own case, as a model wrote it.
+    WORDS = "Add a check to ensure processing_mode is a ProcessingMode instance. Raise ValueError if not. Example:"
+    TEST = "if not isinstance(processing_mode, ProcessingMode):"
+    RAISE = 'raise ValueError("processing_mode must be a ProcessingMode")'
+    SAID = f"{WORDS} {TEST} {RAISE}"
+    CODE = f"{TEST}\n    {RAISE}"
+
+    def test_python_an_example_runs_into_a_sentence_is_code_of_its_own_laid_out_on_its_lines(self) -> None:
+        from adk_review.core.verdict import Part, fix_parts
+
+        assert fix_parts(self.SAID) == [Part(False, self.WORDS), Part(True, self.CODE, "python")]
+
+    def test_an_examples_own_line_breaks_are_kept_and_a_fence_names_its_language(self) -> None:
+        from adk_review.core.verdict import Part, fix_parts
+
+        broken = self.SAID.replace("Example: if", "Example:\nif").replace(": raise", ":\n    raise")
+        assert fix_parts(broken) == [Part(False, self.WORDS), Part(True, self.CODE, "python")]
+        fenced = "Check the mode first:\n```py\nif mode is None:\n    mode = Mode.DEFAULT\n```\nThen pass it on."
+        assert fix_parts(fenced) == [
+            Part(False, "Check the mode first:"),
+            Part(True, "if mode is None:\n    mode = Mode.DEFAULT", "py"),
+            Part(False, "Then pass it on."),
+        ]
+        yaml = "Pin the action:\n~~~yaml\nuses: actions/checkout@v4\n~~~"
+        assert fix_parts(yaml)[1] == Part(True, "uses: actions/checkout@v4", "yaml"), "a fence's code as written"
+        shell = "Set both:\n```bash\nx=1; y=2\n```"
+        assert fix_parts(shell)[1] == Part(True, "x=1; y=2", "bash"), "laid out only where it is Python"
+        assert fix_parts("Set both:\n```\nx=1; y=2\n```")[1] == Part(True, "x=1\ny=2"), "a fence naming none"
+
+    def test_words_a_colon_opens_stay_words_where_python_reads_no_code_in_them(self) -> None:
+        """The parser decides, never a guess from the look: English parses as Python almost never, and a lone name,
+        a lead-in such as `Note: x`, or words joined by `or` hold no call, assignment, comparison or block."""
+        from adk_review.core.verdict import Part, fix_parts
+
+        for said in (
+            "Use a parameterized query to avoid SQL injection: replace the f-string with a parameterized statement.",
+            "Two options: retry or fail.",
+            "Note: x",
+            "Rename it: total_cents",
+            "Return early: return result",
+            "Swap the return values so that orders below the threshold pay shipping, and those above do not.",
+        ):
+            assert fix_parts(said) == [Part(False, said)], said
+        assert fix_parts("Add a test for the stock.\nMock the HTTP call.") == [
+            Part(False, "Add a test for the stock. Mock the HTTP call.")
+        ], "words over several lines are one line, as before"
+        assert fix_parts("") == [] and fix_parts(" \n ") == []
+
+    def test_a_full_stop_or_a_code_span_round_the_code_is_no_part_of_it(self) -> None:
+        from adk_review.core.verdict import Part, fix_parts
+
+        assert fix_parts("Guard it: `if not rows: return []`.") == [
+            Part(False, "Guard it:"),
+            Part(True, "if not rows:\n    return []", "python"),
+        ]
+        assert fix_parts("Use: total = compute(order).") == [
+            Part(False, "Use:"),
+            Part(True, "total = compute(order)", "python"),
+        ]
+        assert fix_parts("Example: count: int = 0") == [Part(False, "Example:"), Part(True, "count: int = 0", "python")]
+        assert fix_parts("Use: x = 1  # one") == [Part(False, "Use:"), Part(True, "x = 1  # one", "python")], (
+            "a comment is kept: the code stays on its line as written"
+        )
+
+    def test_a_change_of_any_shape_is_read_in_milliseconds(self) -> None:
+        from adk_review.core.text import SUGGESTION_MAX_CHARS
+        from adk_review.core.verdict import fix_parts
+
+        started = time.perf_counter()  # measured: 600 one-word lines took 0.4 s, each place parsed to the end
+        for said in ("a: " * 400, "x\n" * 600, "x\n" * 599 + "f(", "f(: " * 300, "Note: a b " * 120):
+            fix_parts(said[:SUGGESTION_MAX_CHARS])
+        assert time.perf_counter() - started < 0.5
+
+
 class TestWhatTheLanesRead:
     """The change is fenced as data, and told to be. Measured before: a context line of three backticks, a markdown
     file's own fence, closed the fence of three the change was written in, so the text after it read as the prompt's;

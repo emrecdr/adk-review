@@ -25,7 +25,8 @@ from ..core.profiles import guideline_id, rule_id
 from ..core.rules import is_python_text
 from ..core.secrets import holds_private_key, scrub
 from ..core.text import CUT_MARK, EVIDENCE_MAX_CHARS, REASON_MAX_CHARS, backticks, cut_at, short_ref, squash
-from ..core.verdict import DELETED_QUOTED, Outcome, Sourced, at_bar, without_fences
+from ..core.text import fence as make_fence
+from ..core.verdict import DELETED_QUOTED, Outcome, Sourced, at_bar, fix_parts, without_fences
 from .threads import AUTHOR_MAX_CHARS, DECIDED_STATUSES, OPEN_STATUSES, THREAD_MAX_CHARS, THREADS_SHOWN, OpenThread
 from .work_items import NO_WORK_ITEMS, WORK_ITEM_MAX_CHARS, WORK_ITEMS_SHOWN, WorkItem, WorkItems
 
@@ -390,7 +391,7 @@ def _work_items(work: WorkItems) -> list[str]:
     shown, more, lost = _counted(work)
     for item in shown:
         said = work_item_text(item)
-        fence = "`" * max(3, backticks(said) + 1)
+        fence = make_fence(said)
         lines += ["", f"- Work item {item.number}", "", f"{fence}text", said, fence]
     if more:
         lines += ["", f"{more} quoted. Read them in the pull request."]
@@ -467,7 +468,7 @@ def _threads_quoted(threads: Sequence[OpenThread], title: str, told: Sequence[st
         where = code_span(cut_at(one_line(place), THREAD_MAX_CHARS)) if thread.file else "the whole pull request"
         said = "\n".join(f"{_author(author)}: {_comment(text)}" for author, text in thread.comments)
         said = cut_at(said, THREAD_MAX_CHARS, sep="\n")
-        fence = "`" * max(3, backticks(said) + 1)
+        fence = make_fence(said)
         lines += ["", f"- {where}, {thread.status}", "", f"{fence}text", said, fence]  # a status the reader holds
     if (more := len(threads) - THREADS_SHOWN) > 0:
         are = "s are" if more > 1 else " is"
@@ -629,7 +630,7 @@ def _to_fix(item: Sourced, identity: str, indent: str, *, first: bool = False) -
     reports, which is what must hold after."""
     return [
         *([f"{indent}- {FIRST}"] if first else []),
-        f"{indent}- change: {prose(item.finding.suggestion)}",
+        *_change_lines(item.finding, "change", indent),
         *_code_lines(item.finding, "code", indent),
         f"{indent}- after: `{item.source}` no longer reports fingerprint `{identity}`",
     ]
@@ -892,7 +893,7 @@ def _commented(groups: Sequence[list[Sourced]], tidies: frozenset[str]) -> list[
             f"{number}. {place}: {_titled(lead)} ({f.severity})",
             *_quoted_lines(f),
             *_why(lead, "   - Why it matters"),
-            f"   - Suggested change: {prose(f.suggestion)}",
+            *_change_lines(f, "Suggested change", "   "),
             *_code_lines(f, "Suggested code", "   "),
         ]
         others = [item for item in also if not _is_tidy(item, tidies)]
@@ -931,7 +932,7 @@ def _also_shown(item: Sourced, shown: set[str]) -> list[str]:
     lines = [f"   - Also on these lines: {_titled(item)} ({f.severity})"]
     for text, said in (
         (f.why, _why(item, "     - Why it matters")),
-        (f.suggestion, [f"     - Suggested change: {prose(f.suggestion)}"]),
+        (f.suggestion, _change_lines(f, "Suggested change", "     ")),
         (f.code, _code_lines(f, "Suggested code", "     ")),
     ):
         if text not in shown:
@@ -1136,12 +1137,27 @@ def _quoted_lines(f: Finding, label: str | None = None) -> list[str]:
     return [f"   - {label}:", *_fenced(cut_at(scrub("\n".join(quote))[0], EVIDENCE_MAX_CHARS, sep="\n"), "     ")]
 
 
-def _fenced(text: str, indent: str) -> list[str]:
+def _fenced(text: str, indent: str, language: str = "") -> list[str]:
     """`text`, its credentials hidden and cut already, as a fenced block under an item: each line as written with its
-    indentation, every character a reader cannot see a space, the fence longer than any run of backticks inside."""
+    indentation, every character a reader cannot see a space, the fence longer than any run of backticks inside, the
+    opening one naming its `language`, where one is known."""
     lines = [_CONTROL.sub(" ", line).rstrip() for line in text.splitlines()]
-    fence = "`" * max(3, backticks(text) + 1)
-    return [f"{indent}{fence}", *(f"{indent}{line}".rstrip() for line in lines), f"{indent}{fence}"]
+    fence = make_fence(text)
+    return [f"{indent}{fence}{language}", *(f"{indent}{line}".rstrip() for line in lines), f"{indent}{fence}"]
+
+
+def _change_lines(f: Finding, label: str, indent: str) -> list[str]:
+    """A finding's change under `label`: its words on the label's line and each piece of code in them a fenced block
+    under it, in order. Reported by the owner: an example's Python ran into its sentence, on one line."""
+    lines = [f"{indent}- {label}:"]
+    for part in fix_parts(f.suggestion):
+        if part.code:
+            lines += _fenced(scrub(part.text)[0], f"{indent}  ", part.language)
+        elif len(lines) == 1:
+            lines[0] += f" {prose(part.text)}"
+        else:
+            lines.append(f"{indent}  {prose(part.text)}")
+    return lines
 
 
 def _serious(f: Finding) -> bool:
@@ -2104,10 +2120,14 @@ def safe_line(text: str, limit: int | None = None) -> str:
 
 
 def _safe_finding(found: dict) -> dict:
-    """A previous report's finding made safe whole, as `safe_value` makes it, its corrected code with its lines: read
-    by review, `resolved` gave a fixed finding's code back squashed to one line."""
-    safe = safe_value({key: value for key, value in found.items() if key != "code"})
-    return {**safe, "code": safe_code(found["code"])} if isinstance(found.get("code"), str) else safe
+    """A previous report's finding made safe whole, as `safe_value` makes it, its corrected code with its lines and its
+    change's code a block still: read by review, `resolved` gave a fixed finding's code back squashed to one line."""
+    lined: dict[str, Callable[[str], str]] = {
+        "code": safe_code,
+        "suggestion": functools.partial(safe_fix, python=False),
+    }
+    safe = safe_value({key: value for key, value in found.items() if key not in lined})
+    return safe | {key: made(found[key]) for key, made in lined.items() if isinstance(found.get(key), str)}
 
 
 def safe_code(code: str) -> str:
@@ -2119,6 +2139,22 @@ def safe_code(code: str) -> str:
         for line in _unfenced(code).splitlines()
     )
     return "\n".join(inert(line) for line in lines).strip("\n")
+
+
+@functools.lru_cache(maxsize=64)  # as `safe_line`'s: a rule's fix repeats with each of its findings
+def safe_fix(change: str, *, python: bool = True) -> str:
+    """A model's change as the JSON keeps it: its words one line, as `safe_line` makes one, and each piece of code in
+    it a fenced block of its lines, made safe as corrected code is, the fence longer than any run of backticks inside.
+    Python run into its words is found where `python`: in a model's own text, never in a report's, whose words are one
+    line already. Reported by the owner: the front end showed an example's Python on one line, in its sentence."""
+    lines = []
+    for part in fix_parts(change, python=python):
+        if not part.code:
+            lines.append(safe_line(part.text))
+        elif code := safe_code(part.text):
+            fence = make_fence(code)
+            lines += [f"{fence}{part.language}", code, fence]
+    return "\n".join(lines)
 
 
 def _unfenced(code: str) -> str:
@@ -2204,7 +2240,7 @@ def _found(
         "severity": f.severity,
         "title": safe_line(f.title),
         "evidence": safe_line(f.evidence, EVIDENCE_MAX_CHARS),
-        "suggestion": safe_line(f.suggestion),
+        "suggestion": safe_fix(f.suggestion),
         # The finding's reason, which a guideline writes for every finding, and its corrected code, a guideline's for a
         # blocker or a major, or ruff's own safe fix: reported by the owner, the front end, which reads this report,
         # showed a major as one short line.

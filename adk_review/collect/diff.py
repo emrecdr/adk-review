@@ -12,7 +12,8 @@ import re
 from bisect import bisect_left
 from collections.abc import Callable, Iterator
 
-from ..core.text import backticks, cut_at, squash
+from ..core.text import cut_at, squash
+from ..core.text import fence as make_fence
 
 #: Every string the model reads is capped in characters, and the cut is named. Measured live on Copilot at 4,000: a
 #: 7,529-character file's planted shell call went unread, a hole, and so did 3 of a 17-file change's files; at 16,000
@@ -74,12 +75,6 @@ def headers(diff: str) -> str:
     second. No line inside a hunk opens with `diff --git `: each is marked. Measured by review: a symlink made a binary
     file, and a file made a submodule, were read by their first header alone, named as no hole, and approved."""
     return "\n".join(header(part) for part in diff.split("\ndiff --git "))
-
-
-def _fence(text: str) -> str:
-    """A code fence longer than any run of backticks in `text`: measured, a markdown file's own fence of three,
-    a context line of the change, closed the fence of three the change was written in."""
-    return "`" * max(3, 1 + backticks(text))
 
 
 def _hunks(diff: str, aside: list[str] | None = None) -> Iterator[list[tuple[int, str]]]:
@@ -201,7 +196,7 @@ def framed(path: str, shown: str) -> tuple[str, list[str]]:
     hunks. A guideline quotes a file as it was shown it, so grounding looks past these, and only these: measured by
     review with a list of such lines kept by hand beside this rendering, a file with no final newline and a file cut at
     the cap, each quoted whole, were dropped, git's `\\ No newline at end of file` and the cut's marker on no list."""
-    fence = _fence(shown)
+    fence = make_fence(shown)
     heading, opening = f"### {squash(path)}", f"{fence}diff"
     return f"{heading}\n{opening}\n{shown}\n{fence}", [heading, opening, *_around_hunks(shown), fence]
 

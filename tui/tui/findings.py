@@ -9,7 +9,7 @@ from pathlib import Path
 
 from adk_review.collect.git import OBJECT_ID
 from adk_review.core.findings import RANK
-from adk_review.core.verdict import VERDICTS
+from adk_review.core.verdict import VERDICTS, fix_parts
 from adk_review.judge.catalog import CONFIG, catalog, explained, load_config
 
 
@@ -208,12 +208,26 @@ def format_finding_detail(row: FindingRow) -> str:
         lines.extend(["", _EARLIER[row.tier]])
     if row.why:
         lines.extend(["", f"Why it matters: {row.why}"])
-    if row.suggestion:
-        lines.extend(["", f"Suggested fix: {row.suggestion}"])
+    if row.suggestion.strip():
+        lines.extend(["", *_fix_lines(row.suggestion)])
     if row.code:  # a rule's code is its tool's own fix, ruff's; a guideline's is its model's draft
         whose = "the tool's own fix" if row.check.startswith("rule.") else "a model's draft to check before you use it"
         lines.extend(["", f"Corrected code, {whose}:", *(f"    {line}" for line in row.code.splitlines())])
     return "\n".join(lines)
+
+
+def _fix_lines(change: str) -> list[str]:
+    """The suggested fix as the detail shows it: its words after the label, and each piece of its code as indented
+    lines, as the corrected code is shown. Reported by the owner: an example's Python read as part of its sentence."""
+    lines = ["Suggested fix:"]
+    for part in fix_parts(change, python=False):  # the reviewer found the Python, and fenced it
+        if part.code:
+            lines += [f"    {line}" for line in part.text.splitlines()]
+        elif len(lines) == 1:
+            lines[0] += f" {part.text}"
+        else:
+            lines.append(part.text)
+    return lines
 
 
 def explain_check_markdown(check_id: str) -> str:

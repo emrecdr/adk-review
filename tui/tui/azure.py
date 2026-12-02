@@ -13,6 +13,8 @@ from dataclasses import dataclass
 from urllib.parse import quote, unquote, urlsplit
 
 from adk_review.collect.git import OBJECT_ID
+from adk_review.core.text import fence
+from adk_review.core.verdict import fix_parts
 from adk_review.deliver.report import prose
 
 from .findings import FindingRow
@@ -276,13 +278,32 @@ def draft(row: FindingRow) -> str:
     parts = [f"**{prose(row.severity)}**: {prose(row.title) or prose(row.check)}"]
     if why := prose(row.why):
         parts.append(why)
-    if fix := prose(row.suggestion):
-        parts.append(f"Suggested fix: {fix}")
+    if fix := _suggested_fix(row.suggestion):
+        parts.append(fix)
     if row.code.strip():  # a blank line that opens the code is the code's own: only what trails it goes
         parts.append(_block(row.code.rstrip("\n"), applies=suggests(row)))
     if sign := mark(row):
         parts.append(sign)
     return "\n\n".join(parts)
+
+
+def _suggested_fix(change: str) -> str:
+    """The suggested fix as the draft holds it: its words after the label, each `prose`'s, and each piece of its code a
+    fenced block naming its language, the fence longer than any backticks inside, which the pull request renders as
+    code. Reported by the owner: an example's Python was one line of the sentence, in the draft and so in the post.
+    Nothing where it says nothing."""
+    blocks = ["Suggested fix:"]
+    for part in fix_parts(change, python=False):  # the reviewer found the Python, and fenced it
+        if part.code:
+            ticks = fence(part.text)
+            blocks.append(f"{ticks}{part.language}\n{part.text}\n{ticks}")
+        elif not (words := prose(part.text)):
+            continue
+        elif len(blocks) == 1:
+            blocks[0] += f" {words}"
+        else:
+            blocks.append(words)
+    return "\n\n".join(blocks) if blocks != ["Suggested fix:"] else ""
 
 
 def _block(code: str, *, applies: bool) -> str:

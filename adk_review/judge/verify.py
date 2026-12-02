@@ -29,7 +29,8 @@ from pydantic import BaseModel, Field
 
 from ..core.findings import at_or_above
 from ..core.rules import KEY_WITHHELD
-from ..core.text import backticks, cut_at, squash
+from ..core.text import cut_at, squash
+from ..core.text import fence as make_fence
 from ..core.verdict import Outcome, Sourced
 from .agents import (
     CALLEES_CAP_CHARS,
@@ -164,7 +165,7 @@ def _listed(items: Sequence[Sourced]) -> str:
         if found.why and (not item.from_guideline or at_or_above(found.severity, "major")):
             why = squash(found.why)
             said.append(f"- why: {why if item.from_guideline else cut_at(why, RULE_REASON_MAX_CHARS)}")
-        fence = "`" * max(3, 1 + backticks(found.evidence))
+        fence = make_fence(found.evidence)
         said += ["- quote:", fence, found.evidence, fence]
         shown.append("\n".join(said))
     return "\n\n".join(shown)
