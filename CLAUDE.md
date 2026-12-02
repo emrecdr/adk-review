@@ -28,12 +28,11 @@ and `GUIDE.md` the user's: every flag, check, JSON field and limit, held to the 
   is built on its own branch from `develop`, in its own worktree where several run at once, and merges back into
   `develop` with no gate of its own: no lint, type check or test run, no CI, simplify pass or review. When the
   planned work is done, and before `develop` merges into `main`, all of them run once, over `develop`'s whole change
-  against `main`: one simplify pass and one review round at `high`, as the owner's finishing rule in
-  `.github/skills/code-review/SKILL.md` runs them, fixing only the blockers and majors and listing the rest for the
-  owner, a second round only for a blocker; then one gate (lint, the type check and the full test suite), CI on
-  `develop` and the merge into `main`. A version bump, a very small change or a change to the docs alone skips the
-  simplify pass and the review, never the gate. Build the simplest design that does what was asked, and name a
-  harder one as an option, never built unasked. codegraph and adk-spec hold the same rule and the
+  against `main`: one simplify pass and review rounds by validated majors, at most three, round 1 at `xhigh` and
+  rounds 2 and 3 at `high`, as the owner's finishing rule in `.github/skills/code-review/SKILL.md` runs them, then one
+  gate (lint, the type check and the full test suite), CI on `develop` and the merge into `main`. A version bump, a
+  very small change or a change to the docs alone skips the simplify pass and the review rounds, never the gate. Build
+  the simplest design that does what was asked, and name a harder one as an option, never built unasked. codegraph and adk-spec hold the same rule and the
   same shared text of the two skills, changed only together, agreed on amb.
 
 ## Commands
