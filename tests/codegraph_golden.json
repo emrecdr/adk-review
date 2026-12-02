@@ -783,6 +783,101 @@
           ""
         ]
       }
+    },
+    {
+      "name": "a star after a definition is asked of what runs",
+      "from": "the review of 0.2.11-0.2.12, against CPython: x imports f for the type checker alone, so m's own f stands",
+      "files": {
+        "m.py": "def f():\n    return 1\n\n\nfrom x import *\n",
+        "x.py": "from typing import TYPE_CHECKING\n\nif TYPE_CHECKING:\n    from y import f\n",
+        "y.py": "def f():\n    return 2\n",
+        "u.py": "from m import f\n"
+      },
+      "symbols": {
+        "u.py": [
+          "m.py::f"
+        ]
+      }
+    },
+    {
+      "name": "a submodule a package's star passes on is the submodule",
+      "from": "the code review of 0.2.11-0.2.12, against CPython: pkg.utils is the submodule",
+      "files": {
+        "pkg/__init__.py": "from .api import *\n",
+        "pkg/api.py": "from . import utils\n",
+        "pkg/utils.py": "x = 1\n",
+        "main.py": "from pkg import utils\n"
+      },
+      "importers": {
+        "pkg/utils.py": [
+          "main.py",
+          "pkg/api.py"
+        ]
+      },
+      "symbols": {
+        "main.py": [
+          ""
+        ]
+      }
+    },
+    {
+      "name": "a base the module defines after its class is not bound yet",
+      "from": "the code review of 0.2.11-0.2.12, against CPython: Sub's base is y.Base, the import's",
+      "files": {
+        "m.py": "from y import Base\n\n\nclass Sub(Base):\n    pass\n\n\nclass Base:\n    def run(self):\n        return 'm'\n",
+        "y.py": "class Base:\n    def run(self):\n        return 'y'\n"
+      },
+      "members": {
+        "m.py::Sub": {
+          "run": [
+            "y.py::Base.run"
+          ]
+        }
+      }
+    },
+    {
+      "name": "a base an import binds and a later star passes on otherwise is unknown",
+      "from": "the code review of 0.2.11-0.2.12, against CPython: Sub's base is x.Base, the star's",
+      "files": {
+        "m.py": "from y import Base\nfrom x import *\n\n\nclass Sub(Base):\n    pass\n",
+        "x.py": "class Base:\n    def run(self):\n        return 'x'\n",
+        "y.py": "class Base:\n    def run(self):\n        return 'y'\n"
+      },
+      "members": {
+        "m.py::Sub": {
+          "run": []
+        }
+      }
+    },
+    {
+      "name": "a dotted base is bound again with its first name",
+      "from": "the review of 0.2.11-0.2.12, against CPython: Sub's base is x.A.B, the star's",
+      "files": {
+        "m.py": "class A:\n    class B:\n        def run(self):\n            return 'm'\n\n\nfrom x import *\n\n\nclass Sub(A.B):\n    pass\n",
+        "x.py": "class A:\n    class B:\n        def run(self):\n            return 'x'\n"
+      },
+      "members": {
+        "m.py::Sub": {
+          "run": []
+        }
+      }
+    },
+    {
+      "name": "a star chain however deep binds a name again",
+      "from": "the code review of 0.2.11-0.2.12, against CPython: m.f is d's, four stars down",
+      "files": {
+        "m.py": "def f():\n    return 'm'\n\n\nfrom a import *\n",
+        "a.py": "from b import *\n",
+        "b.py": "from c import *\n",
+        "c.py": "from d import *\n",
+        "d.py": "def f():\n    return 'd'\n",
+        "u.py": "from m import f\n"
+      },
+      "symbols": {
+        "u.py": [
+          ""
+        ]
+      }
     }
   ]
 }

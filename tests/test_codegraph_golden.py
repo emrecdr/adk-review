@@ -19,7 +19,7 @@ from adk_review.core import blast
 from adk_review.core.rules import Tree
 
 #: The codegraph commit the copy is of.
-GOLDEN_FROM = "951fcd4 (codegraph 0.2.12)"
+GOLDEN_FROM = "3a80c56 (codegraph 0.2.13)"
 GOLDEN = json.loads((Path(__file__).parent / "codegraph_golden.json").read_text(encoding="utf-8"))
 #: Each case adk-review reads otherwise by agreement, and why: as the golden file's `about` names them.
 KNOWN = {
@@ -32,6 +32,9 @@ KNOWN = {
     "a star run after a definition binds its name two ways": (
         "adk-review follows no star, so the module's own definition stands (amb #744, #825)"
     ),
+    "a star chain however deep binds a name again": (
+        "adk-review follows no star, so the module's own definition stands (amb #744, #825)"
+    ),
     "a name a module both defines and imports reaches no definition": (
         "adk-review follows the import where the definition is an except handler's fallback, as the import runs; a"
         " name an import binds after its definition reaches none, as both read it (amb #778)"
@@ -39,13 +42,18 @@ KNOWN = {
 }
 #: Each member adk-review answers otherwise by agreement, with its answer: the base's method where a method sets the
 #: name on `self`, as every such attribute measured wrapped the method (amb #801), where codegraph answers the
-#: attribute, as CPython does; and the module's own base where a star import runs between it and the class, since
-#: adk-review follows no star (amb #744, #830), where codegraph reads the base as unknown.
+#: attribute, as CPython does; the module's own base, or its import's, where a star import runs between it and the
+#: class, since adk-review follows no star (amb #744, #830), where codegraph reads the base as unknown; and the module's
+#: last binding of a base's name where it binds the name again after the class, as `_bindings` reads a name once a
+#: module, where CPython takes the binding the class statement met: measured, 8 such bases in 10,305 files, of which
+#: one file, a class defined twice, answers otherwise (amb #879).
 KNOWN_MEMBERS = {
     ("an attribute set in __init__ hides a base's method", "m.py::B", "run"): "m.py::A.run",
     ("a star run between a base's definition and its class leaves the base unknown", "m.py::Sub", "run"): (
         "m.py::Base.run"
     ),
+    ("a base an import binds and a later star passes on otherwise is unknown", "m.py::Sub", "run"): "y.py::Base.run",
+    ("a base the module defines after its class is not bound yet", "m.py::Sub", "run"): "m.py::Base.run",
 }
 
 
