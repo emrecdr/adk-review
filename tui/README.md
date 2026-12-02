@@ -293,7 +293,7 @@ then: with none running it is a text field's own cut. While a dialog is open, on
 work, and the comment editor's own `Ctrl+S` posts. While a review runs, `Ctrl+R` and `Ctrl+D` wait for it to end: they
 never restart it. The line under the screen shows the keys that act now: Stop while a review runs, Run and Dry Run while
 none does. `o`, `p` and `c` are plain keys: they act on the Findings tab alone, where no text field has the
-focus, and `o`, `p` and `c` need the pull request's address in the field above the table.
+focus, and they need the pull request's address in the field above the table.
 
 `Ctrl+Y` and the comment editor's Copy send the text through the terminal, which Windows Terminal, iTerm2 and kitty
 take. On Windows and on a Mac they also put it into the system's own clipboard, so they work in the classic console

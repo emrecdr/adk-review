@@ -43,8 +43,10 @@ from .config import REQUEST_TIMEOUT_S, require_ready, said
 #: its verdict are well under it.
 ANSWER_ALLOWANCE = 1_000
 #: The room a guideline's answer has, its findings each with a reason: read by review, a reason of 268 characters, the
-#: median of the nine measured, makes a finding about 180 tokens, so the room for 9 held 5; this holds about 10.
-FINDINGS_ALLOWANCE = 2_000
+#: median of the nine measured, makes a finding about 180 tokens, so the room for 9 held 5. Each finding a few lines
+#: fix carries those lines too, at any severity: about 200 characters, some 60 tokens more, so a finding is about 240
+#: tokens and this holds about 10. The code's share is reckoned, not measured: no live answer gave each minor its code.
+FINDINGS_ALLOWANCE = 2_400
 
 
 def _text_parts(llm_request: Any) -> Iterator[Any]:

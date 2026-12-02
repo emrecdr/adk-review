@@ -6214,7 +6214,8 @@ class TestTheDividerBetweenTheFindingsAndTheDetail:
     @pytest.mark.asyncio
     async def test_a_click_on_the_divider_leaves_the_list_where_it_was_scrolled(self, tmp_path: Path) -> None:
         """Read by the review of the drag's scroll: a click that moved nothing scrolled the list back to the chosen
-        finding, which the person had scrolled away from."""
+        finding, which the person had scrolled away from. Read by the next review: on a screen just opened, the click
+        still scrolled, as the list's share was the stylesheet's and the click's own move set a new one."""
         pytest.importorskip("textual")
         from textual.widgets import DataTable
 
@@ -6225,8 +6226,6 @@ class TestTheDividerBetweenTheFindingsAndTheDetail:
             await _panels_minimized(pilot)
             table = app.query_one("#findings-table", DataTable)
             table.move_cursor(row=29)
-            await pilot.mouse_down("#findings-divider")
-            await pilot.mouse_up("#findings-divider", offset=(5, 2))  # a drag down: the shares are set
             for _ in range(5):
                 await pilot.pause()
             table.scroll_to(y=0, animate=False)
@@ -6237,6 +6236,29 @@ class TestTheDividerBetweenTheFindingsAndTheDetail:
                 await pilot.pause()
             top = round(table.scroll_y)
         assert top == 0, top
+
+    @pytest.mark.asyncio
+    async def test_a_drag_after_the_window_grew_still_moves_the_line(self, tmp_path: Path) -> None:
+        """Read by the review of develop: the window grew, so the list at its least share showed more rows, and a drag
+        past the top asked the same share again and left the line where it was."""
+        pytest.importorskip("textual")
+
+        app = _payments_screen(tmp_path)
+        async with app.run_test(size=(140, 45)) as pilot:
+            await _wait_for_branches(app, pilot)
+            await _show_findings(app, pilot, _pull_request_report(tmp_path))
+            await _panels_minimized(pilot)
+            await pilot.mouse_down("#findings-divider")
+            await pilot.mouse_up(None, offset=(5, 0))  # far past the top: the list at its least
+            await pilot.resize_terminal(140, 65)
+            await pilot.pause()
+            grown = _split(app)
+            await pilot.mouse_down("#findings-divider")
+            await pilot.mouse_up(None, offset=(5, 0))  # far past the top again
+            await pilot.pause()
+            least = _split(app)
+        assert grown[0] > 4, grown  # the share gave the list more rows in the taller window
+        assert least[0] == 4, least
 
 
 class TestWhatTheCodeReviewOfTheAuditFound:
