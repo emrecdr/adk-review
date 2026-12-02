@@ -571,6 +571,12 @@ named. `sensitive-logging` names a value on a line the change added: one under a
 not named, nor one logged through `print` or passed through a call on its way, other than a string's own `format`. A sum
 of two counts named as credentials are, `max_token + used_token`, is named: `+` joins strings too.
 
+`guideline.requirements` is a model's reading of the work items. Measured on six labelled changes, three runs each on
+`gpt-4.1`, it named each line that went against a criterion, six of six. It rated a line that did only part of what a
+criterion asks a major, three of three, never a minor. On the three changes that met their work items it named nothing
+in eight of nine runs. In the ninth it named, as a major, a concern no criterion holds. Its findings are majors at
+most, below the default bar, so alone it never fails a review.
+
 ## Before a push
 
 `adk-review-push`, installed beside `adk-review`, is a git pre-push hook. To install it, run these lines in the
