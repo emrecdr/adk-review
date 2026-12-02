@@ -41,8 +41,7 @@ class Finding(BaseModel):
     suggestion: str = Field(description="What to change, concretely.")
     code: str = Field(
         default="",
-        description="For a finding a change of a few lines fixes: the corrected lines, as the file should read them. "
-        "Empty for a larger change or an unclear fix.",
+        description="For a blocker or a major that code fixes: the corrected lines, as the file should read them.",
     )
 
     @field_validator("title")
