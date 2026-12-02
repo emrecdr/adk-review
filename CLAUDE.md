@@ -26,12 +26,13 @@ and `GUIDE.md` the user's: every flag, check, JSON field and limit, held to the 
   message, error or report naming what to do next. Where a choice is the user's, offer it with a recommendation.
 - Two long-lived branches: `main`, the production branch, and `develop`, where the work gathers. Each feature or fix
   is built on its own branch from `develop`, in its own worktree where several run at once, and merges back into
-  `develop` once its gate passes: lint, the type check and the full test suite. When the planned work is done, and
-  before `develop` merges into `main`, follow the owner's finishing rule as `.github/skills/code-review/SKILL.md` holds
-  it word for word: one simplify pass and review rounds by validated majors, at most three, over `develop`'s whole
-  change against `main`, never once for each feature, then the gate, CI on `develop` and the merge into `main`.
-  codegraph and adk-spec hold the same rule and the same shared text of the two skills, changed only together, agreed
-  on amb.
+  `develop` with no gate of its own: no lint, type check or test run, no CI, simplify pass or review. When the
+  planned work is done, and before `develop` merges into `main`, all of them run once, over `develop`'s whole change
+  against `main`: one simplify pass and review rounds by validated majors, at most three, as the owner's finishing
+  rule in `.github/skills/code-review/SKILL.md` runs them, then one gate (lint, the type check and the full test
+  suite), CI on `develop` and the merge into `main`. A version bump, a very small change or a change to the docs alone
+  skips the simplify pass and the review rounds, never the gate. codegraph and adk-spec hold the same rule and the
+  same shared text of the two skills, changed only together, agreed on amb.
 
 ## Commands
 
