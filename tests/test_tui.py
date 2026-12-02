@@ -4287,6 +4287,56 @@ class TestThePolishAnAuditAskedFor:
         assert "APPROVED, 2 from the last review still open" in banner, banner
 
     @pytest.mark.asyncio
+    async def test_a_review_whose_verdict_the_screen_does_not_know_counts_nothing_still_open(
+        self, tmp_path: Path, monkeypatch
+    ) -> None:
+        """Read by review: a report whose verdict the screen does not know put the count after the project's name,
+        with no verdict before it. The count stands only after a verdict."""
+        pytest.importorskip("textual")
+        from textual.widgets import Static
+
+        app = _payments_screen(tmp_path)
+        async with app.run_test(size=(140, 45)) as pilot:
+            await _wait_for_branches(app, pilot)
+            app.selected_base = "main"
+            monkeypatch.setattr(app, "_stream_subprocess", _stubbed_run("A_NEW_WORD", 0, unchanged=("t1", "t2")))
+            await _reviewed_once(app, pilot)
+            banner = str(app.query_one("#status-banner", Static).render())
+        assert "still open" not in banner and "(exit code 0)" in banner, banner
+
+    @pytest.mark.asyncio
+    async def test_a_review_that_ends_while_the_screen_reads_the_change_keeps_its_banner(
+        self, tmp_path: Path, monkeypatch
+    ) -> None:
+        """Read by review: F5 read the change while a review ran, the review ended meanwhile, and the target's summary
+        replaced the review's verdict on the banner. A summary read across a review's start or end is not drawn."""
+        pytest.importorskip("textual")
+        from textual.widgets import Static
+
+        import tui.app as screen
+
+        app = _payments_screen(tmp_path)
+        read = screen.saved_baseline
+        finished = "Finished review on payments: APPROVED (exit code 0)."
+
+        def review_ends_meanwhile(path: Path):
+            app.call_from_thread(app._set_reviewing, True)
+            app.call_from_thread(app._set_reviewing, False)
+            app.call_from_thread(app._set_banner, finished)
+            return read(path)
+
+        async with app.run_test(size=(140, 45)) as pilot:
+            await _wait_for_branches(app, pilot)
+            app.selected_base = "main"
+            monkeypatch.setattr(screen, "saved_baseline", review_ends_meanwhile)
+            app.action_refresh_repo()
+            await pilot.pause()
+            await app.workers.wait_for_complete()
+            await pilot.pause()
+            banner = str(app.query_one("#status-banner", Static).render())
+        assert banner == finished, banner
+
+    @pytest.mark.asyncio
     async def test_a_dry_run_after_a_review_says_nothing_of_its_unchanged_findings(
         self, tmp_path: Path, monkeypatch
     ) -> None:
@@ -4329,13 +4379,15 @@ class TestThePolishAnAuditAskedFor:
         async with app.run_test(size=(140, 45)) as pilot:
             await _wait_for_branches(app, pilot)
             app.selected_base = "main"
-            _saved_report(app, _report("APPROVED"))
+            # Read by review: one commit for both read alike whichever the banner named. The saved review read `a`,
+            # this session's `b`, and the saved one stays saved, the same findings marking both.
+            _saved_report(app, _report("APPROVED").replace("b" * 40, "a" * 40))
             saved = await refreshed(app, pilot)
             monkeypatch.setattr(app, "_stream_subprocess", _stubbed_run("APPROVED", 0))
             await _reviewed_once(app, pilot)
             own = await refreshed(app, pilot)
-        assert "prior baseline bbbbbbbbbbbb |" in saved, saved
-        assert "prior baseline bbbbbbbbbbbb |" in own, own
+        assert "prior baseline aaaaaaaaaaaa |" in saved, saved
+        assert "prior baseline aaaaaaaaaaaa |" in own, own
 
     @pytest.mark.asyncio
     async def test_each_tier_of_a_finding_is_drawn_its_own_way(self, tmp_path: Path) -> None:
@@ -4418,7 +4470,7 @@ class TestACommentOnThePullRequest:
     async def test_every_dialogs_buttons_show_on_an_80_by_24_screen(self, tmp_path: Path, kind: str) -> None:
         """Read by two audits: on an 80 by 24 screen the findings detail, the comment editor's buttons and the address
         bar's answer were each cut, and each was found by hand. Every dialog, given long content, keeps each of its
-        buttons whole inside it."""
+        buttons whole inside it, and the comment editor its text field above them."""
         from textual.widgets import Button
 
         from tui import modals
@@ -4457,7 +4509,15 @@ class TestACommentOnThePullRequest:
                 for button in app.screen.query(Button)
                 if frame.intersection(button.region) != button.region
             ]
-        assert cut == [], (kind, cut)
+            # Read by review: the editor's text field slid under the buttons, its last row hidden, as the note made
+            # the sentence above the lines a third line. Its whole field stays above them.
+            under = [
+                str(button.label)
+                for field in app.screen.query("#comment-text")
+                for button in app.screen.query(Button)
+                if field.region.intersection(button.region).area
+            ]
+        assert cut == [] and under == [], (kind, cut, under)
 
     @pytest.mark.asyncio
     async def test_c_opens_the_draft_and_cancel_sends_nothing(self, tmp_path: Path, fake_ado) -> None:
@@ -4483,6 +4543,27 @@ class TestACommentOnThePullRequest:
             await pilot.press("escape")
             await pilot.pause()
             assert not isinstance(app.screen, CommentModal) and fake_ado.seen == [], "Escape cancels too"
+
+    @pytest.mark.asyncio
+    async def test_an_edit_kept_from_the_last_c_opens_with_no_word_on_the_draft(self, tmp_path: Path, fake_ado) -> None:
+        """Read by review: the note speaks of the draft as drafted, and the editor opened on the person's kept edit
+        with it, which may hold no suggestion block. The note shows only over the draft itself."""
+        pytest.importorskip("textual")
+        from textual.widgets import Static, TextArea
+
+        app, sha = _payments_with_code(tmp_path)
+        async with app.run_test(size=(140, 45)) as pilot:
+            await _ready_screen(app, pilot, tmp_path, fake_ado, sha)
+            editor = await _editor(app, pilot)
+            first = str(editor.query_one("#comment-replaces", Static).render())
+            editor.query_one("#comment-text", TextArea).text = "My own words, no block."
+            await pilot.click("#btn-comment-cancel")
+            await pilot.pause()
+            editor = await _editor(app, pilot)
+            again = str(editor.query_one("#comment-replaces", Static).render())
+            assert editor.query_one("#comment-text", TextArea).text == "My own words, no block."
+        assert "As drafted" in first and "As drafted" not in again, (first, again)
+        assert "A suggestion block replaces them when its author applies it." in again, again
 
     @pytest.mark.asyncio
     async def test_each_dialog_fits_a_terminal_of_80_columns(self, tmp_path: Path, fake_ado) -> None:

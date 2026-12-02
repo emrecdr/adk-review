@@ -97,10 +97,11 @@ served from the cache with no model call.
 Before you run a review, the banner says what it would read, as the review's own collector reads it: the commits since
 the merge base with the target, and the changed files, how many the change added, modified, deleted or renamed. Where
 the review would stop before it reads, as for two branches that share no history, the banner gives the review's own
-sentence. It names the saved review a new one compares with by the commit it read, `prior baseline 1a2b3c4d5e6f`, or
-says none is saved yet. The review's log names the same commits. Its count of the files it read can be lower: it counts
-apart the files of a kind `[review] scan` does not name, which only the credential rules read, those under a third-party
-folder, and those outside `--path` or under `--path-exclude`, and names how many.
+sentence. It names the saved review by the commit it read, `prior baseline 1a2b3c4d5e6f`, or says none is saved yet. A
+new review compares with it where `--previous` is chosen among the outputs. The review's log names the same commits. Its
+count of the files it read can be lower: it counts apart the files of a kind `[review] scan` does not name, which only
+the credential rules read, those under a third-party folder, and those outside `--path` or under `--path-exclude`, and
+names how many.
 
 Each step is a panel. A panel you minimize leaves its row and docks into one line at the top, as a chip that names
 its step and its choice, `▶ 2 Review: main`; a row with no open panel goes, so the results take the screen. On a
@@ -123,8 +124,9 @@ every panel, so its results take the screen; `Ctrl+O` restores them. A review th
 tab, its table focused on the first. A dry run, or a review refused, leaves them open, the step to change among them. A
 review you stop says so in the Report tab, and that is what `Ctrl+Y` copies from it. Stopped, or unable to run, after
 you chose another target, it says so on the banner alone: the tab is the new target's. In the table a new finding's row
-is bold, and one older than the change dim, as one resolved is, which is also struck through where the terminal draws
-it. One the last review left open stays plain: it is open still.
+is bold, one older than the change dim, and one resolved dim and struck through, where the terminal draws them. Windows'
+classic console draws neither: there the Tier column tells them apart. One the last review left open stays plain: it is
+open still.
 
 A finding is drawn as plain text, with its reason, "Why it matters", and its corrected code where there are
 some: a reason at any severity, and the corrected code where a model gave one. A guideline's words are a model's, and
@@ -220,6 +222,19 @@ What it sends and keeps:
 - A company proxy's certificate is trusted where your system trusts it, as for the reviewer. `SSL_CERT_FILE` names a
   bundle where it does not.
 
+### The first time you use it
+
+Microsoft's documentation does not settle these, so check each once, on a pull request of your own. Each step says
+what you should see. Where you see something else, keep the banner's sentence: it names what failed.
+
+- Post a comment after a fresh `az login`. The banner says `Posted as thread` and its number.
+- Press `o` on a finding of three lines, in a file whose path holds a space. Azure DevOps highlights those lines.
+- Press `p` before you post. The Files tab opens on the finding's file.
+- Apply a suggestion on a line that ends in `ö`, and one on three lines that end in an emoji. Only those lines change.
+- Comment on a finding of the `Old` tier, on a line the change left alone. The thread stands on that line.
+- Push a commit, then open an earlier comment. Note where Azure DevOps now shows it.
+- On Windows, post once from cmd and once from PowerShell. Each posts a thread.
+
 ## It writes nothing until you ask
 
 As the reviewer does, the screen reads a repository, and writes into it only where you act:
@@ -249,6 +264,7 @@ As the reviewer does, the screen reads a repository, and writes into it only whe
 | `Ctrl+R` | Run the review |
 | `Ctrl+D` | Run a `--dry-run`: what the review would cover and run, nothing run |
 | `Ctrl+X` | Stop a running review. With no review running, it cuts the chosen text in a text field |
+| `Ctrl+S` | Post the comment, in the comment editor: the same as its Post button |
 | `Ctrl+T` | Minimize every panel |
 | `Ctrl+O` | Restore every panel |
 | `Ctrl+Y` | Copy the open tab: the report, the chosen finding, the comment, the hand-off, the progress lines or the pull request's comments and work items. A tab with nothing to copy says so |

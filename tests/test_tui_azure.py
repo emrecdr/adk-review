@@ -265,6 +265,22 @@ class TestTheDraftOfAComment:
         assert "fence" in azure.suggestion_note(replace(row, code="```python\nx = 1\n```"))
         assert azure.suggestion_note(replace(row, code="  \n")) == "", "no code, no word about it"
 
+    def test_the_editors_note_says_a_suggestion_block_exactly_where_the_draft_holds_one(
+        self, azure: ModuleType, row
+    ) -> None:
+        """Read by review: the note is worded apart from the code that builds the draft, and the two could drift. For
+        each kind of finding, the note names a suggestion block exactly where the draft holds one."""
+        kinds = [
+            row,
+            replace(row, suggestable=False),
+            replace(row, suggestable=False, already_held=True),
+            replace(row, code="```python\nx = 1\n```"),
+            replace(row, code="  \n"),
+        ]
+        for kind in kinds:
+            said = "holds a suggestion block" in azure.suggestion_note(kind)
+            assert said == ("```suggestion" in azure.draft(kind)), kind
+
     def test_a_report_of_the_reviewer_drafts_a_suggestion_only_where_it_says_so(
         self, azure: ModuleType, findings: ModuleType, tmp_path: Path
     ) -> None:

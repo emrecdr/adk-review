@@ -475,6 +475,7 @@ class AdkReviewTuiApp(App[int]):
         self._syncing_paths: bool = False
         self._active_proc: asyncio.subprocess.Process | None = None
         self._reviewing: bool = False  # a review or a dry run in its worker, from its start to its end
+        self._review_turns = 0  # each start and end of one: a summary read across either is not drawn
         self._listing_for: ProjectInfo | None = None  # the repository whose branches are loading, a fetch among it
         self._rows_target: tuple[str, str, str, str] | None = None  # the target whose own review the findings are
         self._prior = False  # whether the findings are a saved review's, read when a target was picked
@@ -1051,6 +1052,7 @@ class AdkReviewTuiApp(App[int]):
         path_list.loading = True
         excl_list.loading = True
         target = self._target()  # read by an audit: a slower read of an earlier head ended last, its folders listed
+        turns = self._review_turns
         try:
             change = await asyncio.to_thread(read_change, repo, base, head, self.selected_mode)
         finally:
@@ -1082,10 +1084,11 @@ class AdkReviewTuiApp(App[int]):
         commits = "" if change.commits is None else f"{change.commits} commit(s), "
         by_kind = f" ({kinds})" if (kinds := kinds_of(change.statuses)) else ""
         files = f"{len(change.statuses)} changed file(s){by_kind} across {len(change.folders)} folder(s)"
-        self._set_banner(
-            f"{project.name} ({self.selected_base or self.selected_mode} -> {self.selected_head}): "
-            f"{change.refused or commits + files} | {prev_badge} | F5 fetches"
-        )
+        if self._review_turns == turns:  # read by review: a review that ended meanwhile had its verdict replaced
+            self._set_banner(
+                f"{project.name} ({self.selected_base or self.selected_mode} -> {self.selected_head}): "
+                f"{change.refused or commits + files} | {prev_badge} | F5 fetches"
+            )
         self._sync_prior_baseline_findings(saved)
         self._update_cli_preview()
 
@@ -1852,7 +1855,9 @@ class AdkReviewTuiApp(App[int]):
         drafted = draft(row)
         text = self._drafts.get(kept) or drafted
         while True:
-            post, text = await self.push_screen_wait(CommentModal(text, target, lines, suggestion_note(row)))
+            # The note speaks of the draft: read by review, it was shown over the person's own kept or edited text.
+            note = suggestion_note(row) if text == drafted else ""
+            post, text = await self.push_screen_wait(CommentModal(text, target, lines, note))
             if not post:
                 self._drafts.pop(kept, None)
                 if text.strip() and text != drafted:
@@ -2079,6 +2084,7 @@ class AdkReviewTuiApp(App[int]):
         while one runs and the two runs while none does. Nothing is redrawn once the screen has closed: measured,
         Textual's redraw raises `ScreenStackError` there, where a closing screen cut a review short."""
         self._reviewing = on
+        self._review_turns += 1
         self._set_running_ui(on)  # read by the third simplify pass: Ctrl+X stops the whole run, the button stopped less
         if self.is_running:
             self.refresh_bindings()
@@ -2146,7 +2152,9 @@ class AdkReviewTuiApp(App[int]):
             # Read by an outside audit: a review that approved yet kept findings unchanged opened on them, and the
             # banner said only that it approved. Counted from a report this run read alone: read by the simplify pass,
             # a dry run, which reads none, told the last review's.
-            held = sum(row.tier == "Unchanged" for row in self.findings_rows) if decided is not None else 0
+            # Only after a verdict: read by review, a report whose verdict the screen does not know put the count
+            # after the project's name.
+            held = sum(row.tier == "Unchanged" for row in self.findings_rows) if decided else 0
             reached = f": {decided}" if decided else ""
             reached += f", {held} from the last review still open" if held else ""
             self._set_banner(f"Finished {label} on {project.name}{reached} (exit code {code}).")

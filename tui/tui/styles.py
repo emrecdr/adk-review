@@ -248,7 +248,7 @@ ModalScreen > Vertical {
 }
 #comment-replaced-box {
     height: auto;
-    max-height: 40%;
+    max-height: 25%;  /* the text field stays above the buttons on a screen of 24 rows; the lines scroll */
     border-left: solid $primary;
     padding: 0 1;
     margin-bottom: 1;
