@@ -1,6 +1,6 @@
 ---
 name: code-review
-description: Review a branch before it merges, in rounds by validated majors as the owner's finishing rule asks - each finding reproduced first, given a severity, and fixed or declined with its reason. Use on a branch, a pull request or a diff of this repository.
+description: Review a branch before it merges, in one round as the owner's finishing rule asks - each finding reproduced first and given a severity, the blockers and majors fixed, the rest listed for the owner. Use on a branch, a pull request or a diff of this repository.
 ---
 
 # Review a branch
@@ -17,22 +17,22 @@ rest (it conflicts, waits on another repository, or is not approved yet) waits, 
 `develop` is done, before `develop` merges into `main` and before calling the work finished:
 
 1. **Simplify, once.** Run `/simplify --fix` on the branch's diff. Apply what holds up. One pass only.
-2. **Review round 1.** Run `/code-review xhigh` on the branch.
+2. **Review, one round.** Run `/code-review high` on the branch.
 3. **Validate every finding before fixing it.** Reproduce it with a probe or a test that fails first. A finding that
    does not reproduce is reported, never fixed.
-4. **Fix every valid finding.** Use the smallest sound fix. Where a fix would be large and the case is rare, a
-   sentence in the guide that names the limit may be the fix. Name each declined finding with its reason.
-5. **More rounds only for majors** (a major is a real defect at major severity or above):
-   - **Round 2** runs only if round 1 found at least one major.
-   - **Round 3** runs only if round 2 found **two or more** majors.
-   - Otherwise, fix every valid finding of the last round and finish there.
-   - **Never run a fourth round.**
+4. **Fix only the blockers and majors** (a major is a real defect at major severity or above in what the work is
+   for). Use the smallest sound fix. List each minor, nit and pre-existing finding for the owner, unfixed: the owner
+   picks which to fix.
+5. **A second round only for a blocker** that round 1 found. **Never a third.**
 6. **Gate and merge.** Run lint, the type check and the full test suite, then commit, push and wait for CI on all
    platforms. Merge `develop` into `main` only when CI is green, then delete the feature branches and their
    worktrees; `develop` stays.
 
 **Skip steps 1–5** for a version-number bump, a very small change or a docs-only change. Step 6 still applies. The
 agent decides which case applies and says why.
+
+**Simplest design first.** Build the simplest design that does what was asked. Name a harder one as an option for the
+owner; never build it unasked.
 
 A fix that cannot wait branches from `main` and merges under the same steps; `develop` then takes it in.
 
@@ -45,11 +45,11 @@ Steps 2 to 5 of the rule, for an agent without Claude Code's `/code-review`.
   pre-existing or nit, where a blocker or a major is a real defect at major severity or above, as this repository
   defines it below; **how it was validated**, the probe or the test that fails first; and its **verdict**: valid, not
   reproduced (reported, never fixed), or declined with its reason.
-- **Fix** every valid finding with the smallest sound fix; for a large fix of a rare case, a sentence in the guide
-  that names the limit may be the fix.
-- **Count the majors**, blockers among them, in a round's valid findings: round 2 only if round 1 found at least one,
-  round 3 only if round 2 found two or more, never a fourth.
-- **Report** each round's findings in that form, the majors counted, and whether another round runs.
+- **Fix** the valid blockers and majors alone, with the smallest sound fix; list the minors, nits and pre-existing
+  findings for the owner, unfixed.
+- **Count the blockers** in round 1's valid findings: round 2 only if it found one, never a third.
+- **Report** the round's findings in that form, the blockers and majors counted, the list left to the owner, and
+  whether round 2 runs.
 - **Never** run a command that calls a model or spends the owner's quota without the owner's word, nor one this
   repository's limits forbid; each repository lists those commands in its own section.
 <!-- end shared -->
