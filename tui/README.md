@@ -193,7 +193,7 @@ it as you like: you are its author, and the post is the text as you leave it, in
 which the pull request's author applies with one click. The report says so only where every line the finding stands on
 is one the change added, its quote holds no deleted line, the code is the model's own, with nothing cut, hidden or
 changed by the report, and it fits the file: it repeats no line it leaves beside it, and a Python file still parses with
-it in place. Any other code is shown and cannot be applied, and the editor says so of the draft as it opened, and why
+it in place. The tests guideline's code is offered only on a test's own file: elsewhere it is a test to add. Any other code is shown and cannot be applied, and the editor says so of the draft as it opened, and why
 where it knows: a code fence in it, or code the branch may already hold. The editor shows the lines your comment stands
 on, which a suggestion replaces: check that it fits, or delete the block. The last line names the tool, the check and
 the finding. Keep it: it finds the comment again. A comment with the same words is found too, so a finding is not posted

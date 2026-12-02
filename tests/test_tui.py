@@ -6292,6 +6292,37 @@ class TestTheDividerBetweenTheFindingsAndTheDetail:
         assert top <= chosen < top + shown, (top, shown, chosen)
 
     @pytest.mark.asyncio
+    async def test_a_drag_whose_capture_ends_elsewhere_keeps_the_chosen_finding_in_view(self, tmp_path: Path) -> None:
+        """Read by the review of develop, round 3: where the mouse's capture ended another way than the button coming
+        up, the drag was dropped with no last scroll, and the list stayed scrolled for an older height."""
+        pytest.importorskip("textual")
+        from textual import events
+        from textual.widgets import DataTable
+
+        app = _payments_screen(tmp_path)
+        async with app.run_test(size=(140, 45)) as pilot:
+            await _wait_for_branches(app, pilot)
+            await _show_findings(app, pilot, _many_findings_report(tmp_path))
+            await _panels_minimized(pilot)
+            table = app.query_one("#findings-table", DataTable)
+            await pilot.mouse_down("#findings-divider")
+            await pilot.mouse_up(None, offset=(5, 0))  # the list at its least
+            table.move_cursor(row=20)
+            await pilot.pause()
+            y = app.query_one("#findings-divider").region.y
+            await pilot.mouse_down("#findings-divider")
+            for row in (44, y):  # out, then back, each laid out as a person's drag is
+                await pilot._post_mouse_events([events.MouseMove], None, (5, row), button=1)
+                for _ in range(5):
+                    await pilot.pause()
+            app.capture_mouse(None)  # the capture ends, with no button coming up
+            for _ in range(5):
+                await pilot.pause()
+            chosen = table.cursor_row
+            top, shown = round(table.scroll_y), table.scrollable_content_region.height - 1  # the header's row
+        assert top <= chosen < top + shown, (top, shown, chosen)
+
+    @pytest.mark.asyncio
     async def test_a_drag_past_the_least_leaves_the_list_where_it_was_scrolled(self, tmp_path: Path) -> None:
         """Read by the review of develop, round 2: with the list at its least, a drag further up moved nothing, yet
         scrolled the list back to the chosen finding."""

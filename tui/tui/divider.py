@@ -71,8 +71,9 @@ class Divider(Widget):
         if self._grab is not None:
             self._end()
 
-    def on_mouse_release(self) -> None:  # the capture ended elsewhere
-        self._grab = None
+    def on_mouse_release(self) -> None:  # the capture ended, here or another way: a drag still held ends as one
+        if self._grab is not None:
+            self._end()
 
     def _end(self) -> None:
         grab, self._grab = self._grab, None

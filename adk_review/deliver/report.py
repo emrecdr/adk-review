@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from pathlib import Path, PurePath, PureWindowsPath
 from typing import Any
 
-from ..core.blast import Blast, describe, parse
+from ..core.blast import Blast, describe, is_test, parse
 from ..core.evidence import Evidence
 from ..core.findings import RANK, Checked, Finding, at_or_above
 from ..core.health import Health, found_by_rule, grade
@@ -2275,10 +2275,13 @@ def _suggestable(
     began, and its cut where it ran long, and each was applied as written. `shown` is the code as the JSON holds it:
     where it is the model's own, it is what the model wrote with its fence and its lines' trailing spaces gone.
     Given `heads`, each file's text at the head, the code must also fit the file once in place, as `_fits` says, and a
-    file whose text was not read back is offered none."""
+    file whose text was not read back is offered none. A test guideline's code is offered only on a test's own file:
+    elsewhere it is a test to add, and applying it replaced the code it tests."""
     code = item.finding.code
     if not shown or CUT_MARK in code or item.deleted or item.done:
         return False
+    if item.source == guideline_id("tests") and not is_test(item.finding.file):
+        return False  # a test to add, a function or a bare assert, never a fix of the code it stands on: read by review
     written = "\n".join(line.rstrip() for line in _unwrapped(code).splitlines()).strip("\n")
     if not (placed and all(line in added for line in placed) and shown == written):
         return False
@@ -2288,26 +2291,14 @@ def _suggestable(
     return head is not None and _fits(item.finding.file, head, written, placed)
 
 
-_DEFINES = re.compile(r"\s*(?:async\s+def|def|class)\s+(\w+)")
-
-
-def _defined(lines: Sequence[str]) -> set[str]:
-    """The functions and classes `lines` define, by name."""
-    return {found[1] for line in lines if (found := _DEFINES.match(line))}
-
-
 def _fits(path: str, head: str, code: str, placed: Sequence[int]) -> bool:
     """Whether `code`, put in place of the lines `placed` stands on in `head`, writes no line twice that it leaves
     beside it, and leaves a file Python runs one Python parses. Measured on the 41 suggestions three live measurements
     kept: 9 broke their file once applied, and of the 32 it still parsed with, 18 began with lines above their quote, a
     function's first line and its docstring most often, which applying wrote twice, as a second definition or one
-    nested in the first. Each of the 27 rewrote more than the lines it stood on. Read by review: code that defines a
-    function or a class its lines did not, a missing test's new test most often, is code to add elsewhere, and applying
-    it replaced the function it tests."""
+    nested in the first. Each of the 27 rewrote more than the lines it stood on."""
     lines = head.split("\n")
     if placed[-1] > len(lines) or _repeats(lines, code.split("\n"), placed):  # the file holds no such line: none fits
-        return False
-    if _defined(code.split("\n")) - _defined(lines[placed[0] - 1 : placed[-1]]):  # code to add elsewhere, a new test
         return False
     spliced = "\n".join([*lines[: placed[0] - 1], code, *lines[placed[-1] :]])
     return not is_python_text(path, head) or parse(spliced) is not None

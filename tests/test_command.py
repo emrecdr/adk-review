@@ -2707,29 +2707,34 @@ class TestTheJsonReport:
         said = {(f["file"], f["code"].count("def")): f["suggestable"] for f in data["findings"]}
         assert said == {("a.py", 0): True, ("a.py", 1): False, ("b.py", 0): False}, said
 
-    def test_a_suggestion_that_defines_what_its_lines_did_not_is_offered_none(self) -> None:
-        """Read by the review of develop, round 2: a minor of any guideline now carries its code, and a missing test's
-        code is a new test. It stood on the function it tests, every line added and the file still parsing, so applying
-        it replaced the function with its test. A suggestion replaces its lines alone: code that defines a function or
-        a class those lines did not is code to add elsewhere, shown and never offered."""
+    def test_a_missing_tests_code_is_never_offered_as_a_suggestion_on_the_code_it_tests(self) -> None:
+        """Read by the review of develop, rounds 2 and 3: a minor of any guideline now carries its code, and a missing
+        test's code is a test, a new function or a bare assert. It stood on the code it tests, every line added and the
+        file still parsing, so applying it replaced that code with its test. A test guideline's code is offered only on
+        a test's own file; a rename, which defines a name its lines did not, is still a fix of those lines."""
         from adk_review.core.findings import Finding
         from adk_review.core.verdict import Outcome, Sourced
 
         head = "def charge(amount):\n    return amount * 2\n"
 
-        def at(check: str, code: str) -> Sourced:
-            found = Finding(file="a.py", line=1, severity="minor", title="t", evidence="e", suggestion="s", code=code)
-            return Sourced(check, found, (1, 2))
+        def at(name: str, check: str, code: str, file: str = "a.py", lines: tuple[int, int] = (1, 2)) -> Sourced:
+            found = Finding(
+                file=file, line=lines[0], severity="minor", title=name, evidence="e", suggestion="s", code=code
+            )
+            return Sourced(check, found, lines)
 
         kept = [
-            at("guideline.tests", "def test_charge():\n    assert charge(2) == 4"),
-            at("guideline.correctness", "def charge(amount):\n    return amount * 3"),
+            at("new test", "guideline.tests", "def test_charge():\n    assert charge(2) == 4"),
+            at("bare assert", "guideline.tests", "    assert charge(2) == 4", lines=(2, 2)),
+            at("in a test", "guideline.tests", "    assert charge(2) == 4", "tests/test_a.py", (2, 2)),
+            at("rename", "guideline.correctness", "def price(amount):", lines=(1, 1)),
         ]
-        files = [{"path": "a.py", "added_at": frozenset({1, 2})}]
+        files = [{"path": path, "added_at": frozenset({1, 2})} for path in ("a.py", "tests/test_a.py")]
         checks = ("guideline.tests", "guideline.correctness")
-        data = as_json(Outcome(kept=kept), files, checks=checks, heads={"a.py": head})
-        said = {f["check"]: f["suggestable"] for f in data["findings"]}
-        assert said == {"guideline.tests": False, "guideline.correctness": True}, said
+        heads = {"a.py": head, "tests/test_a.py": "def test_charge():\n    assert charge(2) == 3\n"}
+        data = as_json(Outcome(kept=kept), files, checks=checks, heads=heads)
+        said = {f["title"]: f["suggestable"] for f in data["findings"]}
+        assert said == {"new test": False, "bare assert": False, "in a test": True, "rename": True}, said
 
     def test_a_suggestion_that_repeats_a_line_it_leaves_beside_it_is_offered_none(self) -> None:
         """Measured on the 41 suggestions three live measurements kept: of the 32 the file still parsed with, 18 began
