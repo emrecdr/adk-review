@@ -314,6 +314,13 @@ def profiles_of() -> dict:
     return module.load_config(module.CONFIG)["profiles"]
 
 
+@pytest.fixture(autouse=True)
+def _ruffs_pages_read_again() -> None:
+    """Ruff's pages are kept once a process, a failure too: a test that makes ruff fail leaves none to the next."""
+    if (ruff := sys.modules.get("adk_review.collect.ruff")) is not None:
+        ruff._EXPLAINED.clear()
+
+
 def _with_profiles(module, monkeypatch: pytest.MonkeyPatch, profiles: dict) -> None:
     """The shipped config with its profiles swapped, read by `module`, the command or the pre-push hook, as
     `config.toml` is."""

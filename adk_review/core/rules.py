@@ -483,9 +483,7 @@ def run_rule(rule: AnyRule, files: list[Entry], tree: Tree | None) -> Checked:
                 evidence=_evidence(hit.text, keyed=hit.path in keyed),
                 suggestion=hit.fix or rule.fix,
                 why=hit.why or rule.why,
-                # Withheld as its evidence is, in a file that holds a private key: read by review, and reproduced,
-                # ruff's fix of a line of a key's body carried that line.
-                code="" if hit.path in keyed else hit.code or "",
+                code=_code(hit.code, keyed=hit.path in keyed),
             )
             for hit in hits
         ]
@@ -494,6 +492,16 @@ def run_rule(rule: AnyRule, files: list[Entry], tree: Tree | None) -> Checked:
     except (Exception, SystemExit) as exc:  # noqa: BLE001 -- the project's code: a failure, an exit too, is named
         return Checked(could_not_look=f"rule {rule.id} raised {type(exc).__name__}: {exc}{_raised_at(rule, exc)}")
     return Checked(findings=findings, could_not_look=could_not_look, old=old)
+
+
+def _code(code: str | None, *, keyed: bool) -> str:
+    """A rule's corrected code, a tool's own fix, where no credential is in it: none in a file that holds a key, as its
+    evidence is withheld there, and none where the scrub would change it, so a placeholder is never offered as a
+    fix. Read by review, each reproduced: ruff's fix of a line of a key's body carried that line, and a token on a
+    line ruff fixed reached the debug log, where its evidence was scrubbed."""
+    if not code or keyed:
+        return ""
+    return code if scrub(code, cut=False)[0] == code else ""
 
 
 def _evidence(text: str, *, keyed: bool) -> str:

@@ -1400,9 +1400,20 @@ class TestTheLintRule:
         found = lint_findings({"files": [_entry("m.py", text)], "tree": None})
         code = {f.title.split()[1]: f.code for f in found}
         assert code["F541"] == 'n = "éé"; x = "abc"', code
-        assert code["B009"] == "y = n.upper", "the finding's lines whole, over several"
+        # Read by the second review, and reproduced: a finding is placed on its first line, so code over several was
+        # offered as a suggestion for that line alone. One line's fix alone.
+        assert code["B009"] == "", "over several lines"
         assert code["E711"] == "", "ruff labels its fix unsafe"
         assert code["W292"] == "", "a newline no reader sees"
+
+    def test_a_credential_or_a_bom_gives_no_code_and_a_fix_no_reader_sees_none(self) -> None:
+        """Read by the second review, each reproduced: a token on a line ruff fixes reached the debug log in the
+        finding's code, where its evidence was scrubbed; ruff counts a file's first row without its BOM, so the fix
+        landed a character off; and spaces taken off a line's end showed the line unchanged."""
+        token = "ghp_" + "a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8"
+        for text in (f'TOKEN = f"{token}"\n', '\ufeffx = f"abc"\n', "z = 1   \nw = 2\n"):
+            found = lint_findings({"files": [_entry("m.py", text)], "tree": None})
+            assert found and all(f.code == "" for f in found), [(f.title, f.code) for f in found]
 
     def test_a_files_private_key_reaches_no_code(self) -> None:
         """Read by review, and reproduced: the evidence of a file that holds a private key is withheld, and ruff's fix
@@ -1468,23 +1479,22 @@ class TestTheLintRule:
         (bare,) = [f for f in found if f.title.startswith("lint: E722")]
         assert "KeyboardInterrupt" in bare.why and bare.why.endswith("https://docs.astral.sh/ruff/rules/bare-except")
 
-    def test_a_ruff_that_gave_no_pages_once_is_asked_again(self, monkeypatch) -> None:
-        """Read by the suite: a ruff that could not answer once was kept as one with no pages, and every later review
-        of the process named no reason. What was read is kept, and a failure is not."""
+    def test_ruffs_pages_are_read_once_a_process_and_only_for_a_finding(self, monkeypatch) -> None:
+        """Read by the second review: the pages were read in every process, a hook's with nothing to explain among
+        them, and a ruff that could not give them was asked again for each run of ruff a review makes, each up to its
+        timeout. They are read at the first finding, once a process, a failure kept as none."""
         from adk_review.collect import ruff
 
-        page = json.dumps([{"code": "X1", "explanation": "## Why is this bad?\nIt breaks.\n"}])
-        answers = iter([OSError("busy"), page])
+        asked: list[str] = []
 
-        def answered(_argv: list[str], _cwd: str):
-            if isinstance(said := next(answers), Exception):
-                raise said
-            yield said
+        def answered(argv: list[str], _cwd: str):
+            asked.append(argv[1])
+            raise OSError("busy")
 
         monkeypatch.setattr(ruff, "_ruff", answered)
         monkeypatch.setattr(ruff, "_EXPLAINED", {})
-        assert (ruff.explanations("ruff-x"), ruff.explanations("ruff-x")) == ({}, {"X1": "It breaks."})
-        assert ruff.explanations("ruff-x") == {"X1": "It breaks."}, "kept once read: no third call"
+        assert ruff._parsed([], {}, lambda: ruff.explanations("ruff-x")) == {} and asked == [], "no finding, no read"
+        assert (ruff.explanations("ruff-x"), ruff.explanations("ruff-x")) == ({}, {}) and asked == ["rule"], asked
 
     def test_the_reason_is_the_why_part_of_ruffs_page_in_plain_sentences(self) -> None:
         """Its lines joined, its code blocks left out, cut between sentences: a reason the explorer shows, never a

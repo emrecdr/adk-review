@@ -300,7 +300,7 @@ def _ruffed(
         # Closed before the folder goes, a reader that stopped early stopping ruff: measured on Windows, which deletes
         # no file a process holds open, the folder's removal failed under a ruff still running, and its error was named.
         with closing(_answers(_batches(argv, targets), tmp)) as answer:
-            return _parsed(answer, sources, explanations(ruff))
+            return _parsed(answer, sources, lambda: explanations(ruff))
 
 
 def _batches(argv: list[str], targets: Sequence[str]) -> Iterator[list[str]]:
@@ -385,13 +385,13 @@ def _ruff(argv: list[str], cwd: str) -> Generator[str]:
 
 
 def _parsed(
-    answer: Iterable[str], sources: dict[str, Rows], explained: Mapping[str, str] | None = None
+    answer: Iterable[str], sources: dict[str, Rows], explained: Callable[[], Mapping[str, str]] | None = None
 ) -> dict[str, list[Diagnostic]]:
     """Ruff's answer read back, a line of JSON a finding: each under the path whose index names its folder, `sources`
     in the order `laid_out` numbered them, with the line it names as the file holds it; `ValueError`, `KeyError`,
     `IndexError` or `TypeError` for an answer of another shape, `_FloodError` past `RUFF_FINDINGS_MAX`. A finding keeps
-    no more than a `Diagnostic` holds: of its fix's edits, the lines they leave where `_corrected` can say, and of
-    `explained`, its code's reason. Each text said again is kept once."""
+    no more than a `Diagnostic` holds: of its fix's edits, the lines they leave where `_corrected` can say, and of the
+    reasons `explained` gives, asked at the first finding alone, its code's. Each text said again is kept once."""
     paths = list(sources)
     found: dict[str, list[Diagnostic]] = {}
     texts: dict[str, str] = {}
@@ -399,6 +399,7 @@ def _parsed(
     def once(text: str) -> str:
         return texts.setdefault(text, text)
 
+    pages: Mapping[str, str] | None = None  # ruff's reasons, read at the first finding
     count = 0
     for text in answer:
         if not text.strip():
@@ -427,7 +428,7 @@ def _parsed(
             column=hit["location"].get("column"),
             last=sources[path].place(last)[0],
             corrected=_corrected(offered, sources[path], hit["location"]["row"], last),
-            explained=(explained or {}).get(code),
+            explained=(pages := pages if pages is not None else (explained() if explained else {})).get(code),
         )
         found.setdefault(path, []).append(said)
     return found
@@ -442,6 +443,10 @@ def _corrected(fix: Mapping, rows: Rows, first: int, last: int) -> str | None:
     # A fix ruff labels safe alone: read by review, an unsafe one changed what code does, `== None` made `is None` for
     # a pandas object, and a display-only one hid the failure its rule names, each shown as the tool's own fix.
     if not edits or fix.get("applicability") != "safe" or not 0 < first <= last <= min(len(rows.at), len(rows.lines)):
+        return None
+    # One line's fix alone: read by the second review, and reproduced, a finding is placed on its first line, and code
+    # over several was offered as a suggestion for that line alone.
+    if first != last or (first == 1 and rows.lines[0].startswith("\ufeff")):  # ruff counts row 1 without a BOM
         return None
     lines = rows.lines[first - 1 : last]
     # Ruff's rows are git's lines there, with no lone CR inside one: read by review, the next row came with it. Past
@@ -470,7 +475,7 @@ def _corrected(fix: Mapping, rows: Rows, first: int, last: int) -> str | None:
     fixed = text.removesuffix("\n")
     # Whole or none: read by a simplify pass, a fix past a finding's code cap was shown cut, as the tool's own fix. And
     # one no reader sees, a file's last newline, is none: read by review, it showed the line unchanged.
-    seen = fixed.rstrip("\n") != "\n".join(lines)
+    seen = [line.rstrip() for line in fixed.rstrip("\n").split("\n")] != [line.rstrip() for line in lines]
     return fixed if fixed.strip() and seen and len(fixed) <= CODE_MAX_CHARS else None
 
 
@@ -495,17 +500,17 @@ _EXPLAINED: dict[str, dict[str, str]] = {}
 
 def explanations(ruff: str) -> dict[str, str]:
     """Each code's reason as `reason_of` reads ruff's own page for it, from one `ruff rule --all` of the ruff that
-    names the findings, read once a process, offline. {} where ruff gives no pages: each finding then names the page's
-    address alone, as before, and no check is a hole for it. Only what was read is kept: read by the suite, a ruff that
-    could not answer once, kept as none, gave every later review of the process no reason."""
+    names the findings, read once a process, offline, a failure too. {} where ruff gives no pages: each finding then
+    names the page's address alone, as before, and no check is a hole for it. Read by the second review: a ruff that
+    could not answer was asked again for each run of ruff a review makes, each up to its timeout."""
     if (kept := _EXPLAINED.get(ruff)) is not None:
         return kept
     try:
         pages = json.loads("".join(_ruff([ruff, "rule", "--all", "--output-format", "json"], tempfile.gettempdir())))
     except OSError, subprocess.SubprocessError, _UntakenError, ValueError:
-        return {}
+        return _EXPLAINED.setdefault(ruff, {})
     if not isinstance(pages, list):  # read by the suite: an answer of another shape made lint a rule that did not look
-        return {}
+        return _EXPLAINED.setdefault(ruff, {})
     read = {
         page["code"]: why
         for page in pages

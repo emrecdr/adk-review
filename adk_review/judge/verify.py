@@ -57,6 +57,9 @@ NOT_JUDGED = "the verifier gave no judgement for it"
 NOT_ASKED = "not asked: its quote is withheld, since the file holds a private key"
 #: The most findings one verifier judges where a second file joins its call: a file past it alone is a call of its own.
 CHUNK_FINDINGS_MAX = 12
+#: The most characters of a rule's reason a verifier reads, its cut named: ruff's own, up to 600, came again with
+#: every finding of its code and filled a call. Read by review.
+RULE_REASON_MAX_CHARS = 200
 #: The most characters of the change one verifier reads where a second file joins its call.
 CHUNK_CAP_CHARS = 40_000
 
@@ -148,18 +151,19 @@ def _lines(item: Sourced) -> str:
 
 def _listed(items: Sequence[Sourced]) -> str:
     """The findings one verifier judges, each by its number from 0, uncut: its check, severity, file, lines, title, its
-    reason where a rule gave one or a guideline's blocker or major did, and quote, the quote in a fence its own
-    backticks cannot close."""
+    reason where a rule gave one, cut at `RULE_REASON_MAX_CHARS`, or a guideline's blocker or major did, and quote,
+    the quote in a fence its own backticks cannot close."""
     shown = []
     for number, item in enumerate(items):
         found = item.finding
         said = [f"### Finding {number}", f"- check: {item.source}", f"- severity: {found.severity}"]
         said += [f"- file: {squash(found.file)}", f"- lines: {_lines(item)}", f"- title: {squash(found.title)}"]
-        # A minor's reason is left out, a guideline's as before every guideline's finding had one, and a rule's since
-        # ruff's own reasons made one up to 600 characters. Read by review, each took a call's room, and the findings
-        # past `FINDINGS_CAP_CHARS` went unjudged.
-        if found.why and at_or_above(found.severity, "major"):
-            said.append(f"- why: {squash(found.why)}")
+        # As before every guideline's finding had a reason: a guideline's minor's is left out, and a rule's is cut.
+        # Read by review, each took a call's room, and the findings past `FINDINGS_CAP_CHARS` went unjudged; ruff's
+        # own reason, up to 600 characters, came again with every finding of its code.
+        if found.why and (not item.from_guideline or at_or_above(found.severity, "major")):
+            why = squash(found.why)
+            said.append(f"- why: {why if item.from_guideline else cut_at(why, RULE_REASON_MAX_CHARS)}")
         fence = "`" * max(3, 1 + backticks(found.evidence))
         said += ["- quote:", fence, found.evidence, fence]
         shown.append("\n".join(said))
