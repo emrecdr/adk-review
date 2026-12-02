@@ -182,8 +182,7 @@ def line_link(pr: PullRequest, commit: str, path: str, first: int, last: int) ->
     and its lines with it."""
     if not OBJECT_ID.fullmatch(commit):
         raise ValueError("no link: a commit is 40 or 64 hex digits")
-    query = f"path={_path(path)}&version=GC{commit}&line={first}&lineEnd={last + 1}"
-    return f"{pr.repository_web}?{query}&lineStartColumn=1&lineEndColumn=1&_a=contents"
+    return f"{pr.repository_web}?path={_path(path)}&version=GC{commit}&{_lines(first, last)}&_a=contents"
 
 
 def files_link(pr: PullRequest, path: str, span: tuple[int, int] | None = None) -> str:
@@ -192,10 +191,13 @@ def files_link(pr: PullRequest, path: str, span: tuple[int, int] | None = None) 
     finding. Microsoft documents no parameter of that page: these are the ones its own copied links carry, measured
     in public pull requests from 2023 to 2026, the range ending where the next line starts, as `line_link`'s does."""
     link = f"{pr.web}?_a=files&path={_path(path)}"
-    if span is None:
-        return link
-    first, last = span
-    return f"{link}&line={first}&lineEnd={last + 1}&lineStartColumn=1&lineEndColumn=1&type=2&lineStyle=plain"
+    return link if span is None else f"{link}&{_lines(*span)}&type=2&lineStyle=plain"
+
+
+def _lines(first: int, last: int) -> str:
+    """Lines `first` to `last` chosen whole, as the pages' own copied links choose them: the range ends where the next
+    line starts."""
+    return f"line={first}&lineEnd={last + 1}&lineStartColumn=1&lineEndColumn=1"
 
 
 def thread_link(pr: PullRequest, thread: int) -> str:

@@ -10,6 +10,7 @@ and `simplify`.
 
 from __future__ import annotations
 
+import itertools
 import json
 import os
 import re
@@ -25,7 +26,7 @@ from typing import NamedTuple
 
 from ..core.evidence import Change, unreleased
 from ..core.rules import Diagnostic, is_python_text
-from ..core.text import IPYTHON_OPENERS, lines_of, notebook, set_aside, squash
+from ..core.text import CODE_MAX_CHARS, IPYTHON_OPENERS, lines_of, notebook, set_aside, squash
 from .diff import base_line
 from .git import on_path, started
 
@@ -35,13 +36,15 @@ RUFF_TIMEOUT_S = 60
 RUFF_FINDINGS_MAX = 500_000
 #: The most characters of ruff's own reason for a code a finding gives, cut between its sentences: with the page's
 #: address after it, it fits a finding's reason. Asked by the owner: a reason that was a link alone said nothing.
-REASON_CHARS = 600
+RUFF_REASON_MAX_CHARS = 600
 #: A code block of ruff's page, from its opening fence to its closing one.
 _FENCED = re.compile(r"^```.*?^```[ \t]*$", re.MULTILINE | re.DOTALL)
-#: A sentence that leads into a code block, `For example:`, left with nothing to lead into once the block is out.
-_LEAD_IN = re.compile(r"[^.!?\x00]*:\s*\x00")
-#: Where one sentence ends and the next starts.
-_SENTENCE_END = re.compile(r"(?<=[.!?])\s+")
+#: A sentence that leads into a code block, `For example:`, left with nothing to lead into once the block is out: from
+#: a sentence's start alone. Read by a simplify pass, and measured: unanchored, it scanned from every character, 73 ms
+#: of ruff's 977 pages, and 426 ms on one of 16,000 characters with no sentence's end.
+_LEAD_IN = re.compile(r"(?:^|(?<=[.!?\x00]))[^.!?\x00]*:\s*\x00")
+#: The longest run of whole sentences a reason holds.
+_SENTENCES = re.compile(rf".{{0,{RUFF_REASON_MAX_CHARS - 1}}}[.!?](?=\s|$)", re.DOTALL)
 
 
 #: The most characters one command line that runs ruff holds, its program's path among them: Windows holds a command
@@ -435,14 +438,12 @@ def _corrected(fix: Mapping, rows: Rows, first: int, last: int) -> str | None:
     guess. None where an edit reaches past those rows, where a lone CR makes ruff's rows and git's lines differ there,
     where the edits leave no line, or where a fix holds none: a removal says what to do in its words alone. Its columns
     are characters, from 1, as Python counts them; an edit's end is past its last character."""
-    edits = fix.get("edits") if isinstance(fix, Mapping) else None
+    edits = fix.get("edits")
     if not edits or not 0 < first <= last <= len(rows.at) or rows.at[first - 1 : last] != list(range(first, last + 1)):
         return None
     lines = rows.lines[first - 1 : last]
     text = "".join(f"{line}\n" for line in lines)
-    starts = [0]
-    for line in lines:
-        starts.append(starts[-1] + len(line) + 1)
+    starts = [0, *itertools.accumulate(len(line) + 1 for line in lines)]
 
     def at(where: Mapping) -> int:
         row, column = where["row"], where["column"]
@@ -459,25 +460,22 @@ def _corrected(fix: Mapping, rows: Rows, first: int, last: int) -> str | None:
     for start, end, content in spans:
         text = text[:start] + content + text[end:]
     fixed = text.removesuffix("\n")
-    return fixed if fixed.strip() and fixed != "\n".join(lines) else None
+    # Whole or none: read by a simplify pass, a fix past a finding's code cap was shown cut, as the tool's own fix.
+    return fixed if fixed.strip() and fixed != "\n".join(lines) and len(fixed) <= CODE_MAX_CHARS else None
 
 
 def reason_of(page: str) -> str:
     """The "Why is this bad?" part of one of ruff's pages as plain sentences: its lines joined, its code blocks and the
-    sentence that leads into each left out, cut between sentences at `REASON_CHARS`; "" where the page holds none."""
+    sentence that leads into each left out, cut between sentences at `RUFF_REASON_MAX_CHARS`; "" where the page holds
+    none."""
     _, found, rest = page.partition("## Why is this bad?")
     if not found:
         return ""
-    part = _LEAD_IN.sub(" ", _FENCED.sub("\x00", rest.split("\n## ", 1)[0]))
-    text = " ".join(part.replace("\x00", " ").split())
-    if len(text) <= REASON_CHARS:
+    text = squash(_LEAD_IN.sub(" ", _FENCED.sub("\x00", rest.split("\n## ", 1)[0])).replace("\x00", " "))
+    if len(text) <= RUFF_REASON_MAX_CHARS:
         return text
-    kept = ""
-    for sentence in _SENTENCE_END.split(text):
-        if len(kept) + len(sentence) + 1 > REASON_CHARS:
-            break
-        kept = f"{kept} {sentence}".strip()
-    return kept or text[:REASON_CHARS].rsplit(" ", 1)[0]
+    whole = _SENTENCES.match(text)
+    return whole.group() if whole else text[:RUFF_REASON_MAX_CHARS].rsplit(" ", 1)[0]
 
 
 #: Each ruff's reasons by code, by its path, kept once read: `explanations`' own.

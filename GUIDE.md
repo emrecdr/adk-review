@@ -488,7 +488,7 @@ strings are as safe as the text report's, and plain text: a reader that renders 
 | A finding's change, as a model wrote it | 1,200 characters | `core/text.py`, `SUGGESTION_MAX_CHARS` |
 | A finding's reason, as a model wrote it | 800 characters | `core/text.py`, `WHY_MAX_CHARS` |
 | A finding's corrected code, as a model wrote it | 1,200 characters | `core/text.py`, `CODE_MAX_CHARS` |
-| Ruff's own reason a ruff finding gives, from ruff's page for its code, cut between its sentences | 600 characters | `collect/ruff.py`, `REASON_CHARS` |
+| Ruff's own reason a ruff finding gives, from ruff's page for its code, cut between its sentences | 600 characters | `collect/ruff.py`, `RUFF_REASON_MAX_CHARS` |
 
 A file past a guideline's cap is named under "not read", and the review ends in exit 3: a hole, never "nothing
 found". `--path` narrows a review to fit. A file past all the diffs the guidelines read names the `--path` of the

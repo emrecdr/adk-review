@@ -1475,7 +1475,7 @@ class TestTheLintRule:
         assert ruff.reason_of(page) == "It breaks one case. It hides a second. A third reason."
         assert ruff.reason_of("## What it does\nChecks for a thing.\n") == ""
         long = "## Why is this bad?\n" + "A sentence of some words here. " * 40
-        assert len(ruff.reason_of(long)) <= ruff.REASON_CHARS and ruff.reason_of(long).endswith(".")
+        assert len(ruff.reason_of(long)) <= ruff.RUFF_REASON_MAX_CHARS and ruff.reason_of(long).endswith(".")
 
     def test_a_ruff_that_fails_did_not_look_and_says_so(self, demo_repo: Path) -> None:
         """Measured before: a ruff that could not run exited 2 with nothing on stdout, and the rule read the empty
