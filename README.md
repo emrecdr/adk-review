@@ -1278,7 +1278,8 @@ by itself; a review whose profile names a guideline does.
   command: an error nothing else names is one sentence and exit 3, never Python's own exit 1, which would read as a
   finding at the bar.
 - **The report cannot be forged by the branch.** Every string the branch or a model wrote is made safe before it is
-  printed: one line, credentials hidden, control characters and every character a reader cannot see printed as a space,
+  printed: one line, or for a suggested change's code a fenced block, the words after it opening no Markdown block,
+  credentials hidden, control characters and every character a reader cannot see printed as a space,
   a CI runner's command opener (`##[`, `##vso[`, and `::` opening a line) and an HTML comment's broken, and outside a
   code span no HTML tag, markdown image or link can open, so a model's `![x](https://…?q=…)` is never fetched where a
   summary renders the report, as CamoLeak's was through Copilot's own chat, nor can a reference a pull request's page

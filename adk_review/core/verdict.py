@@ -15,10 +15,9 @@ from bisect import bisect_left, bisect_right
 from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from functools import lru_cache
-from itertools import islice
 from typing import NamedTuple
 
-from .blast import parse
+from .blast import parse, parse_or_stop
 from .evidence import Entry
 from .findings import RANK, Checked, Finding, Review, at_or_above
 from .profiles import guideline_id
@@ -273,12 +272,21 @@ class Part(NamedTuple):
 
 
 #: The places in a model's change where Python is looked for, each a line's start or just after a `: `: past them, its
-#: words are shown as they are. Measured: 600 one-word lines took 0.4 s, each place parsed to the end.
-CODE_STARTS_MAX = 40
-#: A fence that opens a block: three or more backticks or tildes, alone on their line but for the language they name.
-_FENCE_OPENS = re.compile(r"\s*(`{3,}|~{3,})\s*([\w+#.-]*)\s*")
-#: The languages a fence names that are Python, or none.
-_PYTHON = frozenset({"", "py", "python", "python3"})
+#: words are shown as they are. Measured: 600 one-word lines took 0.4 s, each place parsed to the end, and 85 ms at 40
+#: places once a piece of code could be cut shorter and read again; a real change opens its code in its first lines.
+CODE_STARTS_MAX = 20
+#: A fence that opens a block: three or more backticks or tildes, alone on their line but for the language they name, in
+#: ASCII. Read by review: a language of letters no one sees, U+3164, reached the comment.
+_FENCE_OPENS = re.compile(r"\s*(`{3,}|~{3,})\s*([A-Za-z0-9_+#.-]*)\s*")
+#: The languages a fence names that are Python: their code alone is laid out a statement a line.
+_PYTHON = frozenset({"py", "python", "python3"})
+#: The language a fence never keeps: a pull request's page offers to apply a `suggestion` block in one click, which only
+#: the report's own code may be, where it says so (`suggestable`).
+_APPLIED = "suggestion"
+#: What words that parse as a test of names hold: names, and the signs between them, as in `thread-safe`.
+_WORDY = (ast.Name, ast.BinOp, ast.UnaryOp, ast.operator, ast.unaryop, ast.expr_context)
+#: The times a piece of code is cut shorter, where the parser stopped or at a lead-in, before it is read as words.
+_CUTS = 3
 #: A code span's backticks round code in words.
 _SPANNED = re.compile(r"(`+)(.+)\1", re.DOTALL)
 #: What makes a text Python parses code, not words that happen to parse: a call, an assignment, a comparison, an
@@ -325,6 +333,7 @@ def _split(text: str, *, python: bool) -> tuple[Part, ...]:
             at += 1
             continue
         fence, language = opened.groups()
+        language = "" if language.lower() == _APPLIED else language
         closes = re.compile(rf"\s*{re.escape(fence[0])}{{{len(fence)},}}\s*")
         end = next((n for n in range(at + 1, len(lines)) if closes.fullmatch(lines[n])), len(lines))
         body = textwrap.dedent("\n".join(lines[at + 1 : end])).strip("\n")
@@ -336,16 +345,28 @@ def _split(text: str, *, python: bool) -> tuple[Part, ...]:
 
 
 def _worded(lines: Sequence[str], *, python: bool) -> list[Part]:
-    """Lines outside any fence as their words and, where `python`, from the first point where Python finds code to
-    their end, that code: a line's start, or just after a `: ` in it, the first `CODE_STARTS_MAX` of them."""
-    starts = ((row, start) for row, line in enumerate(lines) for start in (0, *_lead_ins(line)))
-    for row, start in islice(starts, CODE_STARTS_MAX if python else 0):
-        code = _code_of("\n".join([lines[row][start:], *lines[row + 1 :]]))
-        if code is not None:
-            words = squash(" ".join([*lines[:row], lines[row][:start]]))
-            return [*([Part(False, words)] if words else []), Part(True, _laid_out(code), "python")]
+    """Lines outside any fence as their words and, where `python`, the code Python finds in them: each piece from a
+    line's start, or just after a `: ` in it, to where Python stops reading it, the first `CODE_STARTS_MAX` places
+    tried in all. Two pieces with no words between are one, as `x = 1` and an indented `y = 2` after it."""
+    parts: list[Part] = []
+    tries = iter(range(CODE_STARTS_MAX if python else 0))
+    while lines:
+        starts = ((row, start) for row, line in enumerate(lines) for start in (0, *_lead_ins(line)))
+        budgeted = (place for place, _ in zip(starts, tries, strict=False))  # the places left to try, in all
+        tried = ((row, start, _code_of([lines[row][start:], *lines[row + 1 :]])) for row, start in budgeted)
+        found = next(((row, start, code) for row, start, code in tried if code is not None), None)
+        if found is None:
+            break
+        row, start, (code, used) = found
+        words = squash(" ".join([*lines[:row], lines[row][:start]]))
+        code = _laid_out(code)
+        if words or not parts or not parts[-1].code:
+            parts += [*([Part(False, words)] if words else []), Part(True, code, "python")]
+        else:
+            parts[-1] = Part(True, f"{parts[-1].text}\n{code}", "python")
+        lines = [lines[row][start:], *lines[row + 1 :]][used:]
     words = squash(" ".join(lines))
-    return [Part(False, words)] if words else []
+    return [*parts, *([Part(False, words)] if words else [])]
 
 
 def _lead_ins(line: str) -> list[int]:
@@ -353,22 +374,62 @@ def _lead_ins(line: str) -> list[int]:
     return [found.end() for found in re.finditer(": ", line)]
 
 
-def _code_of(text: str) -> str | None:
-    """`text` as code, a full stop or a code span round it aside, where Python parses it and finds code in it; None
-    where it reads as words. A lead-in, `Example: x = 1`, parses as an annotation of a name in title case."""
-    text = textwrap.dedent(text).strip()
+def _code_of(lines: Sequence[str]) -> tuple[str, int] | None:
+    """The code `lines` open and how many of them it takes, or None where they open words. It ends where Python stops
+    reading it, at a sentence after it, or at a remark, `Note: untested.`, that parses as a lead-in. Read by review:
+    a remark was taken into the code, and a sentence after the code left it run into the words."""
+    rows = len(lines)
+    for _ in range(_CUTS):
+        read = _read(lines[:rows])
+        if isinstance(read, str):
+            return read, rows
+        if not 0 < read < rows:
+            return None
+        rows = read
+    return None
+
+
+def _read(lines: Sequence[str]) -> str | int:
+    """`lines` as code, a full stop or a code span round it aside, where Python parses them and finds code in them;
+    else how many of them to read again, before the line the parser stopped at or a lead-in, 0 for none. A lead-in,
+    `Example: x = 1`, parses as an annotation of a name in title case. The full stop goes first: `retries = 3.` is a
+    float."""
+    text = textwrap.dedent("\n".join(lines))
+    above = text[: len(text) - len(text.lstrip())].count("\n")  # the blank lines the strip takes off above
+    text = text.strip()
     stopped = text.removesuffix(".")
     spanned = _SPANNED.fullmatch(stopped)
-    for candidate in dict.fromkeys((text, stopped, spanned.group(2).strip() if spanned else "")):
-        tree = parse(candidate) if candidate else None
-        if tree is None or not tree.body:
+    inside = spanned.group(2).strip() if spanned else ""  # its lines are not the lines read: no place to stop at
+    again = None
+    for candidate in dict.fromkeys((stopped, text, inside)):
+        tree = parse_or_stop(candidate) if candidate else 0
+        if isinstance(tree, int):
+            if again is None and tree and candidate != inside:
+                again = tree - 1 + above
             continue
-        first = tree.body[0]
-        if isinstance(first, ast.AnnAssign) and isinstance(first.target, ast.Name) and first.target.id.istitle():
+        if not tree.body or _lead_in(tree.body[0]):
             continue
-        if any(isinstance(node, _CODE_NODES) or _assigned(node) for node in ast.walk(tree)):
+        if (remark := next((node for node in tree.body[1:] if _lead_in(node)), None)) is not None:
+            return remark.lineno - 1 + above
+        if any((isinstance(node, _CODE_NODES) and not _spoken(node)) or _assigned(node) for node in ast.walk(tree)):
             return candidate
-    return None
+    return again or 0
+
+
+def _lead_in(node: ast.stmt) -> bool:
+    """Whether `node` is words before code or after it, `Example:` or `Note: untested`: an annotation of a name in
+    title case. Not one in upper case: `NOTE: x = 1` parses as `TIMEOUT: int = 30` does."""
+    return isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name) and node.target.id.istitle()
+
+
+def _spoken(node: ast.AST) -> bool:
+    """Whether `node` is words that parse as a test of names, `this is intentional`, `it is not thread-safe`: `is` or
+    `in` between names alone. Code tests a value, `x is None`, or a call. Read by review."""
+    return (
+        isinstance(node, ast.Compare)
+        and all(isinstance(op, (ast.Is, ast.IsNot, ast.In, ast.NotIn)) for op in node.ops)
+        and all(isinstance(each, _WORDY) for side in (node.left, *node.comparators) for each in ast.walk(side))
+    )
 
 
 def _assigned(node: ast.AST) -> bool:

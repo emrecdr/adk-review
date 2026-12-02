@@ -1180,7 +1180,13 @@ class TestTheCodeInAChange:
         assert fix_parts(yaml)[1] == Part(True, "uses: actions/checkout@v4", "yaml"), "a fence's code as written"
         shell = "Set both:\n```bash\nx=1; y=2\n```"
         assert fix_parts(shell)[1] == Part(True, "x=1; y=2", "bash"), "laid out only where it is Python"
-        assert fix_parts("Set both:\n```\nx=1; y=2\n```")[1] == Part(True, "x=1\ny=2"), "a fence naming none"
+        assert fix_parts("Set both:\n```\nx=1; y=2\n```")[1] == Part(True, "x=1; y=2"), "a fence naming none"
+        # Read by review: a fence named `suggestion` became a block the pull request offers to apply in one click, and
+        # a language of letters no one sees reached the comment.
+        offered = fix_parts("Replace the line:\n```suggestion\nkey = 1\n```")
+        assert offered[1] == Part(True, "key = 1"), offered
+        hidden = fix_parts("Do:\n```py" + chr(0x3164) * 2 + "\nx = 1\n```")
+        assert all(part.language.isascii() for part in hidden), hidden
 
     def test_words_a_colon_opens_stay_words_where_python_reads_no_code_in_them(self) -> None:
         """The parser decides, never a guess from the look: English parses as Python almost never, and a lone name,
@@ -1216,6 +1222,28 @@ class TestTheCodeInAChange:
         assert fix_parts("Use: x = 1  # one") == [Part(False, "Use:"), Part(True, "x = 1  # one", "python")], (
             "a comment is kept: the code stays on its line as written"
         )
+
+    def test_words_that_parse_and_a_remark_after_the_code_stay_words(self) -> None:
+        """Read by review: `Note: this is intentional.` and `Retry is safer.` parsed as comparisons of names; a remark
+        after the code, `Note: untested.`, was taken into it as an annotation; a sentence after it left the code run
+        into the words; and `retries = 3.` kept its full stop, a float."""
+        from adk_review.core.verdict import Part, fix_parts
+
+        for said in ("Note: this is intentional.", "Retry is safer.", "Important: it is not thread-safe."):
+            assert fix_parts(said) == [Part(False, said)], said
+        assert fix_parts("Check: total is None") == [Part(False, "Check:"), Part(True, "total is None", "python")]
+        assert fix_parts("Set it:\nretries = 3\nNote: untested.") == [
+            Part(False, "Set it:"),
+            Part(True, "retries = 3", "python"),
+            Part(False, "Note: untested."),
+        ]
+        assert fix_parts(f"{self.WORDS}\n{self.CODE}\nThis keeps the input safe.") == [
+            Part(False, self.WORDS),
+            Part(True, self.CODE, "python"),
+            Part(False, "This keeps the input safe."),
+        ]
+        assert fix_parts("Use: retries = 3.") == [Part(False, "Use:"), Part(True, "retries = 3", "python")]
+        assert fix_parts("Example: x = 1\n    y = 2") == [Part(False, "Example:"), Part(True, "x = 1\ny = 2", "python")]
 
     def test_a_change_of_any_shape_is_read_in_milliseconds(self) -> None:
         from adk_review.core.text import SUGGESTION_MAX_CHARS

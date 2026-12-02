@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from urllib.parse import quote, unquote, urlsplit
 
 from adk_review.collect.git import OBJECT_ID
-from adk_review.core.text import fence
+from adk_review.core.text import as_words, fence
 from adk_review.core.verdict import fix_parts
 from adk_review.deliver.report import prose
 
@@ -302,7 +302,7 @@ def _suggested_fix(change: str) -> str:
         elif len(blocks) == 1:
             blocks[0] += f" {words}"
         else:
-            blocks.append(words)
+            blocks.append(as_words(words))  # read by review: a model's `## Verdict` after a block opened a heading
     return "\n\n".join(blocks) if blocks != ["Suggested fix:"] else ""
 
 

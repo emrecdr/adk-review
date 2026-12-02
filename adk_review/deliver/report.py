@@ -24,7 +24,7 @@ from ..core.paths import in_scope, no_such_path
 from ..core.profiles import guideline_id, rule_id
 from ..core.rules import is_python_text
 from ..core.secrets import holds_private_key, scrub
-from ..core.text import CUT_MARK, EVIDENCE_MAX_CHARS, REASON_MAX_CHARS, backticks, cut_at, short_ref, squash
+from ..core.text import CUT_MARK, EVIDENCE_MAX_CHARS, REASON_MAX_CHARS, as_words, backticks, cut_at, short_ref, squash
 from ..core.text import fence as make_fence
 from ..core.verdict import DELETED_QUOTED, Outcome, Sourced, at_bar, fix_parts, without_fences
 from .threads import AUTHOR_MAX_CHARS, DECIDED_STATUSES, OPEN_STATUSES, THREAD_MAX_CHARS, THREADS_SHOWN, OpenThread
@@ -1150,13 +1150,13 @@ def _change_lines(f: Finding, label: str, indent: str) -> list[str]:
     """A finding's change under `label`: its words on the label's line and each piece of code in them a fenced block
     under it, in order. Reported by the owner: an example's Python ran into its sentence, on one line."""
     lines = [f"{indent}- {label}:"]
-    for part in fix_parts(f.suggestion):
+    for part in fix_parts(scrub(f.suggestion)[0]):  # the scrub reads a line whole: before the words are one line
         if part.code:
-            lines += _fenced(scrub(part.text)[0], f"{indent}  ", part.language)
+            lines += _fenced(part.text, f"{indent}  ", part.language)
         elif len(lines) == 1:
             lines[0] += f" {prose(part.text)}"
         else:
-            lines.append(f"{indent}  {prose(part.text)}")
+            lines.append(f"{indent}  {as_words(prose(part.text))}")
     return lines
 
 
@@ -2148,7 +2148,7 @@ def safe_fix(change: str, *, python: bool = True) -> str:
     Python run into its words is found where `python`: in a model's own text, never in a report's, whose words are one
     line already. Reported by the owner: the front end showed an example's Python on one line, in its sentence."""
     lines = []
-    for part in fix_parts(change, python=python):
+    for part in fix_parts(scrub(change)[0], python=python):  # the scrub reads a line whole: before the words are one
         if not part.code:
             lines.append(safe_line(part.text))
         elif code := safe_code(part.text):

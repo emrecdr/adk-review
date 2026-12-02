@@ -99,7 +99,9 @@ def _finding(found: Mapping, fail_on: str, judged: str | None = None) -> Element
             f"{severity}, {bar} the --fail-on bar, {fail_on}: {title}",
             f"Where: {_where(found)}",
             f"Quote: {found.get('evidence') or ''}",
-            f"Change: {found.get('suggestion') or ''}",
+            # The change's code is fenced over several lines, each indented under its label: read by review, a line
+            # of it, `Fingerprint: x`, read as one of the failure's own.
+            f"Change: {(found.get('suggestion') or '').replace(chr(10), chr(10) + '  ')}",
             f"Why: {found.get('why') or ''}",
             *([f"Verifier: {judged}"] if judged else []),
             f"Fingerprint: {found.get('fingerprint') or ''}",

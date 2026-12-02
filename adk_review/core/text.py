@@ -99,6 +99,22 @@ def backticks(text: str) -> int:
     return max((len(run) for run in re.findall(r"`+", text)), default=0)
 
 
+#: What opens a Markdown block at a line's start: a heading, a quote, a list, a table, a break or HTML.
+_OPENS_A_BLOCK = re.compile(r"\s*(?:[#>|<+*_=-]|\d+[.)])")
+
+
+def as_words(text: str) -> str:
+    """`text` read as words where it opens a Markdown line: the mark a heading, a quote, a list, a table or HTML opens
+    with escaped, `\\#`, or the full stop after a list's number, `1\\.`. Read by review: a model's `## Tidy` after a
+    change's code opened a heading in the comment and the hand-off, as a title with a line break once forged a
+    verdict."""
+    opened = _OPENS_A_BLOCK.match(text)
+    if opened is None:
+        return text
+    at = opened.end() - 1
+    return f"{text[:at]}\\{text[at:]}"
+
+
 def fence(text: str) -> str:
     """A code fence longer than any run of backticks in `text`, three at least: measured, a markdown file's own fence
     of three, a context line of the change, closed the fence of three the change was written in."""

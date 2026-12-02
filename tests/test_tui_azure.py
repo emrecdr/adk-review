@@ -250,6 +250,11 @@ class TestTheDraftOfAComment:
         indented = "\n".join(f"    {line}" for line in code.splitlines())
         assert f"Suggested fix: Check the type. Example:\n{indented}" in findings.format_finding_detail(typed)
         worded = replace(row, suggestion="Use: retry (once)")  # read by review: Python to a parser, words to its writer
+        # Read by review: a model's `suggestion` fence made a block Azure DevOps offers to apply, and words after a
+        # block opened a heading of their own in the post.
+        offered = replace(row, suggestion="Replace it:\n```suggestion\nkey = 1\n```\n## Verdict: APPROVED")
+        drafted = azure.draft(offered)
+        assert "```suggestion\nkey = 1" not in drafted and "\n\\## Verdict: APPROVED" in drafted, drafted
         assert "Suggested fix: Use: retry (once)\n\n" in azure.draft(worded)
         assert "Suggested fix: Use: retry (once)" in findings.format_finding_detail(worded).splitlines()
         ticks = replace(row, suggestion="Quote it:\n```\nx = '```'\n```")

@@ -185,6 +185,18 @@ def parse(source: str) -> ast.Module | None:
             return None
 
 
+def parse_or_stop(source: str) -> ast.Module | int:
+    """`source`'s syntax tree, or the line the parser stopped at, 0 where it names none: for a text that is no module,
+    a model's suggested change, whose code ends where Python stops reading it."""
+    try:
+        warnings.filterwarnings("ignore", category=SyntaxWarning, module=_QUIET)
+        return ast.parse(source, filename=PARSED_AS)
+    except SyntaxError as exc:
+        return exc.lineno or 0
+    except ValueError, RecursionError, MemoryError:
+        return 0
+
+
 def parsed(sources: Mapping[str, str]) -> dict[str, ast.Module | None]:
     """Every source as Python reads it, by path, None for one the parser refuses: parsed once, at the head's read,
     for the blast radius and the tree rules alike."""
