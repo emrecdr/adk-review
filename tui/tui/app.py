@@ -382,7 +382,6 @@ class AdkReviewTuiApp(App[int]):
         Binding("o", "open_lines", "Open Lines"),
         Binding("p", "open_pull_request", "Open in PR"),
         Binding("c", "comment", "Comment"),
-        # The line between the findings and a finding's detail, moved without a mouse: the classic console has none.
         Binding("1", "toggle_step(1)", "Step 1", show=False),
         Binding("2", "toggle_step(2)", "Step 2", show=False),
         Binding("3", "toggle_step(3)", "Step 3", show=False),
@@ -398,7 +397,7 @@ class AdkReviewTuiApp(App[int]):
 
     #: What a key starts that never runs behind a dialog: a review, a dry run, the sections folded, a tab copied. Not
     #: Stop, which must always reach a running review.
-    #: What acts on the finding chosen or the room its tab gives, so only where the Findings tab shows them.
+    #: What acts on the finding chosen, so only where the Findings tab shows it.
     ON_THE_FINDINGS_TAB = frozenset({"open_lines", "open_pull_request", "comment"})
     BEHIND_NO_DIALOG = ON_THE_FINDINGS_TAB | {
         "run_review",

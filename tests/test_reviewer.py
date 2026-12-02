@@ -1452,9 +1452,9 @@ class TestWhatTheLanesRead:
     ) -> None:
         """Asked by the owner: each blocker and major is handled in more detail, and every finding of every guideline
         says what is wrong, what causes it and what it can lead to, in words a reader new to the code understands. The
-        schema holds a reason for every finding and the corrected code for a serious one; each guideline is told so,
-        and to name the problem in the code's own terms, never in its dimension's words unexplained: read by the owner,
-        `altitude` wrote "a patch above the cause", which told them nothing."""
+        schema holds a reason for every finding and the corrected code for any a few lines fix; each guideline is told
+        so, and to name the problem in the code's own terms, never in its dimension's words unexplained: read by the
+        owner, `altitude` wrote "a patch above the cause", which told them nothing."""
         load_agent(monkeypatch)
         from adk_review.core.findings import Review
         from adk_review.judge.agents import build_guideline

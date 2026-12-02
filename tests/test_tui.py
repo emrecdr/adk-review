@@ -6211,6 +6211,33 @@ class TestTheDividerBetweenTheFindingsAndTheDetail:
         assert chosen == 29, chosen
         assert top <= chosen < top + shown, (top, shown, chosen)
 
+    @pytest.mark.asyncio
+    async def test_a_click_on_the_divider_leaves_the_list_where_it_was_scrolled(self, tmp_path: Path) -> None:
+        """Read by the review of the drag's scroll: a click that moved nothing scrolled the list back to the chosen
+        finding, which the person had scrolled away from."""
+        pytest.importorskip("textual")
+        from textual.widgets import DataTable
+
+        app = _payments_screen(tmp_path)
+        async with app.run_test(size=(140, 45)) as pilot:
+            await _wait_for_branches(app, pilot)
+            await _show_findings(app, pilot, _many_findings_report(tmp_path))
+            await _panels_minimized(pilot)
+            table = app.query_one("#findings-table", DataTable)
+            table.move_cursor(row=29)
+            await pilot.mouse_down("#findings-divider")
+            await pilot.mouse_up("#findings-divider", offset=(5, 2))  # a drag down: the shares are set
+            for _ in range(5):
+                await pilot.pause()
+            table.scroll_to(y=0, animate=False)
+            await pilot.pause()
+            await pilot.mouse_down("#findings-divider")
+            await pilot.mouse_up("#findings-divider")
+            for _ in range(5):
+                await pilot.pause()
+            top = round(table.scroll_y)
+        assert top == 0, top
+
 
 class TestWhatTheCodeReviewOfTheAuditFound:
     """Read by the code review of the audit's branch, each reproduced by a test that failed first."""

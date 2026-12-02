@@ -4,6 +4,7 @@ by the owner: a long detail needed more room to read, a long list more to scan."
 from __future__ import annotations
 
 from textual import events
+from textual.css.scalar import Scalar
 from textual.widget import Widget
 from textual.widgets import DataTable
 
@@ -22,7 +23,8 @@ class Divider(Widget):
     def __init__(self, above: str, below: str, *, id: str) -> None:
         super().__init__(id=id)
         self._above, self._below = above, below
-        self._grab: tuple[float, int] | None = None  # where a drag started: the mouse's row, the list's rows
+        # Where a drag started: the mouse's row, the list's rows and its share.
+        self._grab: tuple[float, int, Scalar | None] | None = None
 
     def render(self) -> str:
         return ""  # a line alone, no words on it
@@ -36,7 +38,10 @@ class Divider(Widget):
         if room < LIST_ROWS_MIN + DETAIL_ROWS_MIN:
             return
         rows = min(max(rows, LIST_ROWS_MIN), room - DETAIL_ROWS_MIN)
+        before = table.styles.height
         table.styles.height = f"{rows}fr"
+        if table.styles.height == before:  # nothing moved: the list stays where the person scrolled it
+            return
         below.styles.height = f"{room - rows}fr"
         if table.row_count:
             table.call_after_refresh(table.move_cursor, row=table.cursor_row)
@@ -46,7 +51,8 @@ class Divider(Widget):
 
     def on_mouse_down(self, event: events.MouseDown) -> None:
         if event.button == 1:
-            self._grab = (event.screen_y, self._table().outer_size.height)
+            table = self._table()
+            self._grab = (event.screen_y, table.outer_size.height, table.styles.height)
             self.capture_mouse()
             event.stop()
 
@@ -56,7 +62,7 @@ class Divider(Widget):
         if not event.button:
             self._end()
             return
-        started, rows = self._grab
+        started, rows, _ = self._grab
         self.set_rows(rows + round(event.screen_y - started))
 
     def on_mouse_up(self) -> None:
@@ -67,7 +73,9 @@ class Divider(Widget):
         self._grab = None
 
     def _end(self) -> None:
-        self._grab = None
+        grab, self._grab = self._grab, None
         self.release_mouse()
-        if (table := self._table()).row_count:  # the last height is laid out by now: a fast drag scrolled for the old
+        table = self._table()
+        # A drag that moved the line: the last height is laid out by now, and a fast drag scrolled for an old one.
+        if grab and table.styles.height != grab[2] and table.row_count:
             table.call_after_refresh(table.move_cursor, row=table.cursor_row)
