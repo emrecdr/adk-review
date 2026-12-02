@@ -28,6 +28,8 @@ class Entry(TypedDict):
     old: NotRequired[str]  # a renamed or copied file's former path, under R and C alone
     #: A Python file's text before the change, "" for one the change added, None where the collector read none
     before: NotRequired[str | None]
+    #: For a uv lockfile, each package index the pyproject.toml or uv.toml beside it declared over TLS before the change
+    indexes: NotRequired[tuple[str, ...]]
     diff: str | None  # its whole diff as git printed it, for the rules; None once the checks node let it go
     added: list[tuple[int, str]] | None  # each line the change added, numbered in the new file; None once let go
     added_at: frozenset[int]  # the added lines' numbers, kept for the report after `added` is let go

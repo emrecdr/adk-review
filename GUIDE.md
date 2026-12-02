@@ -240,30 +240,32 @@ default profile: name it with `--check rule.types`, or run `rules-only` or `full
 whole: a section or a setting it does not know, one missing, one of the wrong kind, a profile that names an unknown
 check or turns none on, or no `default` profile is exit 2. It is the one config: nothing of the policy is read from the
 repository under review, and `--dry-run` names the file read. Another policy is a change to this file, or a flag for one
-run. A glob there or in a flag reads much as `.gitignore` reads one, a backslash as a slash, as Windows writes a path:
-a name with no wildcard, `external` or `libs/foo`, names that folder too, and a folder, vendor/ say, is read from the
-top, where `.gitignore` reads either at any depth; `**/vendor/**` names one anywhere. A ./ or / before a glob is
-dropped. An installed command reads the copy it was installed with: installed from your own checkout with `uv tool install
+run. A glob there or in a flag reads much as `.gitignore` reads one, a backslash as a slash, as Windows writes a path: a
+name with no wildcard, `external` or `libs/foo`, names that folder too, and a folder, vendor/ say, is read from the top,
+where `.gitignore` reads either at any depth; `**/vendor/**` names one anywhere. A ./ or / before a glob is dropped. An
+installed command reads the copy it was installed with: installed from your own checkout with `uv tool install
 --editable <checkout>`, a change there applies at once, as to `uv run`; otherwise reinstall after one. A pre-commit hook
 reads the config of the commit it pins, so a policy of your own is a commit of your own fork, pinned instead. The
 shipped `skip` names images and fonts, in either case, which no rule or model reads, so a branch adding a logo is not a
 hole, lockfiles, which the rules read whole and no guideline judges, and protoc's generated modules (`*_pb2.py`,
 `*_pb2.pyi`, `*_pb2_grpc.py`, `*_pb2_grpc.pyi`), which say not to edit them, and the code graph a tool keeps in a
-`.codegraph` folder and the caches mypy, pytest, ruff, Hypothesis, tox, nox and Jupyter keep, at any depth; a
-dot-folder a tool, an agent or CI obeys is still read. `rule.lockfile-sources` reads where npm's,
-Yarn's, pnpm's, bun's, uv's, Poetry's, PDM's, Pipenv's, Cargo's, Bundler's, Dart's, Mix's and CocoaPods' lockfiles fetch
-from, and names a source outside the package manager's public registry, in any spelling a URL's parser reads:
-`HTTPS://`, `https:/` and `https:\\` are sources as `https://` is. A line that writes a string as no package manager
-does, with an escape, `\u0068ttps`, or over several lines, is named too, for what it may hide. A registry of your own,
-a company's Nexus say, is yours to name in `REVIEW_REGISTRIES`, below, never in a file of the reviewer: a lockfile
-that fetches from it then raises no finding, where another port, plain HTTP and any other host still do. A company
-that serves its packages from several hosts of one domain names the domain once, as `*.example.com`. Known limit:
-an address a YAML lockfile writes over several lines of one string is not read. The other lockfiles the list names
-are read by the credential rules alone: `go.sum`, `gradle.lockfile` and NuGet's
-`packages.lock.json` name no source, Swift's `Package.resolved`, Nix's `flake.lock` and Composer's `composer.lock` name
-a URL for every package, and Deno's `deno.lock` imports from URLs by design. A keystore can carry a credential, and
-`scan` names it, so it stays a hole until the list names it too; an archive or a document is no file `scan` names, and
-is ignored. A text file a glob names is still read by the rules, as any file the review reads is.
+`.codegraph` folder and the caches mypy, pytest, ruff, Hypothesis, tox, nox and Jupyter keep, at any depth; a dot-folder
+a tool, an agent or CI obeys is still read. `rule.lockfile-sources` reads where npm's, Yarn's, pnpm's, bun's, uv's,
+Poetry's, PDM's, Pipenv's, Cargo's, Bundler's, Dart's, Mix's and CocoaPods' lockfiles fetch from, and names a source
+outside the package manager's public registry, in any spelling a URL's parser reads: `HTTPS://`, `https:/` and
+`https:\\` are sources as `https://` is. A line that writes a string as no package manager does, with an escape,
+`\u0068ttps`, or over several lines, is named too, for what it may hide. A registry of your own, a company's Nexus say,
+is yours to name in `REVIEW_REGISTRIES`, below, never in a file of the reviewer: a lockfile that fetches from it then
+raises no finding, where another port, plain HTTP and any other host still do. A uv index your pyproject.toml's
+`[tool.uv]` or uv.toml beside the lock declared over TLS before the change is known too, by its host and the first part
+of its path, the organization on a shared host such as Azure Artifacts'; one the change declares itself is still named.
+A company that serves its packages from several hosts of one domain names the domain once, as `*.example.com`. Known
+limit: an address a YAML lockfile writes over several lines of one string is not read. The other lockfiles the list
+names are read by the credential rules alone: `go.sum`, `gradle.lockfile` and NuGet's `packages.lock.json` name no
+source, Swift's `Package.resolved`, Nix's `flake.lock` and Composer's `composer.lock` name a URL for every package, and
+Deno's `deno.lock` imports from URLs by design. A keystore can carry a credential, and `scan` names it, so it stays a
+hole until the list names it too; an archive or a document is no file `scan` names, and is ignored. A text file a glob
+names is still read by the rules, as any file the review reads is.
 
 A review reads the change between two local branches, and of it only the files `scan` names — Python's and notebooks,
 the configs beside them (TOML, CFG, INI, YAML, JSON, `.env`, requirements, lockfiles, Dockerfiles), a credential's own

@@ -22,6 +22,7 @@ import shutil
 import string
 import subprocess
 import tempfile
+import tomllib
 import uuid
 from collections import Counter
 from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
@@ -834,6 +835,51 @@ def _blobs(resolved: dict, shas: Sequence[str]) -> list[str | None]:
     return texts
 
 
+#: The files beside a uv lockfile that declare the package indexes it fetches from.
+UV_MANIFESTS = ("pyproject.toml", "uv.toml")
+
+
+def _declared_indexes(resolved: dict, files: list[Entry]) -> None:
+    """Each changed uv lockfile given the package indexes the pyproject.toml or uv.toml beside it declared over TLS at
+    the base, for `lockfile-sources` to know: reported by the owner, every change to a lock drew a finding for the
+    company's own index, which the project declares. At the base alone, so one the change declares itself is still a
+    source a person reads; none where git cannot give the base."""
+    locks = {
+        f["path"]: str(PurePosixPath(f["path"]).parent) for f in files if PurePosixPath(f["path"]).name == "uv.lock"
+    }
+    if not locks:
+        return
+    beside = {
+        folder: [name if folder == "." else f"{folder}/{name}" for name in UV_MANIFESTS] for folder in locks.values()
+    }
+    try:
+        texts = base_files(resolved, {path for paths in beside.values() for path in paths})
+    except GitError:
+        return
+    for file in files:
+        if (folder := locks.get(file["path"])) is not None:
+            file["indexes"] = tuple(
+                dict.fromkeys(url for path in beside[folder] for url in indexes_of(path, texts.get(path)))
+            )
+
+
+def indexes_of(path: str, text: str | None) -> list[str]:
+    """The package indexes a pyproject.toml's `[tool.uv]` or a uv.toml declares over TLS: each `[[index]]`'s `url`,
+    `index-url` and `extra-index-url`, as uv reads them; none for a file that does not parse."""
+    if not text:
+        return []
+    try:
+        data = tomllib.loads(text)
+    except tomllib.TOMLDecodeError:
+        return []
+    uv = (data.get("tool") or {}).get("uv") if path.endswith("pyproject.toml") else data
+    if not isinstance(uv, dict):
+        return []
+    found = [entry.get("url") for entry in uv.get("index") or () if isinstance(entry, dict)]
+    found += [uv.get("index-url"), *(uv.get("extra-index-url") or ())]
+    return [url for url in found if isinstance(url, str) and url.lower().startswith("https://")]
+
+
 def base_files(resolved: dict, paths: Collection[str]) -> dict[str, str]:
     """Each of `paths` the base holds as a file, its text as git holds it, from one listing of the base's tree and one
     `cat-file --batch`: a link, whose text is the path it names, a binary file, a submodule and a path the base lacks
@@ -1311,6 +1357,7 @@ def gather(
     for file in files:
         if file["status"] != "A":  # one the change added held nothing, as its entry says
             file["before"] = (base_texts or {}).get(file.get("old", file["path"]))
+    _declared_indexes(resolved, files)
     # The head read whole, every Python file parsed, only for what reads it: a tree rule that needs it for this change,
     # which it tells from the changed files' texts, read first, or the radius a guideline is shown, which measures
     # changed Python files alone. The changed files' own texts are read either way, for the file rules.

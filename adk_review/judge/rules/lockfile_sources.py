@@ -77,8 +77,8 @@ class LockfileSources(FileRule):
     security = True  # a verifier may dispute its finding, never drop it
     title = "a lockfile fetches a package from outside its public registry"
     fix = (
-        "Confirm the source before an install fetches it. Name a registry of your own in REVIEW_REGISTRIES, or use "
-        "one the team trusts, over TLS."
+        "Confirm the source before an install fetches it. Declare your own index in pyproject.toml or uv.toml in an "
+        "earlier change, or name it in REVIEW_REGISTRIES. Use an index the team trusts, over TLS."
     )
     bad = (
         ("uv.lock", 'source = { registry = "https://pypi.evil.example/simple" }\n'),
@@ -139,7 +139,11 @@ class LockfileSources(FileRule):
             if _in_pieces(line):  # by no origin: once a file, on the first such line
                 found.setdefault("", (number, f"{file.path} {WRITTEN_IN_PIECES}"))
             for source in _sources(line):
-                if any(_within(source, start) for start in registry) or _of_the_operators(source, self.own_registries):
+                if (
+                    any(_within(source, start) for start in registry)
+                    or _of_the_operators(source, self.own_registries)
+                    or any(_within(source, _tenant(index)) for index in file.indexes)
+                ):
                     continue
                 origin = ORIGIN.match(source)
                 where = f"{origin[1]}://{origin[2]}" if origin else source
@@ -164,6 +168,19 @@ def _in_pieces(line: str) -> bool:
     or with a line break inside it, was installed from, and a reader of single lines sees neither. Measured over 17
     projects' lockfiles, 63,750 lines: none holds one of them, so the line is named for a person to read."""
     return any(mark in line for mark in OVER_LINES) or any(after not in ('"', "\\") for after in ESCAPE.findall(line))
+
+
+#: A declared index's scheme, host and first part of its path, a user's name before the host left out.
+_TENANT = re.compile(r"(?i)(https://)(?:[^/@\s]*@)?([^/\\?#@\s]+)(/[^/\\?#\s]+/)?")
+
+
+def _tenant(index: str) -> str:
+    """What a package index the project declared holds: its host and the first part of its path, the organization on
+    a host many share, `https://pkgs.dev.azure.com/acme/`. Read in real lockfiles: Azure Artifacts serves a feed's files
+    under the organization, by ids its index address never names. One that is no address over TLS holds nothing: a
+    start no source has."""
+    found = _TENANT.match(index)
+    return f"https://{found[2].lower()}{found[3] or '/'}" if found else "\x00"
 
 
 def _of_the_operators(source: str, own: Sequence[str]) -> bool:

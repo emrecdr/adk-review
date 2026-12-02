@@ -105,7 +105,8 @@ One `.env` at the root (copy `.env.example`). `REVIEW_PROVIDER=copilot|gemini` p
 are read too, and `REVIEW_<ID>_MODEL` gives one guideline its own model, over the `models` its file may name per arm.
 `REVIEW_REGISTRIES` names the operator's own package registries, addresses over TLS or domains, `*.example.com`, each
 domain with every host under it, a comma between two, which
-`judge/settings.py` reads, the catalog hands each rule as `own_registries` and `lockfile-sources` takes as known, the
+`judge/settings.py` reads, the catalog hands each rule as `own_registries` and `lockfile-sources` takes as known, as it
+does a uv index the pyproject.toml or uv.toml beside the lock declared before the change (`indexes`), the
 cache key reading them too: a company's host is that setting, never a line of a rule, a guide or a test, since the
 repository is public. Copilot needs a one-time `uv run adk-review-login`; Gemini needs `GOOGLE_API_KEY`, or through
 Vertex AI a project, `GOOGLE_CLOUD_PROJECT` or the one Application Default Credentials name — `require_ready` asks

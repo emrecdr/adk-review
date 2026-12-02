@@ -4676,6 +4676,47 @@ class TestTheShippedRules:
         assert named('source = { registry = "https://pypi.org/simple" }') == [], "and as one does"
         assert named(":git: https://github.com/CocoaPods/Specs.git", "ios/Podfile.lock") == [], "a key is no scheme"
 
+    def test_an_index_the_project_declared_before_the_change_is_known(self, tmp_path: Path) -> None:
+        """Reported by the owner: `[tool.uv]` index in pyproject.toml named the company's registry, and a change to
+        uv.lock that fetched from it drew a minor. An index declared over TLS before the change, in the pyproject.toml
+        or uv.toml beside the lock, is known by its host and the first part of its path: Azure Artifacts serves a
+        feed's files under the organization, by ids the index never names. One the change declares itself is still a
+        source to read, as is another organization on the same host."""
+        from adk_review.collect.git import collect_evidence
+        from adk_review.judge.checks import run_rules
+        from adk_review.judge.rules.lockfile_sources import LockfileSources
+
+        index = "https://pkgs.dev.azure.com/acme/_packaging/feed/pypi/simple/"
+        project = '[project]\nname = "app"\n'
+        declared = f'{project}\n[[tool.uv.index]]\nname = "corp"\nurl = "{index}"\ndefault = true\n'
+
+        def lock(version: str, org: str = "acme") -> str:
+            files = f"https://pkgs.dev.azure.com/{org}/0f1e/_packaging/9a8b/pypi/download/corp-lib/{version}"
+            return (
+                f'version = 1\n\n[[package]]\nname = "corp-lib"\nversion = "{version}"\n'
+                f'source = {{ registry = "{index}" }}\nsdist = {{ url = "{files}/corp_lib-{version}.tar.gz" }}\n'
+            )
+
+        def named(before: dict[str, str], after: dict[str, str]) -> list[str]:
+            (folder := tmp_path / str(len(list(tmp_path.iterdir())))).mkdir()
+            evidence = collect_evidence(str(branched(folder, before, after)), "main", "change")
+            return [f.title for f in run_rules(evidence, [LockfileSources()])[rule_id("lockfile-sources")].findings]
+
+        assert named({"pyproject.toml": declared, "uv.lock": lock("1.0")}, {"uv.lock": lock("1.1")}) == []
+        uv_toml = {"uv.toml": f'[[index]]\nurl = "{index}"\n', "pyproject.toml": project, "uv.lock": lock("1.0")}
+        assert named(uv_toml, {"uv.lock": lock("1.1")}) == [], "uv.toml's own index"
+        nested = {"api/pyproject.toml": declared, "api/uv.lock": lock("1.0")}
+        assert named(nested, {"api/uv.lock": lock("1.1")}) == [], "the manifest beside the lock, in its folder"
+        itself = named(
+            {"pyproject.toml": project, "uv.lock": "version = 1\n"},
+            {"pyproject.toml": declared, "uv.lock": lock("1.1")},
+        )
+        assert len(itself) == 1 and "https://pkgs.dev.azure.com" in itself[0], "declared by the change itself"
+        other = named({"pyproject.toml": declared, "uv.lock": lock("1.0")}, {"uv.lock": lock("1.1", org="evil")})
+        assert len(other) == 1 and "https://pkgs.dev.azure.com" in other[0], "another organization on the same host"
+        plain = declared.replace("https://", "http://")
+        assert len(named({"pyproject.toml": plain, "uv.lock": lock("1.0")}, {"uv.lock": lock("1.1")})) == 1, "no TLS"
+
     def test_a_lockfile_source_is_named_by_the_host_a_url_parser_fetches_from(self) -> None:
         """Read by an audit, and reproduced: `https://evil.example?@pypi.corp.example.com/simple` read as the company's
         host, past a `?` or a `#`, where every URL parser fetches from `evil.example`: with the company's domain set it
