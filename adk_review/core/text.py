@@ -100,8 +100,9 @@ def backticks(text: str) -> int:
 
 
 #: What opens a Markdown block at a line's start: a heading, a quote, a list, a table, a break, HTML, a fence or a
-#: link's definition, `[x]: url`.
-_OPENS_A_BLOCK = re.compile(r"\s*(?:[#>|<+*_=`~\[-]|\d+[.)])")
+#: link's definition, `[x]: url`. A code span or emphasis opens none, `` `x` `` or `*x*`: read by review, escaped, it
+#: showed its marks.
+_OPENS_A_BLOCK = re.compile(r"\s*(?:[#>|<+=\[-]|\d+[.)]|`(?=``)|~(?=~~)|[*_](?=\s|$)|\*(?=\*\*)|_(?=__))")
 
 
 def as_words(text: str) -> str:

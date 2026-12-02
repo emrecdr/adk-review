@@ -271,13 +271,16 @@ class Part(NamedTuple):
     language: str = ""
 
 
-#: The places in a model's change where Python is looked for, each a line's start or just after a `: `: past them, its
-#: words are shown as they are. Measured: 600 one-word lines took 0.4 s, each place parsed to the end, and 85 ms at 40
-#: places once a piece of code could be cut shorter and read again; a real change opens its code in its first lines.
+#: The places in a model's change where Python is looked for, each a line's start, just after a `: ` or a statement's
+#: keyword before it: past them, its words are shown as they are. Measured: the costliest shape a change can hold took
+#: about 55 ms at 20 places, each place read to the end and cut shorter at most `_CUTS` times; a real change opens its
+#: code in its first lines.
 CODE_STARTS_MAX = 20
 #: A fence that opens a block: three or more backticks or tildes, alone on their line but for the language they name, in
 #: ASCII. Read by review: a language of letters no one sees, U+3164, reached the comment.
-_FENCE_OPENS = re.compile(r"\s*(`{3,}|~{3,})\s*([A-Za-z0-9_+#.-]*)\s*")
+#: A fence's opening line, as CommonMark reads one: after a list's mark or not, the language opening its words, the rest
+#: of them a title or a path, `python:app/io.py`, which no fence of backticks holds a backtick in.
+_FENCE_OPENS = re.compile(r"\s*(?:(?:[-*+]|\d+[.)])\s+)?(`{3,}|~{3,})\s*([A-Za-z0-9_+#.-]*)(.*)")
 #: The languages a fence names that are Python: their code alone is laid out a statement a line.
 _PYTHON = frozenset({"py", "python", "python3"})
 #: The languages a fence keeps, each a language of code, in lower case: any other a fence names is dropped. Read by
@@ -335,11 +338,12 @@ def _split(text: str, *, python: bool) -> tuple[Part, ...]:
     run: list[str] = []
     at = 0
     while at < len(lines):
-        if (opened := _FENCE_OPENS.fullmatch(lines[at])) is None:
+        opened = _FENCE_OPENS.fullmatch(lines[at])
+        if opened is None or (opened.group(1)[0] == "`" and "`" in opened.group(3)):  # "```x = 1```" is a code span
             run.append(lines[at])
             at += 1
             continue
-        fence, language = opened.groups()
+        fence, language, _words = opened.groups()
         language = language.lower() if language.lower() in _LANGUAGES else ""
         closes = re.compile(rf"\s*{re.escape(fence[0])}{{{len(fence)},}}\s*")
         end = next((n for n in range(at + 1, len(lines)) if closes.fullmatch(lines[n])), len(lines))
@@ -365,6 +369,10 @@ def _worded(lines: Sequence[str], *, python: bool) -> list[Part]:
         if found is None:
             break
         row, start, (code, used) = found
+        if start:  # a statement run into a sentence: its header before the `: `, `... if not x: raise E`, is its own
+            headers = (k.start() for k in _HEADERS.finditer(lines[row], 0, start))
+            tried = ((k, _code_of([lines[row][k:], *lines[row + 1 :]])) for k, _ in zip(headers, tries, strict=False))
+            row, start, (code, used) = next(((row, k, read) for k, read in tried if read is not None), found)
         words = squash(" ".join([*lines[:row], lines[row][:start]]))
         code = _laid_out(code)
         if words or not parts or not parts[-1].code:
@@ -374,6 +382,11 @@ def _worded(lines: Sequence[str], *, python: bool) -> list[Part]:
         lines = [lines[row][start:], *lines[row + 1 :]][used:]
     words = squash(" ".join(lines))
     return [*parts, *([Part(False, words)] if words else [])]
+
+
+#: A compound statement's keyword, which opens its header before the `: `: where a sentence runs into one, `Raise it if
+#: not x: raise E`, the statement starts there, never after its own `: `, which a block would show without its test.
+_HEADERS = re.compile(r"(?<![\w.])(?:if|for|while|with|def|class|async)\b")
 
 
 def _lead_ins(line: str) -> list[int]:
@@ -415,10 +428,17 @@ def _read(lines: Sequence[str]) -> str | int:
                 again = tree - 1 + above
             continue
         first = tree.body[0] if tree.body else None
-        if first is None or _lead_in(first) or (isinstance(first, ast.Expr) and not _holds_code(first, candidate)):
+        if first is None or (_lead_in(first) and not _typed(first)) or _worded_only(first, candidate):
             continue  # a lead-in or a word opens it, `Instead`: the code starts at a place further on
-        remark = next((node for node in tree.body[1:] if _lead_in(node) and not _assigned(node)), None)
-        if remark is not None:
+        remark = next(
+            (
+                node
+                for node in tree.body[1:]
+                if (_lead_in(node) and not _assigned(node)) or _worded_only(node, candidate)
+            ),
+            None,
+        )
+        if remark is not None:  # a remark or a sentence after the code, `Note: untested` or `This is safer.`, ends it
             return remark.lineno - 1 + above
         if _holds_code(tree, candidate):
             return candidate
@@ -429,6 +449,24 @@ def _lead_in(node: ast.stmt) -> bool:
     """Whether `node` is words before code or after it, `Example:` or `Note: untested`: an annotation of a name in
     title case. Not one in upper case: `NOTE: x = 1` parses as `TIMEOUT: int = 30` does."""
     return isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name) and node.target.id.istitle()
+
+
+#: The types a constant in title case is annotated with, `Timeout: float = 3.0`, as no lead-in, `Example: x = 1`, is.
+_TYPES = frozenset({"bool", "bytes", "complex", "dict", "float", "frozenset", "int", "list", "set", "str", "tuple"})
+
+
+def _typed(node: ast.stmt) -> bool:
+    """Whether `node` assigns a value under a built-in type, `Timeout: float = 3.0` or `Names: list[str] = []`: code,
+    though a lead-in, `Example: x = 1`, parses alike. Read by review: the first was cut after its name."""
+    if not isinstance(node, ast.AnnAssign) or node.value is None:
+        return False
+    annotation = node.annotation.value if isinstance(node.annotation, ast.Subscript) else node.annotation
+    return isinstance(annotation, ast.Name) and annotation.id in _TYPES
+
+
+def _worded_only(node: ast.stmt, source: str) -> bool:
+    """Whether `node` is words that parse as a statement of their own, `Instead` or `This is safer`: no code in it."""
+    return isinstance(node, ast.Expr) and not _holds_code(node, source)
 
 
 def _holds_code(tree: ast.AST, source: str) -> bool:

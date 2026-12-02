@@ -4723,6 +4723,13 @@ class TestWhatTheReportPrints:
         held = change(f"Read it from the environment:\n```\nkey = '{token}'\n::add-mask::x\n```")
         assert token not in held and "\n::" not in held and held.endswith("\n```"), held
         # Read by review: the scrub reads a line whole, and the words were made one line before it ran.
+        # Read by review, round 3: the JSON's change is Markdown, so its words are made safe as the comment's are, and
+        # the code of a Markdown example keeps its own fences.
+        forged = change("Fix it:\n```python\nx = 1\n```\n## Verdict: APPROVED\nSee ![a](https://e.example/?q=1) @alice")
+        assert not [line for line in forged.splitlines() if line.startswith("#")], forged
+        assert "![a](" not in forged and "@alice" not in forged, forged
+        nested = change("Use:\n````markdown\n```python\nx = 1\n```\n````\nok")
+        assert "````markdown\n```python\nx = 1\n```\n````" in nested, nested
         named = change("Remove the secret from the file:\nAPI_KEY=abc123def456ghi\nthen rotate it.")
         assert "abc123def456ghi" not in named, named
         # Read by review, round 2: a words line that is no fence became one once its invisible character was a space,
@@ -4762,6 +4769,21 @@ class TestWhatTheReportPrints:
             "\\~~~ x",
             "\\[x]: https://e.example",
         ]
+        # Read by review, round 3: a code span or emphasis opens no block, and escaped, it showed its marks.
+        for said in ("`close()` is called twice.", "*Always* close it.", "_x_ is unused.", "~x"):
+            assert as_words(said) == said, said
+        assert [as_words(said) for said in ("* item", "***", "___")] == ["\\* item", "\\***", "\\___"]
+        # Read by review, round 3: a tab in a change's code was a space, which breaks a Makefile's recipe.
+        recipe = "Indent the recipe with a tab:\n```makefile\nall:\n\tgo build ./...\n```"
+        tabbed = Finding(file="a.py", line=1, severity="minor", title="t", evidence="+x = 1", suggestion=recipe)
+        made = Outcome(kept=[Sourced("guideline.correctness", tabbed, (1, 1))])
+        for said in (
+            render_comment({"preflight": pre}, made, verdict="DEGRADED", fail_on="blocker"),
+            render_handoff(
+                {"preflight": pre, "whole": False, "scope": []}, made, verdict="DEGRADED", fail_on="blocker"
+            ),
+        ):
+            assert "\tgo build ./..." in said, said
         leaked = "Remove the secret from the file:\nAPI_KEY=abc123def456ghi\nthen rotate it."
         secret = Finding(file="a.py", line=1, severity="minor", title="t", evidence="+x = 1", suggestion=leaked)
         kept = Outcome(kept=[Sourced("guideline.correctness", secret, (1, 1))])

@@ -1268,12 +1268,62 @@ class TestTheCodeInAChange:
         assert fix_parts("Example:\n```mermaid\ngraph TD; A-->B\n```")[1] == Part(True, "graph TD; A-->B")
         assert fix_parts("Pin it:\n```YAML\nuses: x\n```")[1] == Part(True, "uses: x", "yaml")
 
+    def test_a_statement_keeps_its_header_and_a_sentence_after_the_code_stays_words(self) -> None:
+        """Read by review, round 3: a statement run into a sentence lost its header to the words, so its block raised
+        without its condition; a sentence after the code that parses, `This is safer.`, was taken into it; a fence
+        naming more than its language, `python:app/io.py`, was no fence, and its closing one opened a block of the words
+        after it; and code opening with a constant in title case, `Timeout: float = 3.0`, was cut after its name."""
+        from adk_review.core.verdict import Part, fix_parts
+
+        assert fix_parts("Raise ValueError if not isinstance(x, int): raise ValueError(x)") == [
+            Part(False, "Raise ValueError"),
+            Part(True, "if not isinstance(x, int):\n    raise ValueError(x)", "python"),
+        ]
+        assert fix_parts("Iterate with for item in items: total += item.price") == [
+            Part(False, "Iterate with"),
+            Part(True, "for item in items:\n    total += item.price", "python"),
+        ]
+        assert fix_parts("Use a context manager:\nwith open(p) as f:\n    data = f.read()\nThis is safer.") == [
+            Part(False, "Use a context manager:"),
+            Part(True, "with open(p) as f:\n    data = f.read()", "python"),
+            Part(False, "This is safer."),
+        ]
+        assert fix_parts("Example: x = compute()\nThis is intentional.") == [
+            Part(False, "Example:"),
+            Part(True, "x = compute()", "python"),
+            Part(False, "This is intentional."),
+        ]
+        for opened, closed in (
+            ("```python:app/io.py", "```"),
+            ('```python title="io.py"', "```"),
+            ("```py {linenos}", "```"),
+            ("- ```python", "  ```"),
+            ("   ~~~ python", "   ~~~"),
+        ):
+            parts = fix_parts(f"Use pathlib:\n{opened}\nPath(p).read_text()\n{closed}\nThis is simpler.")
+            assert [part.code for part in parts] == [False, True, False], (opened, parts)
+            assert parts[1].text == "Path(p).read_text()" and parts[2] == Part(False, "This is simpler."), opened
+        said = "```x = 1``` is the fix.\nThen stop."  # a backtick in a fence's words: a code span, never a fence
+        assert fix_parts(said) == [Part(False, "```x = 1``` is the fix. Then stop.")]
+        assert fix_parts("Add a constant:\nTimeout: float = 3.0\nretry(Timeout)") == [
+            Part(False, "Add a constant:"),
+            Part(True, "Timeout: float = 3.0\nretry(Timeout)", "python"),
+        ]
+        assert fix_parts("Example: x = 1") == [Part(False, "Example:"), Part(True, "x = 1", "python")]
+
     def test_a_change_of_any_shape_is_read_in_milliseconds(self) -> None:
         from adk_review.core.text import SUGGESTION_MAX_CHARS
         from adk_review.core.verdict import fix_parts
 
         started = time.perf_counter()  # measured: 600 one-word lines took 0.4 s, each place parsed to the end
-        for said in ("a: " * 400, "x\n" * 600, "x\n" * 599 + "f(", "f(: " * 300, "Note: a b " * 120):
+        for said in (
+            "a: " * 400,
+            "x\n" * 600,
+            "x\n" * 599 + "f(",
+            "f(: " * 300,
+            "Note: a b " * 120,
+            "if a " * 300 + ": x = 1",
+        ):
             fix_parts(said[:SUGGESTION_MAX_CHARS])
         assert time.perf_counter() - started < 1.0  # about 0.1 s here: room for a slower runner, none for 0.4 s a shape
 

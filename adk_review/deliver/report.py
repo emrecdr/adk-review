@@ -100,7 +100,8 @@ def prose(text: str) -> str:
     heading above the real verdict where the job summary renders the report. Nor can a markdown image or link open:
     read by review, a model's `![x](https://…?q=…)` would be fetched unasked where the report renders, carrying out
     what the model read, as CamoLeak did through Copilot's own chat. A code span renders no tag and no link, so
-    evidence and paths in one keep their text; the JSON keeps plain text, for its reader to escape where it renders."""
+    evidence and paths in one keep their text; the JSON keeps plain text, for its reader to escape where it renders, but
+    for a change, Markdown there, its words made safe as here."""
     return _unopened(one_line(text))
 
 
@@ -1141,7 +1142,7 @@ def _fenced(text: str, indent: str, language: str = "") -> list[str]:
     """`text`, its credentials hidden and cut already, as a fenced block under an item: each line as written with its
     indentation, every character a reader cannot see a space, the fence longer than any run of backticks inside, the
     opening one naming its `language`, where one is known."""
-    lines = [_CONTROL.sub(" ", line).rstrip() for line in text.splitlines()]
+    lines = [_visible(line).rstrip() for line in text.splitlines()]
     fence = make_fence(text)
     return [f"{indent}{fence}{language}", *(f"{indent}{line}".rstrip() for line in lines), f"{indent}{fence}"]
 
@@ -2134,24 +2135,33 @@ def safe_code(code: str) -> str:
     """A model's corrected code as the JSON keeps it: its lines and their indentation as written, tabs among them, a
     fence a model wrapped it in unwrapped, a credential hidden, every other character a reader cannot see a space, and
     each line inert, as `safe_line` makes one. Empty where the model gave none."""
-    lines = (
-        "\t".join(_CONTROL.sub(" ", part) for part in line.split("\t")).rstrip()
-        for line in _unfenced(code).splitlines()
-    )
-    return "\n".join(inert(line) for line in lines).strip("\n")
+    return _inert_lines(_unfenced(code))
+
+
+def _inert_lines(code: str) -> str:
+    """`code`, its credentials hidden already, as the JSON keeps it: its lines and their indentation as written, each
+    made visible and inert."""
+    return "\n".join(inert(_visible(line).rstrip()) for line in code.splitlines()).strip("\n")
+
+
+def _visible(line: str) -> str:
+    """`line` with every character a reader cannot see a space, a tab kept: read by review, a Makefile's recipe needs
+    its tab, which the comment and the hand-off showed as a space."""
+    return "\t".join(_CONTROL.sub(" ", part) for part in line.split("\t"))
 
 
 @functools.lru_cache(maxsize=64)  # as `safe_line`'s: a rule's fix repeats with each of its findings
 def safe_fix(change: str, *, python: bool = True) -> str:
-    """A model's change as the JSON keeps it: its words one line, as `safe_line` makes one, and each piece of code in
-    it a fenced block of its lines, made safe as corrected code is, the fence longer than any run of backticks inside.
+    """A model's change as the JSON keeps it, Markdown: its words one line, made safe as the comment's are, and each
+    piece of code in it a fenced block of its lines, made safe as corrected code is, the fence longer than any run of
+    backticks inside.
     Python run into its words is found where `python`: in a model's own text, never in a report's, whose words are one
     line already. Reported by the owner: the front end showed an example's Python on one line, in its sentence."""
     lines = []
     for part in fix_parts(scrub(change)[0], python=python):  # the scrub reads a line whole: before the words are one
-        if not part.code:  # a line made safe can open a fence, an invisible character after it a space: escaped
-            lines.append(as_words(line) if (line := safe_line(part.text)).lstrip().startswith(("```", "~~~")) else line)
-        elif code := safe_code(part.text):
+        if not part.code:  # Markdown here, as the comment's words: no block, tag, image, link or mention opens
+            lines.append(as_words(prose(safe_line(part.text))))
+        elif code := _inert_lines(part.text):  # its fence taken off already: a Markdown example keeps its own
             fence = make_fence(code)
             lines += [f"{fence}{part.language}", code, fence]
     return "\n".join(lines)
