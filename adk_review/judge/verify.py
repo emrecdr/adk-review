@@ -267,6 +267,7 @@ def second_opinion(
     callers: str = "",
     callees: str = "",
     security: frozenset[str] = frozenset(),
+    unshown: frozenset[str] = frozenset(),
 ) -> None:
     """`--verify`: every finding of the change, a rule's and a guideline's, judged once more, in calls of whole files. A
     refuted one is dropped and named: a guideline's from `outcome.kept`, a rule's from `rules`, in place. A refuted
@@ -278,7 +279,9 @@ def second_opinion(
     asked too, beside the rule's in its file's call: read by review, asked of no verifier, it outlived the rule's
     finding a verifier refuted, so a false reading the rule and the guideline shared stayed. One a verifier holds
     folds into the rule's, as without `--verify`. What was already in the file (`old`) is never asked: it is never at
-    the bar.
+    the bar. Nor is a finding of a check in `unshown`, judged against what no verifier is shown, the work items: it
+    stands as its check gave it. Read by review: refuted, it was dropped; kept as disputed, it was named a security
+    finding; and a verifier unsure of what it could not see kept the review from the cache.
     """
     outcome.verified = True
     # Shown neither its quote nor its file, a verifier has nothing to judge: read by review, one told to refute what
@@ -286,7 +289,8 @@ def second_opinion(
     withheld = [item for item in rules if not item.old and item.finding.evidence.startswith(KEY_WITHHELD)]
     outcome.unverified += [(item, NOT_ASKED) for item in withheld]
     skipped = {id(item) for item in withheld}  # by identity: two checks can file the same finding
-    asked = [*(item for item in rules if not item.old and id(item) not in skipped), *outcome.kept]
+    kept = (item for item in outcome.kept if item.source not in unshown)
+    asked = [*(item for item in rules if not item.old and id(item) not in skipped), *kept]
     packed = chunks(asked, diff)
     judged = run(judge_calls(packed, callers, plugins, callees))
     refuted: set[int] = set()  # by identity: two checks can file the same finding

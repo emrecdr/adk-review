@@ -3587,7 +3587,10 @@ class TestTheRequirementsGuideline:
         monkeypatch.setattr(sys.stderr, "isatty", lambda: True)
         monkeypatch.setattr(sys, "stdin", _Terminal("n\n"))
         assert run_review(cli, demo_repo, "--profile", "full", "--work-items", str(items)) == 2
-        given = parts(capsys.readouterr().err)
+        told = capsys.readouterr().err
+        given = parts(told)
+        # Read by review: told to give each run any other flag, the rules' run given --work-items alone was exit 2.
+        assert "Give the rules' run --work-items only beside --handoff, which quotes them." in told, told
         assert planned and all("guideline.requirements" not in part for part in planned), planned
         assert given and all(f"--work-items={items}" in part for part in given), given
         assert all("--check guideline.requirements" in part for part in given), given
@@ -3646,11 +3649,13 @@ class TestTheRequirementsGuideline:
             run_review(cli, demo_repo, "--profile", "full", "--work-items", str(empty), *handoff)
             assert asked and not [i for i, _ in asked if self.ROLE in i], value
 
-    def test_a_verifier_shown_no_work_items_disputes_its_finding_but_never_drops_it(
+    def test_no_verifier_is_asked_of_its_finding_since_none_is_shown_the_work_items(
         self, cli, demo_repo: Path, tmp_path: Path, fake_provider
     ) -> None:
-        """Read by review, and reproduced: the verifier is shown the change and the finding, never the work items,
-        and its refutation dropped a finding it could not judge. As a security rule's, it is kept, disputed."""
+        """Read by review, and reproduced: the verifier is shown the change and the finding, never the work items, and
+        its refutation dropped a finding it could not judge. Read by a second review: kept as disputed, it was named a
+        security finding, and a verifier unsure of what it could not see kept the review from the cache. Its finding is
+        asked of no verifier, and stands as the guideline gave it."""
         from conftest import REFUTED
 
         fake_provider.answers_when("## The findings", REFUTED)
@@ -3659,15 +3664,43 @@ class TestTheRequirementsGuideline:
         flags = ("--check", "guideline.requirements", "--work-items", items, "--verify", "--json", str(report))
         run_review(cli, demo_repo, *flags)
         data = json.loads(report.read_text(encoding="utf-8"))
-        assert [f["check"] for f in data["disputed"]] == ["guideline.requirements"], data["disputed"]
-        assert not data["refuted"], data["refuted"]
+        assert [f["check"] for f in data["findings"]] == ["guideline.requirements"], data["findings"]
+        assert not data["disputed"] and not data["refuted"] and not data["unverified"], data
 
-    def test_a_dry_run_of_it_is_no_usage_error(self, cli, demo_repo: Path, capsys) -> None:
-        """Read by review, and reproduced: a dry run asked for the work items, then refused them, a mode taking none;
-        and then left the guideline out without a word. A mode leaves the selection as the profile makes it."""
-        assert run_review(cli, demo_repo, "--dry-run", "--check", "guideline.requirements") == 0
-        checks = next(line for line in capsys.readouterr().out.splitlines() if line.startswith("- checks"))
-        assert "guideline.requirements" in checks, checks
+    def test_a_dry_run_plans_it_as_the_review_runs_it(self, cli, demo_repo: Path, tmp_path: Path, capsys) -> None:
+        """Read by review, and reproduced: a dry run asked for the work items, then refused them, a mode taking none.
+        Read by a second review, and reproduced: the dry run then kept the guideline, which the review it planned left
+        off, and no dry run could show the review given them. A dry run takes --work-items, and plans as the review."""
+        items = str(self._items(tmp_path / "w.json"))
+
+        def planned(*flags: str) -> tuple[int, str]:
+            code = run_review(cli, demo_repo, "--dry-run", *flags)
+            said = capsys.readouterr()
+            return code, next((line for line in said.out.splitlines() if line.startswith("- checks")), said.err)
+
+        code, checks = planned("--profile", "full")
+        assert code == 0 and "guideline.requirements" not in checks, checks
+        code, checks = planned("--profile", "full", "--work-items", items)
+        assert code == 0 and "guideline.requirements" in checks, checks
+        code, said = planned("--check", "guideline.requirements")
+        assert code == 2 and "--work-items" in said, said
+        assert planned("--check", "guideline.requirements", "--work-items", items)[0] == 0
+
+    def test_explain_names_its_cap_and_the_flag_it_needs(self, cli, capsys) -> None:
+        """Read by review: --explain named neither the cap nor --work-items, so a person who ran `full` got no
+        finding of it and no word why. It names both, as every message names what to do next."""
+        assert cli.main(["--explain", "guideline.requirements"]) == 0
+        said = capsys.readouterr().out
+        assert "the model's, by finding, at most major" in said and "--work-items" in said, said
+
+    def test_a_mode_or_a_missing_hand_off_is_named_before_any_file_is_read(self, cli, capsys) -> None:
+        """Read by review, and reproduced: the threads and work items were read before the flags were held to the mode
+        and the hand-off, so a file that could not be read was named in place of the flag to drop or to give."""
+        missing = "/nonexistent/t.json"
+        assert cli.main(["--list-checks", "--threads", missing]) == 2
+        assert "--threads is a review's, and --list-checks runs no review" in capsys.readouterr().err
+        assert run_review(cli, ROOT, "--threads", missing) == 2
+        assert "Give --handoff too" in capsys.readouterr().err
 
     def test_a_profile_that_runs_nothing_without_work_items_is_refused(
         self, cli, demo_repo: Path, monkeypatch, capsys

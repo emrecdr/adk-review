@@ -3606,6 +3606,29 @@ class TestAzureDevOpsOnTheScreen:
         options._checks_and_profiles.cache_clear()
         assert len(asked) == 1, asked
 
+    def test_a_catalog_that_cannot_be_read_is_asked_once_too(self, tmp_path: Path, monkeypatch) -> None:
+        """Read by review: a catalog that raised was never kept, so while a rule file was broken each key typed
+        walked it again on the screen's own thread. The answer is kept either way, and no flag is added then: the
+        review itself names the broken file."""
+        import tui.options as options
+
+        asked: list[int] = []
+
+        def broken(*_args):
+            asked.append(1)
+            raise ValueError("a rule file that is not one whole check")
+
+        monkeypatch.setattr(options, "catalog", broken)
+        options._checks_and_profiles.cache_clear()
+        base = {"repo": str(tmp_path), "head": "feature", "base": "main", "output_dir": str(tmp_path)}
+        for end in range(1, 6):
+            argv, _ = options.build_review_argv(
+                options.ReviewSelection(**base, profile="full", checks=["guideline"[:end]], work_items="w.json")
+            )
+            assert "--work-items" not in argv, argv
+        options._checks_and_profiles.cache_clear()
+        assert len(asked) == 1, asked
+
     def test_two_pull_requests_of_one_name_and_number_keep_two_files(self, tmp_path: Path) -> None:
         """Read by review: the file was named by the repository and the number alone, and two organizations' pull
         requests of one name, or of names that differ in case or punctuation alone, wrote one file, so one's hand-off

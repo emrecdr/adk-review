@@ -34,7 +34,7 @@ uv run pytest -q tests/test_rules.py       # one file
 uv run ruff check . && uv run ruff format --check .   # lint (make lint); `make format` fixes
 uv run pyrefly check                                  # types: the package and scripts, no error (make typecheck); `make ci` = lint + typecheck + test
 
-uv run python scripts/make_demo_repo.py          # build <tmp>/adk-demo-repo: main + feature/payments with 4 planted defects + feature/orders with a defect for each check
+uv run python scripts/make_demo_repo.py          # build <tmp>/adk-demo-repo: main + feature/payments with 4 planted defects + feature/orders with a defect for each check but requirements
 uv run python scripts/make_demo_repo.py --fix    # commit the two fixes on feature/payments
 uv run adk-review [repo] [--head B] [--base main | --all | --staged] [--path DIR] [--path-exclude DIR] [--fail-on …] [--verify | --no-verify] [--max-tokens N] [--diff-cap N] [--skip GLOB] [--scan GLOB] [--third-party GLOB] [--profile NAME | --check ID] [--json FILE] [--junit FILE] [--handoff [FILE]] [--comment [FILE]] [--cache DIR] [--previous FILE] [--threads FILE] [--work-items FILE] [--progress | --quiet] [--debug-log FILE] [--trace FILE] [--record DIR] [--dry-run] [--list-checks] [--explain ID] [--try PATH…] [--version]
 uv run adk-review <demo repo> --head feature/payments --base main --profile demo   # every rule, the demo's own among them, no model call, no key
@@ -62,7 +62,8 @@ branch it does not hold, named with its remote copy and the `git fetch` for the 
 have, said to be none, a `config.toml`, profile or rule file that cannot run, nothing under `--path`, a file the run
 writes or the `--record` folder where no folder holds it or no file can be written, two flags naming one file, no choice
 made at the question asked when neither `--base` nor `--all` is given, an index holding a conflict not yet resolved
-under `--staged`, or a stop at the question a terminal is asked
+under `--staged`, a guideline that reads work items asked for by name, or a profile left with no check, where no work
+item was read, or a stop at the question a terminal is asked
 when the guidelines cannot read the change in one run, its parts planned and printed first), 3 a hole: a rule or a
 guideline failed, a rule could not look (the head's tree not listed, a file it holds not read whole, or a link whose
 file was not read or followed), a changed file no check can read whole — binary, a submodule, a Git LFS pointer — or,
@@ -140,7 +141,9 @@ where a tree
 rule's `needs_head(files)` or a guideline asks, `callers` asking only where a function that was there before changed its
 parameters, or the change removed a name a module defined or moved or removed a module, and `radius-types` wherever the
 change touched a Python file other than a test. A guideline is a class naming its role, a thinking
-budget and, optionally, its own model per arm (`core/guidelines.py`), built into an agent by `judge/agents.py`.
+budget and, optionally, its own model per arm, whether it reads the work items `--work-items` gives (`reads_work_items`)
+and the most severe a finding of it is reported (`most_severe`) (`core/guidelines.py`), built into an agent by
+`judge/agents.py`.
 `judge/catalog.py` finds every check, reads `config.toml` and resolves what runs, for the command and the chat alike. A
 rule imports one door, `judge/rule_helpers/`: the contract, passed on from `core/` (`rules.py`'s kinds, `Hit` and
 `Diagnostic`, `evidence.py`'s `Entry`, `findings.py`'s `Severity` and `RANK`), helpers named after what they read
@@ -190,7 +193,8 @@ findings and `CHUNK_CAP_CHARS` of the block a call, asked of every finding of th
 shown each of its files' parts of the block once or the whole block, the calls into what the change touched and the
 definitions it calls or overrides; a
 refuted finding dropped and named, a security rule's kept as `Outcome.disputed`, an unsure or unjudged one kept as
-`Outcome.unverified`), a JSON report a pipeline reads (`--json FILE`, schema 2, written for every decided review, under
+`Outcome.unverified`, and one judged against the work items, which no verifier is shown, asked of none), a JSON
+report a pipeline reads (`--json FILE`, schema 2, written for every decided review, under
 the text report's safety rules), the same review as JUnit XML for a pipeline's test tab (`--junit FILE`,
 `deliver/junit.py`, each kept finding a failed test, the exit code still the gate), a comment for the branch's author
 (`--comment [FILE]`, by default `comment-<repo>__<base>__<head>__<YYYYMMDD-HHMMSS>__<commit>.md` where the command

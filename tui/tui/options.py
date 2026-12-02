@@ -281,18 +281,25 @@ def _reads_work_items(sel: ReviewSelection) -> bool:
 
 
 @functools.cache
-def _checks_and_profiles() -> tuple[Catalog, dict]:
-    """The reviewer's catalog and profiles, read once: the command line the screen shows is built on each key typed,
-    and read by a simplify pass and measured, each typed prefix of a check walked the catalog again, 22 walks and 0.4 s
-    for `guideline.requirements`."""
-    return catalog(), load_config(CONFIG)["profiles"]
+def _checks_and_profiles() -> tuple[Catalog, dict] | None:
+    """The reviewer's catalog and profiles, read once a process, or None where they cannot be read, which the review
+    itself names: the command line the screen shows is built on each key typed, and read by a simplify pass and
+    measured, each typed prefix of a check walked the catalog again, 22 walks and 0.4 s for `guideline.requirements`.
+    Read by review: a failure not kept was walked again on every key. An edit of `config.toml` is read on the next
+    start of the screen."""
+    try:
+        return catalog(), load_config(CONFIG)["profiles"]
+    except ValueError:
+        return None
 
 
 def _profile_reads_work_items(profile: str, checks: tuple[str, ...]) -> bool:
     """Whether `profile`, or `checks` where named, holds such a guideline, as the reviewer resolves them. One the
     reviewer would refuse, or a catalog that cannot be read, is not this question's to answer."""
+    if (read := _checks_and_profiles()) is None:
+        return False
     try:
-        chosen = select(*_checks_and_profiles(), profile, list(checks))
+        chosen = select(*read, profile, list(checks))
     except ValueError:
         return False
     return bool(chosen.work_item_readers())

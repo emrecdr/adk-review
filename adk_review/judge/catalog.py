@@ -269,7 +269,21 @@ def _described(one: AnyRule | Guideline, runs: Mapping[str, str]) -> dict:
         "why": squash(type(one).__doc__ or ""),
     }
     if isinstance(one, Guideline):
-        return {**said, "kind": "guideline", "role": squash(one.role)}
+        # Its cap, and the flag it runs with where it reads work items: read by review, a person who ran `full` got no
+        # finding of it and no word why, and read its findings as ones a blocker could be among.
+        capped = "" if one.most_severe == "blocker" else f", at most {one.most_severe}"
+        needs = (
+            {"needs": "--work-items, naming the work items it judges the change against"}
+            if one.reads_work_items
+            else {}
+        )
+        return {
+            **said,
+            "kind": "guideline",
+            "severity": f"the model's, by finding{capped}",
+            **needs,
+            "role": squash(one.role),
+        }
     bad, good = ([files_of(example) for example in examples] for examples in (one.bad, one.good))
     return {
         **said,
@@ -301,7 +315,10 @@ class Selection(Catalog):
         given none, and chat, which is given none, run: its silence would read as a change that meets them."""
         unread = self.work_item_readers()
         kept = tuple(g for g in self.guidelines if g.check_id not in unread)
-        return replace(self, guidelines=kept, off=(*self.off, *unread))
+        # In the catalog's order, the rules and then the guidelines, each by its id: read by review, appended, it was
+        # named after every check the profile had left off.
+        off = tuple(sorted({*self.off, *unread}, key=lambda check: (check.startswith("guideline."), check)))
+        return replace(self, guidelines=kept, off=off)
 
 
 def select(found: Catalog, profiles: dict, profile: str, picked: Sequence[str] = ()) -> Selection:

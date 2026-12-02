@@ -805,6 +805,18 @@ class TestTheProfiles:
         }
         assert found.ids() == (*found.groups()["rules"], *found.groups()["guidelines"])
 
+    def test_a_guideline_left_off_for_want_of_work_items_is_named_in_the_catalogs_order(self) -> None:
+        """Read by review: left off, the requirements guideline was named after every other check left off, where
+        `off` is in the catalog's order, the rules and then the guidelines: a pipeline that sets two runs' `off` side by
+        side read a change of order as well as the check."""
+        from adk_review.judge.catalog import CONFIG, catalog, load_config, select
+
+        found = catalog()
+        profiles = {**load_config(CONFIG)["profiles"], "mixed": ["rule.lint", "guideline.requirements"]}
+        for name in ("full", "mixed"):
+            off = select(found, profiles, name, []).without_work_items().off
+            assert "guideline.requirements" in off and list(off) == [i for i in found.ids() if i in off], (name, off)
+
     def test_list_checks_names_every_check_its_kind_and_its_profiles(self, cli, capsys) -> None:
         assert cli.main(["--list-checks"]) == 0
         out = capsys.readouterr().out
@@ -817,6 +829,8 @@ class TestTheProfiles:
             "demo |" in out
         )
         assert "| `guideline.security` | guideline | the model's, by finding | default, full, code-review |" in out
+        # Read by review: the requirements guideline read as one whose blockers can come, though each is a major.
+        assert "| `guideline.requirements` | guideline | the model's, by finding, at most major | full |" in out
         assert "| `rule.no-print` | line rule | minor | rules-only, full, demo |" in out
         assert (
             "| `rule.reviewer-instructions` | file rule | major | default, default-rules, rules-only, full, "

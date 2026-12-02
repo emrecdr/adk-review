@@ -387,15 +387,14 @@ def _work_items(work: WorkItems) -> list[str]:
     if not work.items and not work.unread:
         return []
     lines = ["", "## Work items the change is for", *_paragraph(*WORK_ITEMS_SAID)]
-    for item in work.items[:WORK_ITEMS_SHOWN]:
+    shown, more, lost = _counted(work)
+    for item in shown:
         said = work_item_text(item)
         fence = "`" * max(3, backticks(said) + 1)
         lines += ["", f"- Work item {item.number}", "", f"{fence}text", said, fence]
-    if (more := len(work.items) - WORK_ITEMS_SHOWN) > 0:
-        are = "s are" if more > 1 else " is"
-        lines += ["", f"{more} more work item{are} not quoted. Read them in the pull request."]
-    if work.unread:
-        lost = f"{work.unread} linked work item{'s' if work.unread > 1 else ''} could not be read"
+    if more:
+        lines += ["", f"{more} quoted. Read them in the pull request."]
+    if lost:
         lines += ["", f"{lost}. Ask a person for {'them' if work.unread > 1 else 'it'}."]
     return lines
 
@@ -414,12 +413,19 @@ def work_item_text(item: WorkItem) -> str:
 def work_items_text(work: WorkItems) -> str:
     """The work items as a guideline is shown them, between its own marker lines: each by its number and its text,
     past `WORK_ITEMS_SHOWN` the rest counted, and those Azure DevOps could not give counted too."""
-    said = [f"Work item {item.number}\n{work_item_text(item)}" for item in work.items[:WORK_ITEMS_SHOWN]]
-    if (more := len(work.items) - WORK_ITEMS_SHOWN) > 0:
-        said.append(f"{more} more work item{'s are' if more > 1 else ' is'} not shown.")
-    if work.unread:
-        said.append(f"{work.unread} linked work item{'s' if work.unread > 1 else ''} could not be read.")
-    return "\n\n".join(said)
+    shown, more, lost = _counted(work)
+    said = [f"Work item {item.number}\n{work_item_text(item)}" for item in shown]
+    return "\n\n".join([*said, *([f"{more} shown."] if more else []), *([f"{lost}."] if lost else [])])
+
+
+def _counted(work: WorkItems) -> tuple[tuple[WorkItem, ...], str, str]:
+    """The work items shown, at most `WORK_ITEMS_SHOWN`, how many more there are, `3 more work items are not`, and how
+    many Azure DevOps could not give, each "" where there are none: one count for the guideline and the hand-off,
+    each of which ends its own sentence. Read by review: the two counted apart."""
+    more, unread = len(work.items) - WORK_ITEMS_SHOWN, work.unread
+    said = f"{more} more work item{'s are' if more > 1 else ' is'} not" if more > 0 else ""
+    lost = f"{unread} linked work item{'s' if unread > 1 else ''} could not be read" if unread else ""
+    return tuple(work.items[:WORK_ITEMS_SHOWN]), said, lost
 
 
 #: What the hand-off tells its agent of a pull request's open comments: people's words, as each finding's are a model's.
@@ -1072,7 +1078,7 @@ def render_explained(said: Mapping[str, object]) -> str:
     lines = [f"# {said['id']}", ""]
     lines.extend(
         f"- {label:<10}{said[label]}"
-        for label in ("kind", "severity", "tests", "cleanup", "profiles", "file", "title", "fix")
+        for label in ("kind", "severity", "needs", "tests", "cleanup", "profiles", "file", "title", "fix")
         if label in said
     )
     lines += ["", str(said["why"]), ""]
@@ -1404,6 +1410,12 @@ def told_in_parts(
         ]
     given = [
         "Give each run any other flag this review had, but no --path, --path-exclude, --profile or --check.",
+        # Read by review: the rules' run given --work-items with no hand-off to quote them was exit 2.
+        *(
+            ["Give the rules' run --work-items only beside --handoff, which quotes them."]
+            if any(unit[0].startswith("--work-items=") for unit in guidelines)
+            else []
+        ),
         "Give each its own --json, --comment or --handoff file.",
         "A --max-tokens ceiling holds for each run alone.",
     ]

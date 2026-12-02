@@ -816,26 +816,28 @@ def _review(argv: list[str] | None = None) -> int:
         from .judge.settings import registries  # read with the catalog, where a wrong one is a usage error
 
         found = catalog(registries())
+        # One run's `--check` list is held to what a profile is, and named in the report as the flag.
+        selected = select(found, config["profiles"], args.profile, args.check)
+        # The flags held to the mode and the hand-off before any file they name is read: read by review, and
+        # reproduced, a file that could not be read was named in place of the flag to drop or to give.
+        _mode_alone(args)
+        # Read by review: with no hand-off to quote them in, each flag did nothing. A guideline the run names may read
+        # work items, even a file of none, which it then says left the guideline off. A dry run writes no hand-off.
+        read = {"work_items"} if selected.work_item_readers() else set()
+        unread = [named for dest, named in HANDED_OFF.items() if getattr(args, dest) and dest not in read]
+        if unread and not args.handoff and not args.dry_run:
+            flag, why = unread[0]
+            raise ValueError(f"{flag} {why}. Give --handoff too, or drop {flag}")
         # As the hand-off quotes them, so the cache key reads them too, through `vars(args)`, with the file's name.
         args.threads_read = read_threads(args.threads) if args.threads else ()
         args.work_items_read = read_work_items(args.work_items) if args.work_items else NO_WORK_ITEMS
-        # One run's `--check` list is held to what a profile is, and named in the report as the flag.
-        selected = select(found, config["profiles"], args.profile, args.check)
         chosen = _given_work_items(selected, args)
         args.rules_alone = _rules_alone(found, config["profiles"], chosen)
         args.guidelines_alone = tuple(("--check", guideline.check_id) for guideline in chosen.guidelines)
         scope = scope_of(args.path)
         args.path_exclude = exclude_of(args.path_exclude)  # as git spells each, which the cache key reads too
-        _mode_alone(args)
         explanation = explained(found, config["profiles"], args.explain) if args.explain else None
         previous = read_previous(args.previous) if args.previous else (None, None, None)
-        # Read by review: with no hand-off to quote them in, each flag did nothing. A guideline the run names may read
-        # work items, even a file of none, which it then says left the guideline off.
-        read = {"work_items"} if selected.work_item_readers() else set()
-        unread = [named for dest, named in HANDED_OFF.items() if getattr(args, dest) and dest not in read]
-        if unread and not args.handoff:
-            flag, why = unread[0]
-            raise ValueError(f"{flag} {why}. Give --handoff too, or drop {flag}")
         _outputs_ready(args)
     except ValueError as exc:
         _say(str(exc))
@@ -864,13 +866,13 @@ def _added(parser: argparse.ArgumentParser, args: argparse.Namespace) -> tuple[s
 
 def _given_work_items(chosen: Selection, args: argparse.Namespace) -> Selection:
     """`chosen`, each guideline that judges the change against its work items left off where the review is given
-    none: its silence would read as a change that meets them. Read by review, and reproduced: a file of no work item,
-    which the front end writes for a pull request that links none, ran the guideline over nothing, and approved. One
-    asked for by name is a usage error then, and so is a profile left with no check, which ran nothing and approved.
-    A mode takes no work items, and plans, lists or tries the run as the profile makes it: read by review, a dry run
-    of the guideline was refused both ways, then named no check. Where progress is told, it says so: a pipeline's
-    log holds the report, whose `off` names it."""
-    mode = any(getattr(args, dest) for dest in MODES)
+    none: its silence would read as a change that meets them. Read by review, and reproduced: a file of no work
+    item, which the front end writes for a pull request that links none, ran the guideline over nothing, and
+    approved. One asked for by name is a usage error then, and so is a profile left with no check, which ran nothing
+    and approved. A dry run chooses as the review it plans: read by a second review, and reproduced, it kept a
+    guideline the review left off. Another mode takes no work items, and lists or tries the run as the profile makes
+    it. Where progress is told, it says so: a pipeline's log holds the report, whose `off` names it."""
+    mode = any(getattr(args, dest) for dest in MODES if dest != "dry_run")  # a dry run plans the review itself
     unread = list(chosen.work_item_readers())
     if mode or args.work_items_read.items or not unread:
         return chosen
@@ -894,10 +896,8 @@ def _parted(chosen: Selection, args: argparse.Namespace) -> tuple[tuple[str, ...
     work items were read, and none of the guidelines that read them where none were, as a review given none leaves
     them off. Read by an audit, and reproduced: the parts named `guideline.requirements` with no file, each one
     stopping with exit 2, and a dry run, given none, planned it into every part."""
-    reads = set(chosen.work_item_readers())
-    if args.work_items_read.items:
-        return (*args.guidelines_alone, *([(f"--work-items={args.work_items}",)] if reads else []))
-    return tuple(flag for flag in args.guidelines_alone if flag[-1] not in reads)
+    given = chosen.work_item_readers() and args.work_items_read.items  # none read: the readers are left off already
+    return (*args.guidelines_alone, *([(f"--work-items={args.work_items}",)] if given else []))
 
 
 def _rules_alone(found: Catalog, profiles: dict, chosen: Selection) -> tuple[tuple[str, str], ...]:
@@ -921,7 +921,10 @@ def _mode_alone(args: argparse.Namespace) -> None:
     stops = next((flag for dest, flag in MODES.items() if getattr(args, dest)), None)
     if stops is None:
         return
-    if given := [flag for dest, flag in REVIEW_ONLY.items() if getattr(args, dest)]:
+    # A dry run plans with the work items as the review reads them: read by review, one that took none planned a
+    # guideline the review it planned left off.
+    planned = {"work_items"} if stops == "--dry-run" else set()
+    if given := [flag for dest, flag in REVIEW_ONLY.items() if getattr(args, dest) and dest not in planned]:
         raise ValueError(f"{given[0]} is a review's, and {stops} runs no review. Drop one of them")
     if stops != "--try":
         return
@@ -1180,8 +1183,7 @@ def _judged(
         if verify:
             # Never dropped by a verifier: a security rule's finding, and one judged against work items no verifier
             # is shown, which read by review it refuted as code that looked right.
-            undroppable = frozenset(rule.check_id for rule in chosen.rules if rule.security)
-            undroppable |= set(chosen.work_item_readers())
+            security = frozenset(rule.check_id for rule in chosen.rules if rule.security)
             with _beating(say, lambda: "verifying the findings"):
                 second_opinion(
                     outcome,
@@ -1191,7 +1193,8 @@ def _judged(
                     loop.run,
                     callers=evidence.get("callers", ""),
                     callees=evidence.get("callees", ""),
-                    security=undroppable,
+                    security=security,
+                    unshown=frozenset(chosen.work_item_readers()),
                 )
     outcome.redacted, usage, seconds = accounted(app.plugins)
     fold(outcome, rules, chosen.ids(), chosen.tidies())
