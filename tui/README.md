@@ -129,10 +129,10 @@ classic console draws neither: there the Tier column tells them apart. One the l
 open still.
 
 A finding is drawn as plain text, with its reason, "Why it matters", and its corrected code where there are some: a
-reason at any severity, and the corrected code for a fix of a few lines, said whose it is. Ruff's own fix is exact. A
-model's is a draft to check before you use it. A ruff finding's reason is ruff's own, from its page for the code. A
-guideline's words are a model's, and no link in them can be clicked: the comment and the hand-off, drawn as Markdown,
-show an address as a link and open none.
+reason at any severity, and the corrected code where there is one, said whose it is: ruff's own fix, where ruff labels
+it safe, or a model's draft for a blocker or a major, to check before you use it. A ruff finding's reason is ruff's own,
+from its page for the code. A guideline's words are a model's, and no link in them can be clicked: the comment and the
+hand-off, drawn as Markdown, show an address as a link and open none.
 
 ## Comment on an Azure DevOps pull request
 
@@ -233,6 +233,7 @@ what you should see. Where you see something else, keep the banner's sentence: i
 - Post a comment after a fresh `az login`. The banner says `Posted as thread` and its number.
 - Press `o` on a finding of three lines, in a file whose path holds a space. Azure DevOps highlights those lines.
 - Press `p` before you post. The Files tab opens on the finding's file, scrolled to its lines and with them chosen.
+  The link names no push: after a newer one, they are that push's lines.
 - Apply a suggestion on a line that ends in `ö`, and one on three lines that end in an emoji. Only those lines change.
 - Comment on a finding of the `Old` tier, on a line the change left alone. The thread stands on that line.
 - Push a commit, then open an earlier comment. Note where Azure DevOps now shows it.

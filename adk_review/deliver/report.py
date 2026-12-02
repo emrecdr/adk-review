@@ -2205,8 +2205,9 @@ def _found(
         "title": safe_line(f.title),
         "evidence": safe_line(f.evidence, EVIDENCE_MAX_CHARS),
         "suggestion": safe_line(f.suggestion),
-        # The finding's reason, which a guideline writes for every finding, and its corrected code, for a blocker or a
-        # major: reported by the owner, the front end, which reads this report, showed a major as one short line.
+        # The finding's reason, which a guideline writes for every finding, and its corrected code, a guideline's for a
+        # blocker or a major, or ruff's own safe fix: reported by the owner, the front end, which reads this report,
+        # showed a major as one short line.
         "why": safe_line(f.why),
         "code": (code := safe_code(f.code)),
         # Whether that code can stand as a suggestion on those lines, which a pull request's page applies with one

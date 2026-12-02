@@ -110,7 +110,7 @@ def listed(
             severity=severity,
             fix=fix_of(fixes, found.code, found.fix, found.applicability),
             why=_reason(found),
-            code=None if id(found) in runs else found.corrected,  # a run's lines are several findings' own
+            code=found.corrected,  # one several findings made one has none: `_blocks` takes it off
         )
         for found, severity in rated
     ]
@@ -140,7 +140,10 @@ def _blocks(
         if (at := last.get(key)) is not None and _follows(file, kept[at][0], found):
             run, worst = kept[at]
             lines = "\n".join(file.line(n) for n in range(run.line, found.line + 1))
-            kept[at] = (replace(run, last=found.line, source=lines), max(worst, severity, key=RANK.__getitem__))
+            # Each line's fix was its own: read by review, a run kept its first's, and a finding over several lines
+            # lost its own with the run's.
+            merged = replace(run, last=found.line, source=lines, corrected=None)
+            kept[at] = (merged, max(worst, severity, key=RANK.__getitem__))
             continue
         last[key] = len(kept)
         kept.append((found, severity))

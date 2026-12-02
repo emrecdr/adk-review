@@ -4455,6 +4455,30 @@ class TestThePolishAnAuditAskedFor:
         assert "prior baseline aaaaaaaaaaaa |" in own, own
 
     @pytest.mark.asyncio
+    async def test_p_opens_a_findings_lines_only_where_they_are_the_commit_revieweds(self, tmp_path: Path) -> None:
+        """Read by review: p chose the lines of a resolved finding, which an earlier commit numbered, and selected other
+        code there, where o refuses them. A finding whose lines are the commit reviewed's opens at them; any other
+        opens its file."""
+        pytest.importorskip("textual")
+        from dataclasses import replace
+
+        from tui.azure import PullRequest, files_link
+        from tui.findings import FindingRow
+
+        app = _payments_screen(tmp_path)
+        pr = PullRequest("https://dev.azure.com/contoso", "Web", "payments", 7)
+        row = FindingRow("major", "Active", "rule.lint", "src/app.py", 4, "t", "+ x", "s", lines=(4, 6))
+        async with app.run_test(size=(140, 45)) as pilot:
+            await _wait_for_branches(app, pilot)
+            app._reviewed = "a" * 40
+            opened: list[str] = []
+            app._open = opened.append
+            for tier in ("Active", "Resolved"):
+                app._finding_to_open = lambda tier=tier: (replace(row, tier=tier), pr)
+                app.action_open_pull_request()
+        assert opened == [files_link(pr, "src/app.py", (4, 6)), files_link(pr, "src/app.py")], opened
+
+    @pytest.mark.asyncio
     async def test_each_tier_of_a_finding_is_drawn_its_own_way(self, tmp_path: Path) -> None:
         """Read by an outside audit: NEW, Active, Unchanged, Old and Resolved read alike in the table. A new finding's
         row stands out, one older than the change or resolved steps back, in weight and strike, never in color alone;

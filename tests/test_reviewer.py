@@ -1297,7 +1297,7 @@ class TestWhatTheLanesRead:
     def test_a_verifier_reads_the_reason_of_a_blocker_or_a_major_alone(self) -> None:
         """Read by review: with every guideline's finding given a reason, each minor's reached the verifiers, so a big
         file's findings passed `FINDINGS_CAP_CHARS` at about 30 where they did at 51, the rest left unjudged, and a
-        minor's case for itself was read beside its quote. A verifier is shown what it was before."""
+        minor's case for itself was read beside its quote. A verifier is shown no minor's reason, a rule's too."""
         from adk_review.core.findings import Finding
         from adk_review.core.verdict import Sourced
         from adk_review.judge.verify import _listed
@@ -1308,9 +1308,12 @@ class TestWhatTheLanesRead:
 
         said = _listed([at("minor", "A minor's reason."), at("major", "A major's reason.")])
         assert "A major's reason." in said and "A minor's reason." not in said, said
-        # Read by the second review: a rule's minor carried its reason before, ruff's page or the rule's sentence.
+        # Read by a later review: a rule's minor carried its reason too, and ruff's own reasons made one up to 600
+        # characters, which filled a call as a guideline's minors did. A rule's major keeps its reason.
         ruled = Sourced("rule.types", at("minor", "Python raises a TypeError here.").finding, (1, 1))
-        assert "Python raises a TypeError here." in _listed([ruled]), "a rule's reason, as before"
+        assert "Python raises a TypeError here." not in _listed([ruled]), "a rule's minor, as a guideline's"
+        major = Sourced("rule.lint", at("major", "Ruff's own reason.").finding, (1, 1))
+        assert "Ruff's own reason." in _listed([major]), "a rule's major keeps it"
 
     def test_the_report_drops_what_a_terminal_would_run_or_reorder(self) -> None:
         """U+009B is ESC [ in one character; U+202E turns the text after it around."""

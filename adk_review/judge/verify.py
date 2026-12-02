@@ -155,9 +155,10 @@ def _listed(items: Sequence[Sourced]) -> str:
         found = item.finding
         said = [f"### Finding {number}", f"- check: {item.source}", f"- severity: {found.severity}"]
         said += [f"- file: {squash(found.file)}", f"- lines: {_lines(item)}", f"- title: {squash(found.title)}"]
-        # As before every guideline's finding had a reason: a guideline's minor's is left out. Read by review, each
-        # took a call's room, and the findings past `FINDINGS_CAP_CHARS` went unjudged.
-        if found.why and (not item.from_guideline or at_or_above(found.severity, "major")):
+        # A minor's reason is left out, a guideline's as before every guideline's finding had one, and a rule's since
+        # ruff's own reasons made one up to 600 characters. Read by review, each took a call's room, and the findings
+        # past `FINDINGS_CAP_CHARS` went unjudged.
+        if found.why and at_or_above(found.severity, "major"):
             said.append(f"- why: {squash(found.why)}")
         fence = "`" * max(3, 1 + backticks(found.evidence))
         said += ["- quote:", fence, found.evidence, fence]

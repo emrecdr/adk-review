@@ -483,7 +483,9 @@ def run_rule(rule: AnyRule, files: list[Entry], tree: Tree | None) -> Checked:
                 evidence=_evidence(hit.text, keyed=hit.path in keyed),
                 suggestion=hit.fix or rule.fix,
                 why=hit.why or rule.why,
-                code=hit.code or "",
+                # Withheld as its evidence is, in a file that holds a private key: read by review, and reproduced,
+                # ruff's fix of a line of a key's body carried that line.
+                code="" if hit.path in keyed else hit.code or "",
             )
             for hit in hits
         ]

@@ -1392,12 +1392,28 @@ class TestTheLintRule:
     def test_a_fix_ruff_makes_on_a_findings_own_lines_is_its_corrected_code(self) -> None:
         """Asked by the owner: a finding's fix said what to do, and a simple one showed no code. Where every edit of
         ruff's fix stays on the finding's own lines and leaves a line, the finding carries those lines as the fix
-        leaves them: ruff's own edit, no model's guess. Its columns are characters, as Python counts them."""
-        text = 'n = "\u00e9\u00e9"; f = n == None\nif n == True:\n    pass\n'
+        leaves them: ruff's own edit, no model's guess, its columns characters, as Python counts them. A fix ruff
+        labels safe alone: read by review, an unsafe one, `== None` made `is None`, changes what a pandas object
+        does, and a display-only one hid the failure its rule names. One over several lines is kept whole, and a fix
+        that changes nothing a reader sees, a file's last newline, gives none."""
+        text = 'n = "éé"; x = f"abc"\ny = getattr(\n    n,\n    "upper",\n)\nf = n == None\nz = 1'
         found = lint_findings({"files": [_entry("m.py", text)], "tree": None})
         code = {f.title.split()[1]: f.code for f in found}
-        assert code["E711"] == 'n = "\u00e9\u00e9"; f = n is None', code
-        assert code["E712"] == "if n:", code
+        assert code["F541"] == 'n = "éé"; x = "abc"', code
+        assert code["B009"] == "y = n.upper", "the finding's lines whole, over several"
+        assert code["E711"] == "", "ruff labels its fix unsafe"
+        assert code["W292"] == "", "a newline no reader sees"
+
+    def test_a_files_private_key_reaches_no_code(self) -> None:
+        """Read by review, and reproduced: the evidence of a file that holds a private key is withheld, and ruff's fix
+        of a line of its body, the spaces after it taken off, carried that line in the finding's code."""
+        body = "MIIEowIBAAKCAQEAu1SU1LfVLPHCozMxH2Mo4lgOEePzNm0tRgeLezV6ffAt0gunVTLw7onLRnrq0"
+        quotes = "'" * 3
+        text = f"KEY = {quotes}-----BEGIN RSA PRIVATE KEY-----\n{body}   \n-----END RSA PRIVATE KEY-----{quotes}\n"
+        found = lint_findings({"files": [_entry("m.py", text)], "tree": None})
+        spaces = [f for f in found if f.title.startswith("lint: W291")]
+        assert spaces and all(f.code == "" for f in spaces), [(f.title, f.code) for f in spaces]
+        assert all(body not in f.code for f in found)
 
     def test_a_fix_that_removes_a_line_or_reaches_another_gives_no_code(self) -> None:
         """A removal leaves no line to show, and a fix that edits another line too would stand for lines the finding
@@ -1436,6 +1452,13 @@ class TestTheLintRule:
         (lone,) = ruff._parsed([hit(2, [(2, 5, 2, 6, "9")])], {"app.py": ruff.rows_of("a\rx = 1\n")})["app.py"]
         assert (removed.corrected, elsewhere.corrected, kept.corrected) == (None, None, "x = 9"), (removed, kept)
         assert lone.corrected is None, lone
+        # Read by review, each reproduced: a lone CR inside the finding's own row carried the next row into its code,
+        # and an edit on the row after a text's last newline raised and made the rule a hole.
+        cr = {"app.py": ruff.rows_of("a = 1\nx = 1\ry = 2\n")}
+        (inside,) = ruff._parsed([hit(2, [(2, 5, 2, 6, "9")])], cr)["app.py"]
+        assert inside.corrected is None, inside
+        (past,) = ruff._parsed([hit(2, [(2, 1, 2, 1, "y")])], {"app.py": ruff.rows_of("x = 1\n")})["app.py"]
+        assert past.corrected is None, past
 
     def test_ruffs_own_reason_says_why_a_finding_matters(self) -> None:
         """Asked by the owner: a ruff finding's reason was a link to ruff's page, so the explorer said nothing of why
@@ -1475,7 +1498,9 @@ class TestTheLintRule:
         assert ruff.reason_of(page) == "It breaks one case. It hides a second. A third reason."
         assert ruff.reason_of("## What it does\nChecks for a thing.\n") == ""
         long = "## Why is this bad?\n" + "A sentence of some words here. " * 40
-        assert len(ruff.reason_of(long)) <= ruff.RUFF_REASON_MAX_CHARS and ruff.reason_of(long).endswith(".")
+        cut = ruff.reason_of(long)
+        # Read by review: a verifier reads it, and every string a model reads names its cut.
+        assert cut.endswith(" characters]") and "here. [" in cut and len(cut) <= ruff.RUFF_REASON_MAX_CHARS + 40, cut
 
     def test_a_ruff_that_fails_did_not_look_and_says_so(self, demo_repo: Path) -> None:
         """Measured before: a ruff that could not run exited 2 with nothing on stdout, and the rule read the empty

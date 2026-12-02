@@ -26,7 +26,7 @@ from typing import NamedTuple
 
 from ..core.evidence import Change, unreleased
 from ..core.rules import Diagnostic, is_python_text
-from ..core.text import CODE_MAX_CHARS, IPYTHON_OPENERS, lines_of, notebook, set_aside, squash
+from ..core.text import CODE_MAX_CHARS, CUT_MARK, IPYTHON_OPENERS, lines_of, notebook, set_aside, squash
 from .diff import base_line
 from .git import on_path, started
 
@@ -439,9 +439,17 @@ def _corrected(fix: Mapping, rows: Rows, first: int, last: int) -> str | None:
     where the edits leave no line, or where a fix holds none: a removal says what to do in its words alone. Its columns
     are characters, from 1, as Python counts them; an edit's end is past its last character."""
     edits = fix.get("edits")
-    if not edits or not 0 < first <= last <= len(rows.at) or rows.at[first - 1 : last] != list(range(first, last + 1)):
+    # A fix ruff labels safe alone: read by review, an unsafe one changed what code does, `== None` made `is None` for
+    # a pandas object, and a display-only one hid the failure its rule names, each shown as the tool's own fix.
+    if not edits or fix.get("applicability") != "safe" or not 0 < first <= last <= min(len(rows.at), len(rows.lines)):
         return None
     lines = rows.lines[first - 1 : last]
+    # Ruff's rows are git's lines there, with no lone CR inside one: read by review, the next row came with it. Past
+    # the cap no fix is shown whole, and its edits are not made: measured, a 60,000-statement line took 3 s.
+    if rows.at[first - 1 : last] != list(range(first, last + 1)) or any("\r" in line for line in lines):
+        return None
+    if sum(len(line) + 1 for line in lines) > 2 * CODE_MAX_CHARS:
+        return None
     text = "".join(f"{line}\n" for line in lines)
     starts = [0, *itertools.accumulate(len(line) + 1 for line in lines)]
 
@@ -455,13 +463,15 @@ def _corrected(fix: Mapping, rows: Rows, first: int, last: int) -> str | None:
 
     try:
         spans = sorted(((at(e["location"]), at(e["end_location"]), str(e["content"])) for e in edits), reverse=True)
-    except KeyError, TypeError, ValueError:
+    except KeyError, TypeError, ValueError, IndexError:
         return None
     for start, end, content in spans:
         text = text[:start] + content + text[end:]
     fixed = text.removesuffix("\n")
-    # Whole or none: read by a simplify pass, a fix past a finding's code cap was shown cut, as the tool's own fix.
-    return fixed if fixed.strip() and fixed != "\n".join(lines) and len(fixed) <= CODE_MAX_CHARS else None
+    # Whole or none: read by a simplify pass, a fix past a finding's code cap was shown cut, as the tool's own fix. And
+    # one no reader sees, a file's last newline, is none: read by review, it showed the line unchanged.
+    seen = fixed.rstrip("\n") != "\n".join(lines)
+    return fixed if fixed.strip() and seen and len(fixed) <= CODE_MAX_CHARS else None
 
 
 def reason_of(page: str) -> str:
@@ -475,7 +485,8 @@ def reason_of(page: str) -> str:
     if len(text) <= RUFF_REASON_MAX_CHARS:
         return text
     whole = _SENTENCES.match(text)
-    return whole.group() if whole else text[:RUFF_REASON_MAX_CHARS].rsplit(" ", 1)[0]
+    kept = whole.group() if whole else text[:RUFF_REASON_MAX_CHARS].rsplit(" ", 1)[0]
+    return f"{kept} {CUT_MARK}{len(kept):,} characters]"  # read by review: a verifier reads it, and is told of the cut
 
 
 #: Each ruff's reasons by code, by its path, kept once read: `explanations`' own.
