@@ -81,6 +81,7 @@ from .azure_state import forget_posted, keep_posted, keep_pull_request_url, post
 from .clipboard import copy_text
 from .commands import ReviewCommandProvider
 from .config import RepoPreset, RootDir, TuiConfig, load_tui_config, save_repo_preset
+from .divider import KEY_STEP, Divider
 from .findings import (
     FindingRow,
     filter_findings,
@@ -381,6 +382,9 @@ class AdkReviewTuiApp(App[int]):
         Binding("o", "open_lines", "Open Lines"),
         Binding("p", "open_pull_request", "Open in PR"),
         Binding("c", "comment", "Comment"),
+        # The line between the findings and a finding's detail, moved without a mouse: the classic console has none.
+        Binding("plus", f"move_divider({-KEY_STEP})", "Detail Taller", show=False),
+        Binding("minus", f"move_divider({KEY_STEP})", "Detail Shorter", show=False),
         Binding("1", "toggle_step(1)", "Step 1", show=False),
         Binding("2", "toggle_step(2)", "Step 2", show=False),
         Binding("3", "toggle_step(3)", "Step 3", show=False),
@@ -396,9 +400,9 @@ class AdkReviewTuiApp(App[int]):
 
     #: What a key starts that never runs behind a dialog: a review, a dry run, the sections folded, a tab copied. Not
     #: Stop, which must always reach a running review.
-    #: What acts on the finding chosen, so only where the Findings tab shows it.
-    ON_A_FINDING = frozenset({"open_lines", "open_pull_request", "comment"})
-    BEHIND_NO_DIALOG = ON_A_FINDING | {
+    #: What acts on the finding chosen or the room its tab gives, so only where the Findings tab shows them.
+    ON_THE_FINDINGS_TAB = frozenset({"open_lines", "open_pull_request", "comment", "move_divider"})
+    BEHIND_NO_DIALOG = ON_THE_FINDINGS_TAB | {
         "run_review",
         "run_dry",
         "minimize_all",
@@ -412,7 +416,7 @@ class AdkReviewTuiApp(App[int]):
         started a review behind the question a branch behind its remote raises, which they had not before."""
         if action in {"run_review", "run_dry"} and self._reviewing:  # the action says why where the branches load
             return False
-        if action in self.ON_A_FINDING and not self._on_findings_tab():
+        if action in self.ON_THE_FINDINGS_TAB and not self._on_findings_tab():
             return False
         if action == "stop_review":
             # Stop goes first while a review runs, and only then: with none running it stopped nothing and took
@@ -647,6 +651,7 @@ class AdkReviewTuiApp(App[int]):
                     )
                     yield Static("", id="pr-status", markup=False)
                 yield DataTable(id="findings-table", cursor_type="row")
+                yield Divider("#findings-table", "#finding-detail-scroll", id="findings-divider")
                 with VerticalScroll(id="finding-detail-scroll"):
                     yield Static(RUN_FIRST, id="finding-detail", markup=False)
             # No link opens on a click: Markdown makes one of an address in a finding's words, which are a model's.
@@ -1901,6 +1906,9 @@ class AdkReviewTuiApp(App[int]):
     @on(DataTable.RowSelected, "#findings-table")
     def _on_finding_row_active(self, event: DataTable.RowHighlighted | DataTable.RowSelected) -> None:
         self._select_finding_at(event.cursor_row)
+
+    def action_move_divider(self, rows: int) -> None:
+        self.query_one(Divider).move_by(rows)
 
     @on(Button.Pressed, "#btn-explain-check")
     def action_explain_selected_check(self) -> None:

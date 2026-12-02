@@ -53,7 +53,9 @@ def test_the_front_ends_guide_names_each_of_its_modules_and_each_key_it_binds() 
     unnamed = [p.name for p in sorted(folder.glob("*.py")) if f"`{p.name}`" not in guide]
     keys = re.findall(r'Binding\("([^"]+)"', (folder / "app.py").read_text(encoding="utf-8"))
 
-    def written(key: str) -> str:  # as the guide writes a key: `q`, `F5`, `Ctrl+R`
+    def written(key: str) -> str:  # as the guide writes a key: `q`, `F5`, `Ctrl+R`, `+`
+        if key in (named := {"plus": "+", "minus": "-"}):  # Textual's names of the two characters
+            return named[key]
         *held, last = key.split("+")
         last = last.upper() if held or len(last) > 1 else last
         return "+".join([*(part.capitalize() for part in held), last])

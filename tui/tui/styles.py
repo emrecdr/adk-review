@@ -206,10 +206,19 @@ Screen {
     height: 2fr;
     min-height: 4;
 }
+#findings-divider {
+    height: 1;
+    background: $primary-darken-2;
+    color: $text;
+    content-align: center middle;
+    pointer: ns-resize;
+}
+#findings-divider:hover {
+    background: $accent;
+}
 #finding-detail-scroll {
     height: 1fr;
     min-height: 3;
-    border-top: solid $primary;
     padding: 0 1;
 }
 ModalScreen {
