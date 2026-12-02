@@ -205,8 +205,9 @@ NOTHING_TO_COPY = {
 #: repeated its every progress line there, and its last is what it said as it ended.
 NO_REPORT_LINES = 20
 #: How each tier of a finding's row is drawn in the table: a new one stands out, one older than the change or resolved
-#: steps back, in weight and strike, never in color alone. Read by an outside audit: every tier read alike.
-TIER_STYLES = {"NEW": "bold", "Old": "dim", "Resolved": "dim strike"}  # Unchanged is open still: drawn plain
+#: steps back, in weight and strike, never in color alone; Active and Unchanged, open still, are drawn plain. Read by
+#: an outside audit: every tier read alike.
+TIER_STYLES = {"NEW": "bold", "Old": "dim", "Resolved": "dim strike"}
 #: The most of a line the banner shows, a run's error line or git's among them.
 BANNER_CHARS = 300
 #: How long a second `q` quits over a comment not posted yet, in seconds.
@@ -1069,14 +1070,14 @@ class AdkReviewTuiApp(App[int]):
         finally:
             self._syncing_paths = False
         prev_file = baseline_path(repo, self.selected_base, self.selected_head, self.selected_mode)
-        has_prev, prev_commit = await asyncio.to_thread(saved_baseline, prev_file)
+        saved = await asyncio.to_thread(saved_baseline, prev_file)
         if self._left(project, "#output-tabs") or self._target() != target:
             return
         # Read by an outside audit: the badge said a prior baseline was there, never which. It names the commit the
         # saved review read, as the screen names a commit elsewhere, whatever the Findings tab shows.
-        prev_badge = "prior baseline available" if has_prev else "no prior baseline yet"
-        if prev_commit:
-            prev_badge = f"prior baseline {prev_commit[:12]}"
+        prev_badge = "prior baseline available" if saved is not None else "no prior baseline yet"
+        if saved is not None and saved[1]:
+            prev_badge = f"prior baseline {saved[1][:12]}"
         # Asked by the owner: what a review would read, told before it runs, as the review's own collector reads it.
         commits = "" if change.commits is None else f"{change.commits} commit(s), "
         by_kind = f" ({kinds})" if (kinds := kinds_of(change.statuses)) else ""
@@ -1085,25 +1086,16 @@ class AdkReviewTuiApp(App[int]):
             f"{project.name} ({self.selected_base or self.selected_mode} -> {self.selected_head}): "
             f"{change.refused or commits + files} | {prev_badge} | F5 fetches"
         )
-        await self._sync_prior_baseline_findings(project, prev_file, has_prev=has_prev)
+        self._sync_prior_baseline_findings(saved)
         self._update_cli_preview()
 
-    async def _sync_prior_baseline_findings(self, project: ProjectInfo, prev_file: Path, *, has_prev: bool) -> None:
-        """Populate or clear `2. Findings Explorer` from any saved `--previous` baseline for `(project, target)`, unless
-        it shows this session's own review of that target. Read by an audit, and reproduced: F5 put an older saved
-        review over a degraded one, which is never saved, and the tab said the review found nothing."""
-        if self._rows_target == self._target():
-            return
-        found: tuple[list[FindingRow], str | None, str | None] = ([], None, None)
-        if has_prev:
-            found = await asyncio.to_thread(load_report, prev_file)
-            if (
-                self._rows_target == self._target()  # read by a code review: a review that ended during the read
-                or self._left(project, "#output-tabs")
-                or baseline_path(project.path, self.selected_base, self.selected_head, self.selected_mode) != prev_file
-            ):
-                return
-        self._hold(*found, None, prior=True)
+    def _sync_prior_baseline_findings(self, saved: tuple[list[FindingRow], str | None, str | None] | None) -> None:
+        """Populate or clear `2. Findings Explorer` from the saved `--previous` baseline of the target, None where there
+        is none, unless it shows this session's own review of that target: one ended during the read included, as the
+        caller checks after it. Read by an audit, and reproduced: F5 put an older saved review over a degraded one,
+        which is never saved, and the tab said the review found nothing."""
+        if self._rows_target != self._target():
+            self._hold(*(saved or ([], None, None)), None, prior=True)
 
     def _hold(
         self,

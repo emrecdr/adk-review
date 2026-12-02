@@ -255,15 +255,9 @@ class CommentModal(ModalScreen[tuple[bool, str]]):
             shown = [*lines, *([f"({more} more lines)"] if more > 0 else [])]
             # Always said, whatever the text holds now, and the draft's own note after it: read by review, the note
             # put in its place left a suggestion typed in the editor with no word that it replaces the lines.
-            said = " ".join(
-                part
-                for part in (
-                    "Your comment stands on these lines.",
-                    "A suggestion block replaces them when its author applies it.",
-                    self.note,
-                )
-                if part
-            )
+            said = "Your comment stands on these lines. A suggestion block replaces them when its author applies it."
+            if self.note:
+                said += f" {self.note}"
             yield Static(said, id="comment-replaces", markup=False)
             # In a box that scrolls, so a small screen keeps the buttons and a large one cuts no line in silence:
             # read by an audit, at 80 by 24 the lines pushed Post, Copy and Cancel out of the dialog.

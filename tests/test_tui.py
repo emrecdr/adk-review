@@ -1221,6 +1221,7 @@ class TestFindingsExplorer:
 
     @pytest.mark.asyncio
     async def test_textual_app_preset_reset_highlight_and_prior_baseline(self, tmp_path: Path) -> None:
+        from tui.findings import saved_baseline
         from tui.options import baseline_path
 
         pytest.importorskip("textual")
@@ -1268,7 +1269,7 @@ class TestFindingsExplorer:
                     ),
                     encoding="utf-8",
                 )
-                await app._sync_prior_baseline_findings(app.selected_project, base_file, has_prev=True)
+                app._sync_prior_baseline_findings(saved_baseline(base_file))
                 assert app.query_one("#findings-table", DataTable).row_count == 1
                 assert "1 prior" in str(app.query_one("#output-tabs", TabbedContent).get_tab("tab-findings").label)
             finally:
@@ -1516,7 +1517,7 @@ class TestWindowsAndItsShells:
             closed.set()
 
     @pytest.mark.asyncio
-    @pytest.mark.parametrize("slow", ["list_branches", "read_change", "saved_baseline", "load_report"])
+    @pytest.mark.parametrize("slow", ["list_branches", "read_change", "saved_baseline"])
     async def test_a_listing_that_ends_as_the_screen_closes_draws_nothing(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, slow: str
     ) -> None:
@@ -1544,7 +1545,7 @@ class TestWindowsAndItsShells:
             return read
 
         monkeypatch.setattr(screen.asyncio, "to_thread", held)
-        if slow == "load_report":  # read by a code review: the saved report's own read, after its file was found
+        if slow == "saved_baseline":  # read by a code review: the saved report's own read, its file there
             saved = tmp_path / "saved.json"
             saved.write_text('{"schema": 2, "findings": []}', encoding="utf-8")
             monkeypatch.setattr(screen, "baseline_path", lambda *_args: saved)
@@ -4248,8 +4249,9 @@ class TestThePolishAnAuditAskedFor:
 
     @pytest.mark.asyncio
     async def test_the_editor_says_how_its_code_applies_and_ctrl_s_posts(self, tmp_path: Path) -> None:
-        """The comment editor said a suggestion replaces the lines whatever the draft held, and Post took the mouse or
-        Tab after Tab from the text. It says what the draft's code does, and Ctrl+S posts, as the Post button does."""
+        """The comment editor gave no word on what the draft's code does, and Post took the mouse or Tab after Tab from
+        the text. After its sentence that a suggestion replaces the lines, it says what the draft's code does, and
+        Ctrl+S posts, as the Post button does."""
         pytest.importorskip("textual")
         from tui.modals import CommentModal
 
@@ -4267,7 +4269,7 @@ class TestThePolishAnAuditAskedFor:
         assert got == [(True, "**major**: Round the tax")], got
 
     @pytest.mark.asyncio
-    async def test_an_approved_review_says_how_many_findings_it_left_unchanged(
+    async def test_an_approved_review_says_how_many_findings_of_the_last_review_are_still_open(
         self, tmp_path: Path, monkeypatch
     ) -> None:
         """Read by an outside audit: a review that approved while findings of the last one it did not find again stood
@@ -5605,7 +5607,7 @@ def _report(verdict: str, titles: tuple[str, ...] = (), unchanged: tuple[str, ..
         for n, title in enumerate(unchanged, 1)
     ]
     report = {"schema": 2, "verdict": verdict, "findings": found, "reviewed": {"head_sha": "b" * 40}}
-    return json.dumps({**report, "unchanged": kept} if kept else report)
+    return json.dumps(report | {"unchanged": kept})
 
 
 def _stubbed_run(
@@ -5985,19 +5987,18 @@ class TestWhatTheCodeReviewOfTheAuditFound:
         app = _payments_screen(tmp_path)
         degraded = tmp_path / "degraded.json"
         degraded.write_text(_report("DEGRADED", ("its own",)), encoding="utf-8")
-        read = screen.load_report
+        read = screen.saved_baseline
 
         def review_ends_meanwhile(path: Path):
-            if path != degraded:
-                rows, reviewed, verdict = read(degraded)
-                app.call_from_thread(app._hold, rows, reviewed, verdict, app._target())
+            rows, reviewed, verdict = screen.load_report(degraded)
+            app.call_from_thread(app._hold, rows, reviewed, verdict, app._target())
             return read(path)
 
         async with app.run_test(size=(140, 45)) as pilot:
             await _wait_for_branches(app, pilot)
             app.selected_base = "main"
             _saved_report(app, _report("APPROVED"))
-            monkeypatch.setattr(screen, "load_report", review_ends_meanwhile)
+            monkeypatch.setattr(screen, "saved_baseline", review_ends_meanwhile)
             app.action_refresh_repo()
             await pilot.pause()
             await app.workers.wait_for_complete()
