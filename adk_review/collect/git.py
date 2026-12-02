@@ -839,41 +839,58 @@ def _blobs(resolved: dict, shas: Sequence[str]) -> list[str | None]:
 UV_MANIFESTS = ("pyproject.toml", "uv.toml")
 
 
-def _declared_indexes(resolved: dict, files: list[Entry]) -> None:
-    """Each changed uv lockfile given the package indexes the pyproject.toml or uv.toml beside it declared over TLS at
-    the base, for `lockfile-sources` to know: reported by the owner, every change to a lock drew a finding for the
-    company's own index, which the project declares. At the base alone, so one the change declares itself is still a
-    source a person reads; none where git cannot give the base."""
-    beside = {
+def _read_bases(resolved: dict, files: list[Entry]) -> dict[str, str] | None:
+    """Each modified Python file's text at the base, read once as the head's is, for a tool's finding to be set
+    against, and given to its entry as `before`: None where git cannot give it, and a tool then reads every finding on
+    an untouched line as there before. And each changed uv lockfile given the indexes its manifests declare, read in
+    the same listing: read by review, a second one was made."""
+    olds = {f.get("old", f["path"]) for f in files if f["status"] != "A" and is_python_text(f["path"], f["text"])}
+    beside = _manifests_beside(files)
+    whole = resolved["merge_base"] in EMPTY_TREE.values()  # under --all no base holds them: the head's are read
+    asked = olds | (set() if whole else {path for paths in beside.values() for path in paths})
+    try:
+        held: dict[str, str] | None = base_files(resolved, asked) if asked else {}
+    except GitError:
+        held = None
+    base_texts = None if held is None and olds else {path: text for path, text in (held or {}).items() if path in olds}
+    for file in files:
+        if file["status"] != "A":  # one the change added held nothing, as its entry says
+            file["before"] = (base_texts or {}).get(file.get("old", file["path"]))
+    manifests = {f["path"]: f["text"] or "" for f in files} if whole else (held or {})
+    for file in files:
+        if (paths := beside.get(file["path"])) is not None:
+            file["indexes"] = tuple(url for path in paths for url in _indexes_of(path, manifests.get(path)))
+    return base_texts
+
+
+def _manifests_beside(files: list[Entry]) -> dict[str, list[str]]:
+    """Each changed uv lockfile, by its path, with the pyproject.toml and uv.toml beside it, whose package indexes
+    `lockfile-sources` knows, as declared at the base, or at the head under --all: reported by the owner, every
+    change to a lock drew a finding for the company's own index, which the project declares. At the base, so one the
+    change declares itself is still a source a person reads."""
+    return {
         f["path"]: [str(PurePosixPath(f["path"]).with_name(name)) for name in UV_MANIFESTS]
         for f in files
         if PurePosixPath(f["path"]).name == "uv.lock"
     }
-    if not beside:
-        return
-    try:
-        texts = base_files(resolved, {path for paths in beside.values() for path in paths})
-    except GitError:
-        return
-    for file in files:
-        if (paths := beside.get(file["path"])) is not None:
-            file["indexes"] = tuple(url for path in paths for url in _indexes_of(path, texts.get(path)))
 
 
 def _indexes_of(path: str, text: str | None) -> list[str]:
     """The package indexes a pyproject.toml's `[tool.uv]` or a uv.toml declares over TLS: each `[[index]]`'s `url`,
-    `index-url` and `extra-index-url`, as uv reads them; none for a file that does not parse."""
-    if not text:
-        return []
+    `index-url` and `extra-index-url`, as uv reads them, a UTF-8 BOM taken off as uv takes it; none for a file that
+    does not parse, nor for a value of another shape. Read by review, and reproduced: `index = 5` crashed every review
+    of a change to the lock, and a BOM, as a Windows editor writes one, hid the declaration."""
     try:
-        data = tomllib.loads(text)
+        data = tomllib.loads((text or "").removeprefix("\ufeff"))
     except tomllib.TOMLDecodeError:
         return []
-    uv = (data.get("tool") or {}).get("uv") if path.endswith("pyproject.toml") else data
+    tool = data.get("tool") if path.endswith("pyproject.toml") else {"uv": data}
+    uv = tool.get("uv") if isinstance(tool, dict) else None
     if not isinstance(uv, dict):
         return []
-    found = [entry.get("url") for entry in uv.get("index") or () if isinstance(entry, dict)]
-    found += [uv.get("index-url"), *(uv.get("extra-index-url") or ())]
+    index, extra = uv.get("index"), uv.get("extra-index-url")
+    found = [entry.get("url") for entry in index if isinstance(entry, dict)] if isinstance(index, list) else []
+    found += [uv.get("index-url"), *(extra if isinstance(extra, list) else ())]
     return [url for url in found if isinstance(url, str) and url.lower().startswith("https://")]
 
 
@@ -1345,16 +1362,7 @@ def gather(
     # Each modified Python file's text at the base, read here once as the head's is, for a tool's finding to be set
     # against: asked by the owner, what a change causes is kept apart from what was already in the files it touched.
     # None where git cannot give it, and a tool then reads every finding on an untouched line as there before.
-    olds = {f.get("old", f["path"]) for f in files if f["status"] != "A" and is_python_text(f["path"], f["text"])}
-    try:
-        base_texts: dict[str, str] | None = base_files(resolved, olds) if olds else {}
-    except GitError:
-        base_texts = None
-    # Each file's text before the change, for a rule that weighs the change against it: the same strings, no copy.
-    for file in files:
-        if file["status"] != "A":  # one the change added held nothing, as its entry says
-            file["before"] = (base_texts or {}).get(file.get("old", file["path"]))
-    _declared_indexes(resolved, files)
+    base_texts = _read_bases(resolved, files)
     # The head read whole, every Python file parsed, only for what reads it: a tree rule that needs it for this change,
     # which it tells from the changed files' texts, read first, or the radius a guideline is shown, which measures
     # changed Python files alone. The changed files' own texts are read either way, for the file rules.

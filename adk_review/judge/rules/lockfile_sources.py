@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Sequence
+from types import MappingProxyType
 
 from ..rule_helpers import ChangedFile, FileRule, matches
 
@@ -77,8 +78,8 @@ class LockfileSources(FileRule):
     security = True  # a verifier may dispute its finding, never drop it
     title = "a lockfile fetches a package from outside its public registry"
     fix = (
-        "Confirm the source before an install fetches it. Declare your own index in pyproject.toml or uv.toml in an "
-        "earlier change, or name it in REVIEW_REGISTRIES. Use an index the team trusts, over TLS."
+        "Confirm the source before an install fetches it. Name your own registry in REVIEW_REGISTRIES. For uv, "
+        "declare its index in pyproject.toml or uv.toml in an earlier change. Use an index the team trusts, over TLS."
     )
     bad = (
         ("uv.lock", 'source = { registry = "https://pypi.evil.example/simple" }\n'),
@@ -128,7 +129,7 @@ class LockfileSources(FileRule):
         )
         if registry is None:
             return []
-        registry = (*registry, *map(_tenant, file.indexes))  # a uv index the project declared before the change
+        served = [found for found in map(_served, file.indexes) if found]  # a uv index the project declared
         found: dict[str, tuple[int | None, str]] = {}  # by origin, the first line that names it
         # Each added line as the diff shows it: a lockfile past the size limits is not read whole, and needs not be.
         # A comment fetches nothing, and pub writes `https://dart.dev` in the header of every pubspec.lock.
@@ -142,8 +143,11 @@ class LockfileSources(FileRule):
             for source in _sources(line):
                 if any(_within(source, start) for start in registry) or _of_the_operators(source, self.own_registries):
                     continue
-                origin = ORIGIN.match(source)
-                where = f"{origin[1]}://{origin[2]}" if origin else source
+                if (parts := _parts(source)) and any(
+                    parts[:2] == (host, port) and parts[2][: len(under)] == under for host, port, under in served
+                ):
+                    continue
+                where = _named(source, served)
                 found.setdefault(where, (number, f"{file.path} fetches from {where}, outside its public registry"))
         return list(found.values())
 
@@ -167,17 +171,56 @@ def _in_pieces(line: str) -> bool:
     return any(mark in line for mark in OVER_LINES) or any(after not in ('"', "\\") for after in ESCAPE.findall(line))
 
 
-#: A declared index's scheme, host and first part of its path, a user's name before the host left out.
-_TENANT = re.compile(r"(?i)https://(?:[^/@\s]*@)?([^/\\?#@\s]+)(/[^/\\?#\s]+/)?")
+#: An address over TLS as a URL's parser reads one: a user's name to the last `@` before the host, the host, its port,
+#: and its path, where a `\` is a `/`.
+_ADDRESS = re.compile(r"(?i)^https://(?:[^/\\?#\s]*@)?([^/\\?#:\s@]+)(?::(\d*))?([^?#\s]*)")
+#: The hosts whose layout was measured in a real lockfile, by how many parts of a declared index's path name its
+#: owner: Azure Artifacts serves a feed's files under the organization, by ids the index's address never names.
+OWNER_PARTS = MappingProxyType({"pkgs.dev.azure.com": 1})
 
 
-def _tenant(index: str) -> str:
-    """What a package index the project declared holds: its host and the first part of its path, the organization on
-    a host many share, `https://pkgs.dev.azure.com/acme/`. Read in real lockfiles: Azure Artifacts serves a feed's files
-    under the organization, by ids its index address never names. One that is no address over TLS holds nothing: a
-    start no source has."""
-    found = _TENANT.match(index)
-    return f"https://{found[1].lower()}{found[2] or '/'}" if found else "\x00"
+def _parts(address: str) -> tuple[str, int, tuple[str, ...]] | None:
+    """An address over TLS as a URL's parser reads it: its host in lower case, its port, 443 where it names none, and
+    its path's parts, `.` and `..` resolved, spelled `%2e` too. None for any other address. Read by review, and
+    reproduced: a source that began inside a declared organization and climbed out of it with `..` was trusted."""
+    found = _ADDRESS.match(
+        next((address.removeprefix(how) for how in READ_AS_A_REGISTRY if address.startswith(how)), address)
+    )
+    if found is None:
+        return None
+    parts: list[str] = []
+    for part in re.split(r"[/\\]", found[3]):
+        dots = part.lower().replace("%2e", ".")
+        if dots == "..":
+            parts = parts[:-1]
+        elif part and dots != ".":
+            parts.append(part)
+    return found[1].lower().rstrip("."), int(found[2] or 443), tuple(parts)
+
+
+def _served(index: str) -> tuple[str, int, tuple[str, ...]] | None:
+    """What a package index the project declared serves: its host and port, and the path its files lie under, the
+    part above its `simple`, or on a host `OWNER_PARTS` names, its owner's. Read by review: the first part of the path
+    alone was `/api/` on GitLab, every user's packages. None for an address that names no owner there, or none over
+    TLS, which serves nothing."""
+    if (found := _parts(index)) is None:
+        return None
+    host, port, path = found
+    if (owner := OWNER_PARTS.get(host)) is not None:
+        return (host, port, path[:owner]) if len(path) >= owner else None
+    lowered = [part.lower() for part in path]
+    return host, port, path[: len(path) - 1 - lowered[::-1].index("simple")] if "simple" in lowered else path
+
+
+def _named(source: str, served: Sequence[tuple[str, int, tuple[str, ...]]]) -> str:
+    """Where `source` fetches from, as its finding names it: its scheme and host, or on the host of an index the
+    project declared, the owner's path too, so another organization there is never read as the project's own."""
+    found = _parts(source)
+    for host, port, under in served:
+        if found and found[:2] == (host, port):
+            return f"https://{host}{'' if port == 443 else f':{port}'}/{'/'.join(found[2][: max(len(under), 1)])}"
+    origin = ORIGIN.match(source)
+    return f"{origin[1]}://{origin[2]}" if origin else source
 
 
 def _of_the_operators(source: str, own: Sequence[str]) -> bool:
