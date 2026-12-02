@@ -213,7 +213,8 @@ REVIEW_ONLY = {
     "trace": "--trace",
     "debug_log": "--debug-log",
 }
-#: What only a review's hand-off reads, by dest, its flag and what reads it: each refused where nothing would.
+#: What a review's hand-off reads, by dest, its flag and what reads it, the work items a guideline too: each refused
+#: where nothing would.
 HANDED_OFF = {
     "threads": ("--threads", "is quoted in the hand-off alone"),
     "work_items": ("--work-items", "is read by the hand-off and by guideline.requirements, which this run leaves off"),
@@ -830,7 +831,7 @@ def _review(argv: list[str] | None = None) -> int:
         previous = read_previous(args.previous) if args.previous else (None, None, None)
         # Read by review: with no hand-off to quote them in, each flag did nothing. A guideline the run names may read
         # work items, even a file of none, which it then says left the guideline off.
-        read = {"work_items"} if any(guideline.reads_work_items for guideline in selected.guidelines) else set()
+        read = {"work_items"} if selected.work_item_readers() else set()
         unread = [named for dest, named in HANDED_OFF.items() if getattr(args, dest) and dest not in read]
         if unread and not args.handoff:
             flag, why = unread[0]
@@ -870,7 +871,7 @@ def _given_work_items(chosen: Selection, args: argparse.Namespace) -> Selection:
     of the guideline was refused both ways, then named no check. Where progress is told, it says so: a pipeline's
     log holds the report, whose `off` names it."""
     mode = any(getattr(args, dest) for dest in MODES)
-    unread = [g.check_id for g in chosen.guidelines if g.reads_work_items]
+    unread = list(chosen.work_item_readers())
     if mode or args.work_items_read.items or not unread:
         return chosen
     given = f"--work-items {args.work_items} names no work item it could read"
@@ -893,7 +894,7 @@ def _parted(chosen: Selection, args: argparse.Namespace) -> tuple[tuple[str, ...
     work items were read, and none of the guidelines that read them where none were, as a review given none leaves
     them off. Read by an audit, and reproduced: the parts named `guideline.requirements` with no file, each one
     stopping with exit 2, and a dry run, given none, planned it into every part."""
-    reads = {guideline.check_id for guideline in chosen.guidelines if guideline.reads_work_items}
+    reads = set(chosen.work_item_readers())
     if args.work_items_read.items:
         return (*args.guidelines_alone, *([(f"--work-items={args.work_items}",)] if reads else []))
     return tuple(flag for flag in args.guidelines_alone if flag[-1] not in reads)
@@ -1007,7 +1008,7 @@ def _reviewed(args: argparse.Namespace, chosen: Selection, scope: tuple[str, ...
     shown = {"model": model, "profile": chosen.name, "off": chosen.off, "checks": chosen.ids()}
     # The runs that read a change the guidelines cannot read in one, which the dry run prints and a review asks about.
     given, parted = (*args.added, *args.capped), _parted(chosen, args)
-    told = told_in_parts(evidence, parted, given, args.rules_alone) if guidelines and parted else []
+    told = told_in_parts(evidence, parted, given, args.rules_alone) if parted else []
     if args.dry_run:
         unread = not_read(evidence["files"], guidelines)
         print(
@@ -1139,7 +1140,7 @@ def _judged(
 
     guidelines = tuple(guideline.check_id for guideline in chosen.guidelines)
     # The work items as a guideline that reads them is shown them: a review given none never runs one.
-    reads = any(guideline.reads_work_items for guideline in chosen.guidelines)
+    reads = bool(chosen.work_item_readers())
     work_items = {WORK_ITEMS: work_items_text(args.work_items_read)} if reads else {}
     verify = args.verify and bool(guidelines)  # a profile with no guideline calls no model, the verifier's included
     app = build_app(
@@ -1179,8 +1180,8 @@ def _judged(
         if verify:
             # Never dropped by a verifier: a security rule's finding, and one judged against work items no verifier
             # is shown, which read by review it refuted as code that looked right.
-            security = frozenset(rule.check_id for rule in chosen.rules if rule.security)
-            security |= {guideline.check_id for guideline in chosen.guidelines if guideline.reads_work_items}
+            undroppable = frozenset(rule.check_id for rule in chosen.rules if rule.security)
+            undroppable |= set(chosen.work_item_readers())
             with _beating(say, lambda: "verifying the findings"):
                 second_opinion(
                     outcome,
@@ -1190,7 +1191,7 @@ def _judged(
                     loop.run,
                     callers=evidence.get("callers", ""),
                     callees=evidence.get("callees", ""),
-                    security=security,
+                    security=undroppable,
                 )
     outcome.redacted, usage, seconds = accounted(app.plugins)
     fold(outcome, rules, chosen.ids(), chosen.tidies())

@@ -90,7 +90,7 @@ def read_guidelines(
     files: list[Entry],
     guidelines: Sequence[str],
     holes: Mapping[str, str],
-    most_severe: Mapping[str, Severity] | None = None,
+    most_severe: Mapping[str, Severity],
 ) -> Outcome:
     """The guidelines' answers read back and grounded, each narrowing counted: what a model said that the diff bears
     out. `holes` are the checks that could not look before any model ran, named beside the guidelines that could not.
@@ -110,7 +110,7 @@ def read_guidelines(
         if isinstance(answer, str):
             outcome.errors[check] = answer
             continue
-        if (cap := (most_severe or {}).get(check)) is not None:
+        if (cap := most_severe.get(check)) is not None:
             lowered = [
                 f.model_copy(update={"severity": cap}) if RANK[f.severity] > RANK[cap] else f for f in answer.findings
             ]

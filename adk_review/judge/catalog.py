@@ -290,11 +290,17 @@ class Selection(Catalog):
     name: str
     off: tuple[str, ...]
 
+    def work_item_readers(self) -> tuple[str, ...]:
+        """The ids of the guidelines here that judge the change against its work items, in order: what the command,
+        its parts, its verifier and the front end each ask. Read by a simplify pass: the question was spelled seven
+        times."""
+        return tuple(g.check_id for g in self.guidelines if g.reads_work_items)
+
     def without_work_items(self) -> Selection:
         """This selection with each guideline that judges the change against its work items left off, as a review
         given none, and chat, which is given none, run: its silence would read as a change that meets them."""
-        unread = tuple(g.check_id for g in self.guidelines if g.reads_work_items)
-        kept = tuple(g for g in self.guidelines if not g.reads_work_items)
+        unread = self.work_item_readers()
+        kept = tuple(g for g in self.guidelines if g.check_id not in unread)
         return replace(self, guidelines=kept, off=(*self.off, *unread))
 
 

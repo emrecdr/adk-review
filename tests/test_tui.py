@@ -3586,18 +3586,24 @@ class TestAzureDevOpsOnTheScreen:
         handed, _ = build_review_argv(ReviewSelection(**base, profile="default", work_items=items, handoff=True))
         assert "--work-items" in full and "--work-items" not in default and "--work-items" in handed
 
-    def test_whether_a_run_reads_work_items_is_asked_once_a_profile(self, tmp_path: Path, monkeypatch) -> None:
+    def test_whether_a_run_reads_work_items_reads_the_catalog_once_whatever_is_typed(
+        self, tmp_path: Path, monkeypatch
+    ) -> None:
         """Read by review, and measured: the command line the screen shows is built on each key typed, and each time
-        it resolved the catalog, about 20 ms on the screen's own thread."""
+        it resolved the catalog, about 20 ms on the screen's own thread. Read by a simplify pass, and measured: asked
+        once a profile and checks, each typed prefix of a check walked it again, 22 walks for one check's name."""
         import tui.options as options
 
         asked: list[int] = []
         real = options.catalog
         monkeypatch.setattr(options, "catalog", lambda *a: asked.append(1) or real(*a))
-        options._profile_reads_work_items.cache_clear()
+        options._checks_and_profiles.cache_clear()
         base = {"repo": str(tmp_path), "head": "feature", "base": "main", "output_dir": str(tmp_path)}
-        for _ in range(3):
-            options.build_review_argv(options.ReviewSelection(**base, profile="full", work_items="w.json"))
+        typed = "guideline.requirements"
+        for end in range(1, len(typed) + 1):
+            selection = options.ReviewSelection(**base, profile="full", checks=[typed[:end]], work_items="w.json")
+            options.build_review_argv(selection)
+        options._checks_and_profiles.cache_clear()
         assert len(asked) == 1, asked
 
     def test_two_pull_requests_of_one_name_and_number_keep_two_files(self, tmp_path: Path) -> None:

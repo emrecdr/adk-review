@@ -1361,10 +1361,10 @@ def told_in_parts(
     that reads them all as a command to copy, the review's `guidelines` alone, built from this review's repository,
     branches and globs as `_check_again` builds its own; then one run of its `rules` alone over the whole change, in
     the review's own scope, which reads the files no part reads; [] where the change fits. Each is a pair of flags,
-    `--profile NAME` or `--check ID`. Asked by the owner: a branch of 58 files spent a whole review's calls, and left
-    nine unread. Read by review: the count and the checks were read back from a sentence's wording; one name no shell
-    keeps as one word left each run its paths alone; and parts that ran the rules too reported each rule's finding
-    twice."""
+    `--profile NAME` or `--check ID`, or the one flag `--work-items=FILE`. Asked by the owner: a branch of 58 files
+    spent a whole review's calls, and left nine unread. Read by review: the count and the checks were read back from
+    a sentence's wording; one name no shell keeps as one word left each run its paths alone; and parts that ran the
+    rules too reported each rule's finding twice."""
     if not (left := evidence.get("left_out", 0)):
         return []
     if not (parts := evidence.get("parts") or ()):  # one file's diff past the block alone, under a raised --diff-cap

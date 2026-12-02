@@ -31,6 +31,7 @@ from conftest import (
     _git_in,
     _long,
     _script,
+    _with_profiles,
     as_json,
     branched,
     catalog,
@@ -3673,17 +3674,8 @@ class TestTheRequirementsGuideline:
     ) -> None:
         """Read by review, and reproduced: a profile of this guideline alone, given no work items, ran no check and
         approved, as a profile that turns nothing on would, which the config refuses."""
-        import tomllib
-
-        real = tomllib.loads
-
-        def with_reqs(text: str, **how):
-            config = real(text, **how)
-            if "profiles" in config:
-                config["profiles"]["reqs"] = ["guideline.requirements"]
-            return config
-
-        monkeypatch.setattr(tomllib, "loads", with_reqs)
+        profiles = cli.load_config(cli.CONFIG)["profiles"]
+        _with_profiles(cli, monkeypatch, {**profiles, "reqs": ["guideline.requirements"]})
         assert run_review(cli, demo_repo, "--profile", "reqs") == 2
         said = capsys.readouterr().err
         assert "reqs" in said and "--work-items" in said, said

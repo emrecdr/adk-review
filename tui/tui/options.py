@@ -18,7 +18,7 @@ from adk_review.core.findings import RANK
 from adk_review.core.profiles import DEFAULT, expanded
 from adk_review.core.verdict import EXIT_CLEAN, EXIT_FINDINGS
 from adk_review.deliver.report import read_previous, windows_word
-from adk_review.judge.catalog import CONFIG, catalog, load_config, select
+from adk_review.judge.catalog import CONFIG, Catalog, catalog, load_config, select
 
 from .config import BASELINES_DIR, CACHE_DIR, OUTPUTS_DIR, write_atomic
 
@@ -89,7 +89,7 @@ class ReviewSelection:
     diff_cap: int = 0
     output_dir: str = str(OUTPUTS_DIR)
     threads: str = ""  # a pull request's open comments, read on the screen, for the hand-off to quote
-    work_items: str = ""  # the work items it links, read with them, for the hand-off to check the change against
+    work_items: str = ""  # the work items it links, read with them, for the hand-off and a guideline to judge against
 
 
 def load_profile_options() -> list[ProfileOption]:
@@ -281,16 +281,21 @@ def _reads_work_items(sel: ReviewSelection) -> bool:
 
 
 @functools.cache
+def _checks_and_profiles() -> tuple[Catalog, dict]:
+    """The reviewer's catalog and profiles, read once: the command line the screen shows is built on each key typed,
+    and read by a simplify pass and measured, each typed prefix of a check walked the catalog again, 22 walks and 0.4 s
+    for `guideline.requirements`."""
+    return catalog(), load_config(CONFIG)["profiles"]
+
+
 def _profile_reads_work_items(profile: str, checks: tuple[str, ...]) -> bool:
-    """Whether `profile`, or `checks` where named, holds such a guideline, as the reviewer resolves them: asked once
-    a profile and checks, since read by review and measured, the command line the screen shows is built on each key
-    typed, and resolving the catalog each time took about 20 ms there. One the reviewer would refuse is not this
-    question's to answer."""
+    """Whether `profile`, or `checks` where named, holds such a guideline, as the reviewer resolves them. One the
+    reviewer would refuse, or a catalog that cannot be read, is not this question's to answer."""
     try:
-        chosen = select(catalog(), load_config(CONFIG)["profiles"], profile, list(checks))
+        chosen = select(*_checks_and_profiles(), profile, list(checks))
     except ValueError:
         return False
-    return any(guideline.reads_work_items for guideline in chosen.guidelines)
+    return bool(chosen.work_item_readers())
 
 
 def _output_dir(sel: ReviewSelection) -> Path:
