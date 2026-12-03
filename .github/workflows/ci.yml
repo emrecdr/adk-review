@@ -43,8 +43,9 @@ jobs:
       - run: uv run pytest -q
       # A release to main carries a version no earlier commit was released as: its tag, `vX.Y.Z`, is made after this.
       # The tags are fetched first: read by review, and reproduced, checkout's fetch, one commit deep, brings only a
-      # tag of that commit, even with `fetch-tags`, and an older release's tag never came.
+      # tag of that commit, even with `fetch-tags`, and an older release's tag never came. `--tags`, never a pattern:
+      # measured on main, a pattern no tag matched, before the first release, ended the step with exit 1 and no word.
       - if: matrix.os == 'ubuntu-latest' && github.ref == 'refs/heads/main'
         run: |
-          git fetch --depth=1 origin 'refs/tags/*:refs/tags/*'
+          git fetch --depth=1 --tags origin
           uv run python scripts/release_check.py
