@@ -27,6 +27,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 from collections.abc import AsyncGenerator, Iterator, Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -268,6 +269,9 @@ def _nothing_from_the_shell(monkeypatch: pytest.MonkeyPatch, tmp_path_factory: p
         "GITHUB_COPILOT_API_BASE",
         "GITHUB_COPILOT_ACCESS_TOKEN_FILE",
         "GITHUB_COPILOT_API_KEY_FILE",
+        "GITHUB_COPILOT_DEVICE_CODE_URL",
+        "GOOGLE_GEMINI_BASE_URL",
+        "GOOGLE_VERTEX_BASE_URL",
     ]:
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv("GITHUB_COPILOT_TOKEN_DIR", str(tmp_path_factory.getbasetemp() / "no-copilot-login"))
@@ -786,6 +790,14 @@ def _cached_copilot_token(monkeypatch: pytest.MonkeyPatch, folder: Path, text: s
     monkeypatch.setenv("GITHUB_COPILOT_TOKEN_DIR", str(folder))
 
 
+def _copilot_login_at(monkeypatch: pytest.MonkeyPatch, folder: Path, api: str) -> None:
+    """A Copilot login in `folder` whose key is fresh and whose endpoints name `api`, as LiteLLM caches one: no test
+    asks GitHub for a key."""
+    _cached_copilot_token(monkeypatch, folder)
+    key = {"token": "a key", "expires_at": time.time() + 3600, "endpoints": {"api": api}}
+    (folder / "api-key.json").write_text(json.dumps(key), encoding="utf-8")
+
+
 def _held_on_windows(monkeypatch: pytest.MonkeyPatch, folder: Path, suffix: str) -> None:
     """Every file whose name ends in `suffix` refuses to go, as Windows refuses one another process holds open, a virus
     scan say; and each temporary folder is made under `folder`, where what cannot go stays."""
@@ -1096,6 +1108,57 @@ def fake_ado(monkeypatch: pytest.MonkeyPatch) -> Iterator[FakeAdo]:
     server.daemon_threads = True
     fake = FakeAdo(importlib.import_module("tui.azure"), server.server_address[1])
     # Asked often whether to stop: by default each test would wait half a second for the server to see it should.
+    thread = threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True)
+    thread.start()
+    try:
+        yield fake
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=5)
+
+
+class FakeModels:
+    """A provider's model list on a local port, Copilot's `/models` or Gemini's `/v1beta/models`: `answer` says what a
+    path answers, `seen` what came."""
+
+    def __init__(self, port: int) -> None:
+        self.url = f"http://127.0.0.1:{port}"
+        self.seen: list[Seen] = []
+        self._answers: dict[str, tuple[int, dict[str, str], bytes]] = {}
+
+    def answer(self, path: str, body: object, status: int = 200, headers: Mapping[str, str] | None = None) -> None:
+        sent = {"Content-Type": "application/json", **(headers or {})}
+        self._answers[path] = (status, sent, json.dumps(body).encode())
+
+    def answered(self, seen: Seen) -> tuple[int, dict[str, str], bytes]:
+        self.seen.append(seen)
+        return self._answers.get(seen.path, (404, {}, b"{}"))
+
+
+@pytest.fixture
+def fake_models() -> Iterator[FakeModels]:
+    """A model list on a free local port, which a test's login or base address names: no test reaches a provider."""
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_GET(self) -> None:  # http.server's own name
+            split = urlsplit(self.path)
+            query = {name: values[0] for name, values in parse_qs(split.query).items()}
+            headers = {name.lower(): value for name, value in self.headers.items()}
+            status, sent, body = fake.answered(Seen("GET", split.path, query, headers, b""))
+            self.send_response(status)
+            for name, value in sent.items():
+                self.send_header(name, value)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, format: str, *args: object) -> None:  # http.server's own names
+            """Nothing printed: the suite's output stays its own."""
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    server.daemon_threads = True
+    fake = FakeModels(server.server_address[1])
     thread = threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True)
     thread.start()
     try:

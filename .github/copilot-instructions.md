@@ -67,7 +67,7 @@ miss: a new flag, check, JSON field or limit the guide does not say.
   no model call. Its second branch, `feature/orders`, plants a defect for each check:
   `--head feature/orders --profile rules-only` shows each rule finding its own, exit 1, and the default profile gives each guideline a target of its kind, with a model. `tests/test_rules.py` holds
   every rule to its planted defect there, so a new rule plants one. `--profile rules-only`, `--profile default-rules`,
-  `--check rule.<name>`, `--dry-run`, `--list-checks`, `--explain` and `--try` make no model call either. A review
+  `--check rule.<name>`, `--dry-run`, `--list-checks`, `--list-models`, `--explain` and `--try` make no model call either. A review
   whose profile names a guideline calls a provider, and so do `--check guideline.<name>`, `adk web`, `adk run`,
   `scripts/measure.py`, `scripts/injection_suite.py` and `scripts/labelled_set.py`, so run one only when the task says
   so.

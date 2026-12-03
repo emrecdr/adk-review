@@ -108,7 +108,7 @@ uv run adk-review <repo> --base main --dry-run   # says whether the arm is ready
 
 - **Copilot**: no key, but a GitHub account whose Copilot plan lets it choose a model (Free and Student choose for
   themselves) and the login above, `adk-review-login` once installed. Calls are billed to that seat, as its plan bills
-  Copilot chat. Set `REVIEW_MODEL` to a model the plan serves: the default, `gpt-4.1`, is one GitHub has deprecated in
+  Copilot chat. Set `REVIEW_MODEL` to a model the plan serves, which `adk-review --list-models` lists: the default, `gpt-4.1`, is one GitHub has deprecated in
   Copilot, served while it lasts under per-user rate limits it does not publish. A `*.ghe.com` tenant also sets its
   endpoints, as `.env.example` shows.
 - **Gemini**: `REVIEW_PROVIDER=gemini` and `GOOGLE_API_KEY`, or through Vertex AI a project, as `.env.example` says.
@@ -204,6 +204,7 @@ uv run adk-review <repo> --base main --handoff                  # fixes for a co
 uv run adk-review <repo> --base main --comment --handoff        # both, from one review
 uv run adk-review <repo> --base main --dry-run                  # what a review would cover and run; nothing runs
 uv run adk-review --list-checks                                 # every check: its kind, severity, profiles and file
+uv run adk-review --list-models                                 # the models your arm serves, and which a review can use
 uv run adk-review --explain rule.lint                           # one check whole, a rule with its own examples
 ```
 

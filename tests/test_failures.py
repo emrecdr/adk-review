@@ -323,12 +323,22 @@ def test_a_reply_the_schema_refuses_fails_that_lane_alone(demo_repo, fake_provid
 
 def test_litellms_banner_is_turned_off_where_the_copilot_arm_is_built(monkeypatch) -> None:
     """LiteLLM prints a red "Give Feedback" banner on stdout with every error it maps. The arm it serves, and only
-    that arm, imports it and turns the banner off as its model is built: measured at the top of a command, the
-    import cost about a second of every start and fetched a price list."""
+    that arm, imports it and turns the banner off as it is imported, its model built after: measured at the top of a
+    command, the import cost about a second of every start and fetched a price list."""
     monkeypatch.setattr(litellm, "suppress_debug_info", False)
     monkeypatch.setenv("REVIEW_PROVIDER", "copilot")
     importlib.import_module(judge_module("config")).build_model()
     assert litellm.suppress_debug_info
+
+
+def test_litellm_prints_nothing_where_readiness_weighs_a_model_it_cannot_place(monkeypatch, capsys) -> None:
+    """LiteLLM prints a red "Provider List" line on stdout for a model it cannot place, `gpt-6.2-sol` among them,
+    unless its banner is off. Readiness weighs the model before any is built: measured, the line reached the output of
+    a dry run, and would reach the model list's."""
+    monkeypatch.setattr(litellm, "suppress_debug_info", False)
+    config = importlib.import_module(judge_module("config"))
+    assert config._refuses_temperature_zero("gpt-6.2-sol")
+    assert capsys.readouterr().out == ""
 
 
 def test_a_providers_error_is_one_readable_line() -> None:

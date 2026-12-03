@@ -16,6 +16,8 @@ import json
 import logging
 import os
 import re
+import urllib.error
+import urllib.request
 from collections.abc import AsyncGenerator, Mapping
 from typing import Any
 from urllib.parse import urlsplit
@@ -77,6 +79,11 @@ REQUEST_TIMEOUT_S = 180.0
 RUN_DEADLINE_S = 600.0
 #: Model calls in flight at once — the guidelines, or the verifiers: what a free-tier quota tolerates.
 CONCURRENCY = 3
+#: Seconds Copilot's model list may take, `--list-models`: a list, no model's answer, comes back at once or not at all.
+MODELS_TIMEOUT_S = 30.0
+#: Why a review cannot run on a model Copilot lists for the login with a policy not turned on: the model answers
+#: `model_not_supported` until a person accepts its terms once, or an organisation's admin turns it on.
+OFF = "off: not turned on for your account"
 
 
 def serving() -> str:
@@ -138,7 +145,6 @@ def build_model(*, role: str = "", preset: Models | None = None) -> str | BaseLl
         return names[0] if len(names) == 1 else FallbackModel(models=names, retriable_status_codes=_FALL_BACK_ON)
     litellm = _litellm()
 
-    litellm.suppress_debug_info = True  # else a red "Give Feedback" banner on stdout with every error
     # The instruction as Copilot's system turn. Measured by review: LiteLLM sent it as an assistant turn unless told
     # not to, so the fences and the reminder after them reached Copilot as words it had said itself; LiteLLM's own
     # note says Copilot now takes a system turn for every model it serves.
@@ -205,7 +211,76 @@ def _litellm():  # unannotated: a checker then knows the module and its typed fl
     pin_copilot_dir()
     import litellm
 
+    # Else a red "Give Feedback" banner on stdout with every error, and a "Provider List" line for a model it cannot
+    # place, which readiness weighs before any model is built: measured, the line reached a dry run's output.
+    litellm.suppress_debug_info = True
     return litellm
+
+
+def available_models() -> list[tuple[str, str]]:
+    """The chat models the arm serves, by name, each with what a review can do on it: asked of the arm itself, with
+    the login or the key a review uses. Called after `require_ready`, so no login starts here: LiteLLM starts GitHub's
+    device login where it finds no token. `ValueError` names what failed and what to do."""
+    return _copilot_models() if provider() == "copilot" else _gemini_models()
+
+
+class _Unredirected(urllib.request.HTTPRedirectHandler):
+    """No redirect followed: urllib sends `Authorization` again to a redirect's target. A 3xx raises as an error."""
+
+    def redirect_request(self, *_args: object, **_kwargs: object) -> None:
+        return None
+
+
+def _copilot_models() -> list[tuple[str, str]]:
+    """Copilot's `/models`, asked as LiteLLM asks for a chat, at the address and with the headers it uses: `usable`,
+    `OFF` where the model's policy is not turned on, as VS Code reads it, or why LiteLLM refuses temperature zero."""
+    _litellm()
+    from litellm.llms.github_copilot.chat.transformation import GithubCopilotConfig
+    from litellm.llms.github_copilot.common_utils import get_copilot_default_headers
+
+    try:
+        copilot = GithubCopilotConfig()
+        url = f"{copilot.api_base_without_login().rstrip('/')}/models"
+        headers = get_copilot_default_headers(copilot.authenticator.get_api_key())
+        opened = urllib.request.build_opener(_Unredirected).open
+        with opened(urllib.request.Request(url, headers=headers), timeout=MODELS_TIMEOUT_S) as answer:
+            data = json.load(answer).get("data", [])
+    except urllib.error.HTTPError as exc:
+        login = "Run `adk-review-login --force`" if exc.code == 401 else "Run --list-models again later"
+        raise ValueError(f"Copilot answered the model list with HTTP {exc.code}. {login}") from exc
+    except Exception as exc:  # the network, the key's refresh or the answer: one sentence each
+        raise ValueError(
+            f"Copilot's model list did not come: {said(exc)}. Check the network, then run --list-models again"
+        ) from exc
+    chat = {model["id"]: model.get("policy") for model in data if model.get("capabilities", {}).get("type") == "chat"}
+    return [
+        (name, OFF if policy and policy.get("state") != "enabled" else _verdict(name))
+        for name, policy in sorted(chat.items())
+    ]
+
+
+def _verdict(name: str) -> str:
+    """`usable`, or why LiteLLM refuses Copilot's `name` the temperature a review runs at."""
+    return f"refused: {why}" if (why := _refuses_temperature_zero(name)) is not None else "usable"
+
+
+def _gemini_models() -> list[tuple[str, str]]:
+    """The models Gemini's client lists for the key or the project, as ADK builds it, that write text: no word on
+    each, since Google's list says nothing of how a model judges at temperature zero."""
+    client = Gemini(model=model_name()).api_client
+    try:
+        listed = {
+            model.name.rsplit("/", 1)[-1]
+            for model in client.models.list()
+            if model.name and (model.supported_actions is None or "generateContent" in model.supported_actions)
+        }
+    except Exception as exc:  # the network, the key or the project: one sentence each
+        raise ValueError(
+            f"Gemini's model list did not come: {said(exc)}. Check the network, then run --list-models again"
+        ) from exc
+    finally:
+        client.close()
+    return [(name, "") for name in sorted(listed)]
 
 
 def _gemini_retried() -> list[int]:

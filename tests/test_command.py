@@ -28,6 +28,7 @@ from conftest import (
     WHOLE_CONFIG,
     _branch_off_empty,
     _committed,
+    _copilot_login_at,
     _git_in,
     _long,
     _script,
@@ -37,6 +38,7 @@ from conftest import (
     catalog,
     confirms,
     load_agent,
+    load_command,
     profiles_of,
     reviewed,
     run_review,
@@ -4378,6 +4380,99 @@ def test_every_error_the_package_raises_or_answers_is_short_and_one_command() ->
     # Each ends bare: read by review, a wrapper that adds its own next step after one, ". Push with --no-verify",
     # printed "..".
     assert [(where, text) for where, text in said if text and text.endswith(".")] == []
+
+
+#: A model Copilot's list names a chat model, as its `capabilities` say.
+CHAT = {"type": "chat"}
+
+
+class TestListModels:
+    """`--list-models`: the chat models the arm serves, and whether a review can run on each. Asked by the owner: no
+    command named them, and a model the plan leaves off showed only at a review's call, as `model_not_supported`."""
+
+    def _copilot(self, monkeypatch, tmp_path: Path, fake_models, model: str = ""):
+        """The command on the Copilot arm, its login naming the fake list, LiteLLM's banner on as a fresh process has
+        it."""
+        import litellm
+
+        cli = load_command(monkeypatch, "copilot", model)
+        _copilot_login_at(monkeypatch, tmp_path, fake_models.url)
+        monkeypatch.setattr(litellm, "suppress_debug_info", False)
+        return cli
+
+    def test_copilots_list_marks_each_chat_model_usable_refused_or_off(
+        self, monkeypatch, tmp_path: Path, capsys, fake_models
+    ) -> None:
+        cli = self._copilot(monkeypatch, tmp_path, fake_models)
+        listed = [
+            {"id": "gpt-4.1", "capabilities": CHAT},
+            {"id": "claude-sonnet-5.5", "capabilities": CHAT, "policy": {"state": "enabled"}},
+            {"id": "claude-opus-5.5", "capabilities": CHAT, "policy": {"state": "unconfigured"}},
+            {"id": "gpt-6.2-sol", "capabilities": CHAT},
+            {"id": "text-embedding-3-small", "capabilities": {"type": "embeddings"}},
+            {"id": "gpt-4.1", "capabilities": CHAT},  # Copilot lists a model again for each version
+        ]
+        fake_models.answer("/models", {"data": listed})
+        assert cli.main(["--list-models"]) == 0
+        out = capsys.readouterr().out
+        rows = {line.split()[0]: line.split(None, 1)[1] for line in out.splitlines() if line.startswith("  ")}
+        assert list(rows) == ["claude-opus-5.5", "claude-sonnet-5.5", "gpt-4.1", "gpt-6.2-sol"], out
+        assert rows["claude-opus-5.5"] == "off: not turned on for your account", out
+        assert (rows["claude-sonnet-5.5"], rows["gpt-4.1"]) == ("usable", "usable, the default"), out
+        assert rows["gpt-6.2-sol"].startswith("refused: ") and "temperature" in rows["gpt-6.2-sol"], out
+        assert "Provider List" not in out and "Turn it on in Copilot Chat" in out, out
+        (seen,) = fake_models.seen
+        assert (seen.path, seen.headers["authorization"]) == ("/models", "Bearer a key"), seen
+        assert seen.headers["editor-version"].startswith("vscode/"), seen.headers
+
+    def test_a_chosen_model_the_list_lacks_is_named_with_what_to_do(
+        self, monkeypatch, tmp_path: Path, capsys, fake_models
+    ) -> None:
+        cli = self._copilot(monkeypatch, tmp_path, fake_models, "claude-gone")
+        fake_models.answer("/models", {"data": [{"id": "gpt-4.1", "capabilities": CHAT}]})
+        assert cli.main(["--list-models"]) == 0
+        out = capsys.readouterr().out
+        assert "REVIEW_MODEL names claude-gone, which is not in the list. Name a usable model" in out, out
+
+    def test_a_list_with_no_login_says_how_to_log_in_and_starts_no_login(
+        self, monkeypatch, capsys, fake_models
+    ) -> None:
+        """LiteLLM starts GitHub's device login where it finds no token: the list asks readiness first."""
+        cli = load_command(monkeypatch, "copilot", "")
+        monkeypatch.setenv("GITHUB_COPILOT_DEVICE_CODE_URL", f"{fake_models.url}/login/device/code")
+        assert cli.main(["--list-models"]) == 2
+        assert "adk-review-login" in capsys.readouterr().err
+        assert fake_models.seen == []
+
+    @pytest.mark.parametrize(("status", "said"), [(401, "Run `adk-review-login --force`"), (302, "HTTP 302")])
+    def test_a_refused_or_moved_list_is_one_sentence_and_no_redirect_is_followed(
+        self, monkeypatch, tmp_path: Path, capsys, fake_models, status: int, said: str
+    ) -> None:
+        """urllib sends `Authorization` again to a redirect's target: the list follows none."""
+        cli = self._copilot(monkeypatch, tmp_path, fake_models)
+        fake_models.answer("/models", {}, status=status, headers={"Location": f"{fake_models.url}/elsewhere"})
+        assert cli.main(["--list-models"]) == 3
+        assert said in capsys.readouterr().err
+        assert [seen.path for seen in fake_models.seen] == ["/models"]
+
+    def test_geminis_list_names_each_model_that_writes_text(self, monkeypatch, capsys, fake_models) -> None:
+        cli = load_command(monkeypatch)
+        monkeypatch.setenv("GOOGLE_GEMINI_BASE_URL", fake_models.url)
+        listed = [
+            {"name": "models/gemini-4-neon", "supportedGenerationMethods": ["generateContent", "countTokens"]},
+            {"name": "models/text-embedding-005", "supportedGenerationMethods": ["embedContent"]},
+        ]
+        fake_models.answer("/v1beta/models", {"models": listed})
+        assert cli.main(["--list-models"]) == 0
+        out = capsys.readouterr().out
+        assert [line.split()[0] for line in out.splitlines() if line.startswith("  ")] == ["gemini-4-neon"], out
+        assert "REVIEW_MODEL names fake, which is not in the list" in out, out
+        (seen,) = fake_models.seen
+        assert seen.headers["x-goog-api-key"] == "test-key", seen.headers
+
+    def test_the_list_takes_no_flag_of_a_review(self, cli, tmp_path: Path, capsys) -> None:
+        assert cli.main(["--list-models", "--json", str(tmp_path / "report.json")]) == 2
+        assert "--json is a review's, and --list-models runs no review" in capsys.readouterr().err
 
 
 class TestWhatAReviewKeeps:

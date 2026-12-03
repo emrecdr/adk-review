@@ -92,12 +92,13 @@ and how it runs on Windows, in cmd and PowerShell.
 | `--record` | Keep each model answer in this folder under a hash of the request as the model read it, secrets redacted: a live run's answers, which a fake replays offline. The folder is made before any model call. |
 | `--dry-run` | Say what a review would cover and run — the revisions, the files, the profile, the model and whether its arm is ready — and run nothing. |
 | `--list-checks` | List every check: its id, its kind, its severity, the profiles that run it, what it looks for and its file. |
+| `--list-models` | List the chat models the arm serves you, asked of the arm with your login or key, and stop. On Copilot each says whether a review can run on it: `usable`; `off`, not turned on for your account, which a review's call answers `model_not_supported` until you turn it on in Copilot Chat or your organisation's admin does; or `refused`, one that cannot judge at temperature 0. The model a review runs on now is marked, and one the list lacks is named. Takes no repository and makes no model call. |
 | `--explain` | Print one check whole: what it reads, its severity, for a rule whether it reads tests, whether its findings are a cleanup, its profiles, its file and, for a rule, its own examples. |
 | `--try` | Run the profile's rules, or `--check`'s, over files or folders on disk, each read as wholly added: how a rule's author sees a rule fire, with no repository and no model. A folder is read as a commit would hold it: no `.git`, no cache (`__pycache__`, or a folder a tool marks with `CACHEDIR.TAG`), and no folder of other projects' code that `third_party` or `--third-party` names, such as `.venv`, which is named once and never entered. A file named itself is always read. One folder's files go by their paths inside it, as the project's head names them. With more than one path given, each file goes by its path as given, so two folders may each hold a file of one name: name them from the project's root, as `--try src tests`. Takes no repository. |
 | `--version` | Print the reviewer's version, and the commit a checkout runs from, as `adk-review 1.0.0 (2c862b8)`. An installed copy prints its version alone. |
 | `--help` | Print every flag. |
 
-`--dry-run`, `--list-checks`, `--try` and `--explain` each stop before a review would start. They exclude one another,
+`--dry-run`, `--list-checks`, `--list-models`, `--try` and `--explain` each stop before a review would start. They exclude one another,
 and each refuses a review's own flags — `--json`, `--junit`, `--handoff`, `--comment`, `--cache`, `--previous`,
 `--threads`, `--work-items`, `--record`, `--trace` and `--debug-log` — with exit 2. `--try` reads the files it is given, so it also
 refuses each flag that names what a review reads: `--path`, `--path-exclude`, `--base`, `--head`, `--all` and
@@ -299,7 +300,7 @@ checkout; a variable set in the shell wins over the file:
 | Variable | What it sets |
 |---|---|
 | `REVIEW_PROVIDER` | The arm: `copilot` or `gemini`. Default: `copilot`. |
-| `REVIEW_MODEL` | The model. Blank: `gpt-4.1` on Copilot, `gemini-3.5-flash-lite` on Gemini, the model Google sends each request for `gemini-2.5-flash` to and serves a new key. Google says its Gemini 3 models may loop or lose quality below temperature 1.0, and every review runs at 0: measured, `gemini-3.5-flash-lite` ran the demo's default profile with no loop, so try another model on the demo before you rely on it. GitHub has deprecated `gpt-4.1` in Copilot: it answers while Copilot serves it, under per-user rate limits GitHub does not publish, so name a model the seat's plan serves. On the Gemini arm, a model that is not Gemini's, `gpt-*` or `claude-*`, is refused, exit 2; on Copilot, one that cannot judge at temperature 0, as LiteLLM says before any call: each of Copilot's GPT models after `gpt-4.1`, `gpt-6-luna` among them, which reason by default and are sent no reasoning setting, and the o-series. |
+| `REVIEW_MODEL` | The model. Blank: `gpt-4.1` on Copilot, `gemini-3.5-flash-lite` on Gemini, the model Google sends each request for `gemini-2.5-flash` to and serves a new key. Google says its Gemini 3 models may loop or lose quality below temperature 1.0, and every review runs at 0: measured, `gemini-3.5-flash-lite` ran the demo's default profile with no loop, so try another model on the demo before you rely on it. GitHub has deprecated `gpt-4.1` in Copilot: it answers while Copilot serves it, under per-user rate limits GitHub does not publish, so name a model the seat's plan serves: `--list-models` lists the models the arm serves you. On the Gemini arm, a model that is not Gemini's, `gpt-*` or `claude-*`, is refused, exit 2; on Copilot, one that cannot judge at temperature 0, as LiteLLM says before any call: each of Copilot's GPT models after `gpt-4.1`, `gpt-6-luna` among them, which reason by default and are sent no reasoning setting, and the o-series. |
 | `REVIEW_VERIFIER_MODEL` | The model `--verify` asks. Blank: `REVIEW_MODEL`. |
 | `REVIEW_FIXER_MODEL` | The model the code step asks: it drafts the corrected code of each guideline finding with none. Blank: `REVIEW_MODEL`. |
 | `REVIEW_<ID>_MODEL` | One guideline's model, by its id: `REVIEW_SECURITY_MODEL`. Blank: the guideline file's `models` for the arm, else `REVIEW_MODEL`. |
@@ -334,6 +335,7 @@ What a Copilot review can say, and what to do:
 - `REVIEW_MODEL=… cannot judge at temperature 0`, exit 2: name another model.
 - `model_not_supported`, under the guideline it stopped, exit 3: the plan or the organisation's Copilot policy leaves
   that model off, and the report says to name one it serves, in `REVIEW_MODEL` or the variable that chose it.
+  `--list-models` lists the models it serves, each marked `usable`, `off` or `refused`.
 - A 401 from Copilot, exit 3: the token was revoked or the seat lost Copilot; run `adk-review-login --force`.
 - A 429, exit 3: Copilot's per-user rate limit, which GitHub does not publish; wait, or set `REVIEW_FALLBACK_MODEL`.
   Where Copilot names when it clears, the report says when to try again. No
@@ -346,7 +348,8 @@ What a Copilot review can say, and what to do:
 
 Code leaves the machine only where a guideline runs, and only for the model of the arm the review uses. A review under
 `rules-only`, `default-rules` or `demo`, `--check rule.<name>`, `--dry-run`, `--list-checks`, `--explain` and `--try`
-send nothing anywhere, and so do the commit and push hooks.
+send nothing anywhere, and so do the commit and push hooks. `--list-models` sends no code: it asks the arm for its list of
+models, with the login or the key a review uses.
 
 | Sent to the model | What |
 |---|---|
@@ -479,6 +482,7 @@ strings are as safe as the text report's, and plain text: a reader that renders 
 | Pyrefly's answer the rules read: past it, none of it is read, a hole | 64,000,000 bytes | `collect/pyrefly.py`, `PYREFLY_ANSWER_MAX_BYTES` |
 | The findings one ruff run names that the rules read: past them, a hole | 500,000 findings | `collect/ruff.py`, `RUFF_FINDINGS_MAX` |
 | One model call, every retry Copilot's client makes of it included | 180 seconds | `judge/config.py`, `REQUEST_TIMEOUT_S` |
+| Copilot's model list, `--list-models` | 30 seconds | `judge/config.py`, `MODELS_TIMEOUT_S` |
 | The longest wait a rate limit's header is read as naming, past which the report names none | 604,800 seconds | `judge/plugins.py`, `WAIT_MAX_S` |
 | One run of the guidelines, or of the verifiers | 600 seconds | `judge/config.py`, `RUN_DEADLINE_S` |
 | Model calls in flight at once | 3 | `judge/config.py`, `CONCURRENCY` |

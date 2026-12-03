@@ -131,6 +131,7 @@ try:
         render_dry_run,
         render_explained,
         render_handoff,
+        render_models,
         render_tried,
         reviewed_scope,
         safe_line,
@@ -198,7 +199,13 @@ HEARTBEAT_SECONDS = 10
 #: The engine's own outputs, by dest: a review with no guideline still runs the engine where one is asked for.
 ENGINE = ("trace", "debug_log", "record")
 #: The modes besides a review, by their flags' dests: each stops before a review would start.
-MODES = {"dry_run": "--dry-run", "list_checks": "--list-checks", "try_paths": "--try", "explain": "--explain"}
+MODES = {
+    "dry_run": "--dry-run",
+    "list_checks": "--list-checks",
+    "list_models": "--list-models",
+    "try_paths": "--try",
+    "explain": "--explain",
+}
 #: What only a review reads, by dest: what it writes, keeps, records and compares against.
 REVIEW_ONLY = {
     "json": "--json",
@@ -517,6 +524,12 @@ def build_parser(review: dict) -> argparse.ArgumentParser:
         action="store_true",
         help="print every rule and guideline with its kind, severity and profiles. It then stops, with no repository, "
         "model or key",
+    )
+    mode.add_argument(
+        "--list-models",
+        action="store_true",
+        help="print the chat models the arm serves your login, and whether a review can run on each. It then stops, "
+        "with no repository or model call",
     )
     mode.add_argument(
         "--try",
@@ -839,12 +852,33 @@ def _review(argv: list[str] | None = None) -> int:
     if args.list_checks:
         print(render_checks(table(found, config["profiles"])))
         return EXIT_CLEAN
+    if args.list_models:
+        return _models()
     if explanation is not None:
         print(render_explained(explanation), end="")
         return EXIT_CLEAN
     if args.try_paths:
         return _try(args.try_paths, chosen, args.fail_on, args.third_party)
     return _reviewed(args, chosen, scope, previous)
+
+
+def _models() -> int:
+    """`--list-models`: the arm's chat models, each with what a review can do on it. Readiness is asked first, so no
+    login starts: LiteLLM starts GitHub's device login where it finds no token. Asked by the owner: no command named
+    the models, and one the plan leaves off showed only at a review's call, as `model_not_supported`."""
+    from .judge.config import available_models, require_ready
+    from .judge.settings import model_name, provider
+
+    if (why := require_ready()) is not None:
+        _say(why)
+        return EXIT_USAGE
+    try:
+        listed = available_models()
+    except ValueError as exc:
+        _say(str(exc))
+        return EXIT_DEGRADED
+    print(render_models(provider(), listed, model_name(), not os.environ.get("REVIEW_MODEL", "").strip()))
+    return EXIT_CLEAN
 
 
 def _added(parser: argparse.ArgumentParser, args: argparse.Namespace) -> tuple[str, ...]:

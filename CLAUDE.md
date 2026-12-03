@@ -74,7 +74,7 @@ uv run pyrefly check                                  # types: the package and s
 
 uv run python scripts/make_demo_repo.py          # build <tmp>/adk-demo-repo: main + feature/payments with 4 planted defects + feature/orders with a defect for each check but requirements
 uv run python scripts/make_demo_repo.py --fix    # commit the two fixes on feature/payments
-uv run adk-review [repo] [--head B] [--base main | --all | --staged] [--path DIR] [--path-exclude DIR] [--fail-on …] [--verify | --no-verify] [--max-tokens N] [--diff-cap N] [--skip GLOB] [--scan GLOB] [--third-party GLOB] [--profile NAME | --check ID] [--json FILE] [--junit FILE] [--handoff [FILE]] [--comment [FILE]] [--cache DIR] [--previous FILE] [--threads FILE] [--work-items FILE] [--progress | --quiet] [--debug-log FILE] [--trace FILE] [--record DIR] [--dry-run] [--list-checks] [--explain ID] [--try PATH…] [--version]
+uv run adk-review [repo] [--head B] [--base main | --all | --staged] [--path DIR] [--path-exclude DIR] [--fail-on …] [--verify | --no-verify] [--max-tokens N] [--diff-cap N] [--skip GLOB] [--scan GLOB] [--third-party GLOB] [--profile NAME | --check ID] [--json FILE] [--junit FILE] [--handoff [FILE]] [--comment [FILE]] [--cache DIR] [--previous FILE] [--threads FILE] [--work-items FILE] [--progress | --quiet] [--debug-log FILE] [--trace FILE] [--record DIR] [--dry-run] [--list-checks] [--list-models] [--explain ID] [--try PATH…] [--version]
 uv run adk-review <demo repo> --head feature/payments --base main --profile demo   # every rule, the demo's own among them, no model call, no key
 uv run adk-review <demo repo> --head feature/payments --base main --dry-run   # what a review would cover and run, nothing run
 uv run adk-review <demo repo> --head feature/orders --base main --profile rules-only   # each rule finds its own planted defect, exit 1; no model call
@@ -131,7 +131,8 @@ in, and GitHub rate-limits each user, unpublished: measured, `gpt-4.1`, which Gi
 its utility models after about 175 calls; a run that met a 429 names it under `could_not_look` and measures nothing
 there, and a live script stops at it. Run each side of a before-and-after comparison from its own copy of the tree,
 since a review imports the checkout. The suite, `--profile rules-only`, `demo` or `default-rules`,
-`--check rule.<name>`, `--dry-run`, `--list-checks`, `--explain` and `--try` make none. `[tool.uv]` in `pyproject.toml`
+`--check rule.<name>`, `--dry-run`, `--list-checks`, `--explain` and `--try` make none, and `--list-models` asks the arm
+for its list of models with the login or key, sending no code. `[tool.uv]` in `pyproject.toml`
 takes a release only three days after it is published (`exclude-newer`), so a dependency released since does not resolve
 yet; the comment there says why the span stays, and names any exception the owner made, with when it lapses and goes.
 Dependabot (`.github/dependabot.yml`) proposes each week's updates after

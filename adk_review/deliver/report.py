@@ -1230,6 +1230,32 @@ def render_checks(rows: list[tuple[str, str, str, str, str, str]]) -> str:
     return "\n".join(lines)
 
 
+def render_models(arm: str, listed: list[tuple[str, str]], chosen: str, default: bool) -> str:
+    """`--list-models`: each chat model the arm serves and what a review can do on it, the model a review runs on
+    marked; a chosen model the list lacks, and a model not turned on, each said with what to do. Names and words are
+    the provider's and LiteLLM's, so each is one line, and the whole is inert."""
+    name = {"copilot": "Copilot", "gemini": "Gemini"}[arm]
+    width = max((len(one_line(model)) for model, _word in listed), default=0)
+    mark = "the default" if default else "REVIEW_MODEL"
+    asked = ", and whether a review can run on each" if arm == "copilot" else ", each able to write text"
+    lines = [f"The chat models {name} serves you{asked}:", ""]
+    for model, word in listed:
+        said = ", ".join(part for part in (word, mark if model == chosen else "") if part)
+        lines.append(f"  {one_line(model).ljust(width)}  {one_line(said)}".rstrip())
+    lines.append("")
+    usable = "a usable model" if arm == "copilot" else "a listed model"
+    if chosen not in {model for model, _word in listed}:
+        named = f"The default, {one_line(chosen)}," if default else f"REVIEW_MODEL names {one_line(chosen)}, which"
+        lines.append(f"{named} is not in the list. Name {usable}.")
+    if any(word.startswith("off:") for _model, word in listed):
+        lines.append("A model marked off is not turned on for your account.")
+        lines.append("Turn it on in Copilot Chat, or ask your organisation's admin.")
+    if arm == "gemini":
+        lines.append("Google says its Gemini 3 models may loop below temperature 1.0. A review runs at 0.")
+    lines.append(f"Set REVIEW_MODEL, in .env or the shell, to {usable}. REVIEW_<ID>_MODEL gives one guideline its own.")
+    return inert("\n".join(lines))
+
+
 def _as_resolved(name: str, ref: str) -> str:
     """A name as given, and the tag it resolved through when it is one: a fork's tag `origin/main`, with no such
     branch fetched, once stood in for the branch unseen."""
