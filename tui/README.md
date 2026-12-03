@@ -309,6 +309,8 @@ It runs in cmd, in PowerShell and in Windows Terminal alike.
 - `Ctrl+Y` copies into Windows' own clipboard, so it works in the classic console window too.
 - The classic console window sends no mouse to the screen, so the line between the findings and a finding's detail
   does not move there: Windows Terminal lets you drag it.
+- Over that line the pointer becomes an up-down arrow only where the terminal takes the code that sets it, OSC 22, as
+  kitty, Ghostty, WezTerm and iTerm2 do. Windows Terminal keeps its own pointer: the line still drags.
 - No key is one a terminal sends as another key, as it sends Enter for `Ctrl+M`, or one the classic console keeps for
   itself: `Ctrl+A`, `Ctrl+C`, `Ctrl+F`, `Ctrl+M` and `Ctrl+V`.
 - A review it runs writes its text in UTF-8, so a branch's or a file's name reads as written.

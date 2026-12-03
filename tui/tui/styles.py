@@ -208,11 +208,8 @@ Screen {
 }
 #findings-divider {
     height: 1;
-    background: $primary-darken-2;
+    border-top: solid $secondary;
     pointer: ns-resize;
-}
-#findings-divider:hover {
-    background: $accent;
 }
 #finding-detail-scroll {
     height: 1fr;

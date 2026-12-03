@@ -6169,6 +6169,30 @@ class TestTheDividerBetweenTheFindingsAndTheDetail:
         assert captured is None
 
     @pytest.mark.asyncio
+    async def test_the_divider_is_a_thin_line_that_keeps_its_look_under_the_mouse(self, tmp_path: Path) -> None:
+        """Asked by the owner: a separator is just a separator. It was a filled bar a row high, which took another
+        colour under the mouse, neither asked for; it is a thin line now, as Textual's own rule is. The pointer it
+        asks for, an up-down arrow, the owner keeps."""
+        pytest.importorskip("textual")
+        from textual.geometry import Region
+
+        app = _payments_screen(tmp_path)
+        async with app.run_test(size=(140, 45)) as pilot:
+            await _wait_for_branches(app, pilot)
+            await _show_findings(app, pilot, _pull_request_report(tmp_path))
+            await _panels_minimized(pilot)
+            line = app.query_one("#findings-divider")
+            looks = []
+            for _ in range(2):  # before the mouse, then under it
+                row = line.render_lines(Region(0, 0, line.outer_size.width, 1))[0].text
+                looks.append((row, line.styles.background.a, line.styles.pointer))
+                await pilot.hover("#findings-divider")
+                await pilot.pause()
+            width = line.outer_size.width
+        assert looks[0] == ("─" * width, 0, "ns-resize"), looks[0]
+        assert looks[1] == looks[0], looks
+
+    @pytest.mark.asyncio
     async def test_a_drag_ends_where_the_button_came_up_outside_the_window(self, tmp_path: Path) -> None:
         """A terminal tells no release outside its window: the next move over it holds no button, and the drag ends
         there, so the divider never follows a mouse with no button down."""
