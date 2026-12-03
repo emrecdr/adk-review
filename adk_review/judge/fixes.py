@@ -26,13 +26,10 @@ from pydantic import BaseModel, Field
 from ..core.findings import Finding, Severity, at_or_above
 from ..core.rules import KEY_WITHHELD
 from ..core.verdict import Outcome, Sourced, already_done, echoes
-from .agents import DIFF_MARKS, JUDGED_BOUNDARY, REMINDER, fenced, placeholder, read_back
+from .agents import DIFF_MARKS, FIXER, JUDGED_BOUNDARY, REMINDER, fenced, placeholder, read_back
 from .config import CONCURRENCY, build_model, request_config
 from .run import run_seeded
 from .verify import chunks, numbered
-
-#: The role (`REVIEW_FIXER_MODEL`), and the stem of every drafting agent's name — the author of its error events.
-FIXER = "fixer"
 
 
 class Fix(BaseModel):

@@ -1234,8 +1234,6 @@ def _judged(
                 write_code(
                     outcome, evidence["diff"], app.plugins, loop.run, unshown=unshown, floor=floor, quotable=quotable
                 )
-        if outcome.undrafted and say is not None:
-            say("The code step drafted no code for some findings. Run the review again to draft it.")
     outcome.redacted, usage, seconds = accounted(app.plugins)
     fold(outcome, rules, chosen.ids(), chosen.tidies())
     return outcome, usage, seconds

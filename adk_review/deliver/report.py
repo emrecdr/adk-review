@@ -1657,8 +1657,8 @@ def carried_over(
         except ValueError:
             continue
         placed = line_range(found.get("lines"))
-        done = found.get("already_held") is True
-        carried.append(Sourced(str(found["check"]), finding, placed, done=done, carried=found["fingerprint"]))
+        done, deleted = found.get("already_held") is True, found.get("deleted") is True
+        carried.append(Sourced(str(found["check"]), finding, placed, deleted, done=done, carried=found["fingerprint"]))
     return carried
 
 
@@ -1789,7 +1789,9 @@ def render(
     if flagged := sum(item.done for item in outcome.kept):
         lines.append(f"- findings flagged possibly already done, their suggested code already in the branch: {flagged}")
     if outcome.undrafted:  # read by review: a pipeline, told nothing, read no code drafted as no code possible
-        lines.append("- the code step drafted no code for some findings: run the review again to draft it")
+        lines.append(
+            "- the code step drafted no code for some findings: run the review again, with a higher --max-tokens if set"
+        )
     if outcome.verified:
         lines += [
             f"- findings refuted by the verifier: {len(outcome.refuted)}",
@@ -2340,6 +2342,8 @@ def _found(
         "suggestable": _suggestable(item, code, placed, added.get(f.file, frozenset()), heads),
         # Whether its suggested code is what replaced the deleted lines it quotes: the change may have done it already.
         "already_held": item.done,
+        # Read by review: carried, a finding lost the mark that its quote holds a deleted line, never in its text.
+        "deleted": item.deleted,
         # Found by the earlier review of the same commits and not by this run: kept, at the bar too.
         "carried": bool(item.carried),
     }

@@ -122,7 +122,7 @@ reached by no signal.
 A model call needs a configured arm and spends its quota: `adk web`, `adk run`, a review whose profile names a
 guideline, `--check guideline.<name>` and the three `live:` scripts make one, so run them only when the task says so. A
 review under `default` makes three calls, `simplify` three, `code-review` five and `full` six, seven with
-`--work-items`, and the code step one more where a guideline's finding has no code and an output shows code
+`--work-items`, and the code step one more for each 12 guideline findings with no code where an output shows it
 (`--json`, `--comment`, `--handoff` or `--cache`), at most three in flight
 (`CONCURRENCY`): Gemini's free tier allowed `gemini-2.5-flash` five a minute and twenty a day, AI Studio showing each
 model's own, so a live script, three reviews of each
@@ -242,10 +242,10 @@ definitions it calls or overrides; a
 refuted finding dropped and named, a security rule's kept as `Outcome.disputed`, an unsure or unjudged one kept as
 `Outcome.unverified`, and one judged against the work items, which no verifier is shown, asked of none), the code
 step (`judge/fixes.py`: after the verifier, where `--json`, `--comment`, `--handoff` or `--cache` shows code, in calls
-packed as the verifier's by its own list, the corrected code of each guideline finding with none, a minor's too, shown
-its reason and fix: measured on gpt-4.1, a guideline asked for code on every finding reported a quarter fewer, so each
-gives code for a blocker or a major alone; a call that fails drafts nothing, never a hole, and keeps the review out of
-the cache, `Outcome.undrafted`), a JSON
+packed as the verifier's by its own list, the corrected code of each guideline finding with none, a minor's only for
+`--json` or `--cache`, shown its reason and fix: measured on gpt-4.1, a guideline asked for code on every finding
+reported a quarter fewer, so each gives code for a blocker or a major alone; a call that fails drafts nothing, never
+a hole, and keeps the review out of the cache, `Outcome.undrafted`), a JSON
 report a pipeline reads (`--json FILE`, schema 2, written for every decided review, under
 the text report's safety rules), the same review as JUnit XML for a pipeline's test tab (`--junit FILE`,
 `deliver/junit.py`, each kept finding a failed test, the exit code still the gate), a comment for the branch's author

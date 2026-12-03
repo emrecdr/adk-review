@@ -1472,6 +1472,18 @@ class TestThePreviousReportAndTheHandoff:
         data = json.loads(second.read_text(encoding="utf-8"))
         assert not [f for f in data["findings"] if f["fingerprint"] == "e" * 16], data["findings"]
 
+    def test_a_carried_finding_keeps_its_quote_of_a_deleted_line(self, cli, demo_repo: Path, tmp_path: Path) -> None:
+        """Read by review: carried, a finding whose quote holds a line the change deleted lost that mark, which the
+        hand-off explains to its agent and the code step reads. The report records it, and the next review keeps it."""
+        first, second = tmp_path / "first.json", tmp_path / "second.json"
+        passed = self._passed_over(cli, demo_repo, first)
+        earlier = json.loads(first.read_text(encoding="utf-8"))
+        first.write_text(json.dumps({**earlier, "findings": [{**passed, "deleted": True}]}), encoding="utf-8")
+        run_review(cli, demo_repo, "--check", "guideline.security", "--previous", str(first), "--json", str(second))
+        kept = {f["fingerprint"]: f for f in json.loads(second.read_text(encoding="utf-8"))["findings"]}
+        assert kept["e" * 16]["deleted"] is True, kept["e" * 16]
+        assert not [f for key, f in kept.items() if key != "e" * 16 and f["deleted"]], kept
+
     def test_a_previous_report_whose_fingerprint_is_no_string_is_read_without_it(self, tmp_path: Path) -> None:
         """Read by review: a fingerprint that was a list, in a report a person edited, raised where main read it."""
         from adk_review.deliver.report import read_previous
@@ -3984,9 +3996,11 @@ class TestTheCodeStep:
         assert not data["could_not_look"], data["could_not_look"]
         assert not list(cache.glob("*.json")), "a review that lacks its code is never kept"
         said = capsys.readouterr()
-        assert "Run the review again to draft it" in said.err
         # Read by review: a pipeline has no progress line, and could not tell no code possible from no code drafted.
-        assert data["undrafted"] is True and "run the review again to draft it" in said.out, data.get("undrafted")
+        # Read by the next review: a ceiling that refused the call refuses it again, and the advice was said twice.
+        (told,) = [line for line in said.out.splitlines() if "drafted no code" in line]
+        assert data["undrafted"] is True and "run the review again" in told and "--max-tokens" in told, told
+        assert "drafted no code" not in said.err, said.err
         fake_provider.rules.clear()
         self._found(cli, demo_repo, tmp_path, "--cache", str(cache))
         assert list(cache.glob("*.json")), "one whose code step answered is kept"

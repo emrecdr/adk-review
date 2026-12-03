@@ -4449,9 +4449,34 @@ class TestThePolishAnAuditAskedFor:
         from adk_review.deliver.report import released
 
         app = _payments_screen(tmp_path)
+        named = f"adk-review {released((version(), commit()))}"
+        async with app.run_test(size=(140, 45)) as pilot:
+            await _until(pilot, lambda: app.sub_title == named, "the commit named")
+
+    @pytest.mark.asyncio
+    async def test_the_screen_opens_before_git_names_the_commit(self, tmp_path: Path, monkeypatch) -> None:
+        """Read by review: the header's commit was asked of git on the screen's own turn, so a slow git held the first
+        paint and every key. The version shows at once, and the commit once git answers."""
+        pytest.importorskip("textual")
+        import threading
+
+        import tui.app
+        from adk_review.collect.release import version
+
+        answered = threading.Event()
+
+        def slow() -> str:
+            answered.wait(3)
+            return "a" * 40
+
+        monkeypatch.setattr(tui.app, "commit", slow)
+        app = _payments_screen(tmp_path)
         async with app.run_test(size=(140, 45)) as pilot:
             await pilot.pause()
-            assert app.sub_title == f"adk-review {released((version(), commit()))}", app.sub_title
+            opened = app.sub_title
+            answered.set()
+            await _until(pilot, lambda: "aaaaaaa" in app.sub_title, "the commit named")
+        assert opened == f"adk-review {version()}", opened
 
     @pytest.mark.asyncio
     async def test_the_banner_names_the_commit_of_the_saved_review_it_compares_with(
@@ -6630,8 +6655,11 @@ class TestTheCommandBar:
             await pilot.click("#btn-run")
             await pilot.pause()
             running = app._reviewing
+            told = [notice.message for notice in app._notifications]
             await _stop(app, pilot)
         assert running, "the second press stopped the run it had started"
+        # Read by the next review: a press of the button that reads Stop did nothing, and said nothing.
+        assert any("Press Ctrl+X to stop it" in message for message in told), told
 
     @pytest.mark.asyncio
     async def test_the_bar_shows_the_whole_command(self, tmp_path: Path) -> None:

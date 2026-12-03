@@ -30,7 +30,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-tags: true # the release check reads each version's tag
       # No newer uv than this commit of the action holds a checksum for (`known-checksums.json`): read by review, it
       # checked 0.13.7 only against a checksum fetched at run time from the host that serves the download.
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
@@ -43,5 +42,9 @@ jobs:
       - run: uv run pyrefly check
       - run: uv run pytest -q
       # A release to main carries a version no earlier commit was released as: its tag, `vX.Y.Z`, is made after this.
+      # The tags are fetched first: read by review, and reproduced, checkout's fetch, one commit deep, brings only a
+      # tag of that commit, even with `fetch-tags`, and an older release's tag never came.
       - if: matrix.os == 'ubuntu-latest' && github.ref == 'refs/heads/main'
-        run: uv run python scripts/release_check.py
+        run: |
+          git fetch --depth=1 origin 'refs/tags/*:refs/tags/*'
+          uv run python scripts/release_check.py

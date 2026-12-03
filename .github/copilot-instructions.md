@@ -72,7 +72,7 @@ miss: a new flag, check, JSON field or limit the guide does not say.
   `scripts/measure.py`, `scripts/injection_suite.py` and `scripts/labelled_set.py`, so run one only when the task says
   so.
 - A review under `default` makes three calls, `simplify` three, `code-review` five and `full` six, seven with
-  `--work-items`, and the code step one more where a guideline's finding has no code and an output shows code
+  `--work-items`, and the code step one more for each 12 guideline findings with no code where an output shows it
   (`--json`, `--comment`, `--handoff` or `--cache`), at most three in
   flight (`CONCURRENCY`). On Copilot each call is billed to the seat that logged in, and GitHub rate-limits each user,
   unpublished; Gemini's free tier allowed `gemini-2.5-flash` five a minute and twenty a day, AI Studio showing each

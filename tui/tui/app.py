@@ -677,8 +677,9 @@ class AdkReviewTuiApp(App[int]):
         table = self.query_one("#findings-table", DataTable)
         table.add_columns("Severity", "Tier", "Check", "Location", "Title", "Posted")
         # Asked by the owner: the release on the screen, as `--version` names it, so a person can tell which made a
-        # review. Read here, not at import: the commit is git's answer.
-        self.sub_title = f"adk-review {released((version(), commit()))}"
+        # review. Read here, not at import: the commit is git's answer, named once git gives it.
+        self.sub_title = f"adk-review {version()}"
+        self._name_commit()
         # Read by an audit, and reproduced: `focus()` waits a turn, and by then the scan had marked the list as loading,
         # which takes no focus, so the screen's own focus stayed on a chip of the hidden dock and the arrows moved
         # nothing. Set now, before the scan, it is held: a loading list keeps a focus it already has.
@@ -1928,6 +1929,12 @@ class AdkReviewTuiApp(App[int]):
         if not self._run_waits():
             self._execute_review(dry_run=True)
 
+    @work(group="release")
+    async def _name_commit(self) -> None:
+        """The commit beside the version, asked of git off the screen's turn: read by review, asked on it, a slow git
+        held the first paint and every key."""
+        self.sub_title = f"adk-review {released((version(), await asyncio.to_thread(commit)))}"
+
     @on(Button.Pressed, "#btn-run")
     def _run_or_stop(self) -> None:
         """The one button: it stops the review that runs, else runs one. A press in the run's first `STOP_GRACE_S`
@@ -1936,6 +1943,8 @@ class AdkReviewTuiApp(App[int]):
         if self._reviewing:
             if time.monotonic() - self._run_started >= STOP_GRACE_S:
                 self.action_stop_review()
+            else:  # read by review: the button read Stop, and a press that did nothing said nothing
+                self.notify("The review just started. Press Ctrl+X to stop it.", timeout=4, markup=False)
         else:
             self.action_run_review()
 

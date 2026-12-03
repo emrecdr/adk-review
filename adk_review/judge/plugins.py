@@ -36,7 +36,7 @@ from ..core.guidelines import Models
 from ..core.profiles import guideline_id, state_key
 from ..core.secrets import scrub, scrub_value
 from ..core.text import REASON_MAX_CHARS, cut_at, squash
-from .agents import BOUNDARY, FAILURE, JUDGED_BOUNDARY, mismatch, without_evidence
+from .agents import BOUNDARY, FAILURE, FIXER, JUDGED_BOUNDARY, mismatch, without_evidence
 from .config import REQUEST_TIMEOUT_S, require_ready, said
 
 #: Room reserved for an answer on top of a request's own size, in tokens: a verifier's judgements, chat's intake and
@@ -505,7 +505,7 @@ class UsageLedger(BasePlugin):
         answer = ANSWER_ALLOWANCE
         if agent.startswith(state_key(guideline_id(""))):
             answer = FINDINGS_ALLOWANCE
-        elif agent.startswith("fixer_"):  # the code step's own agents, `fixes.FIXER` and their number
+        elif agent.startswith(f"{FIXER}_"):  # the code step's own agents, each named after its role and number
             answer = FIXES_ALLOWANCE
         return chars // 4 + answer + max(thinking, 0)
 
