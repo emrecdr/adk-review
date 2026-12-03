@@ -2110,7 +2110,10 @@ def _health_data(health: Health, outcome: Outcome) -> dict:
 
 #: The JSON report's version: raised when a field changes its meaning or goes, so a pipeline reading it can tell. 2:
 #: a finding names its `check` by its id, `rule.secrets` or `guideline.security`, where 1 named a `source`.
-SCHEMA = 2
+SCHEMA = 3
+#: The versions `--previous` reads: this one, and the one before, which the TUI keeps for each branch. Read by review:
+#: 3 lost `undrafted` and gave `carried` the same branches, and a review given a report of 2 stopped at it.
+READS_SCHEMAS = frozenset({2, SCHEMA})
 
 
 #: A previous review's findings by fingerprint and its health, as `--previous` reads them, or none.
@@ -2234,7 +2237,11 @@ def read_previous(path: str) -> Previous:
     else, before the review runs."""
     try:
         data = json.loads(Path(path).expanduser().read_text(encoding="utf-8"))
-        if not isinstance(data, dict) or data.get("schema") != SCHEMA or not isinstance(data.get("findings"), list):
+        if (
+            not isinstance(data, dict)
+            or data.get("schema") not in READS_SCHEMAS
+            or not isinstance(data.get("findings"), list)
+        ):
             raise ValueError(f"not a review's JSON report of schema {SCHEMA}, as --json writes one")
         # Its findings not found again with the code unchanged are still open, as its kept ones are: read by an
         # outside audit, a third round read the kept ones alone, and one of those was new when found again.

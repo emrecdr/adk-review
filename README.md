@@ -223,7 +223,9 @@ outside the checkout, and its config, the models among them, from beside itself:
 Chat runs the same checks: `uv run adk web --no_use_local_storage .` (`make web`) at the root of the checkout, pick
 `adk_review`, and say what to review, the repository's absolute path and its branches: "review /home/me/shop, branch
 feature/payments against main". Its sessions stay in memory: ADK's default file, `.adk/session.db`, would keep each
-diff chat reviewed, a credential among them unredacted. An intake
+diff chat reviewed, a credential among them unredacted. A `config.toml` that cannot run, a misspelt key or a
+guideline id under `[models.guidelines]` that names no guideline, stops `adk web` as it loads the agent, with Python's
+own error: `uv run adk-review --list-checks` names what to fix in one sentence. An intake
 agent confirms the repository and the commits through read-only tools and asks for what is missing, told the repository
 its conversation already confirmed; the checks node gathers the evidence the command would for those commits, runs the
 rules and writes the change the guidelines read, the command's own block under the same cap and skip list; the

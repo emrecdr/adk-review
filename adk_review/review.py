@@ -913,7 +913,8 @@ def _models() -> int:
     login starts: LiteLLM starts GitHub's device login where it finds no token. Asked by the owner: no command named
     the models, and one the plan leaves off showed only at a review's call, as `model_not_supported`."""
     from .judge.config import available_models, require_login
-    from .judge.settings import model_pick, provider
+    from .judge.settings import chosen as made
+    from .judge.settings import model_pick
 
     if (why := require_login()) is not None:
         _say(why)
@@ -924,7 +925,8 @@ def _models() -> int:
         _say(str(exc))
         return EXIT_DEGRADED
     named, chosen = model_pick()
-    print(render_models(arm, rows, notes, chosen, None if chosen == DEFAULTS[provider()] else named))
+    # Read by review: `--model gpt-4.1`, the arm's default, was marked the default: a blank setting alone is.
+    print(render_models(arm, rows, notes, chosen, named if made().model[1] else None))
     return EXIT_CLEAN
 
 

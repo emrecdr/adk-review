@@ -646,6 +646,14 @@ class TestAGuidelinesOwnModel:
         chose(monkeypatch, "gemini", "everyone", **{"my-check": "hyphen"})
         assert model_name("my-check") == "hyphen", "an id with a hyphen names its own model"
 
+    def test_a_guideline_key_named_after_a_role_never_sets_the_roles_model(self) -> None:
+        """Read by review: unchecked, as a script's call reads config.toml, `[models.guidelines] verifier` set the
+        verifier's model over `[models] verifier`. No guideline takes a role's id, and the command refuses one."""
+        from adk_review.judge.settings import choice_of
+
+        models = {"provider": "copilot", "model": "", "verifier": "v", "fallback": "", "guidelines": {"verifier": "g"}}
+        assert choice_of(models).roles["verifier"] == ("[models] verifier", "v")
+
     def test_a_guideline_runs_on_the_model_its_file_names(self, monkeypatch) -> None:
         load_agent(monkeypatch)
         from adk_review.core.guidelines import Models

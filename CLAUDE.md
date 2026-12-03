@@ -251,7 +251,7 @@ call, the fix of each finding it holds with no code yet, a rule's too, where `--
 change, `Sourced.sample`, never suggestable, the verifier never shown the finding's own change or code: measured on
 gpt-4.1, a guideline asked for code on every finding reported a quarter fewer, so each gives code for a blocker or a
 major alone), a JSON
-report a pipeline reads (`--json FILE`, schema 2, written for every decided review, under
+report a pipeline reads (`--json FILE`, schema 3, written for every decided review, under
 the text report's safety rules), the same review as JUnit XML for a pipeline's test tab (`--junit FILE`,
 `deliver/junit.py`, each kept finding a failed test, the exit code still the gate), a comment for the branch's author
 (`--comment [FILE]`, by default `comment-<repo>__<base>__<head>__<YYYYMMDD-HHMMSS>__<commit>.md` where the command

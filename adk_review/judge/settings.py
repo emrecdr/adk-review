@@ -100,7 +100,8 @@ def choice_of(
         provider=picked["provider"][1],
         model=picked["model"],
         fallback=picked["fallback"],
-        roles={"verifier": picked["verifier"], **guidelines},
+        # The role's own last: read by review, a guideline key named `verifier`, unchecked where `ids` is None, set it.
+        roles={**guidelines, "verifier": picked["verifier"]},
     )
 
 

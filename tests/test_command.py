@@ -1075,7 +1075,7 @@ class TestThePreviousReportAndTheHandoff:
         assert "- resolved since the previous review: 1\n  - a finding fixed since (" in out
         (tmp_path / "not.json").write_text("[]", encoding="utf-8")
         assert run_review(cli, demo_repo, "--previous", str(tmp_path / "not.json")) == 2
-        assert "not a review's JSON report of schema 2" in capsys.readouterr().err
+        assert "not a review's JSON report of schema 3" in capsys.readouterr().err
         from adk_review.collect import git
 
         monkeypatch.setattr(git, "MAX_FILE_BYTES", 10)  # a hole: no rule reads what it asks for
@@ -1160,6 +1160,24 @@ class TestThePreviousReportAndTheHandoff:
             ("rule.callers", "lib/x.py"): "new",
             ("guideline.security", "big.py"): None,
         }, marks
+
+    def test_the_report_is_schema_3_and_one_of_schema_2_still_serves_as_previous(self, tmp_path: Path) -> None:
+        """Read by review: the JSON lost `undrafted`, and `carried` came to mean the same branches, so its version
+        rises, as GUIDE says it does. A report the release before wrote still serves as `--previous`, as the TUI
+        keeps one for each branch; any other version is refused."""
+        from adk_review.core.verdict import Outcome
+        from adk_review.deliver.report import read_previous
+
+        assert as_json(Outcome())["schema"] == 3
+        report = tmp_path / "previous.json"
+        for schema, read in ((2, True), (1, False)):
+            report.write_text(json.dumps({"schema": schema, "findings": []}), encoding="utf-8")
+            try:
+                read_previous(str(report))
+            except ValueError:
+                assert not read, schema
+            else:
+                assert read, schema
 
     def test_a_finding_in_a_file_this_review_skipped_is_never_fixed(self, tmp_path: Path) -> None:
         """Read by the second review: a previous finding in a file this review skipped or set aside as third-party,
@@ -3135,7 +3153,7 @@ class TestTheJsonReport:
         code = run_review(cli, demo_repo, "--json", str(path))
         out, written = capsys.readouterr().out, path.read_text(encoding="utf-8")
         data = json.loads(written)
-        assert data["schema"] == 2 and data["exit_code"] == code and f"## Verdict: {data['verdict']}" in out
+        assert data["schema"] == 3 and data["exit_code"] == code and f"## Verdict: {data['verdict']}" in out
         headed = [
             line[4:].split(" — ")[0]
             for line in out.splitlines()
@@ -3184,7 +3202,7 @@ class TestTheJsonReport:
             kept.write_text("keep", encoding="utf-8")
             link.symlink_to(kept)
             run_review(cli, demo_repo, "--profile", "rules-only", "--json", str(link))
-            assert not link.is_symlink() and json.loads(link.read_text(encoding="utf-8"))["schema"] == 2
+            assert not link.is_symlink() and json.loads(link.read_text(encoding="utf-8"))["schema"] == 3
             assert kept.read_text(encoding="utf-8") == "keep", "what the link named is untouched"
             assert link.stat().st_mode & 0o077 == 0, "the operator's alone"
 
@@ -3309,7 +3327,7 @@ class TestTheJsonReport:
         assert _beside(Outcome(), "blocker") == ""
         assert _beside(Outcome(errors={"rule.lint": "x"}), "blocker") == ""
         data = as_json(outcome, [{"path": "a.py"}], verdict="DEGRADED", code=3, checks=("rule.secrets",))
-        assert data["findings_at_fail_on"] == 1 and data["schema"] == 2
+        assert data["findings_at_fail_on"] == 1 and data["schema"] == 3
 
     def test_the_verdict_line_counts_what_sits_below_the_bar(self, cli, demo_repo: Path, capsys) -> None:
         """Asked by the owner: a review whose four security findings were majors read as approved and clean, its
@@ -4163,6 +4181,21 @@ class TestTheVerifiersFix:
         assert not wants_fix(Sourced("rule.steering-files", found), "minor")
         assert wants_fix(Sourced("rule.steering-files", found.model_copy(update={"line": 3}), (3, 3)), "minor")
 
+    def test_a_fix_that_elides_lines_in_a_comment_is_an_outline_too(self) -> None:
+        """Read by review: a model leaves lines out as `# ... unchanged ...` as often as with `...` alone, and either
+        parses, so a suggestion applied as written deleted them. A code line whose comment holds `...` is no elision."""
+        from adk_review.core.findings import Finding
+        from adk_review.core.verdict import Sourced
+        from adk_review.judge.verify import drafted
+
+        found = Finding(file="m.py", line=2, severity="minor", title="t", why="w", suggestion="s", evidence="a = 1")
+        marks = {}
+        for elided in ("    # ... unchanged ...", "    ...  # the rest as before", "    return x  # wait..."):
+            item = Sourced("rule.lint", found, (2, 5))
+            drafted(item, f"def f(x):\n{elided}\n    return x + 1", {})
+            marks[elided.strip()] = item.sample
+        assert marks == {"# ... unchanged ...": True, "...  # the rest as before": True, "return x  # wait...": False}
+
     def test_drafted_code_that_replaced_the_quoted_lines_is_flagged_possibly_done(self) -> None:
         """Read by review: grounding flags a finding that asks for what the branch already does from its guideline's
         own code, and a minor comes with none. The verifier's code is read the same way, in the hunk of its lines."""
@@ -4632,6 +4665,17 @@ class TestListModels:
         assert cli.main(["--list-models"]) == 0
         (row,) = [line for line in capsys.readouterr().out.splitlines() if line.startswith("  ")]
         assert row.split()[1] == "refused:" and row.endswith(", [models] model"), row
+
+    def test_a_model_named_by_a_setting_is_marked_by_it_though_it_is_the_default(
+        self, monkeypatch, tmp_path: Path, capsys, fake_models
+    ) -> None:
+        """Read by review: `--model gpt-4.1`, the arm's default, was marked "the default", and the setting in force
+        went unsaid. A blank setting alone is the default."""
+        cli = self._copilot(monkeypatch, tmp_path, fake_models, "gpt-4.1")
+        fake_models.answer("/models", {"data": [{"id": "gpt-4.1", "capabilities": CHAT}]})
+        assert cli.main(["--list-models"]) == 0
+        (row,) = [line for line in capsys.readouterr().out.splitlines() if line.startswith("  ")]
+        assert row.endswith("usable, [models] model"), row
 
     def test_a_list_with_no_login_says_how_to_log_in_and_starts_no_login(
         self, monkeypatch, capsys, fake_models

@@ -308,15 +308,22 @@ def drafted(
     to paste, as a guideline's echo is not. Flagged as possibly done where the code is what replaced the deleted lines
     it quotes, read as grounding reads a guideline's own code, in the hunk of `quotable` that holds its lines: read by
     review, a minor, which a guideline gives no code, was never flagged so. `sample` where the code is an outline, as
-    it is too where a line holds `...` alone: read by review, a fix that left lines out parsed, and applied as a
+    it is too where a line `_elides` lines: read by review, a fix that left lines out parsed, and applied as a
     suggestion it deleted them."""
     finding = Finding.model_validate({**item.finding.model_dump(), "code": code})
     lines, hunks = item.lines, quotable.get(finding.file, [])
     hunk = next((each for each in hunks if lines and any(lines[0] <= at <= lines[1] for at, _raw in each)), None)
     item.done = hunk is not None and already_done(finding, lines, item.deleted, hunk)
     if item.done or not echoes(finding.code, finding.evidence):
-        elided = any(line.strip() == "..." for line in finding.code.splitlines())
+        elided = any(map(_elides, finding.code.splitlines()))
         item.finding, item.drafted, item.sample = finding, True, sample or elided
+
+
+def _elides(line: str) -> bool:
+    """Whether a line of code stands for lines left out: one that opens with `...`, or a comment that holds it, as in
+    `# ... unchanged ...`, which a model writes as often as `...` alone. A code line whose comment holds it is code."""
+    said = line.strip()
+    return said.startswith("...") or (said.startswith("#") and "..." in said)
 
 
 def second_opinion(

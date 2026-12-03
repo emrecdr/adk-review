@@ -99,7 +99,7 @@ whose lines are gone is counted fixed, and one the second model refutes is dropp
 6. How it reviews: the branch against its target, what is staged (`--staged`), or every file (`--all`); the profile
    or `--check`; `--fail-on`; `--diff-cap`.
 7. The outputs: `--comment`, `--handoff`, `--verify` (on unless you turn it off: a second model checks each finding
-   and writes its fix), the cache and `--previous`. A `tui.toml` written by a release before 2.0.0 holds
+   and writes its fix), the cache and `--previous`. A `tui.toml` written by an earlier release holds
    `verify = false`: set it to `true`, or switch `--verify` on before a review, to get the check and its fixes.
 
 Before you run a review, the banner says what it would read, as the review's own collector reads it: the commits since
