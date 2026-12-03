@@ -1137,8 +1137,10 @@ class FakeModels:
 
 
 @pytest.fixture
-def fake_models() -> Iterator[FakeModels]:
-    """A model list on a free local port, which a test's login or base address names: no test reaches a provider."""
+def fake_models(monkeypatch: pytest.MonkeyPatch) -> Iterator[FakeModels]:
+    """A model list on a free local port, which a test's login or base address names: no test reaches a provider, and
+    none goes through the person's proxy. Read by review: behind one, the list's tests failed."""
+    _no_proxy(monkeypatch)
 
     class Handler(http.server.BaseHTTPRequestHandler):
         def do_GET(self) -> None:  # http.server's own name

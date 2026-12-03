@@ -863,21 +863,22 @@ def _review(argv: list[str] | None = None) -> int:
 
 
 def _models() -> int:
-    """`--list-models`: the arm's chat models, each with what a review can do on it. Readiness is asked first, so no
+    """`--list-models`: the arm's chat models, each with what a review can do on it. The login is asked first, so no
     login starts: LiteLLM starts GitHub's device login where it finds no token. Asked by the owner: no command named
     the models, and one the plan leaves off showed only at a review's call, as `model_not_supported`."""
-    from .judge.config import available_models, require_ready
-    from .judge.settings import model_name, provider
+    from .judge.config import available_models, require_login
+    from .judge.settings import DEFAULTS, model_name, provider
 
-    if (why := require_ready()) is not None:
+    if (why := require_login()) is not None:
         _say(why)
         return EXIT_USAGE
     try:
-        listed = available_models()
+        arm, rows, notes = available_models()
     except ValueError as exc:
         _say(str(exc))
         return EXIT_DEGRADED
-    print(render_models(provider(), listed, model_name(), not os.environ.get("REVIEW_MODEL", "").strip()))
+    chosen = model_name()
+    print(render_models(arm, rows, notes, chosen, chosen == DEFAULTS[provider()]))
     return EXIT_CLEAN
 
 

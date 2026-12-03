@@ -16,12 +16,11 @@ import json
 import logging
 import os
 import re
-import urllib.error
-import urllib.request
 from collections.abc import AsyncGenerator, Mapping
 from typing import Any
 from urllib.parse import urlsplit
 
+import httpx
 import truststore
 from google.adk.models import FallbackModel
 from google.adk.models.base_llm import BaseLlm
@@ -217,18 +216,25 @@ def _litellm():  # unannotated: a checker then knows the module and its typed fl
     return litellm
 
 
-def available_models() -> list[tuple[str, str]]:
-    """The chat models the arm serves, by name, each with what a review can do on it: asked of the arm itself, with
-    the login or the key a review uses. Called after `require_ready`, so no login starts here: LiteLLM starts GitHub's
-    device login where it finds no token. `ValueError` names what failed and what to do."""
-    return _copilot_models() if provider() == "copilot" else _gemini_models()
-
-
-class _Unredirected(urllib.request.HTTPRedirectHandler):
-    """No redirect followed: urllib sends `Authorization` again to a redirect's target. A 3xx raises as an error."""
-
-    def redirect_request(self, *_args: object, **_kwargs: object) -> None:
-        return None
+def available_models() -> tuple[str, list[tuple[str, str]], list[str]]:
+    """The arm's name, the chat models it serves by name, each with what a review can do on it, and what to know of
+    them: asked of the arm itself, with the login or the key a review uses. `require_login` comes first, so no login
+    starts here: LiteLLM starts GitHub's device login where it finds no token. `ValueError` names what failed and what
+    to do."""
+    arm = provider()
+    try:
+        rows = _copilot_models() if arm == "copilot" else _gemini_models()
+    except httpx.HTTPStatusError as exc:  # a redirect too: httpx follows none, which would send the key again
+        status = exc.response.status_code
+        login = "Run `adk-review-login --force`" if status == 401 else "Run --list-models again later"
+        raise ValueError(f"Copilot answered the model list with HTTP {status}. {login}") from exc
+    except Exception as exc:  # the network, the key's refresh, the project or the answer: one sentence each
+        again = "Check the network, then run --list-models again"
+        raise ValueError(f"{arm.capitalize()}'s model list did not come: {said(exc)}. {again}") from exc
+    if arm == "gemini":
+        return "Gemini", rows, ["Google says its Gemini 3 models may loop below temperature 1.0. A review runs at 0."]
+    off = any(word == OFF for _name, word in rows)
+    return "Copilot", rows, ["To use a model marked off, turn it on in Copilot Chat, or ask your admin."] if off else []
 
 
 def _copilot_models() -> list[tuple[str, str]]:
@@ -238,20 +244,13 @@ def _copilot_models() -> list[tuple[str, str]]:
     from litellm.llms.github_copilot.chat.transformation import GithubCopilotConfig
     from litellm.llms.github_copilot.common_utils import get_copilot_default_headers
 
-    try:
-        copilot = GithubCopilotConfig()
-        url = f"{copilot.api_base_without_login().rstrip('/')}/models"
-        headers = get_copilot_default_headers(copilot.authenticator.get_api_key())
-        opened = urllib.request.build_opener(_Unredirected).open
-        with opened(urllib.request.Request(url, headers=headers), timeout=MODELS_TIMEOUT_S) as answer:
-            data = json.load(answer).get("data", [])
-    except urllib.error.HTTPError as exc:
-        login = "Run `adk-review-login --force`" if exc.code == 401 else "Run --list-models again later"
-        raise ValueError(f"Copilot answered the model list with HTTP {exc.code}. {login}") from exc
-    except Exception as exc:  # the network, the key's refresh or the answer: one sentence each
-        raise ValueError(
-            f"Copilot's model list did not come: {said(exc)}. Check the network, then run --list-models again"
-        ) from exc
+    copilot = GithubCopilotConfig()
+    headers = get_copilot_default_headers(copilot.authenticator.get_api_key())
+    answer = httpx.get(
+        f"{copilot.api_base_without_login().rstrip('/')}/models", headers=headers, timeout=MODELS_TIMEOUT_S
+    )
+    answer.raise_for_status()
+    data = answer.json().get("data", [])
     chat = {model["id"]: model.get("policy") for model in data if model.get("capabilities", {}).get("type") == "chat"}
     return [
         (name, OFF if policy and policy.get("state") != "enabled" else _verdict(name))
@@ -267,19 +266,12 @@ def _verdict(name: str) -> str:
 def _gemini_models() -> list[tuple[str, str]]:
     """The models Gemini's client lists for the key or the project, as ADK builds it, that write text: no word on
     each, since Google's list says nothing of how a model judges at temperature zero."""
-    client = Gemini(model=model_name()).api_client
-    try:
+    with Gemini(model=model_name()).api_client as client:
         listed = {
             model.name.rsplit("/", 1)[-1]
             for model in client.models.list()
             if model.name and (model.supported_actions is None or "generateContent" in model.supported_actions)
         }
-    except Exception as exc:  # the network, the key or the project: one sentence each
-        raise ValueError(
-            f"Gemini's model list did not come: {said(exc)}. Check the network, then run --list-models again"
-        ) from exc
-    finally:
-        client.close()
     return [(name, "") for name in sorted(listed)]
 
 
@@ -341,25 +333,34 @@ def require_ready(*, roles: tuple[str, ...] = (), presets: Mapping[str, Models] 
     model name no class claims is a sentence here, not a traceback from inside
     the run.
     """
+    if (why := require_login()) is not None:
+        return why
+    named = [model_pick(role, (presets or {}).get(role)) for role in ("", *roles)]
+    if fallback := fallback_name():
+        named.append(("REVIEW_FALLBACK_MODEL", fallback))
+    return _copilot_refused(named) if provider() == "copilot" else _not_gemini(named)
+
+
+def require_login() -> str | None:
+    """Why the chosen arm cannot be asked anything, its models aside: no Copilot token, or no Gemini client, or None.
+    `--list-models` asks this alone: read by review, a review's readiness refused `REVIEW_MODEL=gpt-5` with "Name
+    another model", the very moment the list was needed."""
     try:
         arm = provider()
     except ValueError as exc:
         return str(exc)
-    named = [model_pick(role, (presets or {}).get(role)) for role in ("", *roles)]
-    if fallback := fallback_name():
-        named.append(("REVIEW_FALLBACK_MODEL", fallback))
-    if arm == "copilot":
-        return _copilot_refused(named)
-    return _gemini_refused() or _not_gemini(named)
+    if arm == "gemini":
+        return _gemini_refused()
+    if (token := copilot_token()).is_file() and token.stat().st_size:  # an empty file is no token
+        return None
+    return (
+        f"REVIEW_PROVIDER=copilot needs a cached token at {token}. "
+        "Run `adk-review-login` once: `uv run adk-review-login` in the checkout"
+    )
 
 
 def _copilot_refused(named: list[tuple[str, str]]) -> str | None:
     """Why the Copilot arm cannot run with the models `named`, each by the variable that names it, or None."""
-    if not ((token := copilot_token()).is_file() and token.stat().st_size):  # an empty file is no token
-        return (
-            f"REVIEW_PROVIDER=copilot needs a cached token at {token}. "
-            "Run `adk-review-login` once: `uv run adk-review-login` in the checkout"
-        )
     # LiteLLM takes any model name and fails at the call, which is that guideline's own answer; but a model it
     # knows cannot judge at temperature zero it refuses before any call, so that is said here, as LiteLLM says it.
     # The arm's own default is not asked: LiteLLM took two seconds to import, which every dry run and every usage

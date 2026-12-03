@@ -4420,7 +4420,7 @@ class TestListModels:
         assert rows["claude-opus-5.5"] == "off: not turned on for your account", out
         assert (rows["claude-sonnet-5.5"], rows["gpt-4.1"]) == ("usable", "usable, the default"), out
         assert rows["gpt-6.2-sol"].startswith("refused: ") and "temperature" in rows["gpt-6.2-sol"], out
-        assert "Provider List" not in out and "Turn it on in Copilot Chat" in out, out
+        assert "Provider List" not in out and "turn it on in Copilot Chat" in out, out
         (seen,) = fake_models.seen
         assert (seen.path, seen.headers["authorization"]) == ("/models", "Bearer a key"), seen
         assert seen.headers["editor-version"].startswith("vscode/"), seen.headers
@@ -4433,6 +4433,17 @@ class TestListModels:
         assert cli.main(["--list-models"]) == 0
         out = capsys.readouterr().out
         assert "REVIEW_MODEL names claude-gone, which is not in the list. Name a usable model" in out, out
+
+    def test_a_chosen_model_a_review_refuses_still_gets_the_list(
+        self, monkeypatch, tmp_path: Path, capsys, fake_models
+    ) -> None:
+        """Read by review: the list asked a review's readiness, which refused `REVIEW_MODEL=gpt-5` with "Name another
+        model", exit 2, the very moment the list was needed. It asks the login alone, and marks the model refused."""
+        cli = self._copilot(monkeypatch, tmp_path, fake_models, "gpt-5")
+        fake_models.answer("/models", {"data": [{"id": "gpt-5", "capabilities": CHAT}]})
+        assert cli.main(["--list-models"]) == 0
+        (row,) = [line for line in capsys.readouterr().out.splitlines() if line.startswith("  ")]
+        assert row.split()[1] == "refused:" and row.endswith(", REVIEW_MODEL"), row
 
     def test_a_list_with_no_login_says_how_to_log_in_and_starts_no_login(
         self, monkeypatch, capsys, fake_models
