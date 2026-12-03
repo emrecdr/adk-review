@@ -200,9 +200,9 @@ class TestWhatAReportSaysOfAFinding:
         assert findings.load_report(_report(tmp_path, [], {"head_sha": "b" * 64}))[1] == "b" * 64, "its commit alone"
         for bad in ({**good, "head_sha": "main"}, {**good, "head_sha": 7}, {**good, "head_sha": None}, None, [good]):
             assert findings.load_report(_report(tmp_path, [], bad))[1] is None, bad
-        assert findings.load_report(tmp_path / "missing.json") == ([], None, None)
+        assert findings.load_report(tmp_path / "missing.json") == ([], None, None, "")
         (tmp_path / "broken.json").write_text("{", encoding="utf-8")
-        assert findings.load_report(tmp_path / "broken.json") == ([], None, None)
+        assert findings.load_report(tmp_path / "broken.json") == ([], None, None, "")
 
 
 @pytest.fixture
@@ -1422,7 +1422,22 @@ class TestAReportReadOnce:
         reads = []
         read = Path.read_text
         monkeypatch.setattr(Path, "read_text", lambda path, **how: reads.append(path) or read(path, **how))
-        rows, reviewed, verdict = findings.load_report(report)
+        rows, reviewed, verdict, _made = findings.load_report(report)
         assert reads == [report]
         assert (rows[0].fingerprint, reviewed, verdict) == ("ab" * 8, "a" * 40, ""), "read, and naming no verdict"
-        assert findings.load_report(tmp_path / "missing.json") == ([], None, None)
+        assert findings.load_report(tmp_path / "missing.json") == ([], None, None, "")
+
+    def test_a_report_names_when_it_was_made_and_by_which_models(self, findings: ModuleType, tmp_path: Path) -> None:
+        """Asked by the owner: which models made the findings shown, said once, and when. Read from the report's own
+        `model`, in the read that gives its findings, so a saved review names its own models, never today's."""
+        import os
+        from datetime import datetime
+
+        report, made = tmp_path / "report.json", datetime(2026, 12, 3, 10, 42).timestamp()
+        model = "claude-sonnet-5.5 on copilot (correctness: claude-opus-5.5)"
+        for named, said in ((model, model), (None, "rules only, no model"), ("a\nb", "a b")):
+            report.write_text(json.dumps({"schema": 2, "findings": [], "model": named}), encoding="utf-8")
+            os.utime(report, (made, made))
+            assert findings.load_report(report)[3] == f"Review of 2026-12-03 10:42 | {said}"
+        report.write_text("not a report", encoding="utf-8")
+        assert findings.load_report(report) == ([], None, None, ""), "no review, so no line"

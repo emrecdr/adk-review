@@ -5,12 +5,13 @@ from __future__ import annotations
 import json
 from collections.abc import Sequence
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 
 from adk_review.collect.git import OBJECT_ID
 from adk_review.core.findings import RANK
 from adk_review.core.verdict import VERDICTS, fix_parts
-from adk_review.deliver.report import line_range
+from adk_review.deliver.report import line_range, one_line
 from adk_review.judge.catalog import CONFIG, catalog, explained, load_config
 
 
@@ -117,20 +118,31 @@ def _verdict(raw: dict) -> str:
     return verdict if verdict in VERDICTS else ""
 
 
-def saved_baseline(json_path: Path) -> tuple[list[FindingRow], str | None, str | None] | None:
+def saved_baseline(json_path: Path) -> tuple[list[FindingRow], str | None, str | None, str] | None:
     """The saved report at `json_path`, as `load_report` reads it, or None where no file is there: one read gives the
     banner the commit the saved review read and the Findings tab its rows. Read by review: the banner read the file
     for its commit, the tab again for its rows, and a review that ended between the two had its banner replaced."""
     return load_report(json_path) if json_path.is_file() else None
 
 
-def load_report(json_path: Path) -> tuple[list[FindingRow], str | None, str | None]:
+def load_report(json_path: Path) -> tuple[list[FindingRow], str | None, str | None, str]:
     """A report's findings, sorted by priority, the commit it reviewed and the verdict it reached, from one read of
     the file: the screen shows them together, and a commit read apart from its findings was, for a moment, the last
     review's. Read by an audit: the findings alone left a review that could not check everything reading as one that
     found nothing."""
     raw = _read(json_path)
-    return ([], None, None) if raw is None else (_rows(raw), _commit(raw), _verdict(raw))
+    return ([], None, None, "") if raw is None else (_rows(raw), _commit(raw), _verdict(raw), _made(raw, json_path))
+
+
+def _made(raw: dict, json_path: Path) -> str:
+    """When the review was made, its report's time, and the models the report names, one line: `Review of 2026-12-03
+    10:42 | gpt-4.1 on copilot`. Asked by the owner: which models made the findings shown, said once, a saved review
+    naming its own. A report names none where no guideline ran; "" where the file went since it was read."""
+    try:
+        when = datetime.fromtimestamp(json_path.stat().st_mtime).strftime("%Y-%m-%d %H:%M")  # no month name: a locale's
+    except OSError:
+        return ""
+    return f"Review of {when} | {one_line(_text(raw.get('model'), 'rules only, no model'))}"
 
 
 def _rows(raw: dict) -> list[FindingRow]:

@@ -220,6 +220,14 @@ Screen {
     height: auto;
     max-height: 3;
 }
+#findings-made {
+    height: 1;
+    padding: 0 1;
+    color: $text-muted;
+    text-wrap: nowrap;
+    text-overflow: ellipsis;
+    display: none;
+}
 #findings-table {
     height: 2fr;
     min-height: 4;

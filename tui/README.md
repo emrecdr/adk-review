@@ -10,7 +10,8 @@ below, says how.
 It is an application of its own on top of the reviewer, here in `tui/` with its own project file, a uv workspace
 member beside the reviewer, and one lock for both. It imports the reviewer as any user would. A review never imports
 it, and an install of the reviewer, a pipeline's among them, takes none of its code, its command or Textual. The two
-carry one version: the screen's header names it, and a checkout's commit beside it, as `adk-review --version` does.
+carry one version: the header's right corner names it, where Textual would draw a clock, with a checkout's commit, as
+`adk-review --version` does.
 
 ## Install
 
@@ -127,7 +128,9 @@ DEGRADED)`, and where it kept no finding, never that it found none. F5, or the s
 review this session ran of it over an older saved one, until you choose another target: back on it, the saved one shows,
 marked `prior`, since a review that could not check everything is never saved. A review that writes its report minimizes
 every panel, so its results take the screen; `Ctrl+O` restores them. A review that kept findings opens on the Findings
-tab, its table focused on the first. A dry run, or a review refused, leaves them open, the step to change among them. A
+tab, its table focused on the first. A line over the table names when the review shown was made and the models that
+made it, read from its own report: a saved review names its own, and one where no guideline ran says `rules only, no
+model`. A dry run, or a review refused, leaves them open, the step to change among them. A
 review you stop says so in the Report tab, and that is what `Ctrl+Y` copies from it. Stopped, or unable to run, after
 you chose another target, it says so on the banner alone: the tab is the new target's. In the table a new finding's row
 is bold, one older than the change dim, and one resolved dim and struck through, where the terminal draws them. Windows'

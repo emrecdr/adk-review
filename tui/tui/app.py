@@ -666,6 +666,7 @@ class AdkReviewTuiApp(App[int]):
                         compact=True,
                     )
                     yield Static("", id="pr-status", markup=False)
+                yield Static("", id="findings-made", markup=False)
                 yield DataTable(id="findings-table", cursor_type="row")
                 yield Divider("#findings-table", "#finding-detail-scroll", id="findings-divider")
                 with VerticalScroll(id="finding-detail-scroll"):
@@ -804,7 +805,7 @@ class AdkReviewTuiApp(App[int]):
             return
         self._report_says("")
         self.last_comment_md, self.last_handoff_md = self._shown(None, "comment"), self._shown(None, "handoff")
-        self._hold([], None, None, None)
+        self._hold([], None, None, "", None)
 
     def _apply_repo_preset(self, repo_name: str) -> None:
         preset = self.tui_config.projects.get(repo_name)
@@ -1117,19 +1118,20 @@ class AdkReviewTuiApp(App[int]):
         self._sync_prior_baseline_findings(saved)
         self._update_cli_preview()
 
-    def _sync_prior_baseline_findings(self, saved: tuple[list[FindingRow], str | None, str | None] | None) -> None:
+    def _sync_prior_baseline_findings(self, saved: tuple[list[FindingRow], str | None, str | None, str] | None) -> None:
         """Populate or clear `2. Findings Explorer` from the saved `--previous` baseline of the target, None where there
         is none, unless it shows this session's own review of that target: one ended during the read included, as the
         caller checks after it. Read by an audit, and reproduced: F5 put an older saved review over a degraded one,
         which is never saved, and the tab said the review found nothing."""
         if self._rows_target != self._target():
-            self._hold(*(saved or ([], None, None)), None, prior=True)
+            self._hold(*(saved or ([], None, None, "")), None, prior=True)
 
     def _hold(
         self,
         rows: list[FindingRow],
         reviewed: str | None,
         verdict: str | None,
+        made: str,
         target: tuple[str, str, str, str] | None,
         *,
         prior: bool = False,
@@ -1138,6 +1140,10 @@ class AdkReviewTuiApp(App[int]):
         caller has checked that the tabs are still there."""
         self.findings_rows, self._reviewed, self._verdict, self._rows_target = rows, reviewed, verdict, target
         self._prior = prior
+        # Asked by the owner: which models made the findings shown, once, over them, and when; none with no review.
+        line = self.query_one("#findings-made", Static)
+        line.update(made)
+        line.display = bool(made)
         self.query_one("#output-tabs", TabbedContent).get_tab("tab-findings").label = self._findings_label()
         self._render_findings_table()
 
@@ -2291,12 +2297,12 @@ class AdkReviewTuiApp(App[int]):
         json_path = outputs.get("json")
         if json_path is None or not await asyncio.to_thread(json_path.is_file):
             return None
-        rows, reviewed, verdict = await asyncio.to_thread(load_report, json_path)
+        rows, reviewed, verdict, made = await asyncio.to_thread(load_report, json_path)
         comment, handoff = await self._written(outputs.get("comment")), await self._written(outputs.get("handoff"))
         # Read by review: a target picked meanwhile was shown it; and the screen may have closed during the reads.
         if (target is not None and self._target() != target) or not self._has_dom("#output-tabs"):
             return None
-        self._hold(rows, reviewed, verdict, target)
+        self._hold(rows, reviewed, verdict, made, target)
         self.last_comment_md, self.last_handoff_md = self._shown(comment, "comment"), self._shown(handoff, "handoff")
         return verdict  # "": a report read whose verdict this screen does not know; None: none read
 

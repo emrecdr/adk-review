@@ -3352,6 +3352,45 @@ class TestAzureDevOpsOnTheScreen:
         assert footer.y - (detail.y + 1) >= 1, (detail, footer)  # a row of words under the detail's top border
 
     @pytest.mark.asyncio
+    async def test_the_models_that_made_the_findings_are_named_once_above_them(self, tmp_path: Path) -> None:
+        """Asked by the owner: which models made the results, somewhere proper, and not repeated everywhere: one line
+        over the table, read from the review's own report, the smallest screen still showing the finding's words."""
+        import json
+
+        from textual.widgets import Static, TabbedContent
+
+        model = "claude-sonnet-5.5 on copilot (correctness: claude-opus-5.5)"
+        found = [{"check": "guideline.correctness", "file": "a.py", "line": 3, "severity": "major", "title": "Off",
+                  "evidence": "+ x = 1", "suggestion": "Mend it.", "fingerprint": "ab" * 8}]  # fmt: skip
+        report = json.dumps({"schema": 2, "verdict": "REQUEST_CHANGES", "findings": found, "model": model,
+                             "reviewed": {"head_sha": "b" * 40}})  # fmt: skip
+
+        async def reviewed(command: list[str]) -> tuple[int, str]:
+            await asyncio.to_thread(Path(command[command.index("--json") + 1]).write_text, report, "utf-8")
+            return 1, "## Verdict: REQUEST_CHANGES\n"
+
+        app = _payments_screen(tmp_path)
+        app._stream_subprocess = reviewed
+        async with app.run_test(size=(80, 24)) as pilot:
+            await _wait_for_branches(app, pilot)
+            # Two rows, as a checkout's path makes them: the test's own folder's path took six.
+            app.query_one("#config-line", Static).update("Config: ~/Projects/adk_review/tui/.tui.toml\nFolders: ~")
+            await pilot.press("ctrl+r")
+            await _until(pilot, lambda: not app._reviewing, "the review ended")
+            await app.workers.wait_for_complete()
+            app.query_one("#output-tabs", TabbedContent).active = "tab-findings"
+            await pilot.pause(0.3)
+            line = app.query_one("#findings-made", Static)
+            said, shown = str(line.render()), line.display
+            detail, footer = app.query_one("#finding-detail-scroll").region, app.query_one("Footer").region
+            app._hold([], None, None, "", None)
+            await pilot.pause()
+            gone = line.display
+        assert shown and said.startswith("Review of ") and said.endswith(f" | {model}"), said
+        assert footer.y - (detail.y + 1) >= 1, (detail, footer)
+        assert not gone, "no review shown, no line"
+
+    @pytest.mark.asyncio
     async def test_the_tab_counts_the_decided_threads_apart_from_the_open(self, tmp_path: Path, fake_ado) -> None:
         """A thread people closed as won't fix or by design is read for the hand-off, which tells its agent to leave
         what it declined: the tab counts it apart, never as an open comment."""
@@ -6490,8 +6529,8 @@ class TestWhatTheCodeReviewOfTheAuditFound:
         read = screen.saved_baseline
 
         def review_ends_meanwhile(path: Path):
-            rows, reviewed, verdict = screen.load_report(degraded)
-            app.call_from_thread(app._hold, rows, reviewed, verdict, app._target())
+            rows, reviewed, verdict, made = screen.load_report(degraded)
+            app.call_from_thread(app._hold, rows, reviewed, verdict, made, app._target())
             return read(path)
 
         async with app.run_test(size=(140, 45)) as pilot:
@@ -6513,7 +6552,7 @@ class TestWhatTheCodeReviewOfTheAuditFound:
 
         long = tmp_path / "long.json"
         long.write_text('{"schema": ' + "9" * 5_000 + "}", encoding="utf-8")
-        assert load_report(long) == ([], None, None)
+        assert load_report(long) == ([], None, None, "")
 
     @pytest.mark.asyncio
     async def test_a_failed_fetch_is_told_with_no_credential_and_no_escape(self, tmp_path: Path, monkeypatch) -> None:
