@@ -135,14 +135,28 @@ def load_report(json_path: Path) -> tuple[list[FindingRow], str | None, str | No
 
 
 def _made(raw: dict, json_path: Path) -> str:
-    """When the review was made, its report's time, and the models the report names, one line: `Review of 2026-12-03
-    10:42 | gpt-4.1 on copilot`. Asked by the owner: which models made the findings shown, said once, a saved review
-    naming its own. A report names none where no guideline ran; "" where the file went since it was read."""
+    """When the review was made, its report's time, what it spent and the models the report names, one line: `Review
+    of 2026-12-03 10:42 | 182,345 tokens in 7 calls | gpt-4.1 on copilot`. Asked by the owner: which models made the
+    findings shown, and the whole spend, each said once, a saved review naming its own. The spend before the models,
+    since a narrow screen cuts the line at its end. A report names no model where no guideline ran; "" where the file
+    went since it was read."""
     try:
         when = datetime.fromtimestamp(json_path.stat().st_mtime).strftime("%Y-%m-%d %H:%M")  # no month name: a locale's
     except OSError:
         return ""
-    return f"Review of {when} | {one_line(_text(raw.get('model'), 'rules only, no model'))}"
+    model = _text(raw.get("model"))
+    parts = (f"Review of {when}", _spent(raw) if model else "", one_line(model or "rules only, no model"))
+    return " | ".join(part for part in parts if part)
+
+
+def _spent(raw: dict) -> str:
+    """The review's whole spend, as its report's `usage` counts it: `182,345 tokens in 7 calls`, the calls completed;
+    "" where the report counts none, or counts in anything but whole numbers."""
+    usage = raw.get("usage")
+    tokens, calls = (usage.get("tokens"), usage.get("calls")) if isinstance(usage, dict) else (None, None)
+    if type(tokens) is not int or type(calls) is not int:  # a `bool` is no count, though Python reads it as a number
+        return ""
+    return f"{tokens:,} tokens in {calls} call{'' if calls == 1 else 's'}"
 
 
 def _rows(raw: dict) -> list[FindingRow]:

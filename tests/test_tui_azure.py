@@ -1474,3 +1474,27 @@ class TestAReportReadOnce:
             assert findings.load_report(report)[3] == f"Review of 2026-12-03 10:42 | {said}"
         report.write_text("not a report", encoding="utf-8")
         assert findings.load_report(report) == ([], None, None, ""), "no review, so no line"
+
+    def test_the_line_names_the_tokens_the_review_spent_before_its_models(
+        self, findings: ModuleType, tmp_path: Path
+    ) -> None:
+        """Asked by the owner: the review's whole spend, said once where a person sees it, beside its models. Before
+        them, since a narrow screen cuts the line at its end. None where no model ran, or the report counts none."""
+        import os
+        from datetime import datetime
+
+        report, made = tmp_path / "report.json", datetime(2026, 12, 3, 10, 42).timestamp()
+        spent = {"calls": 7, "attempted": 7, "tokens": 182345, "cached_tokens": 0, "by_agent": {}, "ceiling": None}
+        model = "gpt-4.1 on copilot"
+        cases = (
+            ({"model": model, "usage": spent}, f"182,345 tokens in 7 calls | {model}"),
+            ({"model": model, "usage": {**spent, "tokens": 900, "calls": 1}}, f"900 tokens in 1 call | {model}"),
+            ({"model": None, "usage": {**spent, "tokens": 0, "calls": 0}}, "rules only, no model"),
+            ({"model": model, "usage": {**spent, "tokens": "many"}}, model),
+            ({"model": model, "usage": {**spent, "calls": True}}, model),
+            ({"model": model}, model),
+        )
+        for held, said in cases:
+            report.write_text(json.dumps({"schema": 2, "findings": [], **held}), encoding="utf-8")
+            os.utime(report, (made, made))
+            assert findings.load_report(report)[3] == f"Review of 2026-12-03 10:42 | {said}", held
