@@ -421,7 +421,8 @@ Conventions:
   `ignore_cleanup_errors=True`: on Windows another process, a virus scan, can hold a file in it after it was read, and
   the removal raised after the work was done. Every file a script or a fixture commits is written with `newline="\n"`, a
   `.env` that is not UTF-8 is a sentence and exit 2 (1 from the login), and `.github/workflows/ci.yml` and
-  `azure-pipelines.yml` run lint, the type check and the suite on Windows, Linux and macOS. Every action a workflow uses
+  `azure-pipelines.yml` run lint, the type check and the suite on Windows, Linux and macOS, once a release: on `main`,
+  a pull request to it, and a run asked on `develop` (`gh workflow run ci.yml --ref develop`), never a feature's push. Every action a workflow uses
   is pinned by its full commit SHA, the same commit in every workflow and the README's sample, and uv by one exact
   version in every pipeline and the README's, since `required-version` reads as a floor (`tests/test_copilot.py`), and
   by none newer than the pinned `setup-uv` holds a checksum for (its `known-checksums.json`, which no offline test

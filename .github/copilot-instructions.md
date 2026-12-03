@@ -158,5 +158,7 @@ the fixtures, the naming, async — is in `.github/instructions/tests.instructio
 Ruff, line length 120, Python 3.14. Comments and docstrings are plain prose that says why, and what the package prints
 follows ASD-STE100; commit subjects are plain-prose sentences stating what changed and what was learned. A pull request
 comes with lint, the type check and the suite green on the three platforms CI runs (`.github/workflows/ci.yml`,
-`azure-pipelines.yml`), and a workflow action is pinned by its commit SHA, the same in every workflow and the README's
+`azure-pipelines.yml`). CI runs once a release, never on a feature's push: on `main`, a pull request to it, and a run
+asked on `develop` before the merge (`gh workflow run ci.yml --ref develop`), since a push to `develop` starts none. A
+workflow action is pinned by its commit SHA, the same in every workflow and the README's
 sample, and uv by one exact version in every pipeline, none newer than the pinned `setup-uv` holds a checksum for.

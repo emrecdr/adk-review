@@ -3,10 +3,11 @@
 # and no variable group. A pull request in Azure Repos runs it through a branch policy (build validation), not from
 # here.
 
+# Once a release, as ci.yml: main alone. Before a release, run the pipeline on develop by hand, from its page.
 trigger:
   branches:
     include:
-      - "*"
+      - main
 
 jobs:
   - job: test
