@@ -365,6 +365,16 @@ def _remote_branch(branches: Sequence[BranchInfo], remote: str, branch: str) -> 
     return next((b.name for b in branches if b.is_remote and b.name in names), None)
 
 
+class ReleaseHeader(Header):
+    """Textual's header with the release in the corner it keeps for a clock, the clock's empty space hidden by the
+    stylesheet. Asked by the owner: no clock, which they never needed, and the version where they look; named beside
+    the screen's name, it went unseen."""
+
+    def compose(self) -> ComposeResult:
+        yield from super().compose()
+        yield Static("", id="header-release", markup=False)
+
+
 class AdkReviewTuiApp(App[int]):
     """Interactive Textual front-end shell for `adk-review`."""
 
@@ -496,7 +506,7 @@ class AdkReviewTuiApp(App[int]):
         return multi_index if self.has_multiple_roots() else multi_index - 1
 
     def compose(self) -> ComposeResult:
-        yield Header(show_clock=True)
+        yield ReleaseHeader()
         # Reported by the owner: the screen listed another folder than the one they set, and named neither the file it
         # read nor the folder. Its first line names both.
         folders = ", ".join(root.path for root in self.tui_config.root_dirs)
@@ -679,7 +689,7 @@ class AdkReviewTuiApp(App[int]):
         table.add_columns("Severity", "Tier", "Check", "Location", "Title", "Posted")
         # Asked by the owner: the release on the screen, as `--version` names it, so a person can tell which made a
         # review. Read here, not at import: the commit is git's answer, named once git gives it.
-        self.sub_title = f"adk-review {version()}"
+        self._show_release(f"v{version()}")
         self._name_commit()
         # Read by an audit, and reproduced: `focus()` waits a turn, and by then the scan had marked the list as loading,
         # which takes no focus, so the screen's own focus stayed on a chip of the hidden dock and the arrows moved
@@ -1934,7 +1944,13 @@ class AdkReviewTuiApp(App[int]):
     async def _name_commit(self) -> None:
         """The commit beside the version, asked of git off the screen's turn: read by review, asked on it, a slow git
         held the first paint and every key."""
-        self.sub_title = f"adk-review {released((version(), await asyncio.to_thread(commit)))}"
+        self._show_release(f"v{released((version(), await asyncio.to_thread(commit)))}")
+
+    def _show_release(self, said: str) -> None:
+        """The release in the header's corner, while the screen is open: the commit's answer may come after it
+        closed."""
+        if self._has_dom("#header-release"):
+            self.query_one("#header-release", Static).update(said)
 
     @on(Button.Pressed, "#btn-run")
     def _run_or_stop(self) -> None:

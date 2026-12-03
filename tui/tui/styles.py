@@ -11,6 +11,14 @@ def literal(text: str) -> str:
 
 
 APP_CSS = """
+HeaderClockSpace {
+    display: none;
+}
+#header-release {
+    dock: right;
+    width: auto;
+    padding: 0 1;
+}
 #config-line {
     height: auto;
     padding: 0 1;

@@ -4441,17 +4441,23 @@ class TestThePolishAnAuditAskedFor:
         assert "dry" in banner.lower() and "still open" not in banner, banner
 
     @pytest.mark.asyncio
-    async def test_the_screen_names_the_reviewer_s_version_and_commit(self, tmp_path: Path) -> None:
-        """Asked by the owner: the version on the screen, so a person can tell which release made a review. The header
-        names it beside the screen's own name, with the commit a checkout runs from, as `--version` does."""
+    async def test_the_header_names_the_release_where_a_clock_was(self, tmp_path: Path) -> None:
+        """Asked by the owner: the version on the screen, so a person can tell which release made a review, with the
+        commit a checkout runs from, as `--version` does. Asked again: no clock, which they never needed, and the
+        version in its corner, where they look; beside the screen's name it went unseen."""
         pytest.importorskip("textual")
+        from textual.widgets import Static
+
         from adk_review.collect.release import commit, version
         from adk_review.deliver.report import released
 
         app = _payments_screen(tmp_path)
-        named = f"adk-review {released((version(), commit()))}"
-        async with app.run_test(size=(140, 45)) as pilot:
-            await _until(pilot, lambda: app.sub_title == named, "the commit named")
+        named = f"v{released((version(), commit()))}"
+        async with app.run_test(size=(80, 24)) as pilot:
+            corner = app.query_one("#header-release", Static)
+            await _until(pilot, lambda: str(corner.render()) == named, "the commit named")
+            assert not app.query("HeaderClock"), "no clock"
+            assert str(app.query_one("HeaderTitle").render()) == "adk-review-tui", "the name alone in the middle"
 
     @pytest.mark.asyncio
     async def test_the_screen_opens_before_git_names_the_commit(self, tmp_path: Path, monkeypatch) -> None:
@@ -4473,10 +4479,11 @@ class TestThePolishAnAuditAskedFor:
         app = _payments_screen(tmp_path)
         async with app.run_test(size=(140, 45)) as pilot:
             await pilot.pause()
-            opened = app.sub_title
+            corner = app.query_one("#header-release")
+            opened = str(corner.render())
             answered.set()
-            await _until(pilot, lambda: "aaaaaaa" in app.sub_title, "the commit named")
-        assert opened == f"adk-review {version()}", opened
+            await _until(pilot, lambda: "aaaaaaa" in str(corner.render()), "the commit named")
+        assert opened == f"v{version()}", opened
 
     @pytest.mark.asyncio
     async def test_the_banner_names_the_commit_of_the_saved_review_it_compares_with(
