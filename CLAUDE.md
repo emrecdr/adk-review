@@ -123,7 +123,8 @@ A model call needs a configured arm and spends its quota: `adk web`, `adk run`, 
 guideline, `--check guideline.<name>` and the three `live:` scripts make one, so run them only when the task says so. A
 review under `default` makes three calls, `simplify` three, `code-review` five and `full` six, seven with
 `--work-items`, and the code step one more for each 12 guideline findings with no code where an output shows it
-(`--json`, `--comment`, `--handoff` or `--cache`), at most three in flight
+(`--json`, `--comment`, `--handoff` or `--cache`), with `--previous` the verifier one more for each 12 findings
+carried from it where `--verify` is off, at most three in flight
 (`CONCURRENCY`): Gemini's free tier allowed `gemini-2.5-flash` five a minute and twenty a day, AI Studio showing each
 model's own, so a live script, three reviews of each
 branch by default, needs `--pause` on it and more than a day, and on Copilot each call is billed to the seat that logged

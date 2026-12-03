@@ -56,9 +56,9 @@ class Sourced:
     #: Whether its suggested code is what replaced the deleted lines it quotes, so the change may have done it already:
     #: kept, decided on as any finding is, and listed apart. Asked by the owner: a notice, not a major issue.
     done: bool = False
-    #: The fingerprint an earlier review of the same commits gave it, where this review did not find it again: kept as
-    #: a finding, at the bar too. Asked by the owner: a model passes over a finding from run to run, and a review of
-    #: the same commits lost it. Empty for a finding of this review.
+    #: The fingerprint an earlier review of the same branches gave it, where this review did not find it again: kept
+    #: as a finding, at the bar too, where its lines stand and a verifier holds it. Asked by the owner: a model passes
+    #: over a finding from run to run, and a review of the same branches lost it. Empty for a finding of this review.
     carried: str = ""
 
     @property
@@ -92,8 +92,14 @@ class Outcome:
     def unproven(self, fail_on: str) -> list[Sourced]:
         """The findings at the bar set aside unproven, their quote not borne out or a verifier refuting them: a hole
         `decide` names, and a hand-off and a comment list, read from one place."""
-        unproven = [*self.dropped, *(item for item, _why in self.refuted)]
+        unproven = [*self.dropped, *self.refuted_own()]
         return [item for item in unproven if at_or_above(item.finding.severity, fail_on)]
+
+    def refuted_own(self) -> list[Sourced]:
+        """The refuted findings that hold a verdict back at the bar: this run's own. One carried from the earlier
+        review and refuted now is set aside, named, as the owner asked: an earlier review can be wrong, and before the
+        carry such a finding never held a verdict either."""
+        return [item for item, _why in self.refuted if not item.carried]
 
     def folded_into(self) -> dict[int, list[Sourced]]:
         """Each kept finding's id, and the findings folded into it, in the fold's order: what the report's table, its

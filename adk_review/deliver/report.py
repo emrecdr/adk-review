@@ -1579,7 +1579,7 @@ def _cell(text: str) -> str:
 def _refuted_at_bar(outcome: Outcome, fail_on: str) -> list[str]:
     """The line under the refuted findings that says how many sit at the bar, which holds the verdict back, as a
     dropped finding's does."""
-    severe = at_bar([item for item, _why in outcome.refuted], fail_on)
+    severe = at_bar(outcome.refuted_own(), fail_on)
     return [f"  - {severe} at or above `--fail-on {fail_on}`: not approved until a person reads them"] if severe else []
 
 
@@ -1655,22 +1655,36 @@ def _compared(
 def carried_over(
     previous: Earlier | None, outcome: Outcome, checks: Sequence[str], evidence: Evidence
 ) -> list[Sourced]:
-    """The earlier review's own guideline findings this one did not find again, where both read the same commits: each
-    a finding still, with its earlier identity, of a guideline that ran and in the scope this review read. Asked by the
-    owner: a model passes over a finding from run to run, and a rerun of the same commits lost it, listed apart and
-    never at the bar. A rule's is not kept: code gives the same answer on the same commits, so one gone is the rule's
-    own change, a false finding fixed. After a new commit, or under `--staged`, none: the count starts again. A finding
-    its report cannot give back whole, one a person edited past the schema, is left out."""
+    """The earlier review's own guideline findings this one did not find again, where both reviewed the same branches,
+    by their names, or the same commits: each a finding still, with its earlier identity, of a guideline that ran and
+    in the scope this review read. Asked by the owner: a model passes over a finding from run to run, and a rerun lost
+    it, listed apart and never at the bar; and a branch moves, its base too, while what it holds stays. After a new
+    commit, a finding is kept only where its quoted lines still stand at the head, and is placed where they stand now,
+    nearest its earlier lines; the command then asks a verifier of each, with or without `--verify`. Lines gone are
+    counted fixed. A rule's is not kept: code gives the same answer on the same code, so one gone is a change of the
+    code or the rule. Under `--staged`, none: the index changes with no commit. A finding its report cannot give back
+    whole, one a person edited past the schema, is left out."""
     pre = evidence["preflight"]
     commits = (pre["head_sha"], None if evidence["whole"] else pre["base_sha"])
-    if previous is None or previous.commits != commits:
+    branches = (safe_line(pre["head"]), None if evidence["whole"] else safe_line(pre["base"]))
+    if previous is None or previous.commits is None or pre.get("staged"):
         return []
+    same = previous.commits == commits
+    if not same and previous.branches != branches:
+        return []
+    stood = evidence.get("standing")
+    places = stood if stood is not None else still_standing(previous, evidence)
     identities = _identified(outcome.kept)
     gone = _not_found(outcome, identities, "", previous, checks, evidence["scope"], _left_out(evidence)) or []
     active, carried = set(previous.active), []
     for found in gone:
         if found.get("fingerprint") not in active or not str(found.get("check")).startswith(guideline_id("")):
             continue
+        fingerprint = str(found["fingerprint"])
+        if not same:  # the code check: its lines stand at the head, where it now stands on them
+            if (now := places.get(fingerprint)) is None:
+                continue
+            found = {**found, "line": now[0], "lines": list(now)}
         try:  # pydantic's error is a ValueError
             finding = Finding.model_validate(
                 {key: found[key] for key in Finding.model_fields if found.get(key) is not None}
@@ -1679,7 +1693,7 @@ def carried_over(
             continue
         placed = line_range(found.get("lines"))
         done, deleted = found.get("already_held") is True, found.get("deleted") is True
-        carried.append(Sourced(str(found["check"]), finding, placed, deleted, done=done, carried=found["fingerprint"]))
+        carried.append(Sourced(str(found["check"]), finding, placed, deleted, done=done, carried=fingerprint))
     return carried
 
 
@@ -1691,11 +1705,12 @@ def line_range(raw: object) -> tuple[int, int] | None:
     return None
 
 
-def still_standing(previous: Earlier | None, evidence: Evidence) -> tuple[str, ...]:
-    """The fingerprints of the previous review's findings whose quoted lines all still stand in the head's text,
-    read while the texts are held: the command asks it as the change is read, before the rules let them go."""
+def still_standing(previous: Earlier | None, evidence: Evidence) -> dict[str, tuple[int, int]]:
+    """The previous review's findings whose quoted lines all still stand in the head's text, by fingerprint, each with
+    the lines it stands on now, first and last: read while the texts are held, as the command asks it as the change is
+    read, before the rules let them go."""
     if previous is None:
-        return ()
+        return {}
     # Each file a previous finding names read once, not once a finding, and no other: read by review, every changed
     # file read took 1.78 s over 4,391 files for one finding.
     named = {str(found.get("file", "")) for found in previous.findings.values()}
@@ -1704,10 +1719,17 @@ def still_standing(previous: Earlier | None, evidence: Evidence) -> tuple[str, .
         for entry in evidence.get("files", ())
         if entry["path"] in named and isinstance(text := entry.get("text"), str)
     }
-    return tuple(sorted(key for key, found in previous.findings.items() if _stands(found, quoted)))
+    return {
+        key: span for key, found in sorted(previous.findings.items()) if (span := _placed(found, quoted)) is not None
+    }
 
 
-def _stands(found: dict, quoted: Mapping[str, tuple[tuple[str, str], ...]]) -> bool:
+def _stands(found: dict, quoted: Mapping[str, tuple[tuple[str, str, int], ...]]) -> bool:
+    """Whether an earlier finding's quoted lines all still stand, as `_placed` finds them."""
+    return _placed(found, quoted) is not None
+
+
+def _placed(found: dict, quoted: Mapping[str, tuple[tuple[str, str, int], ...]]) -> tuple[int, int] | None:
     """Whether an earlier finding's quoted lines all still stand, whole and in order, in its file at the head, each
     side's spaces squashed: the report writes a quote on one line, its spaces made one, as the file never reads it.
     Asked by the owner, and reproduced: a finding no check reported again was counted fixed though its lines stood
@@ -1716,30 +1738,36 @@ def _stands(found: dict, quoted: Mapping[str, tuple[tuple[str, str], ...]]) -> b
     nor does part of a line, `x = 1` in `max = 10`. The head's lines are read as the report writes a quote, but for
     the credential it hides: read by an outside audit, and reproduced, a quote holding `<!--`, a CI runner's command
     opener or a character no reader sees was counted fixed where its lines stood unchanged. `quoted` holds each file's
-    lines as `_as_quoted` reads them."""
+    lines as `_as_quoted` reads them. Gives the lines they stand on, first and last, the place nearest the finding's
+    earlier lines where the quote stands twice, as after a new commit moved them; None where they do not stand."""
     head = quoted.get(str(found.get("file", "")))
     quote = " ".join(str(found.get("evidence", "")).split())
     if head is None or not quote:
-        return False
-    for at, (opening, _inside) in enumerate(head):
+        return None
+    earlier, line = line_range(found.get("lines")), found.get("line")
+    was = earlier[0] if earlier else line if type(line) is int else 0
+    places = []
+    for at, (opening, _inside, number) in enumerate(head):
+        if not quote.startswith(opening):  # read by no join: the quote opens with the line's whole text
+            continue
         joined, end = opening, at
         while len(joined) < len(quote) and end + 1 < len(head):
             end += 1
             joined = f"{joined} {head[end][1]}"
         if joined == quote:
-            return True
-    return False
+            places.append((number, head[end][2]))
+    return min(places, key=lambda span: abs(span[0] - was), default=None)
 
 
-def _as_quoted(text: str) -> tuple[tuple[str, str], ...]:
+def _as_quoted(text: str) -> tuple[tuple[str, str, int], ...]:
     """Each line of `text` that is not blank as `safe_line` writes it in a quote, its credentials aside: a character no
     reader sees a space, its spaces squashed, and each opener `inert` breaks broken; twice, as it reads opening a quote
-    and further in, where a `::` that opened its line no longer opens one."""
+    and further in, where a `::` that opened its line no longer opens one; and its number in the file, from 1."""
     lines = []
-    for line in text.splitlines():
+    for number, line in enumerate(text.splitlines(), 1):
         if squashed := " ".join(_CONTROL.sub(" ", line).split()):
             inside = _RUNNER_COMMAND.sub(r"\g<0> ", squashed).replace("<!--", "<! --")
-            lines.append((_LINE_COMMAND.sub(r"\1: :", inside), inside))
+            lines.append((_LINE_COMMAND.sub(r"\1: :", inside), inside, number))
     return tuple(lines)
 
 
@@ -1813,7 +1841,8 @@ def render(
         lines.append(
             "- the code step drafted no code for some findings: run the review again, with a higher --max-tokens if set"
         )
-    if outcome.verified:
+    # Where `--verify` ran, and where a verifier judged only the findings carried from the earlier review.
+    if outcome.verified or outcome.refuted or outcome.unverified:
         lines += [
             f"- findings refuted by the verifier: {len(outcome.refuted)}",
             *_refuted_at_bar(outcome, fail_on),
@@ -1909,7 +1938,7 @@ def _sections(
             new = _since(identity, item, previous, scope, exclude) == "new"
             mark = " — new since the previous review" if new else ""
             mark += " — possibly already done: it asks for what the branch already does" * item.done
-            mark += " — found by the earlier review of these commits, not by this run" * bool(item.carried)
+            mark += " — found by the earlier review of this branch, not by this run" * bool(item.carried)
             lines += [*_listed(f, mark), *_judged_why(item, "  - why"), f"  - fix: {prose(f.suggestion)}"]
             # Each folded here with its reason: read by review, a guideline's under a rule's lost it in this report.
             for also in under.get(id(item), []):
@@ -2070,9 +2099,11 @@ class Earlier:
     unread: tuple[str, ...] = ()
     unshown: tuple[str, ...] = ()
     #: The head's and the base's commits it read, None under `--staged`, whose index changes with no commit, or where
-    #: its report names none; and the fingerprints of its own kept findings, which a review of the same commits keeps.
+    #: its report names none; the fingerprints of its own kept findings, which a review of the same branches keeps;
+    #: and the head's and the base's names, as its report writes them, None where it names none.
     commits: tuple[str, str | None] | None = None
     active: tuple[str, ...] = ()
+    branches: tuple[str, str | None] | None = None
 
     @functools.cached_property
     def _sets(self) -> tuple[frozenset[str], frozenset[str], frozenset[str]]:
@@ -2138,6 +2169,8 @@ class Earlier:
         reviewed = reviewed if isinstance(reviewed, dict) else {}
         head, base = reviewed.get("head_sha"), reviewed.get("base_sha")
         read = isinstance(head, str) and head != "staged" and (base is None or isinstance(base, str))
+        name, against = reviewed.get("head"), reviewed.get("base")
+        branched = read and isinstance(name, str) and (against is None or isinstance(against, str))
         # A fingerprint that is no string is none: read by review, a list in a report a person edited raised here.
         own = {
             found["fingerprint"]
@@ -2155,6 +2188,7 @@ class Earlier:
             safe(keys(data.get("not_read"))),
             (head, base) if read else None,
             tuple(sorted(key for key in kept if key in own)),
+            (safe_line(name), None if against is None else safe_line(against)) if branched else None,
         )
 
 
@@ -2365,7 +2399,7 @@ def _found(
         "already_held": item.done,
         # Read by review: carried, a finding lost the mark that its quote holds a deleted line, never in its text.
         "deleted": item.deleted,
-        # Found by the earlier review of the same commits and not by this run: kept, at the bar too.
+        # Found by the earlier review of the same branches and not by this run: kept, at the bar too.
         "carried": bool(item.carried),
     }
 
@@ -2558,7 +2592,7 @@ def as_data(
         "dropped_at_fail_on": at_bar(outcome.dropped, fail_on),
         "verified": outcome.verified,
         "refuted": _reasoned(outcome.refuted, added, named, heads),
-        "refuted_at_fail_on": at_bar([item for item, _why in outcome.refuted], fail_on),
+        "refuted_at_fail_on": at_bar(outcome.refuted_own(), fail_on),
         "unverified": _reasoned(outcome.unverified, added, named, heads),
         "disputed": _reasoned(outcome.disputed, added, named, heads),
         "undrafted": outcome.undrafted,

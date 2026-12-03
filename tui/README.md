@@ -82,9 +82,11 @@ order mark, as Notepad and PowerShell 5 save one, is read.
 The state folder holds the last report of each target, which marks findings new, resolved, or not found again with
 their code unchanged, the review cache, and `azure.json`: the pull request's address you gave for each branch, and the thread each finding was posted as.
 A target's last report moves on only where a review found other findings or read other commits, so the same review
-run a third time is served from the cache with no model call. A rerun of the same commits keeps a finding the saved
+run a third time is served from the cache with no model call. A rerun of the same branches keeps a finding the saved
 review made and this run passed over, as a model can: it stays a finding, and its detail says the earlier review
-found it. A new commit starts the count again.
+found it. After a new commit on either branch it stays only where its lines are still in the file, and in every case
+only where a second model still agrees, one more model call for each 12 such findings. A finding whose lines are gone
+is counted fixed, and one the second model refutes is dropped and named in the report.
 
 ## The steps
 

@@ -34,7 +34,8 @@ OPTION_DESCRIPTIONS: dict[str, str] = {
     "handoff": "Write coding-agent fix instructions (handoff-<repo>__<base>__<head>__...md).",
     "verify": "Ask a second model to verify each finding and drop refuted non-security findings.",
     "use_cache": "Keep each decided review, so the same review run again makes no model call.",
-    "use_previous": "Compare against the last review of this branch (--previous) to badge NEW and RESOLVED findings.",
+    "use_previous": "Compare against the last review of this branch (--previous): badge NEW and RESOLVED findings, and "
+    "keep its findings that still stand.",
     "path": "Review ONLY the selected folders or files (--path). Leave empty to review the whole change.",
     "path_exclude": "Leave the selected folders or files out of the review completely (--path-exclude).",
     "checks": "Run only specific checks/groups (--check rule.x,guideline.y), overriding --profile.",
@@ -339,8 +340,8 @@ def _marks(path: Path) -> tuple | None:
 def promote_baseline(outputs: Mapping[str, Path], exit_code: int) -> None:
     """Make a decided review's JSON report its target's saved report, which the next review reads with `--previous`,
     where what marks a later review's findings differs from the saved one's: its findings' fingerprints, its checks,
-    holes, scope, unread files, unkept findings and the commits it read, since a rerun keeps the earlier findings only
-    against a review of its own commits. The cache key reads the previous report, and read by review, and
+    holes, scope, unread files, unkept findings and the commits it read, since a rerun keeps the earlier findings
+    where their lines still stand. The cache key reads the previous report, and read by review, and
     measured, a report saved after every review changed that key each time, so the same review was served from the
     cache only from its fourth run, each a model call under a guideline's profile. Kept where those are the same, it
     marks them as it did, and the same review run a third time is served from the cache. Read by review too: kept

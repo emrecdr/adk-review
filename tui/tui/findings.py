@@ -37,7 +37,7 @@ class FindingRow:
     fingerprint: str = ""
     lines: tuple[int, int] | None = None
     suggestable: bool = False
-    #: Found by the earlier review of the same commits, which this run passed over: a finding still, as the owner asked.
+    #: Found by the earlier review of the same branches, which this run passed over: a finding still, as asked.
     carried: bool = False
 
     def location(self) -> str:
@@ -212,8 +212,8 @@ _EARLIER = {
 
 
 _CARRIED = (
-    "Found by the earlier review of these commits, not by this run. A model can pass over a finding from run to run, "
-    "so it is kept as a finding until a new commit."
+    "Found by the earlier review of this branch, not by this run. A model can pass over a finding from run to run, "
+    "so it is kept while its lines stand and a second model agrees."
 )
 
 

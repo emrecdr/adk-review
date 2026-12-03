@@ -279,6 +279,7 @@ def second_opinion(
     callees: str = "",
     security: frozenset[str] = frozenset(),
     unshown: frozenset[str] = frozenset(),
+    carried_only: bool = False,
 ) -> None:
     """`--verify`: every finding of the change, a rule's and a guideline's, judged once more, in calls of whole files. A
     refuted one is dropped and named: a guideline's from `outcome.kept`, a rule's from `rules`, in place. A refuted
@@ -293,15 +294,22 @@ def second_opinion(
     the bar. Nor is a finding of a check in `unshown`, judged against what no verifier is shown, the work items: it
     stands as its check gave it. Read by review: refuted, it was dropped; kept as disputed, it was named a security
     finding; and a verifier unsure of what it could not see kept the review from the cache.
+
+    `carried_only`, where `--verify` is off: the earlier review's findings this run carried alone, each judged as
+    `--verify` judges it. Asked by the owner: an earlier review can be wrong, and a finding it made stands again only
+    where a verifier still holds it. The review is not called verified: its own findings were judged by no one.
     """
-    outcome.verified = True
-    # Shown neither its quote nor its file, a verifier has nothing to judge: read by review, one told to refute what
-    # the quote does not show could drop it. Kept, unverified, and asked of no one.
-    withheld = [item for item in rules if not item.old and item.finding.evidence.startswith(KEY_WITHHELD)]
-    outcome.unverified += [(item, NOT_ASKED) for item in withheld]
-    skipped = {id(item) for item in withheld}  # by identity: two checks can file the same finding
-    kept = (item for item in outcome.kept if item.source not in unshown)
-    asked = [*(item for item in rules if not item.old and id(item) not in skipped), *kept]
+    if carried_only:
+        asked = [item for item in outcome.kept if item.carried and item.source not in unshown]
+    else:
+        outcome.verified = True
+        # Shown neither its quote nor its file, a verifier has nothing to judge: read by review, one told to refute
+        # what the quote does not show could drop it. Kept, unverified, and asked of no one.
+        withheld = [item for item in rules if not item.old and item.finding.evidence.startswith(KEY_WITHHELD)]
+        outcome.unverified += [(item, NOT_ASKED) for item in withheld]
+        skipped = {id(item) for item in withheld}  # by identity: two checks can file the same finding
+        kept = (item for item in outcome.kept if item.source not in unshown)
+        asked = [*(item for item in rules if not item.old and id(item) not in skipped), *kept]
     packed = chunks(asked, diff)
     judged = run(judge_calls(packed, callers, plugins, callees))
     refuted: set[int] = set()  # by identity: two checks can file the same finding

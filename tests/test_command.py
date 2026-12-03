@@ -1392,9 +1392,12 @@ class TestThePreviousReportAndTheHandoff:
         said = comment.read_text(encoding="utf-8").split("### ", 1)[0]
         assert "1 fixed, 0 new" in said and "1 not found again with the code unchanged" in said, said
 
-    def _passed_over(self, cli, demo_repo: Path, first: Path, *, head_sha: str | None = None) -> dict:
+    def _passed_over(
+        self, cli, demo_repo: Path, first: Path, *, head_sha: str | None = None, head: str | None = None
+    ) -> dict:
         """A previous report of the planted commits whose one finding, a guideline's blocker on two lines of the head,
-        no fake model reports again; under another head's sha where one is named, as after a new commit."""
+        no fake model reports again; under another head's sha where one is named, as after a new commit, and another
+        head's name where one is named, as a pipeline names its head by a commit."""
         from adk_review.collect.git import on_path
         from adk_review.deliver.report import safe_line
 
@@ -1408,6 +1411,8 @@ class TestThePreviousReportAndTheHandoff:
                   "evidence": safe_line(two), "code": "x = 1"}  # fmt: skip
         if head_sha is not None:
             earlier["reviewed"]["head_sha"] = head_sha
+        if head is not None:
+            earlier["reviewed"]["head"] = head
         first.write_text(json.dumps({**earlier, "findings": [passed]}), encoding="utf-8")
         return passed
 
@@ -1430,7 +1435,7 @@ class TestThePreviousReportAndTheHandoff:
         assert not any(f["carried"] for key, f in kept.items() if key != "e" * 16), kept
         assert data["summary"]["blocker"] >= 1 and data["findings_at_fail_on"] >= 1, data["summary"]
         assert not data["unchanged"] and not data["resolved"], (data["unchanged"], data["resolved"])
-        assert "a finding passed over (src/payments/charge.py:4) — found by the earlier review of these commits" in out
+        assert "a finding passed over (src/payments/charge.py:4) — found by the earlier review of this branch" in out
         assert "a finding passed over" in comment.read_text(encoding="utf-8")
         assert "a finding passed over" in handoff.read_text(encoding="utf-8")
         assert run_review(cli, demo_repo, "--check", "guideline.security", "--previous", str(second), "--json",
@@ -1503,16 +1508,76 @@ class TestThePreviousReportAndTheHandoff:
         model calls and the report read none, so no finding ever stood; and the report writes a quote on one line, its
         spaces squashed, so one of two lines never matched the file's. A guideline's finding passed over after a new
         commit is the case this exists for: one quoting two lines of the head is not found again with those lines
-        unchanged, and is listed apart, never at the bar. The count starts again there, as the owner asked; on the same
-        commits the finding is kept as a finding."""
+        unchanged. Where the earlier review named its head by a commit, as a pipeline does, it is no review of this
+        branch: the finding is listed apart, never at the bar. Of this branch, it is carried, as its own test shows."""
         first, second = tmp_path / "first.json", tmp_path / "second.json"
-        self._passed_over(cli, demo_repo, first, head_sha="0" * 40)
+        self._passed_over(cli, demo_repo, first, head_sha="0" * 40, head="0" * 40)
         capsys.readouterr()
         again = ["--check", "guideline.security", "--previous", str(first), "--json", str(second)]
         run_review(cli, demo_repo, *again)
         data = json.loads(second.read_text(encoding="utf-8"))
         assert "e" * 16 not in [f["fingerprint"] for f in data["findings"]], data["findings"]
         assert [f["fingerprint"] for f in data["unchanged"]] == ["e" * 16], (data["unchanged"], data["resolved"])
+
+    def test_after_a_new_commit_an_earlier_finding_whose_lines_stand_is_checked_and_kept(
+        self, cli, demo_repo: Path, tmp_path: Path, asked
+    ) -> None:
+        """Asked by the owner: a review of the same repository and branches keeps what the last one found, whatever
+        commits each read. A guideline's finding this run passed over is checked twice: its quoted lines still in the
+        file, then a verifier's yes, asked even without `--verify`. One whose lines are gone is fixed, and not asked."""
+        first, second = tmp_path / "first.json", tmp_path / "second.json"
+        passed = self._passed_over(cli, demo_repo, first, head_sha="0" * 40)
+        earlier = json.loads(first.read_text(encoding="utf-8"))
+        gone = {**passed, "fingerprint": "f" * 16, "title": "a finding fixed since", "evidence": "x = 'no longer here'"}
+        first.write_text(json.dumps({**earlier, "findings": [passed, gone]}), encoding="utf-8")
+        asked.clear()
+        run_review(cli, demo_repo, "--check", "guideline.security", "--previous", str(first), "--json", str(second))
+        data = json.loads(second.read_text(encoding="utf-8"))
+        kept = {f["fingerprint"]: f for f in data["findings"]}
+        assert kept["e" * 16]["carried"] and kept["e" * 16]["severity"] == "blocker", kept
+        assert [f["fingerprint"] for f in data["resolved"]] == ["f" * 16], data["resolved"]
+        assert not data["unchanged"] and data["verified"] is False, data["unchanged"]
+        verifiers = [f"{told}{turns}" for told, turns in asked if told.startswith("You are a second reviewer")]
+        assert len(verifiers) == 1 and "a finding passed over" in verifiers[0], "the carried one alone is asked"
+        assert "a finding fixed since" not in verifiers[0]
+
+    def test_after_a_new_commit_an_earlier_finding_a_verifier_refutes_is_dropped_and_named(
+        self, cli, demo_repo: Path, tmp_path: Path, fake_provider, capsys
+    ) -> None:
+        """The owner's second check: an earlier review can be wrong, and a finding its verifier now refutes is not
+        carried. It is named as refuted, and the next review does not carry it again."""
+        from conftest import REFUTED
+
+        first, second = tmp_path / "first.json", tmp_path / "second.json"
+        self._passed_over(cli, demo_repo, first, head_sha="0" * 40)
+        fake_provider.answers_when("You are a second reviewer", REFUTED)
+        capsys.readouterr()
+        run_review(cli, demo_repo, "--check", "guideline.security", "--previous", str(first), "--json", str(second))
+        out, data = capsys.readouterr().out, json.loads(second.read_text(encoding="utf-8"))
+        assert "e" * 16 not in [f["fingerprint"] for f in data["findings"]], data["findings"]
+        assert [f["fingerprint"] for f in data["refuted"]] == ["e" * 16], data["refuted"]
+        assert "- findings refuted by the verifier: 1\n  - `guideline.security`: a finding passed over — " in out, out
+        # Set aside, never a hole: the earlier review was wrong, and this run's own findings decide.
+        assert data["refuted_at_fail_on"] == 0 and data["verdict"] != "DEGRADED", data["verdict"]
+
+    def test_a_carried_finding_stands_on_its_quoted_lines_where_a_new_commit_moved_them(
+        self, cli, demo_repo: Path, tmp_path: Path
+    ) -> None:
+        """After a new commit, the earlier review's lines are other code: a carried finding is placed where its
+        quoted lines now stand, so a link or a comment lands on them."""
+        from adk_review.collect.git import on_path
+
+        first, second = tmp_path / "first.json", tmp_path / "second.json"
+        passed = self._passed_over(cli, demo_repo, first, head_sha="0" * 40)
+        earlier = json.loads(first.read_text(encoding="utf-8"))
+        moved = {**passed, "line": 50, "lines": [50, 51]}
+        first.write_text(json.dumps({**earlier, "findings": [moved]}), encoding="utf-8")
+        run_review(cli, demo_repo, "--check", "guideline.security", "--previous", str(first), "--json", str(second))
+        show = [on_path("git"), "-C", str(demo_repo), "show", f"{HEAD}:src/payments/charge.py"]
+        shown = subprocess.run(show, capture_output=True, text=True, encoding="utf-8", check=True).stdout
+        standing = [number for number, line in enumerate(shown.splitlines(), 1) if line.strip()][:2]
+        kept = {f["fingerprint"]: f for f in json.loads(second.read_text(encoding="utf-8"))["findings"]}
+        assert (kept["e" * 16]["line"], kept["e" * 16]["lines"]) == (standing[0], standing), kept["e" * 16]
 
     def test_a_quote_stands_on_whole_lines_whatever_their_spaces(self) -> None:
         """The report writes a quote on one line, its spaces squashed, as the file never reads: held to the file's

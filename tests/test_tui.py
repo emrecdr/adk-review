@@ -1122,7 +1122,7 @@ class TestFindingsExplorer:
         # Asked by the owner: a finding the earlier review of the same commits made, and this run passed over, is
         # still a finding, and says whose it is.
         carried = format_finding_detail(rows[1])
-        assert rows[1].tier == "Active" and "Found by the earlier review of these commits" in carried, carried
+        assert rows[1].tier == "Active" and "Found by the earlier review of this branch" in carried, carried
         assert "earlier review" not in format_finding_detail(rows[0]).lower()
         assert len(filter_findings(rows, severity="blocker")) == 1
         assert len(filter_findings(rows, tier="Old")) == 1

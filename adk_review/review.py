@@ -1187,7 +1187,7 @@ def _judged(
 ) -> tuple[Outcome, dict, dict[str, float]]:
     """The rules, then the guidelines, over a session that starts with the change they read, in no event a log could
     carry; every guideline finishes, whatever one of them does; then the `earlier` review's findings of the same
-    commits this run passed over, then the second opinion and the fold. The checks node
+    branches this run passed over, each judged by a verifier, then the second opinion and the fold. The checks node
     drops the tree and the texts once the rules have read them; a ceiling of 0 is none. One event loop for the run
     and its second opinion: `asyncio.run` makes a loop and closes it, and a client a library kept from the
     guidelines' calls met a closed loop at the verifiers', as ADK's cached Gemini client did
@@ -1245,6 +1245,21 @@ def _judged(
         # Before the verifier and the fold: read by review, carried after them, one was judged by no verifier, and one
         # this run found again in other words, under another fingerprint, was counted twice at the bar.
         outcome.kept += carried_over(earlier, outcome, chosen.ids(), evidence)
+        # Asked by the owner: an earlier finding stands again only where a verifier holds it, `--verify` or not. One
+        # call for each 12 carried, and none where nothing was carried.
+        if not verify and any(item.carried for item in outcome.kept):
+            with _beating(say, lambda: "checking the earlier review's findings"):
+                second_opinion(
+                    outcome,
+                    rules,
+                    evidence["diff"],
+                    app.plugins,
+                    loop.run,
+                    callers=evidence.get("callers", ""),
+                    callees=evidence.get("callees", ""),
+                    unshown=frozenset(chosen.work_item_readers()),
+                    carried_only=True,
+                )
         if verify:
             # Never dropped by a verifier: a security rule's finding, and one judged against work items no verifier
             # is shown, which read by review it refuted as code that looked right.
