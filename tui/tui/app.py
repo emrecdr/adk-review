@@ -18,6 +18,7 @@ from typing import ClassVar, NamedTuple
 from urllib.parse import quote
 
 from rich.cells import cell_len, set_cell_size
+from rich.padding import Padding
 from rich.text import Text
 from textual import events, on, work
 from textual.app import App, ComposeResult, SystemCommand
@@ -242,6 +243,8 @@ class _Opening:
 
 #: The longest line of one comment the comments' tab draws: the hand-off quotes it whole.
 THREAD_LINE_CHARS = 500
+#: The line under each heading of the pull request's tab.
+RULE = "\u2500" * 44
 
 
 #: What each kind of file kept for the hand-off holds, as the screen names it.
@@ -281,27 +284,34 @@ def _told(count: int | None, kept: bool, what: str, noun: str) -> str:
     return _counted(count, noun) if kept else f"{what} not kept"
 
 
-def _thread_lines(threads: Sequence[OpenThread]) -> list[str]:
-    """Each thread as the tab draws it, open or decided: its place and status, then each comment by its author, one
-    line each."""
-    lines = []
-    for thread in threads:
-        place = f"{thread.file}:{thread.line}" if thread.line else thread.file or "The whole pull request"
-        lines.append(one_line(f"{place}, {thread.status}"))
-        lines += [one_line(f"  {author or 'someone'}: {text}")[:THREAD_LINE_CHARS] for author, text in thread.comments]
-    return lines
-
-
-def _work_item_lines(work: WorkItems) -> list[str]:
-    """Each work item as the tab draws it: its number, kind, state and title, then each text field, one line each."""
-    lines = []
-    for item in work.items:
-        head = ", ".join(part for part in (f"Work item {item.number}", item.kind, item.state) if part)
-        lines.append(one_line(f"{head}: {item.title}")[:THREAD_LINE_CHARS])
-        lines += [one_line(f"  {label}: {text}")[:THREAD_LINE_CHARS] for label, text in item.texts]
-    if work.unread:
-        lines.append(f"{_counted(work.unread, 'linked work item')} could not be read.")
-    return lines
+def _pr_entries(threads: Sequence[OpenThread], work: WorkItems) -> list[tuple[int, str, str]]:
+    """What the pull request's tab draws, each line as its indent, its text and its style: a heading over each kind
+    read; each thread, open or decided, by its place and status, each comment's author on a line of their own and its
+    text under them; each work item by its number, kind and state, its title, and each text field's name and text; a
+    blank line between two. Reported by the owner: drawn flat, a wrapped line began at the left edge, and no one could
+    tell what belonged to which. The indent holds each wrapped line under what it belongs to."""
+    entries: list[tuple[int, str, str]] = []
+    if threads:
+        entries += [(0, "Comment threads", "bold"), (0, RULE, "dim")]
+        for thread in threads:
+            place = f"{thread.file}, line {thread.line}" if thread.line else thread.file or "The whole pull request"
+            entries.append((0, one_line(f"\u258c {place} \u00b7 {thread.status}"), "bold"))
+            for author, text in thread.comments:
+                entries += [(4, one_line(author or "someone"), "bold"), (6, one_line(text)[:THREAD_LINE_CHARS], "")]
+            entries.append((0, "", ""))
+    if work.items or work.unread:
+        entries += [(0, "Work items", "bold"), (0, RULE, "dim")]
+        for item in work.items:
+            head = " \u00b7 ".join(part for part in (f"Work item {item.number}", item.kind, item.state) if part)
+            entries += [(0, one_line(f"\u258c {head}"), "bold"), (2, one_line(item.title)[:THREAD_LINE_CHARS], "")]
+            for label, text in item.texts:
+                entries += [(4, one_line(label), "bold"), (6, one_line(text)[:THREAD_LINE_CHARS], "")]
+            entries.append((0, "", ""))
+        if work.unread:
+            entries.append((0, f"{_counted(work.unread, 'linked work item')} could not be read.", ""))
+    while entries and not entries[-1][1]:  # no blank line closes the tab
+        entries.pop()
+    return entries
 
 
 #: Where an organization's calls go: every organization answers at dev.azure.com, one at visualstudio.com too.
@@ -1527,7 +1537,8 @@ class AdkReviewTuiApp(App[int]):
         words, never markup. What could not be read is said, never drawn as none."""
         if not self._has_dom("#read-log", "#read-status"):
             return
-        self._pr_text = [*_thread_lines(threads or ()), *_work_item_lines(work or WorkItems())]
+        entries = _pr_entries(threads or (), work or WorkItems())
+        self._pr_text = [" " * indent + text for indent, text, _style in entries]  # what Ctrl+Y copies, unwrapped
         kept = {kind for kind, web in self._for_handoff if web == pr.web}
         opened = None if threads is None else sum(thread.status in OPEN_STATUSES for thread in threads)
         comments = _told(opened, "threads" in kept, "comments", "open comment thread")
@@ -1540,8 +1551,8 @@ class AdkReviewTuiApp(App[int]):
         )
         log = self.query_one("#read-log", RichLog)
         log.clear()
-        for line in self._pr_text:
-            log.write(line)
+        for indent, text, style in entries:  # a `Text`, never markup: a person's words
+            log.write(Padding(Text(text, style=style), (0, 0, 0, indent)))
         self.query_one("#output-tabs", TabbedContent).active = "tab-pr"  # read on a click: shown at once
 
     @on(Button.Pressed, "#btn-open-pr")

@@ -3190,6 +3190,45 @@ class TestAzureDevOpsOnTheScreen:
         assert later != "origin/feature/tax", "the pull request dropped at the pick"
 
     @pytest.mark.asyncio
+    async def test_each_comment_wraps_under_its_author_and_each_thread_stands_apart(self, tmp_path: Path) -> None:
+        """Reported by the owner: the comments read were hard to tell apart, a wrapped line starting at the left edge.
+        A heading over each kind, a blank line between threads and between work items, each author and field name on a
+        line of its own, and every line of its text indented under it, wrapped or not. Ctrl+Y copies the same lines."""
+        pytest.importorskip("textual")
+        from textual.widgets import RichLog
+
+        from adk_review.deliver.threads import OpenThread
+        from adk_review.deliver.work_items import WorkItem, WorkItems
+        from tui.azure import parse_pr_url
+
+        long = " ".join(["word"] * 60)
+        threads = [
+            OpenThread("src/app.py", 12, "active", (("Jane", long), ("Bob", "Fixed."))),
+            OpenThread("", None, "active", (("Ann", "Add a test."),)),
+        ]
+        work = WorkItems((WorkItem(7, "Bug", "Active", "Totals taxed twice", (("Description", long),)),), unread=1)
+        app = _payments_screen(tmp_path)
+        async with app.run_test(size=(80, 40)) as pilot:
+            await _wait_for_branches(app, pilot)
+            app._list_pull_request(parse_pr_url(PR_ADDRESS), threads, work)
+            await pilot.pause()
+            drawn = [line.text.rstrip() for line in app.query_one("#read-log", RichLog).lines]
+            copied = list(app._pr_text)
+        bar, dot = "\u258c", "\u00b7"
+        assert drawn[0] == "Comment threads" and drawn[1].startswith("\u2500"), drawn[:2]
+        jane, bob = drawn.index("    Jane"), drawn.index("    Bob")
+        assert drawn[jane - 1] == f"{bar} src/app.py, line 12 {dot} active", drawn
+        said = drawn[jane + 1 : bob]
+        assert len(said) > 1 and all(line.startswith("      word") for line in said), said
+        whole = drawn.index(f"{bar} The whole pull request {dot} active")
+        assert drawn[whole - 1] == "" and drawn[whole + 1 : whole + 3] == ["    Ann", "      Add a test."], drawn
+        items = drawn.index("Work items")
+        assert drawn[items + 2 : items + 5] == [f"{bar} Work item 7 {dot} Bug {dot} Active", "  Totals taxed twice",
+                                                "    Description"], drawn  # fmt: skip
+        assert drawn[-1] == "1 linked work item could not be read.", drawn[-1]
+        assert f"      {long}" in copied and "    Jane" in copied, "the copy holds the same lines, unwrapped"
+
+    @pytest.mark.asyncio
     async def test_the_comments_and_work_items_are_read_listed_and_given_to_the_next_hand_off(
         self, tmp_path: Path, fake_ado, monkeypatch
     ) -> None:
@@ -3244,7 +3283,7 @@ class TestAzureDevOpsOnTheScreen:
 
             with_handoff, first_status = await read()
             findings_line = str(app.query_one("#pr-status", Static).render())
-            listed = "\n".join(line.text for line in app.query_one("#read-log", RichLog).lines)
+            listed = "\n".join(line.text.rstrip() for line in app.query_one("#read-log", RichLog).lines)
             app.query_one("#sw-handoff", Switch).value = False
             await pilot.pause()
             without, _ = build_review_argv(app.current_selection())
@@ -3272,8 +3311,9 @@ class TestAzureDevOpsOnTheScreen:
 
             monkeypatch.setattr(Client, "open_threads", cut_short)
             cut, _ = await read()
-        assert "src/app.py:12" in listed and "Jane: Fix the rounding" in listed, listed
-        assert "Work item 12, User Story: Sign in" in listed and "A work account works" in listed, listed
+        assert "\u258c src/app.py, line 12 \u00b7 active\n    Jane\n      Fix the rounding" in listed, listed
+        assert "\u258c Work item 12 \u00b7 User Story\n  Sign in" in listed, listed
+        assert "\n    Acceptance criteria\n      - A work account works" in listed, listed
         threads, items = given(with_handoff, "--threads"), given(with_handoff, "--work-items")
         assert threads and [t.comments for t in read_threads(threads)] == [(("Jane", "Fix the rounding"),)]
         assert items and [w.title for w in read_work_items(items).items] == ["Sign in"]

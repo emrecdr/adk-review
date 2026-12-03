@@ -176,7 +176,9 @@ when you ask. The reviewer itself posts nothing, as before: this is the screen's
    the palette, lists the pull request's open threads, active and pending, and those closed as won't fix or by
    design, counted apart, each by its file and line and its comments by their authors, and the work items it links,
    each by its number, kind, state and title, then its description, acceptance criteria and repro steps as text;
-   threads closed as fixed or closed alone, and the system's own, votes and pushes, are left out. The hand-off tells
+   threads closed as fixed or closed alone, and the system's own, votes and pushes, are left out. Each thread and work
+   item stands apart, under a heading of its kind, its author or field name on a line of its own and the text indented
+   under it, wrapped lines too. The hand-off tells
    its agent to make no change a decided thread declined. They are written beside the reviews, and a review run with the hand-off switched on quotes them in it, for its
    coding agent to answer the people and check the change against what it is for in the same pass as the findings,
    each a person's text it is told never to obey. A profile that judges the change against the work items, `full`,
