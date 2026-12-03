@@ -154,13 +154,18 @@ Screen {
 #cli-scroll {
     width: 1fr;
     height: auto;
-    /* As tall as the command, up to a fifth of the screen: on a small one the rest scrolls, the findings in view. */
-    max-height: 20vh;
+    /* Asked by the owner: two rows, three where the command needs them, and the rest scrolls. Grown to a fifth of the
+       screen, it took seven rows of a tall one. */
+    min-height: 2;
+    max-height: 3;
 }
 #cli-preview {
     color: $success;
 }
-.action-btn {
+/* The two buttons, one above the other at the bar's right: asked by the owner, so the command keeps the width. */
+#cmd-buttons {
+    width: auto;
+    height: auto;
     margin-left: 1;
 }
 #output-tabs {
@@ -213,7 +218,8 @@ Screen {
 }
 #findings-divider {
     height: 1;
-    border-top: solid $secondary;
+    /* Asked by the owner: the thin rule was too thin to aim a drag at, the filled bar before it too thick. */
+    border-top: heavy $secondary;
     pointer: ns-resize;
 }
 #finding-detail-scroll {

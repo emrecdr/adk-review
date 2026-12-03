@@ -618,10 +618,11 @@ class AdkReviewTuiApp(App[int]):
         with Horizontal(id="cmd-bar"):
             with VerticalScroll(id="cli-scroll"):
                 yield Static("adk-review ...", id="cli-preview", markup=False)
-            # Asked by the owner: a row high and named short, the room left to the command; the line under the screen
-            # names their keys. One button runs a review and stops it, since the two never act at once.
-            yield Button("Dry Run", id="btn-dry-run", variant="default", classes="action-btn", compact=True)
-            yield Button("Run Review", id="btn-run", variant="success", classes="action-btn", compact=True)
+            # Asked by the owner: a row high, named short and one above the other, the room left to the command; the
+            # line under the screen names their keys. One button runs a review and stops it: the two never act at once.
+            with Vertical(id="cmd-buttons"):
+                yield Button("Dry Run", id="btn-dry-run", variant="default", compact=True)
+                yield Button("Run Review", id="btn-run", variant="success", compact=True)
 
     def _compose_output_tabs(self) -> ComposeResult:
         sev_opts = [("All severities", "all"), ("blocker", "blocker"), ("major", "major"), ("minor", "minor")]

@@ -113,8 +113,8 @@ A dialog wider than the screen, the comment's editor at macOS Terminal's 80 colu
 width, its buttons in view.
 Click a chip, or press its number, to restore that panel; `Ctrl+T` minimizes every panel and `Ctrl+O` restores them.
 
-The line under the steps shows the command it will run, ready to paste, every row of it up to a fifth of the screen:
-on a smaller screen the rest scrolls. Beside it are two buttons: Dry Run, and Run Review, which reads Stop while a
+The line under the steps shows the command it will run, ready to paste, in two rows, three where it needs them: scroll
+it to read the rest. At its right, one above the other, are two buttons: Dry Run, and Run Review, which reads Stop while a
 review runs and stops it, but in the run's first second, so a double click runs one review: `Ctrl+X` stops it then.
 They name no key: the line under the screen does. While a review runs, its progress shows
 in the last tab. Its results stay with the target they came from: choose another branch, mode or repository, and

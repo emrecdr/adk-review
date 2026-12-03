@@ -6226,10 +6226,11 @@ class TestTheDividerBetweenTheFindingsAndTheDetail:
         assert captured is None
 
     @pytest.mark.asyncio
-    async def test_the_divider_is_a_thin_line_that_keeps_its_look_under_the_mouse(self, tmp_path: Path) -> None:
+    async def test_the_divider_is_a_heavy_line_that_keeps_its_look_under_the_mouse(self, tmp_path: Path) -> None:
         """Asked by the owner: a separator is just a separator. It was a filled bar a row high, which took another
-        colour under the mouse, neither asked for; it is a thin line now, as Textual's own rule is. The pointer it
-        asks for, an up-down arrow, the owner keeps."""
+        colour under the mouse, neither asked for; then a thin line, too thin to aim a drag at. It is a line twice that
+        weight now, Textual's heavy rule, a row high still. The pointer it asks for, an up-down arrow, the owner
+        keeps."""
         pytest.importorskip("textual")
         from textual.geometry import Region
 
@@ -6246,7 +6247,7 @@ class TestTheDividerBetweenTheFindingsAndTheDetail:
                 await pilot.hover("#findings-divider")
                 await pilot.pause()
             width = line.outer_size.width
-        assert looks[0] == ("─" * width, 0, "ns-resize"), looks[0]
+        assert looks[0] == ("━" * width, 0, "ns-resize"), looks[0]
         assert looks[1] == looks[0], looks
 
     @pytest.mark.asyncio
@@ -6662,10 +6663,9 @@ class TestTheCommandBar:
         assert any("Press Ctrl+X to stop it" in message for message in told), told
 
     @pytest.mark.asyncio
-    async def test_the_bar_shows_the_whole_command(self, tmp_path: Path) -> None:
-        """With the default outputs the command runs to hundreds of characters, their files' paths, and the bar showed
-        two rows of it: it grows now to every row the command takes, up to a fifth of the screen, which a maximized
-        terminal's 50 rows give it."""
+    async def test_the_bar_shows_three_rows_of_the_command_at_most_and_scrolls_the_rest(self, tmp_path: Path) -> None:
+        """Asked by the owner: grown to every row the command takes, up to a fifth of the screen, the bar took seven
+        rows of a tall one. It shows two rows, three where the command needs them, and scrolls the rest."""
         pytest.importorskip("textual")
         from textual.widgets import Static
 
@@ -6675,12 +6675,29 @@ class TestTheCommandBar:
             app.selected_base = "main"
             app._update_cli_preview()
             await pilot.pause()
-            preview = app.query_one("#cli-preview", Static)
-            rows = len(preview.render_lines(preview.region.reset_offset))
-            needed = preview.size.height
-            bar = app.query_one("#cmd-bar").size.height
-        assert needed > 2, needed  # the command takes more than the two rows the bar showed
-        assert bar == needed == rows, (bar, needed, rows)
+            preview, scroll = app.query_one("#cli-preview", Static), app.query_one("#cli-scroll")
+            needed, shown, hidden = preview.size.height, scroll.size.height, scroll.max_scroll_y
+            preview.update("adk-review")
+            await pilot.pause()
+            least = scroll.size.height
+        assert needed > 3, needed  # the default outputs' paths make it longer than three rows
+        assert (shown, hidden) == (3, needed - 3), (shown, hidden, needed)
+        assert least == 2, least
+
+    @pytest.mark.asyncio
+    async def test_the_two_buttons_stand_one_above_the_other_right_of_the_command(self, tmp_path: Path) -> None:
+        """Asked by the owner: side by side, the buttons took the command's columns. Dry Run stands over Run Review,
+        both as wide, at the bar's right, so the bar is two rows high."""
+        pytest.importorskip("textual")
+        from textual.widgets import Button
+
+        app = _payments_screen(tmp_path)
+        async with app.run_test(size=(160, 50)) as pilot:
+            await _wait_for_branches(app, pilot)
+            dry, run = (app.query_one(f"#{name}", Button).region for name in ("btn-dry-run", "btn-run"))
+            command = app.query_one("#cli-scroll").region
+        assert (dry.x, dry.width, dry.y + 1) == (run.x, run.width, run.y), (dry, run)
+        assert dry.x >= command.right and dry.y == command.y, (dry, command)
 
     @pytest.mark.asyncio
     async def test_on_the_smallest_screen_the_rest_of_the_command_scrolls(self, tmp_path: Path) -> None:
