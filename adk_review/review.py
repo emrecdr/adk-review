@@ -70,10 +70,8 @@ import sys
 import tempfile
 import threading
 import time
-import tomllib
 import warnings
 from collections.abc import Callable, Generator, Sequence
-from importlib import metadata
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import NoReturn, TextIO
 
@@ -96,6 +94,8 @@ try:
         is_repository,
         stop_programs,
     )
+    from .collect.release import commit, version
+    from .collect.release import installed as _installed
     from .core.blast import is_test
     from .core.evidence import Entry, Evidence, unreleased
     from .core.findings import RANK
@@ -124,6 +124,7 @@ try:
         as_data,
         carried_over,
         read_previous,
+        released,
         render,
         render_checks,
         render_comment,
@@ -156,8 +157,6 @@ except Exception as exc:  # noqa: BLE001 -- a broken install's own words, whatev
     UNLOADED = f"{type(exc).__name__}: {exc}"
 
 ROOT = Path(__file__).resolve().parents[1]
-#: The distribution `adk-review` is installed from, whose version a run names.
-DISTRIBUTION = "adk-review"
 
 
 def setting(key: str) -> Callable[[str], int]:
@@ -533,28 +532,22 @@ def build_parser(review: dict) -> argparse.ArgumentParser:
         help="print one check whole: what it reads, its severity, the profiles that run it, its file and its own "
         "examples. It then stops",
     )
-    parser.add_argument("--version", action="version", version=f"%(prog)s {version()}")
+    parser.add_argument(
+        "--version", action=_ShowVersion, help="print the version, and the commit a checkout runs from. It then stops"
+    )
     return parser
 
 
-def _installed(name: str) -> str | None:
-    """A package's installed version, read from its metadata alone: a rules-only review's key imports no engine."""
-    try:
-        return metadata.version(name)
-    except metadata.PackageNotFoundError:
-        return None
+class _ShowVersion(argparse.Action):
+    """`--version`: the version, and the commit a checkout runs from, asked of git only where the flag is given. Made
+    with the parser, argparse's own action would ask git on every start, `--list-checks` and the pre-push hook's too."""
 
+    def __init__(self, option_strings: Sequence[str], dest: str = argparse.SUPPRESS, help: str | None = None) -> None:
+        super().__init__(option_strings, dest, nargs=0, default=argparse.SUPPRESS, help=help)
 
-def version() -> str:
-    """The reviewer's version: the installed distribution's, as `adk-review` is installed, else the project's own
-    `pyproject.toml`'s, as a clone runs it. What a pipeline that pins the reviewer names in its log, and the JSON
-    beside each review."""
-    if found := _installed(DISTRIBUTION):
-        return found
-    try:
-        return tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
-    except OSError, KeyError, tomllib.TOMLDecodeError:
-        return "unknown"
+    def __call__(self, parser: argparse.ArgumentParser, *_given: object) -> NoReturn:
+        print(f"{parser.prog} {released((version(), commit()))}")
+        parser.exit()
 
 
 def _under_folder(root: Path, third_party: Sequence[str], skipped: list[tuple[str, str]]) -> list[Path]:
@@ -1009,7 +1002,9 @@ def _reviewed(args: argparse.Namespace, chosen: Selection, scope: tuple[str, ...
     evidence["standing"] = still_standing(previous[0], evidence)
     # What every report says of the review itself, a dry run's too: with no guideline there is no model to name; an
     # arm that is not ready names no model either: `why` says why.
-    shown = {"model": model, "profile": chosen.name, "off": chosen.off, "checks": chosen.ids()}
+    # Asked by the owner: what made each review, its version and the commit a checkout runs from, a dry run's too.
+    reviewer = (version(), commit())
+    shown = {"model": model, "profile": chosen.name, "off": chosen.off, "checks": chosen.ids(), "reviewer": reviewer}
     # The runs that read a change the guidelines cannot read in one, which the dry run prints and a review asks about.
     given, parted = (*args.added, *args.capped), _parted(chosen, args)
     told = told_in_parts(evidence, parted, given, args.rules_alone) if parted else []
@@ -1096,7 +1091,7 @@ def _decided(
         args.comment = _named_after(evidence, COMMENT_NAME, at)
     if args.handoff == HANDOFF_NAME:
         args.handoff = _named_after(evidence, HANDOFF_NAME, at)
-    cached = _cached_at(args, chosen, evidence, shown["model"], previous) if args.cache else None
+    cached = _cached_at(args, chosen, evidence, shown, previous) if args.cache else None
     if cached is not None and (hit := _from_cache(cached)) is not None:
         if not args.quiet:
             _say(f"served from the cache: {cached.name}, a review of these commits with these checks and models")
@@ -1301,7 +1296,6 @@ def _reported(
             usage=usage,
             fail_on=args.fail_on,
             **shown,
-            version=version(),
             seconds=seconds,
             previous=seen,
             health=health,
@@ -1448,10 +1442,12 @@ def _waiting(running: Sequence[str]) -> str:
 ENGINES = ("google-adk", "litellm", "google-genai")
 
 
-def _cached_at(args: argparse.Namespace, chosen: Selection, evidence: Evidence, model: str, previous: Previous) -> Path:
+def _cached_at(
+    args: argparse.Namespace, chosen: Selection, evidence: Evidence, shown: dict, previous: Previous
+) -> Path:
     """Where a decided review of these inputs is kept: a file named by a hash of everything its result depends on —
-    the reviewer's own code, its config and its version, the interpreter that parses the tree, the commits or the
-    index, what of them is covered and what of the tree went unread, the checks and every setting, the previous
+    the reviewer's own code, its config, its version and its commit, the interpreter that parses the tree, the commits
+    or the index, what of them is covered and what of the tree went unread, the checks and every setting, the previous
     report as it was read, each model a call would go to and each engine it goes through, and each outside tool a rule
     runs. A missing input would serve a stale approval."""
     from .collect.tools import IDENTITIES
@@ -1487,7 +1483,7 @@ def _cached_at(args: argparse.Namespace, chosen: Selection, evidence: Evidence, 
         "ignored": evidence.get("ignored"),  # read by review: a staged change to a vendored file served a stale list
         "outside": evidence.get("outside"),  # read by review: one staged outside --path served a stale count
         # Each model a call would go to, the verifier's among `model`'s roles under --verify, where a guideline runs.
-        "models": [model, fallback_name()] if chosen.guidelines else [],
+        "models": [shown["model"], fallback_name()] if chosen.guidelines else [],
         # The operator's own registries, which a rule reads and no flag names: read by review, a review kept before
         # the setting was served after it, its finding for the registry with it.
         "registries": registries(),
@@ -1501,7 +1497,9 @@ def _cached_at(args: argparse.Namespace, chosen: Selection, evidence: Evidence, 
         # verdict, read with the tree as a floor.
         "tree": [evidence["blast"].skipped, list(evidence["blast"].unparsed), evidence["blast"].listed],
         "python": platform.python_version(),  # the parser the tree is read with: 3.15 reads what 3.14 refuses
-        "version": version(),  # the JSON names it
+        # The version and the commit, which the report and the JSON name: a commit that changed no code still names
+        # itself, never the one before it.
+        "reviewer": shown["reviewer"],
         "diffs": diffs.hexdigest(),
     }
     digest.update(json.dumps(said, sort_keys=True, default=str).encode())

@@ -44,8 +44,9 @@ from the shell alone, no `.env` being read outside the checkout, and its config 
 `uv sync` and `uv tool install`: uv trusts the roots it bundles, not the machine's, where the reviewer trusts the
 machine's own store.
 
-Installed either way, the reviewer is a copy of the code as it was then, and `--version` names the release, never
-the commit, so it does not tell an old copy from a new one. To update it, run `git pull` in the checkout and
+Installed either way, the reviewer is a copy of the code as it was then. `--version` names its release, as
+`adk-review 1.0.0`, and run from a checkout its commit too, as `adk-review 1.0.0 (2c862b8)`. Each release to `main`
+has a number of its own, so an older copy names an older one. To update it, run `git pull` in the checkout and
 `make install` again, or with no checkout the same install with `--reinstall`:
 `uv tool install --reinstall --exclude-newer P3D git+<repository-url>`. Until then the command,
 and each hook that runs it, reviews with the old code, whatever the checkout holds.
@@ -93,7 +94,7 @@ and how it runs on Windows, in cmd and PowerShell.
 | `--list-checks` | List every check: its id, its kind, its severity, the profiles that run it, what it looks for and its file. |
 | `--explain` | Print one check whole: what it reads, its severity, for a rule whether it reads tests, whether its findings are a cleanup, its profiles, its file and, for a rule, its own examples. |
 | `--try` | Run the profile's rules, or `--check`'s, over files or folders on disk, each read as wholly added: how a rule's author sees a rule fire, with no repository and no model. A folder is read as a commit would hold it: no `.git`, no cache (`__pycache__`, or a folder a tool marks with `CACHEDIR.TAG`), and no folder of other projects' code that `third_party` or `--third-party` names, such as `.venv`, which is named once and never entered. A file named itself is always read. One folder's files go by their paths inside it, as the project's head names them. With more than one path given, each file goes by its path as given, so two folders may each hold a file of one name: name them from the project's root, as `--try src tests`. Takes no repository. |
-| `--version` | Print the reviewer's version. |
+| `--version` | Print the reviewer's version, and the commit a checkout runs from, as `adk-review 1.0.0 (2c862b8)`. An installed copy prints its version alone. |
 | `--help` | Print every flag. |
 
 `--dry-run`, `--list-checks`, `--try` and `--explain` each stop before a review would start. They exclude one another,
@@ -442,6 +443,7 @@ strings are as safe as the text report's, and plain text: a reader that renders 
 | `usage` | Model calls completed and attempted, tokens, the prompt tokens the provider served from its cache (`cached_tokens`), the ceiling, and each agent's row: a guideline under its check's id, a verifier and a call of the code step under its own name, as `verifier_0` and `fixer_0`. |
 | `seconds` | How long each agent took: a guideline under its check's id, a verifier and a call of the code step under its own name. A guideline skipped because the change holds no file it reads has none, and so has an agent the run's deadline cut short, named under `could_not_look` or `unverified`. |
 | `reviewer_version` | The reviewer's version. |
+| `reviewer_commit` | The commit the reviewer ran from, where it ran from a checkout; `null` for an installed copy, which names its version alone. |
 
 ## Limits
 

@@ -49,8 +49,9 @@ from textual.widgets import (
 from textual.widgets.option_list import Option
 from textual.widgets.selection_list import Selection
 
+from adk_review.collect.release import commit, version
 from adk_review.core.text import kinds_of, squash
-from adk_review.deliver.report import one_line, unhidden
+from adk_review.deliver.report import one_line, released, unhidden
 from adk_review.deliver.threads import OPEN_STATUSES, OpenThread
 from adk_review.deliver.threads import as_data as threads_data
 from adk_review.deliver.work_items import WorkItems, work_items_of
@@ -670,6 +671,9 @@ class AdkReviewTuiApp(App[int]):
         """Configure Findings Explorer columns, populate roots, and scan initial workspace."""
         table = self.query_one("#findings-table", DataTable)
         table.add_columns("Severity", "Tier", "Check", "Location", "Title", "Posted")
+        # Asked by the owner: the release on the screen, as `--version` names it, so a person can tell which made a
+        # review. Read here, not at import: the commit is git's answer.
+        self.sub_title = f"adk-review {released((version(), commit()))}"
         # Read by an audit, and reproduced: `focus()` waits a turn, and by then the scan had marked the list as loading,
         # which takes no focus, so the screen's own focus stayed on a chip of the hidden dock and the arrows moved
         # nothing. Set now, before the scan, it is held: a loading list keeps a focus it already has.

@@ -1312,9 +1312,24 @@ def what(evidence: Evidence) -> str:
     return f"every file at {head}" if evidence["whole"] else f"{head} against {base}"
 
 
-def header(evidence: Evidence, *, model: str, profile: str, off: Sequence[str], unread: Mapping[str, str]) -> list[str]:
-    """The lines a review opens with, a dry run too: the repository and the revisions, the model and the profile
-    that serve it, what it covers, and what no one could read."""
+def released(reviewer: tuple[str, str | None]) -> str:
+    """The reviewer's version, and the commit a checkout runs from where there is one, as `git log --oneline` shortens
+    it: `1.0.0 (2c862b8)`."""
+    number, sha = reviewer
+    return f"{number} ({sha[:7]})" if sha else number
+
+
+def header(
+    evidence: Evidence,
+    *,
+    model: str,
+    profile: str,
+    off: Sequence[str],
+    unread: Mapping[str, str],
+    reviewer: tuple[str, str | None] = ("", None),
+) -> list[str]:
+    """The lines a review opens with, a dry run too: the repository and the revisions, the reviewer, the model and the
+    profile that serve it, what it covers, and what no one could read."""
     pre, files, scope = evidence["preflight"], evidence["files"], evidence["scope"]
     if evidence["whole"]:  # no base: every file at the head, each read as added
         against, listed = ["- against      nothing: every file, as if added"], "files"
@@ -1330,6 +1345,7 @@ def header(evidence: Evidence, *, model: str, profile: str, off: Sequence[str], 
         f"- repository   {pre['repo']}",
         f"- branch       {_as_resolved(pre['head'], pre.get('head_ref', ''))} @ {pre['head_sha'][:9]}",
         *against,
+        *([f"- reviewer     {released(reviewer)}"] if reviewer[0] else []),
         *([f"- model        {model}"] if model else []),
         f"- profile      {profile}" + (f" (off: {', '.join(off)})" if off else ""),
         *([f"- scope        {prose(covered)}. {left}"] if scope or exclude else []),
@@ -1475,6 +1491,7 @@ def render_dry_run(
     unread: Mapping[str, str],
     config: str,
     told: Sequence[str] = (),
+    reviewer: tuple[str, str | None] = ("", None),
 ) -> str:
     """`--dry-run`: what a review would cover and run, resolved as the review resolves it, and nothing run — the
     cheapest way to find the wrong branch, the wrong profile, or a key that is not there before any of it costs, and a
@@ -1482,7 +1499,7 @@ def render_dry_run(
     lines = [
         f"# Dry run: {what(evidence)}",
         "",
-        *header(evidence, model=model, profile=profile, off=off, unread=unread),
+        *header(evidence, model=model, profile=profile, off=off, unread=unread, reviewer=reviewer),
         f"- checks       {', '.join(checks)}",
         *([f"- guidelines   {', '.join(guidelines)}: {ready}"] if guidelines else []),
         f"- config       {one_line(config)}",
@@ -1734,6 +1751,7 @@ def render(
     previous: Earlier | None = None,
     health: Health | None = None,
     previous_health: Mapping | None = None,
+    reviewer: tuple[str, str | None] = ("", None),
 ) -> str:
     """`evidence` is `collect_evidence`'s; `profile` is the profile that ran and `off` what it left off, named so a
     reader sees what was never asked; `checks` are the ids that ran, in report order, each a section whether it found
@@ -1745,7 +1763,7 @@ def render(
         f"## Verdict: {verdict}{_beside(outcome, fail_on)}",
         "",
         *_at_a_glance(outcome),
-        *header(evidence, model=model, profile=profile, off=off, unread=outcome.unread),
+        *header(evidence, model=model, profile=profile, off=off, unread=outcome.unread, reviewer=reviewer),
         "",
         # The project's measures before its blast radius: under --all the radius names every file, a long way down.
         *_health(health, outcome, previous_health, evidence["scope"], evidence.get("exclude", ())),
@@ -2447,7 +2465,7 @@ def as_data(
     profile: str,
     off: Sequence[str],
     checks: Sequence[str],
-    version: str = "",
+    reviewer: tuple[str, str | None] = ("", None),
     seconds: Mapping[str, float] | None = None,
     previous: Earlier | None = None,
     health: Health | None = None,
@@ -2518,5 +2536,7 @@ def as_data(
         "secrets_redacted": outcome.redacted,
         "usage": usage,
         "seconds": dict(seconds or {}),  # how long each agent took, by the id the report uses: timing, never a verdict
-        "reviewer_version": version or None,
+        "reviewer_version": reviewer[0] or None,
+        # The commit a checkout ran from, whole; null for an installed copy, which names its version alone.
+        "reviewer_commit": reviewer[1],
     }

@@ -16,7 +16,8 @@ the long form of these instructions, which Copilot in VS Code and the cloud agen
 the recurring tasks in `.github/skills/`, each a slash command in VS Code's chat: `/new-rule`, `/new-guideline`,
 `/review-a-branch`, `/update-docs`, which keeps the docs true after a change, and `/simplify` and `/code-review`, the
 owner's finishing rule before `develop` merges into `main`, shared word for word with codegraph and adk-spec. The work
-gathers on `develop`, each feature on its own branch from it.
+gathers on `develop`, each feature on its own branch from it. Each merge to `main` is a release, its one version moved
+first: README's "Releases" says how.
 
 ## Hard rules for every change
 

@@ -88,7 +88,11 @@ uv run python scripts/injection_suite.py --runs 3 [--profile NAME | --check ID] 
 uv run python scripts/labelled_set.py --runs 3 [--profile NAME | --check ID] [--branch NAME] [--build-only]      # live: one known defect a branch, or none: found (and by which guideline), missed, invented at every severity, run by run; `many-defects` holds nine, scored one by one
 uv run python scripts/measure.py --runs 5 [--all] [--profile NAME | --check ID] # live: per planted defect, how often a guideline names it (--all: as a whole project)
 uv run python scripts/codegraph_crosscheck.py <codegraph checkout> <repo or folder>... [--show N]   # offline: definitions and members, codegraph's against the resolver's, over real code
+uv run python scripts/release_check.py [repo]   # offline: fails where the version's tag marks an older commit; CI runs it on main
 ```
+
+Each merge to `main` is a release: both packages move to one new version with `uv version --bump`, and `main`'s commit
+is tagged `vX.Y.Z`; README's "Releases" says how.
 
 `make install` puts `adk-review`, `adk-review-push`, `adk-review-commit` and `adk-review-login` on `PATH` anywhere,
 every dependency at the lock's version, since `uv tool install` reads no lock; with no checkout,
@@ -302,7 +306,7 @@ Load-bearing rules the tests enforce:
 - **Front end.** `tui/`, the terminal front end on Textual, is an application of its own on top of the reviewer: a uv
   workspace member, `adk-review-tui`, with its own project file and package, `tui`, which imports
   `adk_review` as any user would, its `core`, `collect`, `judge` and `deliver`'s `windows_word`, `prose`, `one_line`,
-  `unhidden` and `read_previous`; nothing in `adk_review` imports it, and `tui/README.md` is its guide. Textual is the member's dependency alone, never the reviewer's, so `uv
+  `unhidden`, `released` and `read_previous`; nothing in `adk_review` imports it, and `tui/README.md` is its guide. Textual is the member's dependency alone, never the reviewer's, so `uv
   sync --locked` and `uv tool install` of the reviewer take none of its code, command or UI package; CI, Copilot's setup
   and `make sync` sync `--all-packages`, so the suite and the type check read the screen, and pyrefly reads Textual as
   `Any` where it is missing. Its config is `tui/.tui.toml` in a checkout, which git ignores, and for an installed copy

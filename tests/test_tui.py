@@ -1722,7 +1722,11 @@ class TestWhatTheCodeReviewFound:
         done = subprocess.run(
             review_command(["--version"]), capture_output=True, text=True, encoding="utf-8", timeout=120, check=False
         )
-        assert (done.returncode, done.stdout.strip()) == (0, "adk-review 0.1.0"), done.stderr[-400:]
+        from adk_review.collect.release import commit, version
+        from adk_review.deliver.report import released
+
+        expected = f"adk-review {released((version(), commit()))}"
+        assert (done.returncode, done.stdout.strip()) == (0, expected), done.stderr[-400:]
 
     def test_unchanged_reviews_tell_their_progress_and_are_served_from_the_cache(
         self, demo_repo: Path, tmp_path: Path
@@ -4430,6 +4434,19 @@ class TestThePolishAnAuditAskedFor:
             await pilot.pause()
             banner = str(app.query_one("#status-banner", Static).render())
         assert "dry" in banner.lower() and "still open" not in banner, banner
+
+    @pytest.mark.asyncio
+    async def test_the_screen_names_the_reviewer_s_version_and_commit(self, tmp_path: Path) -> None:
+        """Asked by the owner: the version on the screen, so a person can tell which release made a review. The header
+        names it beside the screen's own name, with the commit a checkout runs from, as `--version` does."""
+        pytest.importorskip("textual")
+        from adk_review.collect.release import commit, version
+        from adk_review.deliver.report import released
+
+        app = _payments_screen(tmp_path)
+        async with app.run_test(size=(140, 45)) as pilot:
+            await pilot.pause()
+            assert app.sub_title == f"adk-review {released((version(), commit()))}", app.sub_title
 
     @pytest.mark.asyncio
     async def test_the_banner_names_the_commit_of_the_saved_review_it_compares_with(

@@ -584,6 +584,30 @@ def test_the_labelled_set_scores_each_of_many_defects_planted_in_one_change(labe
     ]
 
 
+def test_a_release_to_main_carries_a_version_no_earlier_commit_was_released_as(tmp_path: Path, capsys) -> None:
+    """Asked by the owner: each release carries its own version. CI runs the check on `main`: a version whose tag marks
+    another commit was not bumped, and the check fails, naming the command that bumps it; untagged, or tagged on this
+    very commit, it passes."""
+    import release_check
+    from make_demo_repo import _git, commit
+
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    _git(repo, "init", "-q", "-b", "main")
+    commit(repo, {"pyproject.toml": '[project]\nname = "x"\nversion = "1.0.0"\n'}, "the first release")
+    assert release_check.main([str(repo)]) == 0, "not released yet"
+    _git(repo, "tag", "v1.0.0")
+    assert release_check.main([str(repo)]) == 0, "released as this very commit"
+    commit(repo, {"a.py": "x = 1\n"}, "work after it")
+    capsys.readouterr()
+    assert release_check.main([str(repo)]) == 1
+    said = capsys.readouterr().err
+    assert "v1.0.0 already marks commit" in said and "uv version --bump patch" in said, said
+    assert "--package adk-review-tui" in said, said
+    commit(repo, {"pyproject.toml": '[project]\nname = "x"\nversion = "1.0.1"\n'}, "bumped")
+    assert release_check.main([str(repo)]) == 0
+
+
 def test_the_labelled_set_counts_a_clean_branchs_false_findings_at_every_severity_each_run() -> None:
     """Read by review: the owner's comments held false minors, which a count of false majors alone never saw. On a
     clean branch every guideline finding, kept or folded, is counted by guideline and run, those flagged possibly

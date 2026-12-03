@@ -1950,6 +1950,18 @@ def test_a_push_from_a_shallow_clone_is_reviewed(tmp_path, monkeypatch, capsys, 
     assert refused["status"] == "error" and "shallow clone" in refused["error_message"], "not one of its commits"
 
 
+def test_an_installed_copy_names_its_version_alone_and_a_checkout_its_commit_too(monkeypatch, tmp_path) -> None:
+    """An installed copy holds no `.git` beside its code, so it names no commit, where a checkout names the one it runs
+    from: the number alone is all a wheel knows."""
+    from adk_review.collect import release
+    from adk_review.deliver.report import released
+
+    checkout = release.commit()
+    assert checkout and released((release.version(), checkout)) == f"{release.version()} ({checkout[:7]})"
+    monkeypatch.setattr(release, "ROOT", tmp_path)
+    assert release.commit() is None and released((release.version(), None)) == release.version()
+
+
 def test_the_reviewer_installs_as_one_command_that_runs_from_any_folder() -> None:
     """`uv build` failed on the flat layout, and the command needed the clone and the right folder. The wheel holds
     the reviewer alone, its config beside it; `adk-review` runs `run`, the process boundary `python -m` runs too, and
@@ -1957,6 +1969,7 @@ def test_the_reviewer_installs_as_one_command_that_runs_from_any_folder() -> Non
     arm's one-time login, which a script of the checkout once was; and the lint rule finds the ruff
     installed beside the reviewer's interpreter, whose folder no installed tool puts on PATH. Tried end to end: built,
     installed with `uv tool install`, and run from outside the clone."""
+    import re
     import tomllib
 
     from adk_review import review
@@ -1975,5 +1988,12 @@ def test_the_reviewer_installs_as_one_command_that_runs_from_any_folder() -> Non
     assert project["tool"]["hatch"]["build"]["targets"]["wheel"]["packages"] == ["adk_review"]
     assert any(need.startswith("ruff") for need in project["project"]["dependencies"]), "lint needs ruff installed"
     assert callable(review.run) and review.version() == project["project"]["version"]
+    # Asked by the owner: one version, released with each merge to main. The front end is released with the reviewer,
+    # and the lock holds both at it, so `uv version --bump` run on one alone fails here.
+    front = tomllib.loads((ROOT / "tui" / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
+    locked = tomllib.loads((ROOT / "uv.lock").read_text(encoding="utf-8"))["package"]
+    pinned = {p["name"]: p["version"] for p in locked if p["name"] in ("adk-review", "adk-review-tui")}
+    assert front == project["project"]["version"] and set(pinned.values()) == {front}, (front, pinned)
+    assert re.fullmatch(r"[1-9]\d*\.\d+\.\d+", front), "SemVer, MAJOR.MINOR.PATCH, from 1.0.0 on"
     found = ruff.beside()
     assert found is not None and Path(found).parent == Path(sys.executable).parent

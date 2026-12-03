@@ -9,7 +9,8 @@ below, says how.
 
 It is an application of its own on top of the reviewer, here in `tui/` with its own project file, a uv workspace
 member beside the reviewer, and one lock for both. It imports the reviewer as any user would. A review never imports
-it, and an install of the reviewer, a pipeline's among them, takes none of its code, its command or Textual.
+it, and an install of the reviewer, a pipeline's among them, takes none of its code, its command or Textual. The two
+carry one version: the screen's header names it, and a checkout's commit beside it, as `adk-review --version` does.
 
 ## Install
 

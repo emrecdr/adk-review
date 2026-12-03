@@ -3166,16 +3166,22 @@ class TestTheJsonReport:
             line.startswith("review: guideline.security done in ") and line.endswith(" s") for line in said
         ), said
         report = captured.out
+        from adk_review.collect.release import commit
+
+        sha = commit()
+        assert sha and len(sha) == 40, "a checkout names the commit it runs from"
+        # Asked by the owner: the version and the commit each review was made by, in the report and the JSON.
+        assert f"- reviewer     {cli.version()} ({sha[:7]})" in report, report
         assert report.index("## Verdict: ") < report.index("- repository ") < report.index("## Blast radius")
         assert report.index("## Blast radius") < report.index("## Checks") < report.index("### rule.secrets")
         data = json.loads(out_json.read_text(encoding="utf-8"))
         assert set(data["seconds"]) >= {"guideline.security", "guideline.tests", "guideline.complexity"}
-        assert data["reviewer_version"] == cli.version() != "unknown"
+        assert data["reviewer_version"] == cli.version() != "unknown" and data["reviewer_commit"] == sha
         assert run_review(cli, demo_repo, "--profile", "default-rules") in (0, 1)
         assert capsys.readouterr().err == "", "a pipeline's log stays the report alone"
         with pytest.raises(SystemExit) as stopped:
             cli.main(["--version"])
-        assert stopped.value.code == 0 and capsys.readouterr().out == f"adk-review {cli.version()}\n"
+        assert stopped.value.code == 0 and capsys.readouterr().out == f"adk-review {cli.version()} ({sha[:7]})\n"
 
 
 class TestTheJUnitReport:
@@ -4370,31 +4376,37 @@ class TestWhatAReviewKeeps:
             "blast": Blast((), (), 0),
         }
         previous = ({"f1": {"title": "t"}}, None)
-        key = cli._cached_at(args, chosen, evidence, "m", previous)  # the file is gone: what was read is hashed
-        assert cli._cached_at(args, chosen, evidence, "m", ({}, None)) != key
+
+        def shown(model: str = "m", reviewer: tuple[str, str | None] = ("1.0.0", "a" * 40)) -> dict:
+            return {"model": model, "reviewer": reviewer}
+
+        key = cli._cached_at(args, chosen, evidence, shown(), previous)  # the file is gone: what was read is hashed
+        assert cli._cached_at(args, chosen, evidence, shown(), ({}, None)) != key
         tagged = {**evidence, "preflight": {**pre, "head_ref": "refs/tags/b"}}
-        assert cli._cached_at(args, chosen, tagged, "m", previous) != key
-        assert cli._cached_at(args, chosen, {**evidence, "blast": Blast((), (), 1)}, "m", previous) != key
-        monkeypatch.setattr(cli, "version", lambda: "9.9.9")
-        assert cli._cached_at(args, chosen, evidence, "m", previous) != key
-        monkeypatch.undo()
+        assert cli._cached_at(args, chosen, tagged, shown(), previous) != key
+        assert cli._cached_at(args, chosen, {**evidence, "blast": Blast((), (), 1)}, shown(), previous) != key
+        assert cli._cached_at(args, chosen, evidence, shown(reviewer=("9.9.9", "a" * 40)), previous) != key
+        # A commit that changed no code names itself too: a kept report names the commit that made it.
+        assert cli._cached_at(args, chosen, evidence, shown(reviewer=("1.0.0", "b" * 40)), previous) != key
         monkeypatch.setattr(cli.platform, "python_version", lambda: "3.15.0")
-        assert cli._cached_at(args, chosen, evidence, "m", previous) != key
+        assert cli._cached_at(args, chosen, evidence, shown(), previous) != key
         # Read by an audit: no engine a guideline's call goes through was in the key, though a newer one sends another
         # request, as a newer ruff finds what an older one did not.
-        real = cli.metadata.version
+        from importlib import metadata
+
+        real = metadata.version
         judged = SimpleNamespace(rules=[], name="default", ids=lambda: (), guidelines=("guideline.correctness",))
-        judged_key = cli._cached_at(args, judged, evidence, "m", previous)
-        plain = cli._cached_at(args, chosen, evidence, "m", previous)
+        judged_key = cli._cached_at(args, judged, evidence, shown(), previous)
+        plain = cli._cached_at(args, chosen, evidence, shown(), previous)
         # Read by a code review: a review that runs no guideline calls no model, through no engine, and another
         # model's name, or a bump of an engine, served every cached rules-only review again.
-        assert cli._cached_at(args, chosen, evidence, "another", previous) == plain
+        assert cli._cached_at(args, chosen, evidence, shown("another"), previous) == plain
         for engine in ("google-adk", "litellm", "google-genai"):
             monkeypatch.setattr(
-                cli.metadata, "version", lambda name, bumped=engine: "0.0.1" if name == bumped else real(name)
+                metadata, "version", lambda name, bumped=engine: "0.0.1" if name == bumped else real(name)
             )
-            assert cli._cached_at(args, judged, evidence, "m", previous) != judged_key, engine
-            assert cli._cached_at(args, chosen, evidence, "m", previous) == plain, engine
+            assert cli._cached_at(args, judged, evidence, shown(), previous) != judged_key, engine
+            assert cli._cached_at(args, chosen, evidence, shown(), previous) == plain, engine
 
     def test_the_cache_key_reads_the_reviewers_own_source_wherever_the_checkout_lies(
         self, cli, tmp_path: Path, monkeypatch
@@ -4421,7 +4433,7 @@ class TestWhatAReviewKeeps:
         evidence = {"preflight": pre, "scope": [], "whole": False, "files": [], "blast": Blast((), (), 0)}
 
         def key() -> Path:
-            return cli._cached_at(args, chosen, evidence, "m", ({}, None))
+            return cli._cached_at(args, chosen, evidence, {"model": "m", "reviewer": ("1.0.0", None)}, ({}, None))
 
         first = key()
         (package / "tui" / ".tui.toml").write_text('[projects."a saved preset"]\n', encoding="utf-8")
