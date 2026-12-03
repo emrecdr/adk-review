@@ -160,7 +160,7 @@ def _guideline_problem(guideline: Guideline) -> str | None:
     if not _words(guideline, "id", "title", "role"):
         return f"{type(guideline).__name__} needs an id, a title and a role"
     if guideline.id in RESERVED_IDS:
-        return f"{guideline.id!r} is a role of the reviewer's own: REVIEW_{guideline.id.upper()}_MODEL names its model"
+        return f"{guideline.id!r} is a role of the reviewer's own: [models] {guideline.id} in config.toml names it"
     if type(budget := getattr(guideline, "thinking_budget", None)) is not int or budget < 0:
         return f"{guideline.id!r} has thinking_budget {budget!r}, not a whole number of tokens"
     models = getattr(guideline, "models", Models())

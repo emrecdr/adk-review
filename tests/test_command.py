@@ -4138,6 +4138,31 @@ class TestTheVerifiersFix:
         comment = (tmp_path / "c.md").read_text(encoding="utf-8")
         assert "- Suggested outline:" in comment and "Suggested code" not in comment, comment
 
+    def test_a_fix_that_elides_a_line_is_an_outline_whatever_the_model_marks(
+        self, cli, demo_repo: Path, tmp_path: Path, fake_provider, asked
+    ) -> None:
+        """Read by review: asked for the key lines only, a verifier left lines out, and a `...` parses as Python, so a
+        suggestion applied as written deleted the lines it stood for. Asked for every quoted line now, and code that
+        holds a line of `...` alone is an outline, never a suggestion."""
+        elided = "    args = shlex.split(command)\n    ...\n    return subprocess.run(args, check=False).returncode"
+        fake_provider.answers_when(self.ROLE, self._holds(elided))
+        _code, data = self._found(cli, demo_repo, tmp_path)
+        (found,) = data["findings"]
+        assert found["sample"] is True and found["suggestable"] is False, found
+        (shown,) = self._verifiers(asked)
+        assert "every quoted line" in shown and "the key lines only" not in shown, shown
+
+    def test_a_finding_that_names_no_line_is_asked_for_no_fix(self) -> None:
+        """Read by review: a rule that names a whole file, a steering file or a reviewer's instructions, stands on no
+        line a fix could replace, and a verifier asked for one wrote code for a file's name."""
+        from adk_review.core.findings import Finding
+        from adk_review.core.verdict import Sourced
+        from adk_review.judge.verify import wants_fix
+
+        found = Finding(file="AGENTS.md", line=None, severity="major", title="t", why="w", suggestion="s", evidence="")
+        assert not wants_fix(Sourced("rule.steering-files", found), "minor")
+        assert wants_fix(Sourced("rule.steering-files", found.model_copy(update={"line": 3}), (3, 3)), "minor")
+
     def test_drafted_code_that_replaced_the_quoted_lines_is_flagged_possibly_done(self) -> None:
         """Read by review: grounding flags a finding that asks for what the branch already does from its guideline's
         own code, and a minor comes with none. The verifier's code is read the same way, in the hunk of its lines."""

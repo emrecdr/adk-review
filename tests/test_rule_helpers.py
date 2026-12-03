@@ -461,4 +461,7 @@ def test_a_guideline_takes_no_id_a_role_of_the_reviewer_has() -> None:
 
     for reserved in sorted(RESERVED_IDS):
         Named.id = reserved
-        assert f"{reserved!r} is a role of the reviewer's own" in (_guideline_problem(Named()) or ""), reserved
+        problem = _guideline_problem(Named()) or ""
+        assert f"{reserved!r} is a role of the reviewer's own" in problem, reserved
+        # Read by review: the variable it once named is read no more, and setting it prints that it is not read.
+        assert f"[models] {reserved}" in problem and "REVIEW_" not in problem, problem
