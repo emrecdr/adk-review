@@ -777,11 +777,13 @@ class TestTheTokenCeiling:
         from google.adk.models.llm_request import LlmRequest
         from google.genai import types
 
-        from adk_review.judge.plugins import ANSWER_ALLOWANCE, FINDINGS_ALLOWANCE, UsageLedger
+        from adk_review.judge.plugins import ANSWER_ALLOWANCE, FINDINGS_ALLOWANCE, FIXES_ALLOWANCE, UsageLedger
 
         request = LlmRequest(config=types.GenerateContentConfig(system_instruction="x" * 400))
         assert UsageLedger._estimate(request, "guideline_security") == 100 + FINDINGS_ALLOWANCE
         assert UsageLedger._estimate(request, "verifier") == 100 + ANSWER_ALLOWANCE < 100 + FINDINGS_ALLOWANCE
+        # Read by review: a call of the code step answers code for 12 findings, and was reserved a verifier's room.
+        assert UsageLedger._estimate(request, "fixer_0") == 100 + FIXES_ALLOWANCE > 100 + FINDINGS_ALLOWANCE
 
     @pytest.mark.asyncio
     async def test_a_call_reserves_the_thinking_its_request_allows(self) -> None:

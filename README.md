@@ -970,7 +970,8 @@ git tag v1.1.0 && git push origin v1.1.0           # once main holds the release
 ```
 
 A test holds both project files and the lock to one number. On `main`, CI runs `scripts/release_check.py`, which fails
-where the number's tag marks an older commit: the version was not moved. `--version`, the report's `reviewer` line, the
+where the number's tag marks an older commit: the version was not moved. Run it on `develop` before the merge too:
+there it fails until the number moves, before `main` does. `--version`, the report's `reviewer` line, the
 JSON's `reviewer_version` and `reviewer_commit`, and the front end's header name the release and the commit a checkout
 runs from.
 

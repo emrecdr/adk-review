@@ -1437,6 +1437,51 @@ class TestThePreviousReportAndTheHandoff:
         assert [f["fingerprint"] for f in later].count("e" * 16) == 1, later
         assert next(f for f in later if f["fingerprint"] == "e" * 16)["carried"], later
 
+    def test_an_earlier_finding_this_review_finds_again_in_other_words_is_one_finding(
+        self, cli, demo_repo: Path, tmp_path: Path
+    ) -> None:
+        """Read by review: carried after the fold, an earlier finding a model reported again on the same lines, under
+        another fingerprint, was counted twice at the bar. It is folded with this review's, as two findings on the same
+        lines are."""
+        first, second = tmp_path / "first.json", tmp_path / "second.json"
+        security = ["--check", "guideline.security"]
+        run_review(cli, demo_repo, *security, "--json", str(first))
+        earlier = json.loads(first.read_text(encoding="utf-8"))
+        (found,) = earlier["findings"]
+        again = {**found, "fingerprint": "e" * 16, "title": "the same defect in other words"}
+        first.write_text(json.dumps({**earlier, "findings": [again]}), encoding="utf-8")
+        run_review(cli, demo_repo, *security, "--previous", str(first), "--json", str(second))
+        data = json.loads(second.read_text(encoding="utf-8"))
+        on_it = [f for f in data["findings"] if f["file"] == found["file"] and f["lines"] == found["lines"]]
+        assert len(on_it) == 1 and data["folded"], data["findings"]
+
+    def test_a_carried_finding_is_asked_of_the_verifier_as_this_reviews_are(
+        self, cli, demo_repo: Path, tmp_path: Path, fake_provider, asked
+    ) -> None:
+        """Read by review: carried after the verifier, an earlier finding was never judged, and its review was kept in
+        the cache unjudged. Under `--verify` it is asked as this review's findings are, and dropped where refuted."""
+        from conftest import REFUTED
+
+        first, second = tmp_path / "first.json", tmp_path / "second.json"
+        self._passed_over(cli, demo_repo, first)
+        fake_provider.answers_when("You are a second reviewer", REFUTED)
+        run_review(cli, demo_repo, "--check", "guideline.security", "--previous", str(first), "--verify", "--json",
+                   str(second))  # fmt: skip
+        verifiers = [f"{told}{turns}" for told, turns in asked if told.startswith("You are a second reviewer")]
+        assert any("a finding passed over" in shown for shown in verifiers), "asked of the verifier"
+        data = json.loads(second.read_text(encoding="utf-8"))
+        assert not [f for f in data["findings"] if f["fingerprint"] == "e" * 16], data["findings"]
+
+    def test_a_previous_report_whose_fingerprint_is_no_string_is_read_without_it(self, tmp_path: Path) -> None:
+        """Read by review: a fingerprint that was a list, in a report a person edited, raised where main read it."""
+        from adk_review.deliver.report import read_previous
+
+        edited = tmp_path / "edited.json"
+        findings = [{"fingerprint": ["x"], "check": "guideline.security"}]
+        edited.write_text(json.dumps({"schema": 2, "findings": findings, "reviewed": {}}), encoding="utf-8")
+        earlier, _health, _scope = read_previous(str(edited))
+        assert earlier is None or not earlier.active, earlier
+
     def test_a_guidelines_unchanged_finding_is_found_by_its_quote_however_the_report_wrote_it(
         self, cli, demo_repo: Path, tmp_path: Path, capsys
     ) -> None:
@@ -3879,6 +3924,34 @@ class TestTheCodeStep:
             shown = numbered(held, fix=True)
             assert all(item.finding.evidence in shown for item in held), "no finding past the cut"
 
+    def test_drafted_code_that_replaced_the_quoted_lines_is_flagged_possibly_done(self) -> None:
+        """Read by review: grounding flags a finding that asks for what the branch already does from its guideline's
+        own code, and a minor now comes with none. The drafted code is read the same way, in the hunk of its lines."""
+        from adk_review.core.findings import Finding
+        from adk_review.core.verdict import Sourced
+        from adk_review.judge.fixes import drafted
+
+        quote = "-    return Validator(cleaned, correlation_id)"
+        hunk = list(enumerate(["     cleaned = name.strip()", quote, "+    return Validator(cleaned)"], 1))
+        finding = Finding(file="a.py", severity="minor", title="t", evidence=quote, suggestion="s")
+        item = Sourced("guideline.correctness", finding, (2, 2), deleted=True)
+        drafted(item, "return Validator(cleaned)", {"a.py": [hunk]})
+        assert item.done and item.finding.code == "return Validator(cleaned)", item
+
+    def test_a_comment_or_a_hand_off_alone_asks_code_only_for_what_it_shows(
+        self, cli, demo_repo: Path, tmp_path: Path, fake_provider, asked
+    ) -> None:
+        """Read by review: the comment and the hand-off show code for a blocker or a major alone, and the step drafted
+        each minor's for them too. Without `--json` or `--cache` it drafts a blocker's or a major's alone."""
+        from conftest import CANNED_REVIEW
+
+        minor = {"findings": [{**CANNED_REVIEW["findings"][0], "severity": "minor"}]}
+        fake_provider.answers_when("report findings as the schema requires", minor)
+        run_review(cli, demo_repo, "--check", "guideline.security", "--comment", str(tmp_path / "c.md"))
+        assert not [i for i, _turns in asked if i.startswith(self.ROLE)], "no minor's code is shown"
+        self._found(cli, demo_repo, tmp_path)
+        assert [i for i, _turns in asked if i.startswith(self.ROLE)], "the JSON shows a minor's code"
+
     def test_no_step_drafts_code_that_no_output_would_show(self, cli, demo_repo: Path, tmp_path: Path, asked) -> None:
         """Read by a cleanup pass: the text report and JUnit show no code, so a review asked for neither `--json`,
         `--cache`, `--comment` nor `--handoff` spent a call whose drafts went nowhere. It spends none."""
@@ -3910,7 +3983,10 @@ class TestTheCodeStep:
         assert code == 0 and [f["code"] for f in data["findings"]] == [""], data["findings"]
         assert not data["could_not_look"], data["could_not_look"]
         assert not list(cache.glob("*.json")), "a review that lacks its code is never kept"
-        assert "Run the review again to draft it" in capsys.readouterr().err
+        said = capsys.readouterr()
+        assert "Run the review again to draft it" in said.err
+        # Read by review: a pipeline has no progress line, and could not tell no code possible from no code drafted.
+        assert data["undrafted"] is True and "run the review again to draft it" in said.out, data.get("undrafted")
         fake_provider.rules.clear()
         self._found(cli, demo_repo, tmp_path, "--cache", str(cache))
         assert list(cache.glob("*.json")), "one whose code step answered is kept"

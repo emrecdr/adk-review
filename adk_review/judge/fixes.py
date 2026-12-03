@@ -13,7 +13,7 @@ never what the review looked at. Its code passes the same checks a guideline's d
 
 from __future__ import annotations
 
-from collections.abc import Callable, Coroutine, Sequence
+from collections.abc import Callable, Coroutine, Mapping, Sequence
 from typing import Any
 
 from google.adk.agents import LlmAgent
@@ -23,9 +23,9 @@ from google.adk.runners import InMemoryRunner
 from google.adk.workflow import JoinNode, Workflow
 from pydantic import BaseModel, Field
 
-from ..core.findings import Finding
+from ..core.findings import Finding, Severity, at_or_above
 from ..core.rules import KEY_WITHHELD
-from ..core.verdict import Outcome, Sourced, echoes
+from ..core.verdict import Outcome, Sourced, already_done, echoes
 from .agents import DIFF_MARKS, JUDGED_BOUNDARY, REMINDER, fenced, placeholder, read_back
 from .config import CONCURRENCY, build_model, request_config
 from .run import run_seeded
@@ -82,10 +82,10 @@ def build_fixer(number: int) -> LlmAgent:
     )
 
 
-def wanted(outcome: Outcome, unshown: frozenset[str] = frozenset()) -> list[Sourced]:
-    """The guideline findings a draft is asked for: each kept one with no code, but one that asks for what the branch
-    may already do, one whose quote is withheld, its file holding a private key, and one of a check in `unshown`,
-    judged against the work items no drafting call is shown."""
+def wanted(outcome: Outcome, unshown: frozenset[str] = frozenset(), floor: Severity = "minor") -> list[Sourced]:
+    """The guideline findings a draft is asked for: each kept one with no code at `floor` or above, the least severe an
+    output shows code for, but one that asks for what the branch may already do, one whose quote is withheld, its file
+    holding a private key, and one of a check in `unshown`, judged against the work items no drafting call is shown."""
     return [
         item
         for item in outcome.kept
@@ -94,6 +94,7 @@ def wanted(outcome: Outcome, unshown: frozenset[str] = frozenset()) -> list[Sour
         and not item.done
         and item.source not in unshown
         and not item.finding.evidence.startswith(KEY_WITHHELD)
+        and at_or_above(item.finding.severity, floor)
     ]
 
 
@@ -116,11 +117,16 @@ async def draft_calls(packed: Sequence[tuple[Sequence[Sourced], str]], plugins: 
     ]
 
 
-def drafted(item: Sourced, code: str) -> None:
+def drafted(item: Sourced, code: str, quotable: Mapping[str, list[list[tuple[int, str]]]]) -> None:
     """Give `item` `code` as its corrected code, cut as a model's code is, and none where it gives the quote back
-    unchanged: no fix to paste, as a guideline's echo is not."""
+    unchanged: no fix to paste, as a guideline's echo is not. Flagged as possibly done where the code is what replaced
+    the deleted lines it quotes, read as grounding reads a guideline's own code, in the hunk of `quotable` that holds
+    its lines: read by review, a minor, which a guideline now gives no code, was never flagged so."""
     finding = Finding.model_validate({**item.finding.model_dump(), "code": code})
-    if not echoes(finding.code, finding.evidence):
+    lines, hunks = item.lines, quotable.get(finding.file, [])
+    hunk = next((each for each in hunks if lines and any(lines[0] <= at <= lines[1] for at, _raw in each)), None)
+    item.done = hunk is not None and already_done(finding, lines, item.deleted, hunk)
+    if item.done or not echoes(finding.code, finding.evidence):
         item.finding = finding
 
 
@@ -131,12 +137,15 @@ def write_code(
     run: Callable[[Coroutine], Any],
     *,
     unshown: frozenset[str] = frozenset(),
+    floor: Severity = "minor",
+    quotable: Mapping[str, list[list[tuple[int, str]]]] | None = None,
 ) -> None:
-    """Draft the corrected code of each guideline finding `wanted` names, in calls of whole files, in place. `run` is
+    """Draft the corrected code of each guideline finding `wanted` names, in calls of whole files, in place, each read
+    in its file's hunks, `quotable`, as grounding reads them. `run` is
     the loop the review's run used, so both share it. After the verifier: a refuted finding is drafted nothing. Before
     the fold, so a finding folded into a rule's carries its code there as it would its guideline's. A call that gave no
     answer leaves its findings without code, and sets `outcome.undrafted`."""
-    asked = wanted(outcome, unshown)
+    asked = wanted(outcome, unshown, floor)
     packed = chunks(asked, diff, fix=True)
     answers = run(draft_calls(packed, plugins))
     for (items, _change), answer in zip(packed, answers, strict=True):
@@ -148,4 +157,4 @@ def write_code(
             codes.setdefault(fix.number, fix.code)
         for number, item in enumerate(items):
             if (code := codes.get(number, "")).strip():
-                drafted(item, code)
+                drafted(item, code, quotable or {})

@@ -97,7 +97,7 @@ try:
     from .collect.release import commit, installed, version
     from .core.blast import is_test
     from .core.evidence import Entry, Evidence, unreleased
-    from .core.findings import RANK
+    from .core.findings import RANK, Severity
     from .core.guidelines import Guideline
     from .core.health import Health, measured
     from .core.paths import matches
@@ -119,6 +119,7 @@ try:
     )
     from .deliver.junit import render_junit
     from .deliver.report import (
+        Earlier,
         Previous,
         as_data,
         carried_over,
@@ -951,7 +952,7 @@ def _reviewed(args: argparse.Namespace, chosen: Selection, scope: tuple[str, ...
     guidelines = tuple(guideline.check_id for guideline in chosen.guidelines)
     # Only a guideline calls a model: a profile without one needs no key, and runs no verifier either.
     verify = args.verify and bool(guidelines)
-    why, model = _arm(verify, chosen.guidelines, _drafts(args)) if guidelines else (None, "")
+    why, model = _arm(verify, chosen.guidelines, _drafts(args) is not None) if guidelines else (None, "")
     if why is not None and not args.dry_run:  # a dry run reports an arm that is not ready; a review stops at it
         _say(why)
         return EXIT_USAGE
@@ -1060,11 +1061,14 @@ def _uncollected() -> Generator[None]:
         gc.enable()
 
 
-def _drafts(args: argparse.Namespace) -> bool:
-    """Whether the code step runs: only where an output shows a finding's code, the JSON, the comment or the hand-off,
-    or the cache, which serves a JSON later. Read by a cleanup pass: the text report and JUnit show none, and the step
-    spent a call whose drafts went nowhere."""
-    return bool(args.json or args.cache or args.comment or args.handoff)
+def _drafts(args: argparse.Namespace) -> Severity | None:
+    """The least severe finding whose code an output shows, the code step drafting no other: any in the JSON and in the
+    cache, which serves a JSON later; a blocker or a major in the comment and the hand-off; None where no output shows
+    code, the text report and JUnit. Read by a cleanup pass and by review: the step spent calls whose drafts went
+    nowhere."""
+    if args.json or args.cache:
+        return "minor"
+    return "major" if args.comment or args.handoff else None
 
 
 def _arm(verify: bool, guidelines: Sequence[Guideline] = (), drafts: bool = False) -> tuple[str | None, str]:
@@ -1104,9 +1108,22 @@ def _decided(
         return _delivered(args, hit["report"], hit["handoff"], hit["comment"], hit["data"], hit["code"])
     # Under --all the files are the project: its measures, read before the checks node lets the texts and tree go.
     health = measured(evidence["files"], evidence["tree"]) if evidence["whole"] else None
+    previous = _in_scope(args, evidence, previous)
     engine = bool(chosen.guidelines) or any(getattr(args, flag) for flag in ENGINE)
-    judged = _judged(args, chosen, evidence, say) if engine else _ruled(args, chosen, evidence, say)
+    judged = _judged(args, chosen, evidence, say, previous[0]) if engine else _ruled(args, chosen, evidence, say)
     return _reported(args, evidence, *judged, shown, previous, health, cached, tidies=chosen.tidies())
+
+
+def _in_scope(args: argparse.Namespace, evidence: Evidence, previous: Previous) -> Previous:
+    """The previous review, where it read this repository and scope: else none, and the person told what to name."""
+    seen, _health, scope = previous
+    if seen is None or scope in (None, reviewed_scope(evidence)):
+        return previous
+    _say(
+        f"--previous {args.previous} reviewed another repository or scope. No finding is marked new or "
+        "fixed. Name the --json report of this branch's last review"
+    )
+    return None, None, scope
 
 
 def _ruled(
@@ -1127,10 +1144,15 @@ def _ruled(
 
 
 def _judged(
-    args: argparse.Namespace, chosen: Selection, evidence: Evidence, say: Callable[[str], None] | None
+    args: argparse.Namespace,
+    chosen: Selection,
+    evidence: Evidence,
+    say: Callable[[str], None] | None,
+    earlier: Earlier | None = None,
 ) -> tuple[Outcome, dict, dict[str, float]]:
     """The rules, then the guidelines, over a session that starts with the change they read, in no event a log could
-    carry; every guideline finishes, whatever one of them does; then the second opinion and the fold. The checks node
+    carry; every guideline finishes, whatever one of them does; then the `earlier` review's findings of the same
+    commits this run passed over, then the second opinion and the fold. The checks node
     drops the tree and the texts once the rules have read them; a ceiling of 0 is none. One event loop for the run
     and its second opinion: `asyncio.run` makes a loop and closes it, and a client a library kept from the
     guidelines' calls met a closed loop at the verifiers', as ADK's cached Gemini client did
@@ -1185,6 +1207,9 @@ def _judged(
             )
         rules, holes = read_checks(run, chosen.rules)
         outcome = read_guidelines(run, evidence["files"], guidelines, holes, chosen.caps())
+        # Before the verifier and the fold: read by review, carried after them, one was judged by no verifier, and one
+        # this run found again in other words, under another fingerprint, was counted twice at the bar.
+        outcome.kept += carried_over(earlier, outcome, chosen.ids(), evidence)
         if verify:
             # Never dropped by a verifier: a security rule's finding, and one judged against work items no verifier
             # is shown, which read by review it refuted as code that looked right.
@@ -1202,10 +1227,13 @@ def _judged(
                     unshown=frozenset(chosen.work_item_readers()),
                 )
         # After the verifier, so a refuted finding is drafted nothing: the code each guideline finding still lacks.
-        if _drafts(args):
+        if (floor := _drafts(args)) is not None:
             with _beating(say, lambda: "drafting the corrected code"):
                 unshown = frozenset(chosen.work_item_readers())
-                write_code(outcome, evidence["diff"], app.plugins, loop.run, unshown=unshown)
+                quotable = {entry["path"]: entry["quotable"] for entry in evidence["files"]}
+                write_code(
+                    outcome, evidence["diff"], app.plugins, loop.run, unshown=unshown, floor=floor, quotable=quotable
+                )
         if outcome.undrafted and say is not None:
             say("The code step drafted no code for some findings. Run the review again to draft it.")
     outcome.redacted, usage, seconds = accounted(app.plugins)
@@ -1229,15 +1257,7 @@ def _reported(
     """The verdict, decided by code, and the review's reports: the text one always, the hand-off and the JSON where
     asked for or kept, and the whole kept where a cache is named and the review has no hole and no finding a verifier
     could not judge. `tidies` are the checks whose findings the hand-off lists apart, as cleanup."""
-    seen, seen_health, seen_scope = previous
-    if seen is not None and seen_scope not in (None, reviewed_scope(evidence)):
-        _say(
-            f"--previous {args.previous} reviewed another repository or scope. No finding is marked new or "
-            "fixed. Name the --json report of this branch's last review"
-        )
-        seen = seen_health = None
-    # The earlier review's findings of the same commits this run passed over, kept as findings before the verdict.
-    outcome.kept.extend(carried_over(seen, outcome, shown["checks"], evidence))
+    seen, seen_health, _scope = previous  # its scope held to this review's by `_in_scope`
     verdict, code = decide(outcome, args.fail_on)
     report = render(
         evidence,

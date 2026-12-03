@@ -46,6 +46,9 @@ ANSWER_ALLOWANCE = 1_000
 #: median of the nine measured, makes a finding about 180 tokens, so the room for 9 held 5; this holds about 10. A
 #: minor carries no code: the code step after the guidelines drafts it, in a call of its own.
 FINDINGS_ALLOWANCE = 2_000
+#: The room a call of the code step has: code for up to 12 findings, a few lines each, about 250 tokens. Read by review:
+#: reserved an answer's room, three such calls in flight could pass the ceiling by several thousand tokens.
+FIXES_ALLOWANCE = 3_000
 
 
 def _text_parts(llm_request: Any) -> Iterator[Any]:
@@ -499,7 +502,11 @@ class UsageLedger(BasePlugin):
         chars = len(str(llm_request.config.system_instruction or ""))
         chars += sum(len(part.text) for part in _text_parts(llm_request))
         thinking = getattr(llm_request.config.thinking_config, "thinking_budget", None) or 0
-        answer = FINDINGS_ALLOWANCE if agent.startswith(state_key(guideline_id(""))) else ANSWER_ALLOWANCE
+        answer = ANSWER_ALLOWANCE
+        if agent.startswith(state_key(guideline_id(""))):
+            answer = FINDINGS_ALLOWANCE
+        elif agent.startswith("fixer_"):  # the code step's own agents, `fixes.FIXER` and their number
+            answer = FIXES_ALLOWANCE
         return chars // 4 + answer + max(thinking, 0)
 
     @override

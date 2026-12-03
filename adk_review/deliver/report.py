@@ -1788,6 +1788,8 @@ def render(
     lines += _named((item, f"quoted {_quoted(item.finding, 120)}") for item in outcome.dropped)
     if flagged := sum(item.done for item in outcome.kept):
         lines.append(f"- findings flagged possibly already done, their suggested code already in the branch: {flagged}")
+    if outcome.undrafted:  # read by review: a pipeline, told nothing, read no code drafted as no code possible
+        lines.append("- the code step drafted no code for some findings: run the review again to draft it")
     if outcome.verified:
         lines += [
             f"- findings refuted by the verifier: {len(outcome.refuted)}",
@@ -2113,7 +2115,12 @@ class Earlier:
         reviewed = reviewed if isinstance(reviewed, dict) else {}
         head, base = reviewed.get("head_sha"), reviewed.get("base_sha")
         read = isinstance(head, str) and head != "staged" and (base is None or isinstance(base, str))
-        own = {found.get("fingerprint") for found in listed("findings") if isinstance(found, dict)}
+        # A fingerprint that is no string is none: read by review, a list in a report a person edited raised here.
+        own = {
+            found["fingerprint"]
+            for found in listed("findings")
+            if isinstance(found, dict) and isinstance(found.get("fingerprint"), str)
+        }
         return cls(
             kept,
             safe(seen),
@@ -2529,6 +2536,7 @@ def as_data(
         "refuted_at_fail_on": at_bar([item for item, _why in outcome.refuted], fail_on),
         "unverified": _reasoned(outcome.unverified, added, named, heads),
         "disputed": _reasoned(outcome.disputed, added, named, heads),
+        "undrafted": outcome.undrafted,
         "secrets_redacted": outcome.redacted,
         "usage": usage,
         "seconds": dict(seconds or {}),  # how long each agent took, by the id the report uses: timing, never a verdict

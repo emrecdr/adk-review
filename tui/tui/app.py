@@ -150,6 +150,10 @@ DOCK_GAP = 2 + 2
 #: The fewest characters of a choice a chip keeps with its step's name: below it, the names give way to the choices.
 DOCK_NAMED_MIN = 10
 
+#: The seconds after a run starts in which a press of its button stops nothing: Textual takes a second press only
+#: 0.2 s after the first, and a double click or a held Enter came later, and stopped the run it had started.
+STOP_GRACE_S = 1.0
+
 
 class Panel(NamedTuple):
     """One panel as the screen names it: its selector, its step's number, its title, the dock's name for it, and the
@@ -477,6 +481,7 @@ class AdkReviewTuiApp(App[int]):
         self._syncing_paths: bool = False
         self._active_proc: asyncio.subprocess.Process | None = None
         self._reviewing: bool = False  # a review or a dry run in its worker, from its start to its end
+        self._run_started = 0.0  # when the last run started, `time.monotonic()`: a press just after it stops nothing
         self._review_turns = 0  # each start and end of one: a summary read across either is not drawn
         self._listing_for: ProjectInfo | None = None  # the repository whose branches are loading, a fetch among it
         self._rows_target: tuple[str, str, str, str] | None = None  # the target whose own review the findings are
@@ -1925,9 +1930,12 @@ class AdkReviewTuiApp(App[int]):
 
     @on(Button.Pressed, "#btn-run")
     def _run_or_stop(self) -> None:
-        """The one button: it stops the review that runs, else runs one."""
+        """The one button: it stops the review that runs, else runs one. A press in the run's first `STOP_GRACE_S`
+        stops nothing: read by review, a double click, or a second Enter, stopped the run it had just started. Ctrl+X
+        still stops it then."""
         if self._reviewing:
-            self.action_stop_review()
+            if time.monotonic() - self._run_started >= STOP_GRACE_S:
+                self.action_stop_review()
         else:
             self.action_run_review()
 
@@ -2100,6 +2108,8 @@ class AdkReviewTuiApp(App[int]):
         while one runs and the two runs while none does. Nothing is redrawn once the screen has closed: measured,
         Textual's redraw raises `ScreenStackError` there, where a closing screen cut a review short."""
         self._reviewing = on
+        if on:
+            self._run_started = time.monotonic()
         self._review_turns += 1
         self._set_running_ui(on)  # read by the third simplify pass: Ctrl+X stops the whole run, the button stopped less
         if self.is_running:

@@ -4262,7 +4262,12 @@ async def _stop(app, pilot, *, button: bool = False) -> None:
     from textual.worker import WorkerCancelled
 
     if button:  # Textual's button takes no click while its last press still shows, as a double-click's second
+        import time
+
+        from tui.app import STOP_GRACE_S
+
         await _until(pilot, lambda: not app.query_one("#btn-run").has_class("-active"), "the last press ended")
+        await _until(pilot, lambda: time.monotonic() - app._run_started >= STOP_GRACE_S, "past the run's first second")
     await (pilot.click("#btn-run") if button else pilot.press("ctrl+x"))
     await _until(pilot, lambda: not app._reviewing, "the run stopped")
     with contextlib.suppress(WorkerCancelled):
@@ -6602,6 +6607,31 @@ class TestTheCommandBar:
         assert running == [("Dry Run", "default", True, 1), ("Stop", "error", False, 1)], running
         assert after == idle, after
         assert "stopped" in stopped, stopped
+
+    @pytest.mark.asyncio
+    async def test_a_second_press_as_the_run_starts_stops_nothing(self, tmp_path: Path, monkeypatch) -> None:
+        """Read by review: a double click on Run Review, or a second Enter, stopped the review it had just started,
+        since the button read Stop by then. A press in the run's first second stops nothing; Ctrl+X still stops it."""
+        pytest.importorskip("textual")
+        import tui.app
+
+        # The whole test inside the grace, however slow the run: patched where it is not there yet, so the test fails
+        # on what it proves.
+        monkeypatch.setattr(tui.app, "STOP_GRACE_S", 60.0, raising=False)
+        child = "import sys, time; sys.stderr.write('review: running\\n'); sys.stderr.flush(); time.sleep(8)"
+        _child_runs(monkeypatch, child)
+        app = _payments_screen(tmp_path)
+        async with app.run_test(size=(140, 45)) as pilot:
+            await _wait_for_branches(app, pilot)
+            app.selected_base = "main"
+            await pilot.click("#btn-run")
+            await _until(pilot, lambda: app._said, "the run's first line")
+            await _until(pilot, lambda: not app.query_one("#btn-run").has_class("-active"), "the last press ended")
+            await pilot.click("#btn-run")
+            await pilot.pause()
+            running = app._reviewing
+            await _stop(app, pilot)
+        assert running, "the second press stopped the run it had started"
 
     @pytest.mark.asyncio
     async def test_the_bar_shows_the_whole_command(self, tmp_path: Path) -> None:

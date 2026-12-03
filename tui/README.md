@@ -115,7 +115,8 @@ Click a chip, or press its number, to restore that panel; `Ctrl+T` minimizes eve
 
 The line under the steps shows the command it will run, ready to paste, every row of it up to a fifth of the screen:
 on a smaller screen the rest scrolls. Beside it are two buttons: Dry Run, and Run Review, which reads Stop while a
-review runs and stops it. They name no key: the line under the screen does. While a review runs, its progress shows
+review runs and stops it, but in the run's first second, so a double click runs one review: `Ctrl+X` stops it then.
+They name no key: the line under the screen does. While a review runs, its progress shows
 in the last tab. Its results stay with the target they came from: choose another branch, mode or repository, and
 the tabs clear. The comment and the hand-off tabs show what the last review wrote, or that it wrote none. A dry run, and a review
 the reviewer refused, decide nothing and write no report: each leaves them and the findings as they are. A run that ends
