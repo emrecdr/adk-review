@@ -85,9 +85,9 @@ class Outcome:
     #: A security rule's finding the verifier refuted, with why: kept and counted as before, since a model's word never
     #: drops what leaks, runs or steers, and named apart so a person reads the dispute.
     disputed: list[tuple[Sourced, str]] = field(default_factory=list)
-    #: Why the code step drafted nothing for a call of its findings, the first reason; empty where every call answered.
-    #: Never a hole, since code is a draft: such a review is not kept in the cache, which would serve it codeless.
-    undrafted: str = ""
+    #: Whether a call of the code step gave no answer, so its findings have no code. Never a hole, since code is a
+    #: draft: such a review is not kept in the cache, which would serve it codeless.
+    undrafted: bool = False
 
     def unproven(self, fail_on: str) -> list[Sourced]:
         """The findings at the bar set aside unproven, their quote not borne out or a verifier refuting them: a hole

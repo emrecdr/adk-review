@@ -10,10 +10,10 @@ Untagged, the version is new; tagged on this very commit, it is the release itse
 from __future__ import annotations
 
 import sys
-import tomllib
 from pathlib import Path
 
-from adk_review.collect.git import GitError, read_only
+from adk_review.collect.git import GitError
+from adk_review.collect.release import commit_at, project_version
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -21,22 +21,17 @@ ROOT = Path(__file__).resolve().parents[1]
 BUMP = "uv version --bump patch, then uv version --bump patch --package adk-review-tui"
 
 
-def _commit(repo: Path, revision: str) -> str | None:
-    """The commit `revision` names in `repo`, or None where it names none."""
-    code, sha = read_only(str(repo), "rev-parse", "--verify", "--quiet", "--end-of-options", revision, ok=(0, 1))
-    return sha if code == 0 and sha else None
-
-
 def main(argv: list[str] | None = None) -> int:
     """0 where the version is new or released as this commit, 1 where its tag marks another, 2 where none is read."""
     given = sys.argv[1:] if argv is None else argv
     repo = Path(given[0]) if given else ROOT
+    if (version := project_version(repo)) is None:
+        print(f"release check: {repo / 'pyproject.toml'} names no version", file=sys.stderr)
+        return 2
     try:
-        version = tomllib.loads((repo / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
-        head = _commit(repo, "HEAD^{commit}")
-        tagged = _commit(repo, f"refs/tags/v{version}^{{commit}}")
-    except (OSError, KeyError, tomllib.TOMLDecodeError, GitError) as error:
-        print(f"release check: no version read in {repo}: {error}", file=sys.stderr)
+        head, tagged = commit_at(repo), commit_at(repo, f"refs/tags/v{version}")
+    except GitError as error:
+        print(f"release check: git cannot read {repo}: {error}", file=sys.stderr)
         return 2
     if tagged is None:
         print(f"release check: v{version} is new. Tag this commit as v{version} once it is on main.")

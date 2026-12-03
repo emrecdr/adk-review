@@ -150,10 +150,12 @@ def _lines(item: Sourced) -> str:
     return str(first) if first == last else f"{first} to {last}"
 
 
-def _listed(items: Sequence[Sourced]) -> str:
+def _listed(items: Sequence[Sourced], *, fix: bool = False) -> str:
     """The findings one verifier judges, each by its number from 0, uncut: its check, severity, file, lines, title, its
     reason where a rule gave one, cut at `RULE_REASON_MAX_CHARS`, or a guideline's blocker or major did, and quote,
-    the quote in a fence its own backticks cannot close."""
+    the quote in a fence its own backticks cannot close. With `fix`, the code step's list: each finding's reason
+    whatever its severity, and what to change, which no verifier is shown, since a model's advice is no instruction
+    to a verifier."""
     shown = []
     for number, item in enumerate(items):
         found = item.finding
@@ -162,23 +164,25 @@ def _listed(items: Sequence[Sourced]) -> str:
         # As before every guideline's finding had a reason: a guideline's minor's is left out, and a rule's is cut.
         # Read by review, each took a call's room, and the findings past `FINDINGS_CAP_CHARS` went unjudged; ruff's
         # own reason, up to 600 characters, came again with every finding of its code.
-        if found.why and (not item.from_guideline or at_or_above(found.severity, "major")):
+        if found.why and (fix or not item.from_guideline or at_or_above(found.severity, "major")):
             why = squash(found.why)
             said.append(f"- why: {why if item.from_guideline else cut_at(why, RULE_REASON_MAX_CHARS)}")
+        if fix:
+            said.append(f"- what to change: {squash(found.suggestion)}")
         fence = make_fence(found.evidence)
         said += ["- quote:", fence, found.evidence, fence]
         shown.append("\n".join(said))
     return "\n\n".join(shown)
 
 
-def numbered(items: Sequence[Sourced]) -> str:
+def numbered(items: Sequence[Sourced], *, fix: bool = False) -> str:
     """The findings one verifier judges, as `_listed` lists them, the whole cut at `FINDINGS_CAP_CHARS`, as chat's
     verdict reads the checks, a finding past the cut kept unjudged. Never its change or its code: a model's advice is
-    no instruction to a verifier."""
-    return cut_at(_listed(items), FINDINGS_CAP_CHARS, sep="\n")
+    no instruction to a verifier. With `fix`, the code step's list."""
+    return cut_at(_listed(items, fix=fix), FINDINGS_CAP_CHARS, sep="\n")
 
 
-def chunks(items: Sequence[Sourced], diff: str) -> list[tuple[list[Sourced], str]]:
+def chunks(items: Sequence[Sourced], diff: str, *, fix: bool = False) -> list[tuple[list[Sourced], str]]:
     """`items` packed into the calls the verifiers make, each file's findings whole, in the order `by_file` gives:
     each call's findings, and the change it reads. A file joins the last call while the call holds at most
     `CHUNK_FINDINGS_MAX` findings, findings no cut at `FINDINGS_CAP_CHARS` leaves unjudged, and a change within
@@ -187,7 +191,8 @@ def chunks(items: Sequence[Sourced], diff: str) -> list[tuple[list[Sourced], str
     last, so they share one call: read by review, each made a call of its own, and ten sent 2.2 million characters
     more. Within the cap any call can read the whole change, and the order stays: measured, putting them last split
     the demo's calls three ways, not two. A file is never split, so a guideline's restatement stays beside the rule's
-    finding; one past a bound alone is a call of its own."""
+    finding; one past a bound alone is a call of its own. With `fix`, the code step's calls, measured by its own list:
+    read by a cleanup pass, the verifier's list packed them, and the code step's, longer, was cut."""
     files = [(part_of(diff, path), held) for path, held in by_file(items)]
     if len(diff) > CHUNK_CAP_CHARS:
         files.sort(key=lambda file: file[0] is diff)  # stable: a file with no part of its own last
@@ -199,7 +204,7 @@ def chunks(items: Sequence[Sourced], diff: str) -> list[tuple[list[Sourced], str
             if (
                 len(joined) <= CHUNK_FINDINGS_MAX
                 and len(wider) <= max(CHUNK_CAP_CHARS, len(shown))
-                and len(_listed(joined)) <= FINDINGS_CAP_CHARS
+                and len(_listed(joined, fix=fix)) <= FINDINGS_CAP_CHARS
             ):
                 packed[-1] = (joined, wider)
                 continue

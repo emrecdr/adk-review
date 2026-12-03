@@ -10,6 +10,7 @@ from pathlib import Path
 from adk_review.collect.git import OBJECT_ID
 from adk_review.core.findings import RANK
 from adk_review.core.verdict import VERDICTS, fix_parts
+from adk_review.deliver.report import line_range
 from adk_review.judge.catalog import CONFIG, catalog, explained, load_config
 
 
@@ -66,7 +67,7 @@ def _row_from_item(item: dict, tier: str) -> FindingRow:
         why=_text(item.get("why")),
         code=_text(item.get("code")),
         fingerprint=_text(item.get("fingerprint")),
-        lines=_range(item.get("lines")),
+        lines=line_range(item.get("lines")),
         suggestable=item.get("suggestable") is True,
         carried=item.get("carried") is True,
     )
@@ -76,14 +77,6 @@ def _text(raw: object, default: str = "") -> str:
     """A report's field where it is text, else `default`. Read by a code review: `str()` of a value nested 100,000
     lists deep, which json reads, raised `RecursionError` and closed the screen; and a list showed as a title."""
     return raw if isinstance(raw, str) and raw else default
-
-
-def _range(raw: object) -> tuple[int, int] | None:
-    """A report's `lines` where it is a range of a file's lines: two whole numbers, from 1, in order. A `bool` is
-    no line number, though Python counts it as a whole number."""
-    if isinstance(raw, list) and len(raw) == 2 and all(type(n) is int for n in raw) and 1 <= raw[0] <= raw[1]:
-        return raw[0], raw[1]
-    return None
 
 
 def _extend_rows(rows: list[FindingRow], items: object, tier_resolver: str | None = None) -> None:

@@ -144,10 +144,11 @@ check runs only where a profile names it, or alone with `--check`:
 
 Where a guideline runs, each gives the corrected code for a blocker or a major, and one more step after them, the code
 step, drafts it for each of their findings still without it, a minor's too: one more model call, or one each 12
-findings and 40,000 characters of the change, packed as `--verify` packs its calls. Measured on gpt-4.1 over eight runs
-a side, a guideline asked for code on every finding reported a quarter fewer findings, a third fewer at major. Where
-the step cannot draft, a finding keeps no code, the review is not kept in `--cache`, and the progress line says to run
-it again.
+findings and 40,000 characters of the change, packed as `--verify` packs its calls. It runs only where an output
+shows code, `--json`, `--comment`, `--handoff` or `--cache`: the text report and `--junit` show none. Measured on
+gpt-4.1 over eight runs a side, a guideline asked for code on every finding reported a quarter fewer findings, a third
+fewer at major. Where the step cannot draft, a finding keeps no code, the review is not kept in `--cache`, and the
+progress line says to run it again.
 
 The payments rules, each id starting with `demo-` — `demo-money-in-cents`, and the tree rules `demo-required-paths`,
 `demo-module-defines`, `demo-parameters` and `demo-derives-from` — are one small project's own, written for the demo

@@ -3859,6 +3859,34 @@ class TestTheCodeStep:
         assert "### src/payments/charge.py" in shown and "<<< findings" in shown and "<<< change" in shown, shown
         assert shown.index(">>> change") < shown.index("The untrusted text ends"), "the reminder read last"
 
+    def test_each_call_is_packed_by_the_list_it_is_shown(self) -> None:
+        """Read by a cleanup pass: the calls were packed by the verifier's list, which shows a minor no reason and no
+        finding its fix, and the code step's own list was then cut: 12 minors of 12 files went in one call, and those
+        past the cut were drafted nothing. Each call is packed by the list it is shown, whole. One file's findings are
+        never split, as a verifier's are not: one file past the cut alone keeps that limit."""
+        from adk_review.core.findings import Finding
+        from adk_review.core.verdict import Sourced
+        from adk_review.judge.verify import chunks, numbered
+
+        def minor(n: int) -> Sourced:
+            said = {"title": f"t{n} " + "t" * 290, "why": "w" * 800, "suggestion": "s" * 1_200}
+            finding = Finding(file=f"f{n}.py", severity="minor", evidence=f"quote {n} " + "q" * 380, **said)
+            return Sourced("guideline.correctness", finding, (n + 1, n + 1))
+
+        packed = chunks([minor(n) for n in range(12)], "+x = 1", fix=True)
+        assert len(packed) > 1, "12 minors' reasons and fixes pass one call's list"
+        for held, _change in packed:
+            shown = numbered(held, fix=True)
+            assert all(item.finding.evidence in shown for item in held), "no finding past the cut"
+
+    def test_no_step_drafts_code_that_no_output_would_show(self, cli, demo_repo: Path, tmp_path: Path, asked) -> None:
+        """Read by a cleanup pass: the text report and JUnit show no code, so a review asked for neither `--json`,
+        `--cache`, `--comment` nor `--handoff` spent a call whose drafts went nowhere. It spends none."""
+        assert run_review(cli, demo_repo, "--check", "guideline.security", "--junit", str(tmp_path / "j.xml")) == 0
+        assert not [i for i, _turns in asked if i.startswith(self.ROLE)], "no output shows a draft"
+        assert run_review(cli, demo_repo, "--check", "guideline.security", "--handoff", str(tmp_path / "h.md")) == 0
+        assert [i for i, _turns in asked if i.startswith(self.ROLE)], "the hand-off shows a draft"
+
     def test_a_finding_its_guideline_gave_code_is_drafted_again_by_no_one(
         self, cli, demo_repo: Path, tmp_path: Path, fake_provider, asked
     ) -> None:
@@ -3904,13 +3932,16 @@ class TestTheCodeStep:
         assert not [i for i, _turns in asked if i.startswith(self.ROLE)], "a refuted finding is drafted no code"
 
     def test_the_code_step_runs_on_a_model_of_its_own_where_one_is_named(
-        self, cli, demo_repo: Path, monkeypatch, capsys
+        self, cli, demo_repo: Path, tmp_path: Path, monkeypatch, capsys
     ) -> None:
         """As the verifier's: `REVIEW_FIXER_MODEL` names the model that drafts the code, and the report names it, as
-        the cache key reads it, so a review kept under another model is never served."""
+        the cache key reads it, so a review kept under another model is never served. A review whose outputs show no
+        code runs no code step, and names no model of it."""
         monkeypatch.setenv("REVIEW_FIXER_MODEL", "fake-fixer")
-        run_review(cli, demo_repo, "--check", "guideline.security")
+        self._found(cli, demo_repo, tmp_path)
         assert "fixer: fake-fixer" in capsys.readouterr().out
+        run_review(cli, demo_repo, "--check", "guideline.security")
+        assert "fixer:" not in capsys.readouterr().out
 
     def test_a_rules_finding_is_drafted_no_code(self, cli, demo_repo: Path, asked) -> None:
         """A rule's code is its tool's own fix, ruff's, where it has one: a model never drafts a rule's."""
@@ -4377,36 +4408,33 @@ class TestWhatAReviewKeeps:
         }
         previous = ({"f1": {"title": "t"}}, None)
 
-        def shown(model: str = "m", reviewer: tuple[str, str | None] = ("1.0.0", "a" * 40)) -> dict:
-            return {"model": model, "reviewer": reviewer}
-
-        key = cli._cached_at(args, chosen, evidence, shown(), previous)  # the file is gone: what was read is hashed
-        assert cli._cached_at(args, chosen, evidence, shown(), ({}, None)) != key
+        key = cli._cached_at(
+            args, chosen, evidence, "m", "1.0.0", previous
+        )  # the file is gone: what was read is hashed
+        assert cli._cached_at(args, chosen, evidence, "m", "1.0.0", ({}, None)) != key
         tagged = {**evidence, "preflight": {**pre, "head_ref": "refs/tags/b"}}
-        assert cli._cached_at(args, chosen, tagged, shown(), previous) != key
-        assert cli._cached_at(args, chosen, {**evidence, "blast": Blast((), (), 1)}, shown(), previous) != key
-        assert cli._cached_at(args, chosen, evidence, shown(reviewer=("9.9.9", "a" * 40)), previous) != key
-        # A commit that changed no code names itself too: a kept report names the commit that made it.
-        assert cli._cached_at(args, chosen, evidence, shown(reviewer=("1.0.0", "b" * 40)), previous) != key
+        assert cli._cached_at(args, chosen, tagged, "m", "1.0.0", previous) != key
+        assert cli._cached_at(args, chosen, {**evidence, "blast": Blast((), (), 1)}, "m", "1.0.0", previous) != key
+        assert cli._cached_at(args, chosen, evidence, "m", "9.9.9", previous) != key
         monkeypatch.setattr(cli.platform, "python_version", lambda: "3.15.0")
-        assert cli._cached_at(args, chosen, evidence, shown(), previous) != key
+        assert cli._cached_at(args, chosen, evidence, "m", "1.0.0", previous) != key
         # Read by an audit: no engine a guideline's call goes through was in the key, though a newer one sends another
         # request, as a newer ruff finds what an older one did not.
         from importlib import metadata
 
         real = metadata.version
         judged = SimpleNamespace(rules=[], name="default", ids=lambda: (), guidelines=("guideline.correctness",))
-        judged_key = cli._cached_at(args, judged, evidence, shown(), previous)
-        plain = cli._cached_at(args, chosen, evidence, shown(), previous)
+        judged_key = cli._cached_at(args, judged, evidence, "m", "1.0.0", previous)
+        plain = cli._cached_at(args, chosen, evidence, "m", "1.0.0", previous)
         # Read by a code review: a review that runs no guideline calls no model, through no engine, and another
         # model's name, or a bump of an engine, served every cached rules-only review again.
-        assert cli._cached_at(args, chosen, evidence, shown("another"), previous) == plain
+        assert cli._cached_at(args, chosen, evidence, "another", "1.0.0", previous) == plain
         for engine in ("google-adk", "litellm", "google-genai"):
             monkeypatch.setattr(
                 metadata, "version", lambda name, bumped=engine: "0.0.1" if name == bumped else real(name)
             )
-            assert cli._cached_at(args, judged, evidence, shown(), previous) != judged_key, engine
-            assert cli._cached_at(args, chosen, evidence, shown(), previous) == plain, engine
+            assert cli._cached_at(args, judged, evidence, "m", "1.0.0", previous) != judged_key, engine
+            assert cli._cached_at(args, chosen, evidence, "m", "1.0.0", previous) == plain, engine
 
     def test_the_cache_key_reads_the_reviewers_own_source_wherever_the_checkout_lies(
         self, cli, tmp_path: Path, monkeypatch
@@ -4433,7 +4461,7 @@ class TestWhatAReviewKeeps:
         evidence = {"preflight": pre, "scope": [], "whole": False, "files": [], "blast": Blast((), (), 0)}
 
         def key() -> Path:
-            return cli._cached_at(args, chosen, evidence, {"model": "m", "reviewer": ("1.0.0", None)}, ({}, None))
+            return cli._cached_at(args, chosen, evidence, "m", "1.0.0", ({}, None))
 
         first = key()
         (package / "tui" / ".tui.toml").write_text('[projects."a saved preset"]\n', encoding="utf-8")

@@ -122,7 +122,8 @@ reached by no signal.
 A model call needs a configured arm and spends its quota: `adk web`, `adk run`, a review whose profile names a
 guideline, `--check guideline.<name>` and the three `live:` scripts make one, so run them only when the task says so. A
 review under `default` makes three calls, `simplify` three, `code-review` five and `full` six, seven with
-`--work-items`, and the code step one more where a guideline's finding has no code, at most three in flight
+`--work-items`, and the code step one more where a guideline's finding has no code and an output shows code
+(`--json`, `--comment`, `--handoff` or `--cache`), at most three in flight
 (`CONCURRENCY`): Gemini's free tier allowed `gemini-2.5-flash` five a minute and twenty a day, AI Studio showing each
 model's own, so a live script, three reviews of each
 branch by default, needs `--pause` on it and more than a day, and on Copilot each call is billed to the seat that logged
@@ -240,10 +241,11 @@ shown each of its files' parts of the block once or the whole block, the calls i
 definitions it calls or overrides; a
 refuted finding dropped and named, a security rule's kept as `Outcome.disputed`, an unsure or unjudged one kept as
 `Outcome.unverified`, and one judged against the work items, which no verifier is shown, asked of none), the code
-step (`judge/fixes.py`: after the verifier, in calls packed as the verifier's, the corrected code of each guideline
-finding with none, a minor's too, shown its reason and fix: measured on gpt-4.1, a guideline asked for code on every
-finding reported a quarter fewer, so each gives code for a blocker or a major alone; a call that fails drafts nothing,
-never a hole, and keeps the review out of the cache, `Outcome.undrafted`), a JSON
+step (`judge/fixes.py`: after the verifier, where `--json`, `--comment`, `--handoff` or `--cache` shows code, in calls
+packed as the verifier's by its own list, the corrected code of each guideline finding with none, a minor's too, shown
+its reason and fix: measured on gpt-4.1, a guideline asked for code on every finding reported a quarter fewer, so each
+gives code for a blocker or a major alone; a call that fails drafts nothing, never a hole, and keeps the review out of
+the cache, `Outcome.undrafted`), a JSON
 report a pipeline reads (`--json FILE`, schema 2, written for every decided review, under
 the text report's safety rules), the same review as JUnit XML for a pipeline's test tab (`--junit FILE`,
 `deliver/junit.py`, each kept finding a failed test, the exit code still the gate), a comment for the branch's author
@@ -306,7 +308,7 @@ Load-bearing rules the tests enforce:
 - **Front end.** `tui/`, the terminal front end on Textual, is an application of its own on top of the reviewer: a uv
   workspace member, `adk-review-tui`, with its own project file and package, `tui`, which imports
   `adk_review` as any user would, its `core`, `collect`, `judge` and `deliver`'s `windows_word`, `prose`, `one_line`,
-  `unhidden`, `released` and `read_previous`; nothing in `adk_review` imports it, and `tui/README.md` is its guide. Textual is the member's dependency alone, never the reviewer's, so `uv
+  `unhidden`, `released`, `line_range` and `read_previous`; nothing in `adk_review` imports it, and `tui/README.md` is its guide. Textual is the member's dependency alone, never the reviewer's, so `uv
   sync --locked` and `uv tool install` of the reviewer take none of its code, command or UI package; CI, Copilot's setup
   and `make sync` sync `--all-packages`, so the suite and the type check read the screen, and pyrefly reads Textual as
   `Any` where it is missing. Its config is `tui/.tui.toml` in a checkout, which git ignores, and for an installed copy

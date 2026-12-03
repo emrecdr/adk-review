@@ -25,13 +25,11 @@ from pydantic import BaseModel, Field
 
 from ..core.findings import Finding
 from ..core.rules import KEY_WITHHELD
-from ..core.text import cut_at, squash
-from ..core.text import fence as make_fence
 from ..core.verdict import Outcome, Sourced, echoes
-from .agents import DIFF_MARKS, FINDINGS_CAP_CHARS, JUDGED_BOUNDARY, REMINDER, fenced, placeholder, read_back
+from .agents import DIFF_MARKS, JUDGED_BOUNDARY, REMINDER, fenced, placeholder, read_back
 from .config import CONCURRENCY, build_model, request_config
 from .run import run_seeded
-from .verify import chunks
+from .verify import chunks, numbered
 
 #: The role (`REVIEW_FIXER_MODEL`), and the stem of every drafting agent's name — the author of its error events.
 FIXER = "fixer"
@@ -84,25 +82,6 @@ def build_fixer(number: int) -> LlmAgent:
     )
 
 
-def _listed(items: Sequence[Sourced]) -> str:
-    """The findings one call drafts code for, each by its number from 0: its check, severity, file, lines, title, its
-    reason, what to change and its quote, the quote in a fence its own backticks cannot close. The whole cut at
-    `FINDINGS_CAP_CHARS`: a finding past the cut keeps no code."""
-    shown = []
-    for number, item in enumerate(items):
-        found = item.finding
-        lines = "none named" if item.lines is None else f"{item.lines[0]} to {item.lines[1]}"
-        said = [f"### Finding {number}", f"- check: {item.source}", f"- severity: {found.severity}"]
-        said += [f"- file: {squash(found.file)}", f"- lines: {lines}", f"- title: {squash(found.title)}"]
-        if found.why:
-            said.append(f"- why: {squash(found.why)}")
-        said.append(f"- what to change: {squash(found.suggestion)}")
-        fence = make_fence(found.evidence)
-        said += ["- quote:", fence, found.evidence, fence]
-        shown.append("\n".join(said))
-    return cut_at("\n\n".join(shown), FINDINGS_CAP_CHARS, sep="\n")
-
-
 def wanted(outcome: Outcome, unshown: frozenset[str] = frozenset()) -> list[Sourced]:
     """The guideline findings a draft is asked for: each kept one with no code, but one that asks for what the branch
     may already do, one whose quote is withheld, its file holding a private key, and one of a check in `unshown`,
@@ -129,7 +108,7 @@ async def draft_calls(packed: Sequence[tuple[Sequence[Sourced], str]], plugins: 
     seed: dict[str, str] = {}
     for number, (items, shown) in enumerate(packed):
         findings, change, _fixes = keys(number)
-        seed |= {findings: _listed(items), change: shown}
+        seed |= {findings: numbered(items, fix=True), change: shown}
     run = await run_seeded(runner, session_id="fix", state=seed, prompt="fix")
     return [
         read_back(run.state, keys(n)[2], Fixes, run.why(f"{FIXER}_{n}", "the call drafted no code"))
@@ -137,14 +116,12 @@ async def draft_calls(packed: Sequence[tuple[Sequence[Sourced], str]], plugins: 
     ]
 
 
-def drafted(item: Sourced, code: str) -> Sourced:
-    """`item` with `code` as its corrected code, cut as a model's code is, and none where it gives the quote back
+def drafted(item: Sourced, code: str) -> None:
+    """Give `item` `code` as its corrected code, cut as a model's code is, and none where it gives the quote back
     unchanged: no fix to paste, as a guideline's echo is not."""
     finding = Finding.model_validate({**item.finding.model_dump(), "code": code})
-    if echoes(finding.code, finding.evidence):
-        return item
-    item.finding = finding
-    return item
+    if not echoes(finding.code, finding.evidence):
+        item.finding = finding
 
 
 def write_code(
@@ -158,13 +135,13 @@ def write_code(
     """Draft the corrected code of each guideline finding `wanted` names, in calls of whole files, in place. `run` is
     the loop the review's run used, so both share it. After the verifier: a refuted finding is drafted nothing. Before
     the fold, so a finding folded into a rule's carries its code there as it would its guideline's. A call that gave no
-    answer leaves its findings without code, and its reason in `outcome.undrafted`."""
+    answer leaves its findings without code, and sets `outcome.undrafted`."""
     asked = wanted(outcome, unshown)
-    packed = chunks(asked, diff)
+    packed = chunks(asked, diff, fix=True)
     answers = run(draft_calls(packed, plugins))
     for (items, _change), answer in zip(packed, answers, strict=True):
         if isinstance(answer, str):
-            outcome.undrafted = outcome.undrafted or answer
+            outcome.undrafted = True
             continue
         codes: dict[int, str] = {}
         for fix in answer.fixes:

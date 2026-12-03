@@ -14,7 +14,7 @@ from collections import Counter
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path, PurePath, PureWindowsPath
-from typing import Any, TypeIs
+from typing import Any
 
 from ..core.blast import Blast, describe, is_test, parse
 from ..core.evidence import Evidence
@@ -1631,9 +1631,6 @@ def _compared(
 
 
 #: What a carried finding is rebuilt from: its report's words, each made safe as the report wrote it.
-_CARRIED_FIELDS = ("file", "line", "severity", "title", "evidence", "why", "suggestion", "code")
-
-
 def carried_over(
     previous: Earlier | None, outcome: Outcome, checks: Sequence[str], evidence: Evidence
 ) -> list[Sourced]:
@@ -1645,7 +1642,7 @@ def carried_over(
     its report cannot give back whole, one a person edited past the schema, is left out."""
     pre = evidence["preflight"]
     commits = (pre["head_sha"], None if evidence["whole"] else pre["base_sha"])
-    if previous is None or previous.commits is None or previous.commits != commits:
+    if previous is None or previous.commits != commits:
         return []
     identities = _identified(outcome.kept)
     gone = _not_found(outcome, identities, "", previous, checks, evidence["scope"], _left_out(evidence)) or []
@@ -1654,24 +1651,23 @@ def carried_over(
         if found.get("fingerprint") not in active or not str(found.get("check")).startswith(guideline_id("")):
             continue
         try:  # pydantic's error is a ValueError
-            finding = Finding.model_validate({key: found[key] for key in _CARRIED_FIELDS if found.get(key) is not None})
+            finding = Finding.model_validate(
+                {key: found[key] for key in Finding.model_fields if found.get(key) is not None}
+            )
         except ValueError:
             continue
-        lines = found.get("lines")
-        placed = (lines[0], lines[1]) if _two_lines(lines) else None
+        placed = line_range(found.get("lines"))
         done = found.get("already_held") is True
         carried.append(Sourced(str(found["check"]), finding, placed, done=done, carried=found["fingerprint"]))
     return carried
 
 
-def _two_lines(lines: object) -> TypeIs[list[int]]:
-    """Whether a report's `lines` is a first and a last line, as the report writes them."""
-    return (
-        isinstance(lines, list)
-        and len(lines) == 2
-        and all(isinstance(n, int) and not isinstance(n, bool) for n in lines)
-        and 0 < lines[0] <= lines[1]
-    )
+def line_range(raw: object) -> tuple[int, int] | None:
+    """A report's `lines` where it is a range of a file's lines, as the report writes them: two whole numbers, from 1,
+    in order; else None. A `bool` is no line number, though Python counts it as a whole number."""
+    if isinstance(raw, list) and len(raw) == 2 and all(type(n) is int for n in raw) and 1 <= raw[0] <= raw[1]:
+        return raw[0], raw[1]
+    return None
 
 
 def still_standing(previous: Earlier | None, evidence: Evidence) -> tuple[str, ...]:

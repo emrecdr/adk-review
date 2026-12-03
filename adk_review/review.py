@@ -94,8 +94,7 @@ try:
         is_repository,
         stop_programs,
     )
-    from .collect.release import commit, version
-    from .collect.release import installed as _installed
+    from .collect.release import commit, installed, version
     from .core.blast import is_test
     from .core.evidence import Entry, Evidence, unreleased
     from .core.findings import RANK
@@ -952,7 +951,7 @@ def _reviewed(args: argparse.Namespace, chosen: Selection, scope: tuple[str, ...
     guidelines = tuple(guideline.check_id for guideline in chosen.guidelines)
     # Only a guideline calls a model: a profile without one needs no key, and runs no verifier either.
     verify = args.verify and bool(guidelines)
-    why, model = _arm(verify, chosen.guidelines) if guidelines else (None, "")
+    why, model = _arm(verify, chosen.guidelines, _drafts(args)) if guidelines else (None, "")
     if why is not None and not args.dry_run:  # a dry run reports an arm that is not ready; a review stops at it
         _say(why)
         return EXIT_USAGE
@@ -1061,15 +1060,22 @@ def _uncollected() -> Generator[None]:
         gc.enable()
 
 
-def _arm(verify: bool, guidelines: Sequence[Guideline] = ()) -> tuple[str | None, str]:
+def _drafts(args: argparse.Namespace) -> bool:
+    """Whether the code step runs: only where an output shows a finding's code, the JSON, the comment or the hand-off,
+    or the cache, which serves a JSON later. Read by a cleanup pass: the text report and JUnit show none, and the step
+    spent a call whose drafts went nowhere."""
+    return bool(args.json or args.cache or args.comment or args.handoff)
+
+
+def _arm(verify: bool, guidelines: Sequence[Guideline] = (), drafts: bool = False) -> tuple[str | None, str]:
     """Whether the arm the guidelines call is ready, and the model the report names where it is: the verifier's own
-    model under --verify and the code step's where a guideline runs, beside everyone's, every model the run would build
+    model under --verify and the code step's where it runs, beside everyone's, every model the run would build
     checked before anything is spent. The engine's first import, made only where a guideline runs."""
     from .judge.config import require_ready, served
     from .judge.fixes import FIXER
     from .judge.verify import VERIFIER
 
-    roles = ((VERIFIER,) if verify else ()) + ((FIXER,) if guidelines else ())
+    roles = ((VERIFIER,) if verify else ()) + ((FIXER,) if drafts and guidelines else ())
     roles += tuple(guideline.id for guideline in guidelines)
     presets = {guideline.id: guideline.models for guideline in guidelines}
     why = require_ready(roles=roles, presets=presets)
@@ -1091,7 +1097,7 @@ def _decided(
         args.comment = _named_after(evidence, COMMENT_NAME, at)
     if args.handoff == HANDOFF_NAME:
         args.handoff = _named_after(evidence, HANDOFF_NAME, at)
-    cached = _cached_at(args, chosen, evidence, shown, previous) if args.cache else None
+    cached = _cached_at(args, chosen, evidence, shown["model"], shown["reviewer"][0], previous) if args.cache else None
     if cached is not None and (hit := _from_cache(cached)) is not None:
         if not args.quiet:
             _say(f"served from the cache: {cached.name}, a review of these commits with these checks and models")
@@ -1196,8 +1202,10 @@ def _judged(
                     unshown=frozenset(chosen.work_item_readers()),
                 )
         # After the verifier, so a refuted finding is drafted nothing: the code each guideline finding still lacks.
-        with _beating(say, lambda: "drafting the corrected code"):
-            write_code(outcome, evidence["diff"], app.plugins, loop.run, unshown=frozenset(chosen.work_item_readers()))
+        if _drafts(args):
+            with _beating(say, lambda: "drafting the corrected code"):
+                unshown = frozenset(chosen.work_item_readers())
+                write_code(outcome, evidence["diff"], app.plugins, loop.run, unshown=unshown)
         if outcome.undrafted and say is not None:
             say("The code step drafted no code for some findings. Run the review again to draft it.")
     outcome.redacted, usage, seconds = accounted(app.plugins)
@@ -1443,11 +1451,11 @@ ENGINES = ("google-adk", "litellm", "google-genai")
 
 
 def _cached_at(
-    args: argparse.Namespace, chosen: Selection, evidence: Evidence, shown: dict, previous: Previous
+    args: argparse.Namespace, chosen: Selection, evidence: Evidence, model: str, version: str, previous: Previous
 ) -> Path:
     """Where a decided review of these inputs is kept: a file named by a hash of everything its result depends on —
-    the reviewer's own code, its config, its version and its commit, the interpreter that parses the tree, the commits
-    or the index, what of them is covered and what of the tree went unread, the checks and every setting, the previous
+    the reviewer's own code, its config and its version, the interpreter that parses the tree, the commits or the
+    index, what of them is covered and what of the tree went unread, the checks and every setting, the previous
     report as it was read, each model a call would go to and each engine it goes through, and each outside tool a rule
     runs. A missing input would serve a stale approval."""
     from .collect.tools import IDENTITIES
@@ -1483,23 +1491,23 @@ def _cached_at(
         "ignored": evidence.get("ignored"),  # read by review: a staged change to a vendored file served a stale list
         "outside": evidence.get("outside"),  # read by review: one staged outside --path served a stale count
         # Each model a call would go to, the verifier's among `model`'s roles under --verify, where a guideline runs.
-        "models": [shown["model"], fallback_name()] if chosen.guidelines else [],
+        "models": [model, fallback_name()] if chosen.guidelines else [],
         # The operator's own registries, which a rule reads and no flag names: read by review, a review kept before
         # the setting was served after it, its finding for the registry with it.
         "registries": registries(),
         # Each outside tool a rule that runs reads, as it would run: a newer ruff finds what an older one did not.
         "tools": {tool: IDENTITIES[tool]() for tool in tools},
         # And each engine a guideline's call goes through: read by an audit, a newer one sends another request.
-        "engines": {name: _installed(name) for name in ENGINES} if chosen.guidelines else {},
+        "engines": {name: installed(name) for name in ENGINES} if chosen.guidelines else {},
         # As `read_previous` read it: read again here, a pipe gave nothing the second time and a FIFO never answered.
         "previous": previous,
         # What of the head's tree went unread: read by review, a blob a partial clone fetched since served a stale
         # verdict, read with the tree as a floor.
         "tree": [evidence["blast"].skipped, list(evidence["blast"].unparsed), evidence["blast"].listed],
         "python": platform.python_version(),  # the parser the tree is read with: 3.15 reads what 3.14 refuses
-        # The version and the commit, which the report and the JSON name: a commit that changed no code still names
-        # itself, never the one before it.
-        "reviewer": shown["reviewer"],
+        # The version the report and the JSON name. Not the commit: the code is hashed above, so a kept report names
+        # the commit whose same code made it, and a commit that changed no code empties no cache.
+        "version": version,
         "diffs": diffs.hexdigest(),
     }
     digest.update(json.dumps(said, sort_keys=True, default=str).encode())

@@ -864,8 +864,8 @@ class TestTheSecondOpinion:
         assert sum("- check: guideline." in told for told in verifiers) == 1, "charge.py's, beside S602"
         assert "findings refuted by the verifier: 0" in out
         guidelines = len(GUIDELINE_NAMES)
-        calls = guidelines + 2  # each guideline, the verifier, and the code step, which drafts the findings' code
-        assert f"spend: {calls} model call(s) completed of {calls} attempted" in out
+        # No code step: no output this review writes shows a finding's code.
+        assert f"spend: {guidelines + 1} model call(s) completed of {guidelines + 1} attempted" in out
         assert f"folded into one finding: {1 + guidelines}" in out, (
             "S105 into the secrets rule's, each guideline's into S602"
         )
@@ -1001,8 +1001,8 @@ class TestTheSecondOpinion:
             " — RuntimeError: provider said: 429 quota" in out
         )
         assert "- `rule.secrets`: secrets: a hard-coded credential — RuntimeError: provider said: 429 quota" in out
-        done = len(GUIDELINE_NAMES) + 1  # each guideline, and the code step, which drafts the findings' code
-        assert f"{done} model call(s) completed of {done + 1} attempted" in out, (
+        guidelines, verifiers = len(GUIDELINE_NAMES), 1
+        assert f"{guidelines} model call(s) completed of {guidelines + verifiers} attempted" in out, (
             "a call that failed is attempted, not completed"
         )
 
