@@ -61,6 +61,7 @@ from .azure import (
     Place,
     PullRequest,
     draft,
+    file_link,
     files_link,
     line_link,
     parse_pr_url,
@@ -110,6 +111,7 @@ from .modals import (
     ConfirmPostModal,
     DivergedBranchModal,
     ExplainCheckModal,
+    NoLineModal,
     OpenPullRequestModal,
     SyncBranchModal,
 )
@@ -1763,15 +1765,25 @@ class AdkReviewTuiApp(App[int]):
         return row, pr
 
     def action_open_lines(self) -> None:
-        """Open the chosen finding's lines in Azure DevOps, in the file as the commit reviewed holds it."""
+        """Open the chosen finding's lines in Azure DevOps, in the file as the commit reviewed holds it. One that names
+        no line asks first whether to open its file whole."""
         if (ready := self._finding_to_open()) is None:
             return
         row, pr = ready
-        span = row.span()
-        if (said := self._unplaced(row)) or span is None or self._reviewed is None:
+        span, reviewed, said = row.span(), self._reviewed, self._unplaced(row)
+        if said == NO_LINE and row.file and reviewed is not None:
+
+            def opened(go: bool | None) -> None:
+                if go:
+                    self._open(file_link(pr, reviewed, row.file))
+
+            question = "Open the whole file, as the commit reviewed holds it?"
+            self.push_screen(NoLineModal(row.file, "Open File", question), opened)
+            return
+        if said or span is None or reviewed is None:
             self.notify(said, timeout=6, markup=False)
             return
-        self._open(line_link(pr, self._reviewed, row.file, *span))
+        self._open(line_link(pr, reviewed, row.file, *span))
 
     def action_open_pull_request(self) -> None:
         """Open the pull request at the chosen finding: its thread once posted, else its file in the Files tab."""
@@ -1804,11 +1816,23 @@ class AdkReviewTuiApp(App[int]):
         return self._unplaced(row)
 
     def action_comment(self) -> None:
-        """Draft a comment on the chosen finding, for the person to edit, confirm and post to the pull request."""
+        """Draft a comment on the chosen finding, for the person to edit, confirm and post to the pull request. One that
+        names no line asks first whether to comment on its file whole."""
         if (ready := self._finding_to_open()) is None:
             return
         row, pr = ready
-        if said := self._no_comment(row):
+        said = self._no_comment(row)
+        if said == NO_LINE and row.file:
+
+            def chosen(go: bool | None) -> None:
+                if go and not self._commenting:  # one comment at a time, as below
+                    self._commenting = True
+                    self._comment(row, pr)
+
+            question = "Comment on the whole file? You edit the comment and confirm it before it is posted."
+            self.push_screen(NoLineModal(row.file, "Comment on File", question), chosen)
+            return
+        if said:
             self.notify(said, timeout=6, markup=False)
             return
         self._commenting = True
@@ -1824,24 +1848,28 @@ class AdkReviewTuiApp(App[int]):
             self._commenting = False
 
     async def _comment_on(self, row: FindingRow, pr: PullRequest) -> None:
-        """The three steps of one comment: the file's lines read, the person's edit and their yes, the post."""
+        """The three steps of one comment: the file's lines read, the person's edit and their yes, the post. A finding
+        that names no line goes on its file whole, as the person chose at `action_comment`'s question."""
         span, reviewed, project = row.span(), self._reviewed, self.selected_project
-        if span is None or reviewed is None or project is None:
+        if reviewed is None or project is None:
             return
-        first, last = span
         if row.fingerprint in self._posted_threads and not await self._gone(row, pr):
             return
-        lines = await asyncio.to_thread(file_lines, project.path, reviewed, row.file)
-        if lines is None or last > len(lines):
-            said = "This clone does not hold the reviewed commit's file. Fetch, then press c again."
-            self.notify(said, severity="warning", timeout=8, markup=False)
-            return
-        where = f"line {first}" if first == last else f"lines {first} to {last}"
         kept = self._draft_key(row, pr, reviewed)
-        target = f"{row.file}, {where}, pull request {pr.number}"
-        text = await self._edited(row, kept, target, lines[first - 1 : last])
+        if span is None:
+            target, quoted, place = f"{row.file}, the whole file, pull request {pr.number}", [], Place(row.file)
+        else:
+            first, last = span
+            lines = await asyncio.to_thread(file_lines, project.path, reviewed, row.file)
+            if lines is None or last > len(lines):
+                said = "This clone does not hold the reviewed commit's file. Fetch, then press c again."
+                self.notify(said, severity="warning", timeout=8, markup=False)
+                return
+            where = f"line {first}" if first == last else f"lines {first} to {last}"
+            target = f"{row.file}, {where}, pull request {pr.number}"
+            quoted, place = lines[first - 1 : last], Place(row.file, first, last, lines[last - 1])
+        text = await self._edited(row, kept, target, quoted)
         if text is not None:
-            place = Place(row.file, first, last, lines[last - 1])
             await self._post(row, pr, text, place, reviewed)
 
     def _client(self, pr: PullRequest) -> Client:

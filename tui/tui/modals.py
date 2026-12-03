@@ -192,6 +192,40 @@ class DivergedBranchModal(ModalScreen[str]):
         self.dismiss(self.status.upstream_branch)
 
 
+class NoLineModal(ModalScreen[bool]):
+    """The question a finding that names no line asks at `o` and `c`: go on with its file whole, or close. Asked by the
+    owner: both keys ended at a notice, with nothing to do next."""
+
+    BINDINGS: ClassVar[list[BindingType]] = [Binding("escape", "close", "Close")]
+
+    def __init__(self, path: str, action: str, question: str) -> None:
+        super().__init__()
+        self.path = path
+        self.action = action  # the button that goes on: "Open File" or "Comment on File"
+        self.question = question
+
+    def compose(self) -> ComposeResult:
+        with Vertical(id="modal-dialog"):
+            yield Label("This Finding Names No Line", classes="chain-title")
+            yield Static(f"{self.path}\n\n{self.question}", id="no-line-text", markup=False)
+            with Horizontal(id="modal-buttons"):
+                yield Button(self.action, id="btn-no-line-go", variant="primary")
+                yield Button("Close", id="btn-no-line-close", variant="default")
+
+    def on_mount(self) -> None:
+        # Enter goes on: it opens a page or the editor, and a comment still asks before it is posted.
+        self.query_one("#btn-no-line-go", Button).focus()
+
+    @on(Button.Pressed, "#btn-no-line-go")
+    def _go(self) -> None:
+        self.dismiss(True)
+
+    @on(Button.Pressed, "#btn-no-line-close")
+    def action_close(self) -> None:
+        """Close the question and do nothing."""
+        self.dismiss(False)
+
+
 class ExplainCheckModal(ModalScreen[None]):
     """Modal displaying `--explain <ID>` documentation for the currently selected check."""
 
@@ -256,13 +290,16 @@ class CommentModal(ModalScreen[tuple[bool, str]]):
             # Always said, whatever the text holds now, and the draft's own note after it: read by review, the note
             # put in its place left a suggestion typed in the editor with no word that it replaces the lines.
             said = "Your comment stands on these lines. A suggestion block replaces them when its author applies it."
+            if not self.lines:  # the whole file, as the person chose for a finding that names no line
+                said = "Your comment goes on the whole file. It names no line, so a suggestion block replaces nothing."
             if self.note:
                 said += f" {self.note}"
             yield Static(said, id="comment-replaces", markup=False)
             # In a box that scrolls, so a small screen keeps the buttons and a large one cuts no line in silence:
             # read by an audit, at 80 by 24 the lines pushed Post, Copy and Cancel out of the dialog.
-            with VerticalScroll(id="comment-replaced-box"):
-                yield Static("\n".join(shown), id="comment-replaced", markup=False)
+            if self.lines:
+                with VerticalScroll(id="comment-replaced-box"):
+                    yield Static("\n".join(shown), id="comment-replaced", markup=False)
             yield TextArea(self.text, id="comment-text")
             with Horizontal(id="modal-buttons"):
                 yield Button("Post", id="btn-comment-post", variant="primary")

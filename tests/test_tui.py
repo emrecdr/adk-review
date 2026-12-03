@@ -4161,6 +4161,35 @@ class TestAzureDevOpsOnTheScreen:
             assert opened == [line_link(parse_pr_url(PR_ADDRESS), "a" * 40, "src/app.py", 42, 57)]
 
     @pytest.mark.asyncio
+    async def test_o_on_a_finding_with_no_line_asks_and_opens_its_whole_file_or_nothing(self, tmp_path: Path) -> None:
+        """Asked by the owner: a finding that names no line ended at a notice. The question offers its file whole, at
+        the commit reviewed, or nothing."""
+        pytest.importorskip("textual")
+        from textual.widgets import Input, Static
+
+        from tui.azure import file_link, parse_pr_url
+        from tui.modals import NoLineModal
+
+        app = _payments_screen(tmp_path)
+        opened: list[str] = []
+        async with app.run_test(size=(140, 45)) as pilot:
+            await _wait_for_branches(app, pilot)
+            app.open_url = lambda url, **_how: opened.append(url)
+            app.query_one("#pr-url", Input).value = PR_ADDRESS
+            await _show_findings(app, pilot, _pull_request_report(tmp_path, line=None, lines=None))
+            await pilot.press("o")
+            asked = await _shown(app, pilot, NoLineModal)
+            assert "src/app.py" in str(asked.query_one("#no-line-text", Static).render())
+            await pilot.click("#btn-no-line-close")
+            await _until(pilot, lambda: not isinstance(app.screen, NoLineModal), "the question closed")
+            assert opened == [], "Close opens nothing"
+            await pilot.press("o")
+            await _shown(app, pilot, NoLineModal)
+            await pilot.click("#btn-no-line-go")
+            await _until(pilot, lambda: opened, "the file opened")
+            assert opened == [file_link(parse_pr_url(PR_ADDRESS), "a" * 40, "src/app.py")]
+
+    @pytest.mark.asyncio
     async def test_o_typed_in_a_text_field_is_a_letter_and_off_the_findings_tab_nothing(self, tmp_path: Path) -> None:
         pytest.importorskip("textual")
         from textual.widgets import Input, TabbedContent
@@ -4207,7 +4236,8 @@ class TestAzureDevOpsOnTheScreen:
             await pilot.pause()
             assert said[2:] == ["Paste the pull request's address above the table first."] * 2
             app.query_one("#pr-url", Input).value = PR_ADDRESS
-            await _show_findings(app, pilot, _pull_request_report(tmp_path, line=None, lines=None))
+            # No file and no line: nothing to open, and no question. One with a file asks, as its own test shows.
+            await _show_findings(app, pilot, _pull_request_report(tmp_path, file="", line=None, lines=None))
             await pilot.press("o")
             await pilot.pause()
             assert said[4:] == ["This finding names no line."] and opened == []
@@ -4839,6 +4869,42 @@ class TestACommentOnThePullRequest:
             assert len([seen for seen in fake_ado.seen if seen.method == "POST"]) == 1, "no editor, and no second post"
 
     @pytest.mark.asyncio
+    async def test_c_on_a_finding_with_no_line_asks_and_posts_on_its_whole_file_or_nothing(
+        self, tmp_path: Path, fake_ado
+    ) -> None:
+        """Asked by the owner: a finding that names no line took no comment. The question offers one on its file
+        whole, through the same editor and the same yes, or nothing."""
+        pytest.importorskip("textual")
+        import json
+
+        from textual.widgets import Static, TextArea
+
+        from tui.azure import Place, thread_payload
+        from tui.modals import CommentModal, NoLineModal
+
+        app, sha = _payments_with_code(tmp_path)
+        async with app.run_test(size=(140, 45)) as pilot:
+            said = await _ready_screen(app, pilot, tmp_path, fake_ado, sha, line=None, lines=None)
+            await pilot.press("c")
+            await _shown(app, pilot, NoLineModal)
+            await pilot.click("#btn-no-line-close")
+            await _until(pilot, lambda: not isinstance(app.screen, NoLineModal), "the question closed")
+            assert not app._commenting and fake_ado.seen == [], "Close posts nothing, and the next c asks again"
+            await pilot.press("c")
+            await _shown(app, pilot, NoLineModal)
+            await pilot.click("#btn-no-line-go")
+            editor = await _shown(app, pilot, CommentModal)
+            target = str(editor.query_one("#comment-target", Static).render())
+            assert target == "src/app.py, the whole file, pull request 123"
+            assert "whole file" in str(editor.query_one("#comment-replaces", Static).render())
+            editor.query_one("#comment-text", TextArea).text = "my own words"
+            await _post_and_confirm(app, pilot)
+            posts = [seen for seen in fake_ado.seen if seen.method == "POST"]
+            whole = thread_payload("my own words", Place("src/app.py"), 2, 7)
+            assert [json.loads(post.body) for post in posts] == [whole]
+            assert said[-1] == "Posted as thread 148. Press p to open it."
+
+    @pytest.mark.asyncio
     async def test_a_refused_post_says_why_and_keeps_the_edit(self, tmp_path: Path, fake_ado) -> None:
         pytest.importorskip("textual")
         from textual.widgets import DataTable, TextArea
@@ -4966,10 +5032,10 @@ class TestACommentOnThePullRequest:
 
         app, sha = _payments_with_code(tmp_path)
         async with app.run_test(size=(140, 45)) as pilot:
-            said = await _ready_screen(app, pilot, tmp_path, fake_ado, sha, line=None, lines=None)
+            said = await _ready_screen(app, pilot, tmp_path, fake_ado, sha, file="", line=None, lines=None)
             await pilot.press("c")
             await pilot.pause()
-            assert said[-1] == "This finding names no line."
+            assert said[-1] == "This finding names no line.", "no file to comment on: one with a file asks"
             await _show_findings(app, pilot, _pull_request_report(tmp_path, sha, line=90, lines=[90, 91]))
             await pilot.press("c")
             await _posted(app, pilot)

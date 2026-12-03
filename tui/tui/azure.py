@@ -187,6 +187,14 @@ def line_link(pr: PullRequest, commit: str, path: str, first: int, last: int) ->
     return f"{pr.repository_web}?path={_path(path)}&version=GC{commit}&{_lines(first, last)}&_a=contents"
 
 
+def file_link(pr: PullRequest, commit: str, path: str) -> str:
+    """The repository's file view at `commit`, the file whole: what a finding that names no line opens, where the
+    person chooses it. Pinned as `line_link`'s is."""
+    if not OBJECT_ID.fullmatch(commit):
+        raise ValueError("no link: a commit is 40 or 64 hex digits")
+    return f"{pr.repository_web}?path={_path(path)}&version=GC{commit}&_a=contents"
+
+
 def files_link(pr: PullRequest, path: str, span: tuple[int, int] | None = None) -> str:
     """The pull request's Files tab at `path`, scrolled to lines `span`, first and last, chosen whole on the new side,
     `type=2`, where a span is given. Asked by the owner: the tab opened at the file's top, and a big file hid the
@@ -250,8 +258,9 @@ def suggests(row: FindingRow) -> bool:
     where the report says the code can stand on the finding's lines. Only the report knows: whether the change added
     each line, whether the quote holds a deleted one, and whether its own safety rules left the code the model's.
     Read by three reviews: guessed here from what the code looked like, each guess had a case it missed. A fence in
-    the code would close the block early, which is this file's own to know."""
-    return row.suggestable and _FENCE not in row.code
+    the code would close the block early, which is this file's own to know. A finding on no line offers none: a
+    comment on a whole file replaces no line, whatever a report edited by hand says."""
+    return row.suggestable and row.span() is not None and _FENCE not in row.code
 
 
 def suggestion_note(row: FindingRow) -> str:
@@ -319,12 +328,13 @@ def _block(code: str, *, applies: bool) -> str:
 @dataclass(frozen=True)
 class Place:
     """Where a comment goes: lines `first` to `last` of `path`, on the new side, and the last line's own text, which
-    alone says where the place ends."""
+    alone says where the place ends. With no line, `first` 0, the whole file: where a finding names no line and the
+    person chose its file."""
 
     path: str
-    first: int
-    last: int
-    last_line: str
+    first: int = 0
+    last: int = 0
+    last_line: str = ""
 
 
 def thread_payload(text: str, place: Place, iteration: int, change: int) -> dict:
@@ -334,6 +344,9 @@ def thread_payload(text: str, place: Place, iteration: int, change: int) -> dict
     and keeps the old one. Both sides of the iteration context name `iteration`: the change since the branches'
     common commit, which is what the review read."""
     end = len(place.last_line.removesuffix("\r").encode("utf-16-le")) // 2 + 1
+    # The whole file, no position: the shape Azure DevOps answers for a thread on a file with no line, which
+    # Microsoft's reference shows no sample of.
+    lines = place.first >= 1
     return {
         "comments": [{"parentCommentId": 0, "content": text, "commentType": 1}],
         "status": 1,
@@ -341,8 +354,8 @@ def thread_payload(text: str, place: Place, iteration: int, change: int) -> dict
             "filePath": rooted(place.path),
             "leftFileStart": None,
             "leftFileEnd": None,
-            "rightFileStart": {"line": place.first, "offset": 1},
-            "rightFileEnd": {"line": place.last, "offset": end},
+            "rightFileStart": {"line": place.first, "offset": 1} if lines else None,
+            "rightFileEnd": {"line": place.last, "offset": end} if lines else None,
         },
         "pullRequestThreadContext": {
             "changeTrackingId": change,

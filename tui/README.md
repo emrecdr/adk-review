@@ -192,6 +192,10 @@ when you ask. The reviewer itself posts nothing, as before: this is the screen's
 | `p` | The pull request at the finding's file, or at its comment once posted |
 | `c` | The comment's draft, in an editor |
 
+A finding that names no line, only its file, asks first. At `o`, **Open File** opens the file whole, as the commit
+reviewed holds it. At `c`, **Comment on File** drafts a comment on the whole file, through the same editor and the same
+confirmation. **Close**, or `Esc`, does nothing.
+
 `o` and `p` also show the link in the line under the steps, to copy where no browser opens, as over SSH. The
 address field takes nothing while a repository's branches load. No comment opens while a review runs, so in the
 editor `Ctrl+X` is always its own cut.
@@ -221,7 +225,7 @@ A post is refused, with what to do next, where:
 | Your account may not comment here | Ask for the "Contribute to pull requests" permission |
 | The pull request has a newer push | Fetch, review the branch again, then comment: the lines may have moved |
 | The pull request never held the commit | Check the address, and the branch you reviewed |
-| The pull request does not change the file | Nothing: no line there can hold a comment |
+| The pull request does not change the file | Nothing: a comment goes only on a file it changes |
 | The pull request is completed or abandoned | Nothing: it takes no new comment from here |
 | This clone does not hold the reviewed commit's file | Fetch, then press `c` again |
 | The comment may be posted | Press `c` again: the answer did not come back, and a comment that arrived is found, with no second one sent |
@@ -252,6 +256,8 @@ what you should see. Where you see something else, keep the banner's sentence: i
   The link names no push: after a newer one, they are that push's lines.
 - Apply a suggestion on a line that ends in `ö`, and one on three lines that end in an emoji. Only those lines change.
 - Comment on a finding of the `Old` tier, on a line the change left alone. The thread stands on that line.
+- Comment on the whole file of a finding that names no line. The thread stands on the file, at its top in the Files
+  tab, with no line chosen.
 - Push a commit, then open an earlier comment. Note where Azure DevOps now shows it.
 - On Windows, post once from cmd and once from PowerShell. Each posts a thread.
 

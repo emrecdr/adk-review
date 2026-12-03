@@ -135,6 +135,16 @@ class TestAFindingsLinks:
         assert "path=%2Fsrc%2F%C3%B6.py" in azure.line_link(_pr(azure), sha, "src/\u00f6.py", 1, 1)
         assert f"version=GC{'b' * 64}&" in azure.line_link(_pr(azure), "b" * 64, "a.py", 1, 1), "a SHA-256 commit"
 
+    def test_the_file_link_pins_the_commit_and_names_no_line(self, azure: ModuleType) -> None:
+        """What a finding that names no line opens, at the person's choice: its file whole, at the commit reviewed."""
+        sha = "a" * 40
+        assert azure.file_link(_pr(azure), sha, "src/my file#1&2.py") == (
+            "https://dev.azure.com/contoso/Web/_git/payments?path=%2Fsrc%2Fmy%20file%231%262.py"
+            f"&version=GC{sha}&_a=contents"
+        )
+        with pytest.raises(ValueError, match="commit"):
+            azure.file_link(_pr(azure), "main", "a.py")
+
     @pytest.mark.parametrize("commit", ["main", "main; rm -rf", "a" * 39, "A" * 40, "a" * 40 + "&x=1", ""])
     def test_a_commit_that_is_no_hash_makes_no_link(self, azure: ModuleType, commit: str) -> None:
         with pytest.raises(ValueError, match="commit"):
@@ -333,6 +343,13 @@ class TestTheDraftOfAComment:
             "inert, and shown as it is"
         )
 
+    def test_a_finding_on_no_line_never_drafts_a_suggestion(self, azure: ModuleType, row) -> None:
+        """A suggestion replaces the lines it stands on, and a comment on a whole file stands on none. The report
+        offers none there; a report edited by hand still could."""
+        loose = replace(row, line=None, lines=None)
+        assert loose.suggestable and not azure.suggests(loose)
+        assert "```suggestion" not in azure.draft(loose) and "suggestion block" not in azure.suggestion_note(loose)
+
     def test_a_blank_line_that_opens_the_code_is_kept(self, azure: ModuleType, row) -> None:
         opened = replace(row, code="\n    total = with_tax(subtotal)\n\n")
         assert "```suggestion\n\n    total = with_tax(subtotal)\n```" in azure.draft(opened)
@@ -418,6 +435,19 @@ class TestTheThreadAComment:
                 "iterationContext": {"firstComparingIteration": 3, "secondComparingIteration": 3},
             },
         }
+
+    def test_a_comment_on_the_whole_file_names_its_path_and_no_line(self, azure: ModuleType) -> None:
+        """A finding that names no line, posted on its file at the person's choice: the file's path and no position,
+        the shape Azure DevOps answers for a thread on a file with no line. Its change and push as a line's."""
+        posted = azure.thread_payload("hello", azure.Place("src/app.py"), 3, 7)
+        assert posted["threadContext"] == {
+            "filePath": "/src/app.py",
+            "leftFileStart": None,
+            "leftFileEnd": None,
+            "rightFileStart": None,
+            "rightFileEnd": None,
+        }
+        assert posted["pullRequestThreadContext"]["changeTrackingId"] == 7
 
     @pytest.mark.parametrize(
         ("last_line", "offset"), [("", 1), ("x = '\U0001f600'", 9), ("x = 1\r", 6), ("\u00f6", 2), ("\t\tx", 4)]
@@ -1112,7 +1142,10 @@ class TestOnePost:
             ({"status": "abandoned"}, "The pull request is abandoned. Nothing was posted."),
             ({"commit": "a" * 40}, "The pull request has a newer push, bbbbbbb. Fetch, review again, then comment."),
             ({"commit": "c" * 40}, "The pull request never held commit ccccccc. Check the address and the branch"),
-            ({"path": "docs/x.md"}, "The pull request does not change docs/x.md. No line can hold the comment."),
+            (
+                {"path": "docs/x.md"},
+                "The pull request does not change docs/x.md. A comment goes only on a file it changes.",
+            ),
         ],
     )
     def test_each_refusal_posts_nothing(

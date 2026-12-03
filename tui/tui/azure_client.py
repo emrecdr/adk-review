@@ -485,7 +485,7 @@ def post_comment(client: Client, *, text: str, place: Place, commit: str, finger
     if (thread := posted_as(client.threads(), fingerprint, text)) is not None:
         return Posted(thread, already=True)
     if (change := client.change_of(iteration, place.path)) is None:
-        raise AzureError(f"The pull request does not change {place.path}. No line can hold the comment.")
+        raise AzureError(f"The pull request does not change {place.path}. A comment goes only on a file it changes.")
     return Posted(client.post(thread_payload(text, place, iteration, change)), already=False)
 
 
