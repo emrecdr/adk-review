@@ -4251,7 +4251,9 @@ async def _stop(app, pilot, *, button: bool = False) -> None:
     began, four tests failed that passed on macOS and Linux."""
     from textual.worker import WorkerCancelled
 
-    await (pilot.click("#btn-stop") if button else pilot.press("ctrl+x"))
+    if button:  # Textual's button takes no click while its last press still shows, as a double-click's second
+        await _until(pilot, lambda: not app.query_one("#btn-run").has_class("-active"), "the last press ended")
+    await (pilot.click("#btn-run") if button else pilot.press("ctrl+x"))
     await _until(pilot, lambda: not app._reviewing, "the run stopped")
     with contextlib.suppress(WorkerCancelled):
         await app.workers.wait_for_complete()
@@ -6538,6 +6540,86 @@ class TestWhatTheCodeReviewOfTheAuditFound:
             await _stop(app, pilot, button=True)
             stopped = app.last_report_md
         assert "stopped" in stopped, stopped
+
+
+class TestTheCommandBar:
+    """Asked by the owner: the buttons took the room of the command they run, which showed two rows of it alone, and
+    Run Review and Stop never act at once."""
+
+    @pytest.mark.asyncio
+    async def test_one_button_runs_a_review_and_stops_it_beside_the_dry_run(self, tmp_path: Path, monkeypatch) -> None:
+        """Two buttons a row high, named short, as the line under the screen names their keys: one runs a review and
+        reads Stop while it runs, which stops it."""
+        pytest.importorskip("textual")
+        from textual.widgets import Button
+
+        child = "import sys, time; sys.stderr.write('review: running\\n'); sys.stderr.flush(); time.sleep(8)"
+        _child_runs(monkeypatch, child)
+        app = _payments_screen(tmp_path)
+        async with app.run_test(size=(140, 45)) as pilot:
+            await _wait_for_branches(app, pilot)
+            app.selected_base = "main"
+
+            def shown() -> list[tuple[str, str, bool, int]]:
+                return [
+                    (str(button.label), button.variant, button.disabled, button.outer_size.height)
+                    for button in app.query_one("#cmd-bar").query(Button)
+                ]
+
+            idle = shown()
+            await pilot.click("#btn-run")
+            await _until(pilot, lambda: app._said, "the run's first line")
+            running = shown()
+            await _stop(app, pilot, button=True)
+            after = shown()
+            stopped = app.last_report_md
+        assert idle == [("Dry Run", "default", False, 1), ("Run Review", "success", False, 1)], idle
+        assert running == [("Dry Run", "default", True, 1), ("Stop", "error", False, 1)], running
+        assert after == idle, after
+        assert "stopped" in stopped, stopped
+
+    @pytest.mark.asyncio
+    async def test_the_bar_shows_the_whole_command(self, tmp_path: Path) -> None:
+        """With the default outputs the command runs to hundreds of characters, their files' paths, and the bar showed
+        two rows of it: it grows now to every row the command takes, up to a fifth of the screen, which a maximized
+        terminal's 50 rows give it."""
+        pytest.importorskip("textual")
+        from textual.widgets import Static
+
+        app = _payments_screen(tmp_path)
+        async with app.run_test(size=(160, 50)) as pilot:
+            await _wait_for_branches(app, pilot)
+            app.selected_base = "main"
+            app._update_cli_preview()
+            await pilot.pause()
+            preview = app.query_one("#cli-preview", Static)
+            rows = len(preview.render_lines(preview.region.reset_offset))
+            needed = preview.size.height
+            bar = app.query_one("#cmd-bar").size.height
+        assert needed > 2, needed  # the command takes more than the two rows the bar showed
+        assert bar == needed == rows, (bar, needed, rows)
+
+    @pytest.mark.asyncio
+    async def test_on_the_smallest_screen_the_rest_of_the_command_scrolls(self, tmp_path: Path) -> None:
+        """At 80 by 24 the whole command would push the findings off the screen: the bar takes a fifth of it at most,
+        and the rest of the command scrolls."""
+        pytest.importorskip("textual")
+        from textual.widgets import Static
+
+        app = _payments_screen(tmp_path)
+        async with app.run_test(size=(80, 24)) as pilot:
+            await _wait_for_branches(app, pilot)
+            app.selected_base = "main"
+            app._update_cli_preview()
+            await pilot.pause()
+            box = app.query_one("#cli-scroll")
+            shown, scrolls = box.size.height, box.max_scroll_y
+            box.scroll_end(animate=False)
+            await pilot.pause()
+            last = box.scroll_y
+            whole = app.query_one("#cli-preview", Static).size.height
+        assert shown <= 24 // 5, shown
+        assert scrolls > 0 and last == scrolls == whole - shown, (scrolls, last, whole, shown)
 
 
 class TestWhatTheSecondCodeReviewFound:

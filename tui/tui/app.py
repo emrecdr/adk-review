@@ -610,10 +610,12 @@ class AdkReviewTuiApp(App[int]):
 
     def _compose_command_bar(self) -> ComposeResult:
         with Horizontal(id="cmd-bar"):
-            yield Static("adk-review ...", id="cli-preview", markup=False)
-            yield Button("Dry Run (Ctrl+D)", id="btn-dry-run", variant="default", classes="action-btn")
-            yield Button("Run Review (Ctrl+R)", id="btn-run", variant="success", classes="action-btn")
-            yield Button("Stop (Ctrl+X)", id="btn-stop", variant="error", classes="action-btn", disabled=True)
+            with VerticalScroll(id="cli-scroll"):
+                yield Static("adk-review ...", id="cli-preview", markup=False)
+            # Asked by the owner: a row high and named short, the room left to the command; the line under the screen
+            # names their keys. One button runs a review and stops it, since the two never act at once.
+            yield Button("Dry Run", id="btn-dry-run", variant="default", classes="action-btn", compact=True)
+            yield Button("Run Review", id="btn-run", variant="success", classes="action-btn", compact=True)
 
     def _compose_output_tabs(self) -> ComposeResult:
         sev_opts = [("All severities", "all"), ("blocker", "blocker"), ("major", "major"), ("minor", "minor")]
@@ -1918,6 +1920,13 @@ class AdkReviewTuiApp(App[int]):
             self._execute_review(dry_run=True)
 
     @on(Button.Pressed, "#btn-run")
+    def _run_or_stop(self) -> None:
+        """The one button: it stops the review that runs, else runs one."""
+        if self._reviewing:
+            self.action_stop_review()
+        else:
+            self.action_run_review()
+
     def action_run_review(self) -> None:
         """Execute `adk-review` with the configured options: its button as its key, never while one runs or the
         branches load."""
@@ -1936,7 +1945,6 @@ class AdkReviewTuiApp(App[int]):
         else:
             self.exit()
 
-    @on(Button.Pressed, "#btn-stop")
     def action_stop_review(self) -> None:
         """Cancel the active review worker and terminate its subprocess."""
         self.workers.cancel_group(self, "review_exec")
@@ -2027,10 +2035,10 @@ class AdkReviewTuiApp(App[int]):
                 widget.loading = on
 
     def _set_running_ui(self, running: bool) -> None:
-        if not self._has_dom("#btn-stop", "#btn-run", "#btn-dry-run"):  # a review the closing screen cut short
+        if not self._has_dom("#btn-run", "#btn-dry-run"):  # a review the closing screen cut short
             return
-        self.query_one("#btn-stop", Button).disabled = not running
-        self.query_one("#btn-run", Button).disabled = running
+        button = self.query_one("#btn-run", Button)
+        button.label, button.variant = ("Stop", "error") if running else ("Run Review", "success")
         self.query_one("#btn-dry-run", Button).disabled = running
 
     @work(exclusive=True, group="review_exec")

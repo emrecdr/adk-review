@@ -145,14 +145,19 @@ Screen {
     text-style: bold;
 }
 #cmd-bar {
-    height: 4;
+    height: auto;
     border: solid $accent;
     padding: 0 1;
     layout: horizontal;
     align-vertical: middle;
 }
-#cli-preview {
+#cli-scroll {
     width: 1fr;
+    height: auto;
+    /* As tall as the command, up to a fifth of the screen: on a small one the rest scrolls, the findings in view. */
+    max-height: 20vh;
+}
+#cli-preview {
     color: $success;
 }
 .action-btn {
