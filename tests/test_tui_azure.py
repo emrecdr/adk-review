@@ -127,28 +127,28 @@ class TestAFindingsLinks:
 
     def test_the_line_link_pins_the_commit_and_covers_whole_lines(self, azure: ModuleType) -> None:
         sha = "a" * 40
-        assert azure.line_link(_pr(azure), sha, "src/my file#1&2.py", 42, 57) == (
+        assert azure.line_link(_pr(azure), sha, "src/my file#1&2.py", (42, 57)) == (
             "https://dev.azure.com/contoso/Web/_git/payments?path=%2Fsrc%2Fmy%20file%231%262.py"
             f"&version=GC{sha}&line=42&lineEnd=58&lineStartColumn=1&lineEndColumn=1&_a=contents"
         )
-        assert "&line=42&lineEnd=43&" in azure.line_link(_pr(azure), sha, "a.py", 42, 42)
-        assert "path=%2Fsrc%2F%C3%B6.py" in azure.line_link(_pr(azure), sha, "src/\u00f6.py", 1, 1)
-        assert f"version=GC{'b' * 64}&" in azure.line_link(_pr(azure), "b" * 64, "a.py", 1, 1), "a SHA-256 commit"
+        assert "&line=42&lineEnd=43&" in azure.line_link(_pr(azure), sha, "a.py", (42, 42))
+        assert "path=%2Fsrc%2F%C3%B6.py" in azure.line_link(_pr(azure), sha, "src/\u00f6.py", (1, 1))
+        assert f"version=GC{'b' * 64}&" in azure.line_link(_pr(azure), "b" * 64, "a.py", (1, 1)), "a SHA-256 commit"
 
-    def test_the_file_link_pins_the_commit_and_names_no_line(self, azure: ModuleType) -> None:
+    def test_the_line_link_with_no_lines_pins_the_commit_and_opens_the_file_whole(self, azure: ModuleType) -> None:
         """What a finding that names no line opens, at the person's choice: its file whole, at the commit reviewed."""
         sha = "a" * 40
-        assert azure.file_link(_pr(azure), sha, "src/my file#1&2.py") == (
+        assert azure.line_link(_pr(azure), sha, "src/my file#1&2.py") == (
             "https://dev.azure.com/contoso/Web/_git/payments?path=%2Fsrc%2Fmy%20file%231%262.py"
             f"&version=GC{sha}&_a=contents"
         )
         with pytest.raises(ValueError, match="commit"):
-            azure.file_link(_pr(azure), "main", "a.py")
+            azure.line_link(_pr(azure), "main", "a.py")
 
     @pytest.mark.parametrize("commit", ["main", "main; rm -rf", "a" * 39, "A" * 40, "a" * 40 + "&x=1", ""])
     def test_a_commit_that_is_no_hash_makes_no_link(self, azure: ModuleType, commit: str) -> None:
         with pytest.raises(ValueError, match="commit"):
-            azure.line_link(_pr(azure), commit, "a.py", 1, 1)
+            azure.line_link(_pr(azure), commit, "a.py", (1, 1))
 
     def test_the_files_tab_and_a_threads_link(self, azure: ModuleType) -> None:
         """Asked by the owner: the Files tab opened on the file's top, and a big file hid the finding's lines. The link

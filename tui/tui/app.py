@@ -62,7 +62,6 @@ from .azure import (
     Place,
     PullRequest,
     draft,
-    file_link,
     files_link,
     line_link,
     parse_pr_url,
@@ -1781,20 +1780,15 @@ class AdkReviewTuiApp(App[int]):
         if (ready := self._finding_to_open()) is None:
             return
         row, pr = ready
-        span, reviewed, said = row.span(), self._reviewed, self._unplaced(row)
-        if said == NO_LINE and row.file and reviewed is not None:
-
-            def opened(go: bool | None) -> None:
-                if go:
-                    self._open(file_link(pr, reviewed, row.file))
-
-            question = "Open the whole file, as the commit reviewed holds it?"
-            self.push_screen(NoLineModal(row.file, "Open File", question), opened)
-            return
-        if said or span is None or reviewed is None:
+        said, reviewed = self._unplaced(row), self._reviewed
+        if said or reviewed is None:  # `_unplaced` says so where no commit is chosen
             self.notify(said, timeout=6, markup=False)
             return
-        self._open(line_link(pr, reviewed, row.file, *span))
+        if (span := row.span()) is not None:
+            self._open(line_link(pr, reviewed, row.file, span))
+            return
+        question = "Open the whole file, as the commit reviewed holds it?"
+        self._ask_whole_file(row, "Open File", question, lambda: self._open(line_link(pr, reviewed, row.file)))
 
     def action_open_pull_request(self) -> None:
         """Open the pull request at the chosen finding: its thread once posted, else its file in the Files tab."""
@@ -1807,16 +1801,24 @@ class AdkReviewTuiApp(App[int]):
         self._open(files_link(pr, row.file, span) if thread is None else thread_link(pr, thread))
 
     def _unplaced(self, row: FindingRow) -> str:
-        """Why `row` has no lines to open or to comment on in the commit reviewed, as a sentence, or nothing where
-        it has. A resolved finding's lines were counted in an earlier review's commit: this one's line of that
-        number is other code."""
+        """Why `row`'s lines cannot be opened or commented on in the commit reviewed, as a sentence, or nothing where
+        they can. A resolved finding's lines were counted in an earlier review's commit: this one's line of that
+        number is other code. One that names no line is asked about apart, `_ask_whole_file`."""
         if row.tier == "Resolved":
             return "This finding is resolved. Its lines are of an earlier commit."
         if row.tier == "Unchanged":  # not found again, its lines still in the file, perhaps at other numbers
             return "This finding was not found again, its code unchanged. Its lines are of an earlier commit."
         if self._reviewed is None or self.selected_project is None:
             return NO_COMMIT
-        return NO_LINE if row.span() is None else ""
+        return ""
+
+    def _ask_whole_file(self, row: FindingRow, action: str, question: str, then: Callable[[], None]) -> None:
+        """Ask whether to act on the whole file of a finding that names no line, and do `then` on a yes. One that
+        names no file either has nothing to act on: the sentence says so."""
+        if not row.file:
+            self.notify(NO_LINE, timeout=6, markup=False)
+            return
+        self.push_screen(NoLineModal(row.file, action, question), lambda go: then() if go else None)
 
     def _no_comment(self, row: FindingRow) -> str:
         """Why `row` takes no comment, as a sentence, or nothing where it takes one."""
@@ -1832,22 +1834,20 @@ class AdkReviewTuiApp(App[int]):
         if (ready := self._finding_to_open()) is None:
             return
         row, pr = ready
-        said = self._no_comment(row)
-        if said == NO_LINE and row.file:
-
-            def chosen(go: bool | None) -> None:
-                if go and not self._commenting:  # one comment at a time, as below
-                    self._commenting = True
-                    self._comment(row, pr)
-
-            question = "Comment on the whole file? You edit the comment and confirm it before it is posted."
-            self.push_screen(NoLineModal(row.file, "Comment on File", question), chosen)
-            return
-        if said:
+        if said := self._no_comment(row):
             self.notify(said, timeout=6, markup=False)
             return
-        self._commenting = True
-        self._comment(row, pr)
+        if row.span() is not None:
+            self._start_comment(row, pr)
+            return
+        question = "Comment on the whole file? You edit the comment and confirm it before it is posted."
+        self._ask_whole_file(row, "Comment on File", question, lambda: self._start_comment(row, pr))
+
+    def _start_comment(self, row: FindingRow, pr: PullRequest) -> None:
+        """Start the comment on `row`, one at a time: a second asked while a dialog stood starts none."""
+        if not self._commenting:
+            self._commenting = True
+            self._comment(row, pr)
 
     @work(group="azure")
     async def _comment(self, row: FindingRow, pr: PullRequest) -> None:

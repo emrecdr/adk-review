@@ -1245,26 +1245,16 @@ def _judged(
         # Before the verifier and the fold: read by review, carried after them, one was judged by no verifier, and one
         # this run found again in other words, under another fingerprint, was counted twice at the bar.
         outcome.kept += carried_over(earlier, outcome, chosen.ids(), evidence)
-        # Asked by the owner: an earlier finding stands again only where a verifier holds it, `--verify` or not. One
-        # call for each 12 carried, and none where nothing was carried.
-        if not verify and any(item.carried for item in outcome.kept):
-            with _beating(say, lambda: "checking the earlier review's findings"):
-                second_opinion(
-                    outcome,
-                    rules,
-                    evidence["diff"],
-                    app.plugins,
-                    loop.run,
-                    callers=evidence.get("callers", ""),
-                    callees=evidence.get("callees", ""),
-                    unshown=frozenset(chosen.work_item_readers()),
-                    carried_only=True,
-                )
-        if verify:
+        unshown = frozenset(chosen.work_item_readers())
+        # Asked by the owner: an earlier finding stands again only where a verifier holds it, `--verify` or not: with
+        # it off, the carried alone are asked, about one call for each 12, and none where nothing was carried.
+        carried_only = not verify and any(item.carried for item in outcome.kept)
+        if verify or carried_only:
             # Never dropped by a verifier: a security rule's finding, and one judged against work items no verifier
             # is shown, which read by review it refuted as code that looked right.
             security = frozenset(rule.check_id for rule in chosen.rules if rule.security)
-            with _beating(say, lambda: "verifying the findings"):
+            doing = "verifying the findings" if verify else "checking the earlier review's findings"
+            with _beating(say, lambda: doing):
                 second_opinion(
                     outcome,
                     rules,
@@ -1274,12 +1264,12 @@ def _judged(
                     callers=evidence.get("callers", ""),
                     callees=evidence.get("callees", ""),
                     security=security,
-                    unshown=frozenset(chosen.work_item_readers()),
+                    unshown=unshown,
+                    carried_only=carried_only,
                 )
         # After the verifier, so a refuted finding is drafted nothing: the code each guideline finding still lacks.
         if (floor := _drafts(args)) is not None:
             with _beating(say, lambda: "drafting the corrected code"):
-                unshown = frozenset(chosen.work_item_readers())
                 quotable = {entry["path"]: entry["quotable"] for entry in evidence["files"]}
                 write_code(
                     outcome, evidence["diff"], app.plugins, loop.run, unshown=unshown, floor=floor, quotable=quotable

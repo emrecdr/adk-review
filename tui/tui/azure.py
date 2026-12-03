@@ -178,21 +178,15 @@ def _no_name(name: str) -> bool:
     return name in ("", ".", "..") or "/" in name or "\\" in name or not name.isprintable()
 
 
-def line_link(pr: PullRequest, commit: str, path: str, first: int, last: int) -> str:
-    """The repository's file view at `commit` with lines `first` to `last` chosen whole: the range ends where the
-    next line starts, as the page's own links end one. The commit is pinned, since a branch moves with its next push,
-    and its lines with it."""
+def line_link(pr: PullRequest, commit: str, path: str, span: tuple[int, int] | None = None) -> str:
+    """The repository's file view at `commit` with lines `span`, first and last, chosen whole: the range ends where
+    the next line starts, as the page's own links end one. With no span, the file whole: what a finding that names no
+    line opens, where the person chooses it. The commit is pinned, since a branch moves with its next push, and its
+    lines with it."""
     if not OBJECT_ID.fullmatch(commit):
         raise ValueError("no link: a commit is 40 or 64 hex digits")
-    return f"{pr.repository_web}?path={_path(path)}&version=GC{commit}&{_lines(first, last)}&_a=contents"
-
-
-def file_link(pr: PullRequest, commit: str, path: str) -> str:
-    """The repository's file view at `commit`, the file whole: what a finding that names no line opens, where the
-    person chooses it. Pinned as `line_link`'s is."""
-    if not OBJECT_ID.fullmatch(commit):
-        raise ValueError("no link: a commit is 40 or 64 hex digits")
-    return f"{pr.repository_web}?path={_path(path)}&version=GC{commit}&_a=contents"
+    lines = "" if span is None else f"{_lines(*span)}&"
+    return f"{pr.repository_web}?path={_path(path)}&version=GC{commit}&{lines}_a=contents"
 
 
 def files_link(pr: PullRequest, path: str, span: tuple[int, int] | None = None) -> str:

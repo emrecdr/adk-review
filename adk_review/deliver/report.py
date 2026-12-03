@@ -1643,8 +1643,7 @@ def _compared(
     gone = _not_found(outcome, identities, verdict, previous, checks, evidence["scope"], _left_out(evidence))
     if gone is None:
         return None
-    stood = evidence.get("standing")
-    standing = set(stood) if stood is not None else set(still_standing(previous, evidence))
+    standing = _standing(previous, evidence)
     return (
         [found for found in gone if found.get("fingerprint") not in standing],
         [found for found in gone if found.get("fingerprint") in standing],
@@ -1666,14 +1665,12 @@ def carried_over(
     whole, one a person edited past the schema, is left out."""
     pre = evidence["preflight"]
     commits = (pre["head_sha"], None if evidence["whole"] else pre["base_sha"])
-    branches = (safe_line(pre["head"]), None if evidence["whole"] else safe_line(pre["base"]))
     if previous is None or previous.commits is None or pre.get("staged"):
         return []
     same = previous.commits == commits
-    if not same and previous.branches != branches:
+    if not same and previous.branches != _reviewed_branches(evidence):
         return []
-    stood = evidence.get("standing")
-    places = stood if stood is not None else still_standing(previous, evidence)
+    places = _standing(previous, evidence)
     identities = _identified(outcome.kept)
     gone = _not_found(outcome, identities, "", previous, checks, evidence["scope"], _left_out(evidence)) or []
     active, carried = set(previous.active), []
@@ -1724,9 +1721,10 @@ def still_standing(previous: Earlier | None, evidence: Evidence) -> dict[str, tu
     }
 
 
-def _stands(found: dict, quoted: Mapping[str, tuple[tuple[str, str, int], ...]]) -> bool:
-    """Whether an earlier finding's quoted lines all still stand, as `_placed` finds them."""
-    return _placed(found, quoted) is not None
+def _standing(previous: Earlier | None, evidence: Evidence) -> dict[str, tuple[int, int]]:
+    """Which earlier findings still stand, and where: as the command read it as the review began, else read now."""
+    stood = evidence.get("standing")
+    return stood if stood is not None else still_standing(previous, evidence)
 
 
 def _placed(found: dict, quoted: Mapping[str, tuple[tuple[str, str, int], ...]]) -> tuple[int, int] | None:
@@ -2228,6 +2226,13 @@ def read_previous(path: str) -> Previous:
     return earlier, health, scope
 
 
+def _reviewed_branches(evidence: Evidence) -> tuple[str, str | None]:
+    """The head and the base a review read, by their names, as its JSON's `reviewed` writes them: what a later review
+    of the same branches matches to carry a finding. No base under `--all`."""
+    pre = evidence["preflight"]
+    return safe_line(pre["head"]), None if evidence["whole"] else safe_line(pre["base"])
+
+
 def reviewed_scope(evidence: Evidence) -> tuple[str, bool]:
     """What a review read, as its JSON's `reviewed` names it: the repository, read through `safe_line` as the JSON
     writes it, and whether it was `--all`. A previous review of another is no baseline: read by an audit, and
@@ -2536,6 +2541,7 @@ def as_data(
     """`--json`: the review `render` prints, as data for a pipeline: the verdict and its exit code, every finding
     with its check and place, what could not look and what was not read, under the text report's safety rules."""
     pre, whole = evidence["preflight"], evidence["whole"]
+    head, base = _reviewed_branches(evidence)
     identities = _identified(outcome.kept)
     held = _held_identities(outcome)
     named = {**dict(zip(map(id, outcome.kept), identities, strict=True)), **held}
@@ -2550,9 +2556,9 @@ def as_data(
         "findings_at_fail_on": at_bar(outcome.kept, fail_on),
         "reviewed": {
             "repository": safe_line(pre["repo"]),
-            "head": safe_line(pre["head"]),
+            "head": head,
             "head_sha": pre["head_sha"],
-            "base": None if whole else safe_line(pre["base"]),
+            "base": base,
             "base_sha": None if whole else pre["base_sha"],
             "merge_base": None if whole else pre["merge_base"],
             "scope": [safe_line(folder) for folder in evidence["scope"]],

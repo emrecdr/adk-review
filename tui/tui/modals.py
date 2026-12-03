@@ -282,22 +282,22 @@ class CommentModal(ModalScreen[tuple[bool, str]]):
         with Vertical(id="comment-dialog"):
             yield Label("Comment on the Pull Request", classes="chain-title")
             yield Static(self.target, id="comment-target", markup=False)
-            # Always in view, whatever the text holds now: read by review, shown only where the draft opened with a
-            # suggestion, one typed in the editor was posted with nothing to check it against.
-            more = len(self.lines) - self.REPLACED_SHOWN
-            lines = [_seen(line) for line in self.lines[: self.REPLACED_SHOWN]]
-            shown = [*lines, *([f"({more} more lines)"] if more > 0 else [])]
             # Always said, whatever the text holds now, and the draft's own note after it: read by review, the note
             # put in its place left a suggestion typed in the editor with no word that it replaces the lines.
-            said = "Your comment stands on these lines. A suggestion block replaces them when its author applies it."
-            if not self.lines:  # the whole file, as the person chose for a finding that names no line
-                said = "Your comment goes on the whole file. It names no line, so a suggestion block replaces nothing."
-            if self.note:
-                said += f" {self.note}"
-            yield Static(said, id="comment-replaces", markup=False)
-            # In a box that scrolls, so a small screen keeps the buttons and a large one cuts no line in silence:
-            # read by an audit, at 80 by 24 the lines pushed Post, Copy and Cancel out of the dialog.
+            said = (
+                "Your comment stands on these lines. A suggestion block replaces them when its author applies it."
+                if self.lines  # else the whole file, as the person chose for a finding that names no line
+                else "Your comment goes on the whole file. It names no line, so a suggestion block replaces nothing."
+            )
+            yield Static(f"{said} {self.note}" if self.note else said, id="comment-replaces", markup=False)
+            # Always in view, whatever the text holds now: read by review, shown only where the draft opened with a
+            # suggestion, one typed in the editor was posted with nothing to check it against. In a box that scrolls,
+            # so a small screen keeps the buttons and a large one cuts no line in silence: read by an audit, at 80 by
+            # 24 the lines pushed Post, Copy and Cancel out of the dialog.
             if self.lines:
+                more = len(self.lines) - self.REPLACED_SHOWN
+                lines = [_seen(line) for line in self.lines[: self.REPLACED_SHOWN]]
+                shown = [*lines, *([f"({more} more lines)"] if more > 0 else [])]
                 with VerticalScroll(id="comment-replaced-box"):
                     yield Static("\n".join(shown), id="comment-replaced", markup=False)
             yield TextArea(self.text, id="comment-text")

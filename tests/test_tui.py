@@ -4198,7 +4198,7 @@ class TestAzureDevOpsOnTheScreen:
             await _show_findings(app, pilot, _pull_request_report(tmp_path))
             await pilot.press("o")
             await pilot.pause()
-            assert opened == [line_link(parse_pr_url(PR_ADDRESS), "a" * 40, "src/app.py", 42, 57)]
+            assert opened == [line_link(parse_pr_url(PR_ADDRESS), "a" * 40, "src/app.py", (42, 57))]
 
     @pytest.mark.asyncio
     async def test_o_on_a_finding_with_no_line_asks_and_opens_its_whole_file_or_nothing(self, tmp_path: Path) -> None:
@@ -4207,7 +4207,7 @@ class TestAzureDevOpsOnTheScreen:
         pytest.importorskip("textual")
         from textual.widgets import Input, Static
 
-        from tui.azure import file_link, parse_pr_url
+        from tui.azure import line_link, parse_pr_url
         from tui.modals import NoLineModal
 
         app = _payments_screen(tmp_path)
@@ -4227,7 +4227,7 @@ class TestAzureDevOpsOnTheScreen:
             await _shown(app, pilot, NoLineModal)
             await pilot.click("#btn-no-line-go")
             await _until(pilot, lambda: opened, "the file opened")
-            assert opened == [file_link(parse_pr_url(PR_ADDRESS), "a" * 40, "src/app.py")]
+            assert opened == [line_link(parse_pr_url(PR_ADDRESS), "a" * 40, "src/app.py")]
 
     @pytest.mark.asyncio
     async def test_o_typed_in_a_text_field_is_a_letter_and_off_the_findings_tab_nothing(self, tmp_path: Path) -> None:
@@ -5274,7 +5274,7 @@ class TestWhatTheBranchsReviewFound:
             assert {"Action: Open Finding's Lines (o)", "Action: Open Finding in Its Pull Request (p)"} <= set(named)
             assert "Action: Comment on Finding in Its Pull Request (c)" in named
             named["Action: Open Finding's Lines (o)"]()
-            assert opened == [line_link(parse_pr_url(PR_ADDRESS), "a" * 40, "src/app.py", 42, 57)]
+            assert opened == [line_link(parse_pr_url(PR_ADDRESS), "a" * 40, "src/app.py", (42, 57))]
 
 
 class TestWhatTheFirstRoundOfReviewFound:
@@ -5366,7 +5366,7 @@ class TestWhatTheFirstRoundOfReviewFound:
             await pilot.press("o")
             await pilot.pause()
             banner = app.query_one("#status-banner", Static)
-            assert str(banner.render()) == "Opening in your browser: " + line_link(pr, "a" * 40, "src/app.py", 42, 57)
+            assert str(banner.render()) == "Opening in your browser: " + line_link(pr, "a" * 40, "src/app.py", (42, 57))
             await pilot.press("p")
             await pilot.pause()
             assert str(banner.render()) == "Opening in your browser: " + files_link(pr, "src/app.py", (42, 57))
