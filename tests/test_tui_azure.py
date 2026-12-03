@@ -293,6 +293,19 @@ class TestTheDraftOfAComment:
         assert not azure.suggests(plain)
         assert "```suggestion" not in text and "Corrected code:\n\n```\ntotal = with_tax(" in text
 
+    def test_an_outline_is_drafted_as_one_and_never_as_a_suggestion(
+        self, findings: ModuleType, azure: ModuleType, row
+    ) -> None:
+        """Asked by the owner: a fix past a few lines, a long function split, comes as an outline, `...` for each body.
+        It is drafted as an outline to read, said so, and never as code "Apply changes" writes into the file, whatever
+        a report edited by hand says of it."""
+        said = {name: getattr(row, name) for name in ("severity", "check", "file", "line", "title", "evidence", "code")}
+        outline = findings._row_from_item({**said, "lines": [42, 42], "suggestable": True, "sample": True}, "NEW")
+        text = azure.draft(outline)
+        assert not azure.suggests(outline) and "```suggestion" not in text, text
+        assert "Outline, not code to apply:\n\n```\ntotal = with_tax(" in text, text
+        assert "an outline" in azure.suggestion_note(outline), azure.suggestion_note(outline)
+
     def test_the_editor_says_whether_the_drafts_code_applies_in_one_click_and_why_not(
         self, azure: ModuleType, row
     ) -> None:

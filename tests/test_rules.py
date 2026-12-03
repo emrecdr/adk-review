@@ -5904,7 +5904,7 @@ class TestTheShippedRules:
 
     def test_turning_the_secrets_rule_off_leaves_redaction_on(self, demo_repo: Path, cli, monkeypatch, capsys):
         _with_profiles(cli, monkeypatch, PROFILES)
-        run_review(cli, demo_repo, "--profile", "no-secrets")
+        run_review(cli, demo_repo, "--profile", "no-secrets", "--no-verify")
         out = capsys.readouterr().out
         assert "### rule.secrets" not in out and "- secrets redacted before any model call: 6" in out
         off = [check for check in catalog().ids() if check not in PROFILES["no-secrets"]]

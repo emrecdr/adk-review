@@ -8,8 +8,7 @@
 [models]
 provider = "copilot"  # copilot or gemini (--provider)
 model = ""            # every role's model; blank is the arm's default: gpt-4.1, or gemini-3.5-flash-lite (--model)
-verifier = ""         # the second opinion's model under --verify; blank is the model above (--verifier-model)
-fixer = ""            # the model that drafts each finding's corrected code; blank is the model above (--fixer-model)
+verifier = ""         # the model that checks each finding and writes its fix; blank is the model above (--verifier-model)
 fallback = ""         # a model that answers where a role's model fails on a 429 or a 5xx; blank is none (--fallback-model)
 
 # One guideline's own model, by its id, as `--list-checks` names it: `correctness = "claude-opus-5.5"`. A guideline
@@ -19,7 +18,7 @@ fallback = ""         # a model that answers where a role's model fails on a 429
 [review]
 fail_on = "blocker"  # exit 1 at or above this severity: minor, major or blocker (--fail-on)
 max_tokens = 0       # stop spending past this many tokens; 0 is no ceiling (--max-tokens)
-verify = false       # ask a second model about each finding; a security rule's is never dropped (--verify, --no-verify)
+verify = true        # a second model checks each finding and writes its fix; a security rule's is never dropped (--no-verify)
 diff_cap = 90000     # characters of a file's diff a guideline reads; a file cut there is named "not read" (--diff-cap)
 # Globs of changed files the guidelines leave to the rules, each named, never a hole; --skip adds more for one run.
 # Images and fonts, in either case: no rule and no model reads one, and measured, a branch adding a logo alone ended

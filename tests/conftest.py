@@ -107,9 +107,7 @@ def judged(verdict: str, reason: str, numbers: range = range(JUDGED)) -> dict:
 #: The verifier's answer: every finding holds. `REFUTED` is what a test tells the fake to answer instead.
 CANNED_JUDGEMENT = judged("holds", "the quoted lines show it")
 REFUTED = judged("refuted", "the lines do not show it")
-#: The code step's answer: no code for any finding, so a test reads the findings as before unless it asks for code.
-CANNED_FIXES = {"fixes": [{"number": n, "code": ""} for n in range(JUDGED)]}
-CANNED_ANSWERS = (CANNED_REVIEW, CANNED_JUDGEMENT, CANNED_FIXES)
+CANNED_ANSWERS = (CANNED_REVIEW, CANNED_JUDGEMENT)
 #: The planted branch of the demo repository, and how the command is given it.
 BASE, HEAD = "main", "feature/payments"
 PLANTED = ("--base", BASE, "--head", HEAD)
@@ -792,7 +790,7 @@ _CONFIGS: list[Path] = []
 
 def config_choosing(provider: str = "gemini", model: str = "fake", **models: str) -> Path:
     """A copy of the reviewer's config.toml whose `[models]` names `provider`, `model` and each role's model in
-    `models`, the verifier's, the code step's and the fallback by their keys, a guideline's by its id: the file a test's
+    `models`, the verifier's and the fallback by their keys, a guideline's by its id: the file a test's
     command and chat read, as a person's names their own. One file a choice, so a test changes no other's."""
     text = (ROOT / "adk_review" / "config.toml").read_text(encoding="utf-8")
     keys = {"provider": provider, "model": model} | {k: v for k, v in models.items() if k in KEYED_ROLES}
@@ -807,7 +805,7 @@ def config_choosing(provider: str = "gemini", model: str = "fake", **models: str
 
 
 #: The roles `[models]` keys by name; every other role is a guideline's, keyed under `[models.guidelines]`.
-KEYED_ROLES = ("verifier", "fixer", "fallback")
+KEYED_ROLES = ("verifier", "fallback")
 
 
 def chose(monkeypatch: pytest.MonkeyPatch, provider: str = "gemini", model: str = "", **models: str) -> None:
@@ -1044,7 +1042,7 @@ SOME_CHECKS = ("rule.secrets", "rule.lint", "guideline.security", "guideline.tes
 WHOLE_CONFIG = (
     '[review]\nfail_on = "blocker"\nmax_tokens = 0\nverify = false\ndiff_cap = 4000\n'
     "skip = []\nscan = []\nthird_party = []\n"
-    '[models]\nprovider = "gemini"\nmodel = "fake"\nverifier = ""\nfixer = ""\nfallback = ""\n'
+    '[models]\nprovider = "gemini"\nmodel = "fake"\nverifier = ""\nfallback = ""\n'
 )
 
 

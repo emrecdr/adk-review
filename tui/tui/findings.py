@@ -39,6 +39,10 @@ class FindingRow:
     suggestable: bool = False
     #: Found by the earlier review of the same branches, which this run passed over: a finding still, as asked.
     carried: bool = False
+    #: Whether its code is a fix the verifier wrote, a model's draft, and whether that is an outline of a larger
+    #: change, `...` for each body, which no one applies: as the report says, False where it says nothing.
+    drafted: bool = False
+    sample: bool = False
 
     def location(self) -> str:
         """Display location formatted as `file:line` or `file`."""
@@ -71,6 +75,8 @@ def _row_from_item(item: dict, tier: str) -> FindingRow:
         lines=line_range(item.get("lines")),
         suggestable=item.get("suggestable") is True,
         carried=item.get("carried") is True,
+        drafted=item.get("drafted") is True,
+        sample=item.get("sample") is True,
     )
 
 
@@ -240,9 +246,14 @@ def format_finding_detail(row: FindingRow) -> str:
         lines.extend(["", f"Why it matters: {row.why}"])
     if row.suggestion.strip():
         lines.extend(["", *_fix_lines(row.suggestion)])
-    if row.code:  # a rule's code is its tool's own fix, ruff's; a guideline's is its model's draft
-        whose = "the tool's own fix" if row.check.startswith("rule.") else "a model's draft to check before you use it"
-        lines.extend(["", f"Corrected code, {whose}:", *(f"    {line}" for line in row.code.splitlines())])
+    if row.code:  # a rule's own code is its tool's fix, ruff's; a guideline's, and a verifier's, a model's draft
+        if row.sample:
+            label = "Outline, a model's sketch to fill in before you use it:"
+        elif row.check.startswith("rule.") and not row.drafted:
+            label = "Corrected code, the tool's own fix:"
+        else:
+            label = "Corrected code, a model's draft to check before you use it:"
+        lines.extend(["", label, *(f"    {line}" for line in row.code.splitlines())])
     return "\n".join(lines)
 
 

@@ -36,19 +36,19 @@ from ..core.guidelines import Models
 from ..core.profiles import guideline_id, state_key
 from ..core.secrets import scrub, scrub_value
 from ..core.text import REASON_MAX_CHARS, cut_at, squash
-from .agents import BOUNDARY, FAILURE, FIXER, JUDGED_BOUNDARY, mismatch, without_evidence
+from .agents import BOUNDARY, FAILURE, JUDGED_BOUNDARY, VERIFIER, mismatch, without_evidence
 from .config import REQUEST_TIMEOUT_S, require_ready, said
 
-#: Room reserved for an answer on top of a request's own size, in tokens: a verifier's judgements, chat's intake and
-#: its verdict are well under it.
+#: Room reserved for an answer on top of a request's own size, in tokens: chat's intake and its verdict are well under
+#: it.
 ANSWER_ALLOWANCE = 1_000
 #: The room a guideline's answer has, its findings each with a reason: read by review, a reason of 268 characters, the
 #: median of the nine measured, makes a finding about 180 tokens, so the room for 9 held 5; this holds about 10. A
-#: minor carries no code: the code step after the guidelines drafts it, in a call of its own.
+#: minor carries no code: the verifier writes its fix, in its own call.
 FINDINGS_ALLOWANCE = 2_000
-#: The room a call of the code step has: code for up to 12 findings, a few lines each, about 250 tokens. Read by review:
-#: reserved an answer's room, three such calls in flight could pass the ceiling by several thousand tokens.
-FIXES_ALLOWANCE = 3_000
+#: The room a verifier's answer has: a judgement and a fix for up to 12 findings, a few lines each, about 250 tokens.
+#: Read by review: reserved an answer's room, three such calls in flight could pass the ceiling by thousands of tokens.
+JUDGEMENTS_ALLOWANCE = 3_000
 
 
 def _text_parts(llm_request: Any) -> Iterator[Any]:
@@ -507,8 +507,8 @@ class UsageLedger(BasePlugin):
         answer = ANSWER_ALLOWANCE
         if agent.startswith(state_key(guideline_id(""))):
             answer = FINDINGS_ALLOWANCE
-        elif agent.startswith(f"{FIXER}_"):  # the code step's own agents, each named after its role and number
-            answer = FIXES_ALLOWANCE
+        elif agent.startswith(f"{VERIFIER}_"):  # each verifier, named after its role and number
+            answer = JUDGEMENTS_ALLOWANCE
         return chars // 4 + answer + max(thinking, 0)
 
     @override

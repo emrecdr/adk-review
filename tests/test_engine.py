@@ -182,7 +182,7 @@ class TestRetriesOnBothArms:
         cli, data = load_command(monkeypatch, "copilot", "gpt-4.1", fallback="gpt-4o"), tmp_path / "review.json"
         monkeypatch.setattr(importlib.import_module("adk_review.judge.config"), "REQUEST_TIMEOUT_S", 0.5)
         started = time.perf_counter()
-        assert run_review(cli, demo_repo, "--json", str(data)) == 1, capsys.readouterr().out
+        assert run_review(cli, demo_repo, "--no-verify", "--json", str(data)) == 1, capsys.readouterr().out
         assert time.perf_counter() - started < 20, "a deadline a call, not one an attempt"
         report, calls = json.loads(data.read_text(encoding="utf-8")), len(GUIDELINE_NAMES)
         assert sorted(asked) == ["github_copilot/gpt-4.1"] * calls + ["github_copilot/gpt-4o"] * calls, asked
@@ -209,7 +209,7 @@ class TestRetriesOnBothArms:
         monkeypatch.setattr(LiteLLMClient, "acompletion", answer)
         _cached_copilot_token(monkeypatch, tmp_path)
         cli, data = load_command(monkeypatch, "copilot", "gpt-4.1"), tmp_path / "review.json"
-        assert run_review(cli, demo_repo, "--json", str(data)) == 1, capsys.readouterr().out
+        assert run_review(cli, demo_repo, "--no-verify", "--json", str(data)) == 1, capsys.readouterr().out
         report, calls = json.loads(data.read_text(encoding="utf-8")), len(GUIDELINE_NAMES)
         assert report["model"] == "gpt-4.1 on copilot" and asked == ["github_copilot/gpt-4.1"] * calls, (report, asked)
         assert (report["usage"]["calls"], report["usage"]["tokens"]) == (calls, 120 * calls), report["usage"]
@@ -475,7 +475,7 @@ class TestRetriesOnBothArms:
         monkeypatch.setattr(importlib.import_module("adk_review.judge.run"), "RUN_DEADLINE_S", 5)
         monkeypatch.setattr(FakeModel, "generate_content_async", hangs)
         monkeypatch.setattr(Progress, "after_agent_callback", noted)
-        assert run_review(cli, demo_repo, "--progress") == 3
+        assert run_review(cli, demo_repo, "--no-verify", "--progress") == 3
         said = capsys.readouterr()
         assert "the run did not finish within 5 s" in said.out
         assert len(entered) == len(GUIDELINE_NAMES) and "guideline.tests started" in said.err, (entered, said.err)
@@ -690,7 +690,7 @@ class TestTheTokenCeiling:
     the exit is 3."""
 
     def test_a_ceiling_no_call_fits_under_refuses_every_guideline_by_name(self, demo_repo: Path, cli, capsys) -> None:
-        code = run_review(cli, demo_repo, "--max-tokens", "100")
+        code = run_review(cli, demo_repo, "--no-verify", "--max-tokens", "100")
         out = capsys.readouterr().out
         assert code == 3, out
         for name in GUIDELINE_NAMES:
@@ -759,13 +759,14 @@ class TestTheTokenCeiling:
         from google.adk.models.llm_request import LlmRequest
         from google.genai import types
 
-        from adk_review.judge.plugins import ANSWER_ALLOWANCE, FINDINGS_ALLOWANCE, FIXES_ALLOWANCE, UsageLedger
+        from adk_review.judge.plugins import ANSWER_ALLOWANCE, FINDINGS_ALLOWANCE, JUDGEMENTS_ALLOWANCE, UsageLedger
 
         request = LlmRequest(config=types.GenerateContentConfig(system_instruction="x" * 400))
         assert UsageLedger._estimate(request, "guideline_security") == 100 + FINDINGS_ALLOWANCE
-        assert UsageLedger._estimate(request, "verifier") == 100 + ANSWER_ALLOWANCE < 100 + FINDINGS_ALLOWANCE
-        # Read by review: a call of the code step answers code for 12 findings, and was reserved a verifier's room.
-        assert UsageLedger._estimate(request, "fixer_0") == 100 + FIXES_ALLOWANCE > 100 + FINDINGS_ALLOWANCE
+        assert UsageLedger._estimate(request, "intake") == 100 + ANSWER_ALLOWANCE < 100 + FINDINGS_ALLOWANCE
+        # A verifier answers a judgement and a fix for up to 12 findings: read by review, a call that answered code
+        # for 12 was reserved the room of a judgement alone.
+        assert UsageLedger._estimate(request, "verifier_0") == 100 + JUDGEMENTS_ALLOWANCE > 100 + FINDINGS_ALLOWANCE
 
     @pytest.mark.asyncio
     async def test_a_call_reserves_the_thinking_its_request_allows(self) -> None:
@@ -872,7 +873,7 @@ class TestTheSecondOpinion:
             found("guideline.tests", "major", "w = 0", "x = 1"),
         ]
 
-        async def holds(calls, _callers, _plugins, _callees=""):
+        async def holds(calls, _callers, _plugins, _callees="", _wanted=frozenset()):
             said = [[Judgement(number=n, verdict="holds", reason="r") for n in range(len(items))] for items, _ in calls]
             return [Judgements(judgements=judgements) for judgements in said]
 

@@ -641,7 +641,7 @@ class TestOptionsAndCliBuilder:
             dry_run=True,
         )
         dry_argv, dry_outputs = build_review_argv(dry_sel)
-        assert dry_argv == [str(tmp_path), "--staged", "--fail-on", "blocker", "--no-verify", "--dry-run"]
+        assert dry_argv == [str(tmp_path), "--staged", "--fail-on", "blocker", "--verify", "--dry-run"]
         assert dry_outputs == {}
 
         # Branch mode rejects identical head and base branches
@@ -1164,6 +1164,10 @@ class TestFindingsExplorer:
 
         ruffs = replace(load_report(report)[0][0], check="rule.lint")
         assert "Corrected code, the tool's own fix:\n    def charge(total):" in format_finding_detail(ruffs)
+        # Read by the owner's change: the verifier writes a rule's fix too, a model's draft, and an outline is one.
+        assert drafted in format_finding_detail(replace(ruffs, drafted=True))
+        outline = format_finding_detail(replace(ruffs, drafted=True, sample=True))
+        assert "Outline, a model's sketch to fill in before you use it:\n    def charge(total):" in outline, outline
         assert "rule.secrets" in explain_check_markdown("rule.secrets")
         assert "Unknown Check" in explain_check_markdown("rule.does_not_exist")
 
@@ -2392,6 +2396,20 @@ class TestTheConfigReview:
             assert tui_main(["--config", str(cfg)]) == 2, body
             err = capsys.readouterr().err
             assert said in err and "Traceback" not in err, (body, err)
+
+    def test_verify_is_a_switch_on_by_default(self, tmp_path: Path) -> None:
+        """Asked by the owner: each finding is checked and given a fix unless the person turns the check off. On where
+        the config names no `verify`, in a config the screen writes, and in a review it runs."""
+        from tui.config import load_tui_config
+        from tui.options import ReviewSelection, build_review_argv
+
+        cfg = tmp_path / ".tui.toml"
+        cfg.write_text(f'[workspace]\nroot_dirs = ["{tmp_path.as_posix()}"]\n', encoding="utf-8")
+        assert load_tui_config(cfg).defaults.verify is True
+        written = tmp_path / "written.toml"
+        assert load_tui_config(written).defaults.verify is True, written.read_text(encoding="utf-8")
+        argv, _outputs = build_review_argv(ReviewSelection(repo=str(tmp_path), head="feat/x", base="develop"))
+        assert "--verify" in argv and "--no-verify" not in argv, argv
 
     def test_fetch_on_select_is_a_switch_on_by_default_that_saving_a_preset_keeps(self, tmp_path: Path) -> None:
         """`[workspace] fetch_on_select` says whether picking a repository fetches its new branches: on unless the

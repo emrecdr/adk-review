@@ -38,8 +38,8 @@ first: README's "Releases" says how.
 
 One home per setting. One `.env` at the root (gitignored, copied from `.env.example`) holds the keys and the company's
 own hosts alone; the shell wins over it at every entry point. `adk_review/config.toml`'s `[models]` names the arm
-(`provider`) and the models (`model`, `verifier` for `--verify`, `fixer` for the code step, `fallback`), each a flag's
-default for one run (`--provider`, `--model`, `--verifier-model`, `--fixer-model`, `--fallback-model`). A guideline may
+(`provider`) and the models (`model`, `verifier` for the check that writes each fix, `fallback`), each a flag's
+default for one run (`--provider`, `--model`, `--verifier-model`, `--fallback-model`). A guideline may
 name its own model per arm in its file, `models = Models(copilot=…, gemini=…)`, which `[models.guidelines]` or
 `--guideline-model ID=MODEL` overrides. `REVIEW_PROVIDER` and `REVIEW_*_MODEL` are no longer read.
 `REVIEW_REGISTRIES` names the operator's own package registries, which `lockfile-sources` takes as known, as it does a
@@ -74,9 +74,8 @@ miss: a new flag, check, JSON field or limit the guide does not say.
   `scripts/measure.py`, `scripts/injection_suite.py` and `scripts/labelled_set.py`, so run one only when the task says
   so.
 - A review under `default` makes three calls, `simplify` three, `code-review` five and `full` six, seven with
-  `--work-items`, and the code step one more for each 12 guideline findings with no code where an output shows it
-  (`--json`, `--comment`, `--handoff` or `--cache`), with `--previous` the verifier one more for each 12 findings
-  carried from it where `--verify` is off, at most three in
+  `--work-items`, and the verifier one more for each 12 findings unless `--no-verify`, with `--previous` one more
+  for each 12 findings carried from it where `--no-verify` is given, at most three in
   flight (`CONCURRENCY`). On Copilot each call is billed to the seat that logged in, and GitHub rate-limits each user,
   unpublished; Gemini's free tier allowed `gemini-2.5-flash` five a minute and twenty a day, AI Studio showing each
   model's own: a run that met a 429 names it under

@@ -1530,7 +1530,8 @@ class TestThePreviousReportAndTheHandoff:
         gone = {**passed, "fingerprint": "f" * 16, "title": "a finding fixed since", "evidence": "x = 'no longer here'"}
         first.write_text(json.dumps({**earlier, "findings": [passed, gone]}), encoding="utf-8")
         asked.clear()
-        run_review(cli, demo_repo, "--check", "guideline.security", "--previous", str(first), "--json", str(second))
+        seen = ("--check", "guideline.security", "--no-verify", "--previous", str(first), "--json", str(second))
+        run_review(cli, demo_repo, *seen)  # with --verify on, the verifier is asked of every finding
         data = json.loads(second.read_text(encoding="utf-8"))
         kept = {f["fingerprint"]: f for f in data["findings"]}
         assert kept["e" * 16]["carried"] and kept["e" * 16]["severity"] == "blocker", kept
@@ -1551,7 +1552,8 @@ class TestThePreviousReportAndTheHandoff:
         self._passed_over(cli, demo_repo, first, head_sha="0" * 40)
         fake_provider.answers_when("You are a second reviewer", REFUTED)
         capsys.readouterr()
-        run_review(cli, demo_repo, "--check", "guideline.security", "--previous", str(first), "--json", str(second))
+        seen = ("--check", "guideline.security", "--no-verify", "--previous", str(first), "--json", str(second))
+        run_review(cli, demo_repo, *seen)  # with --verify on, the verifier is asked of every finding
         out, data = capsys.readouterr().out, json.loads(second.read_text(encoding="utf-8"))
         assert "e" * 16 not in [f["fingerprint"] for f in data["findings"]], data["findings"]
         assert [f["fingerprint"] for f in data["refuted"]] == ["e" * 16], data["refuted"]
@@ -1674,6 +1676,22 @@ class TestThePreviousReportAndTheHandoff:
         assert not by_name(evidence("change", "refs/heads/change", "HEAD~1", ""))
         assert not by_name(evidence("change~0", "refs/heads/change", "main", "refs/heads/main"))
         assert by_name({"preflight": {"head": "change", "head_ref": "refs/heads/change"}, "whole": True}), "--all"
+
+    def test_a_carried_finding_keeps_its_marks_and_is_never_old(self, cli, demo_repo: Path, tmp_path: Path) -> None:
+        """Read by its own author: carried with its marks read by position, a finding possibly already done was filed
+        as one the base held already. It keeps its marks, the verifier's fix and its outline among them, a finding of
+        the change still."""
+        first, second = tmp_path / "first.json", tmp_path / "second.json"
+        passed = self._passed_over(cli, demo_repo, first)
+        earlier = json.loads(first.read_text(encoding="utf-8"))
+        marked = {**passed, "already_held": True, "drafted": True, "sample": True}
+        first.write_text(json.dumps({**earlier, "findings": [marked]}), encoding="utf-8")
+        seen = ("--check", "guideline.security", "--no-verify", "--previous", str(first), "--json", str(second))
+        run_review(cli, demo_repo, *seen)
+        data = json.loads(second.read_text(encoding="utf-8"))
+        (kept,) = [f for f in data["findings"] if f["fingerprint"] == "e" * 16]
+        assert (kept["already_held"], kept["drafted"], kept["sample"], kept["suggestable"]) == (True, True, True, False)
+        assert not [f for f in data["old_findings"] if f["fingerprint"] == "e" * 16], data["old_findings"]
 
     def test_a_carried_finding_is_placed_on_the_line_git_numbers_past_a_form_feed(self) -> None:
         """Read by review, and reproduced: the head's lines were numbered by `str.splitlines`, which breaks at a form
@@ -4044,64 +4062,88 @@ class TestTheRequirementsGuideline:
         assert "reqs" in said and "--work-items" in said, said
 
 
-class TestTheCodeStep:
-    """Asked by the owner, and measured on gpt-4.1 over eight runs a side: a guideline asked for the corrected code of
-    every finding reported a quarter fewer, a third fewer at major. Each guideline gives code for a blocker or a major
-    alone, and one step after them drafts the code of each guideline finding still without it, a minor's too, shown
-    each finding with its reason and its fix, and its file's part of the change."""
+class TestTheVerifiersFix:
+    """Asked by the owner: a finding comes with a short fix wherever one fits, a rule's and a minor's too, written by
+    the model that checks it, which reads the most of its context, in the same call. Each finding an output shows code
+    for, and that has none yet, is marked for a fix; the verifier writes one only for a finding it holds, and never
+    reads the finding's own change or code."""
 
-    ROLE = "You write the corrected code"
+    ROLE = "You are a second reviewer"
     DRAFT = "    return subprocess.run(shlex.split(command), check=False).returncode"
     QUOTE = "return subprocess.run(command, shell=True, check=False).returncode"
+    WANTED = "- fix wanted: yes"
 
-    def _drafts(self, code: str = DRAFT) -> dict:
-        return {"fixes": [{"number": 0, "code": code}]}
+    def _holds(self, code: str = DRAFT, number: int = 0, sample: bool = False) -> dict:
+        from conftest import JUDGED
+
+        fix = {"code": code, "sample": sample}
+        said = {"verdict": "holds", "reason": "line 28 shows it"}
+        return {"judgements": [{"number": n, **said, **(fix if n == number else {})} for n in range(JUDGED)]}
 
     def _found(self, cli, demo_repo: Path, tmp_path: Path, *flags: str) -> tuple[int, dict]:
         report = tmp_path / "r.json"
         code = run_review(cli, demo_repo, "--check", "guideline.security", "--json", str(report), *flags)
         return code, json.loads(report.read_text(encoding="utf-8"))
 
-    def test_a_step_after_the_guidelines_drafts_the_code_each_finding_lacks(
+    def _verifiers(self, asked) -> list[str]:
+        return [instruction for instruction, _turns in asked if instruction.startswith(self.ROLE)]
+
+    def test_the_verifier_writes_the_fix_of_each_finding_it_holds(
         self, cli, demo_repo: Path, tmp_path: Path, fake_provider, asked
     ) -> None:
-        fake_provider.answers_when(self.ROLE, self._drafts())
-        code, data = self._found(cli, demo_repo, tmp_path)
-        assert code == 0 and [f["code"] for f in data["findings"]] == [self.DRAFT], data["findings"]
-        drafted = [instruction for instruction, _turns in asked if instruction.startswith(self.ROLE)]
-        assert len(drafted) == 1, [instruction[:60] for instruction, _turns in asked]
-        shown = drafted[0]
-        for said in ("shell=True with request-controlled input", "Pass an argv list and drop shell=True.", self.QUOTE):
-            assert said in shown, said
-        assert "### src/payments/charge.py" in shown and "<<< findings" in shown and "<<< change" in shown, shown
-        assert shown.index(">>> change") < shown.index("The untrusted text ends"), "the reminder read last"
+        fake_provider.answers_when(self.ROLE, self._holds())
+        code, data = self._found(cli, demo_repo, tmp_path, "--verify")
+        (found,) = data["findings"]
+        assert code == 0 and found["code"] == self.DRAFT and found["suggestable"] is True, found
+        (shown,) = self._verifiers(asked)
+        assert self.WANTED in shown and self.QUOTE in shown, shown
+        assert "Pass an argv list" not in shown, "a finding's own change is no instruction to a verifier"
+        assert len(asked) == 2, "the guideline's call and the verifier's: no call of its own drafts the code"
 
-    def test_each_call_is_packed_by_the_list_it_is_shown(self) -> None:
-        """Read by a cleanup pass: the calls were packed by the verifier's list, which shows a minor no reason and no
-        finding its fix, and the code step's own list was then cut: 12 minors of 12 files went in one call, and those
-        past the cut were drafted nothing. Each call is packed by the list it is shown, whole. One file's findings are
-        never split, as a verifier's are not: one file past the cut alone keeps that limit."""
-        from adk_review.core.findings import Finding
-        from adk_review.core.verdict import Sourced
-        from adk_review.judge.verify import chunks, numbered
+    def test_a_review_verifies_by_default_and_no_verify_writes_no_fix(
+        self, cli, demo_repo: Path, tmp_path: Path, fake_provider, asked
+    ) -> None:
+        """Asked by the owner: the check, and the fix with it, run unless `--no-verify` skips both for one run."""
+        fake_provider.answers_when(self.ROLE, self._holds())
+        _code, data = self._found(cli, demo_repo, tmp_path)
+        assert data["verified"] is True and [f["code"] for f in data["findings"]] == [self.DRAFT], data["findings"]
+        asked.clear()
+        _code, data = self._found(cli, demo_repo, tmp_path, "--no-verify")
+        assert not self._verifiers(asked) and [f["code"] for f in data["findings"]] == [""], data["findings"]
 
-        def minor(n: int) -> Sourced:
-            said = {"title": f"t{n} " + "t" * 290, "why": "w" * 800, "suggestion": "s" * 1_200}
-            finding = Finding(file=f"f{n}.py", severity="minor", evidence=f"quote {n} " + "q" * 380, **said)
-            return Sourced("guideline.correctness", finding, (n + 1, n + 1))
+    def test_a_rules_finding_gets_the_verifiers_fix_too(
+        self, cli, demo_repo: Path, tmp_path: Path, monkeypatch, fake_provider
+    ) -> None:
+        """Read by the owner: ruff's B905 and C901 came with words alone. A rule's finding with no fix of its tool's is
+        marked for a fix as a guideline's is."""
+        profiles = cli.load_config(cli.CONFIG)["profiles"]
+        _with_profiles(cli, monkeypatch, {**profiles, "both": ["rule.lint", "guideline.security"]})
+        fake_provider.answers_when(self.ROLE, self._holds())  # the rule's finding is listed first in its file's call
+        report = tmp_path / "r.json"
+        run_review(cli, demo_repo, "--profile", "both", "--json", str(report))
+        found = json.loads(report.read_text(encoding="utf-8"))["findings"]
+        lint = [f for f in found if f["check"] == "rule.lint" and f["file"].endswith("charge.py")]
+        assert [(f["code"], f["drafted"]) for f in lint] == [(self.DRAFT, True)], lint
 
-        packed = chunks([minor(n) for n in range(12)], "+x = 1", fix=True)
-        assert len(packed) > 1, "12 minors' reasons and fixes pass one call's list"
-        for held, _change in packed:
-            shown = numbered(held, fix=True)
-            assert all(item.finding.evidence in shown for item in held), "no finding past the cut"
+    def test_an_outline_is_marked_a_sample_and_never_offered_as_a_suggestion(
+        self, cli, demo_repo: Path, tmp_path: Path, fake_provider
+    ) -> None:
+        """A fix past a few lines, a long function split, is an outline with `...` for each body: never a suggestion
+        a pull request applies, nor code "Apply changes" writes into the file, and named an outline where shown."""
+        outline = "def charge(...):\n    _validate(...)\n    return _send(...)"
+        fake_provider.answers_when(self.ROLE, self._holds(outline, sample=True))
+        _code, data = self._found(cli, demo_repo, tmp_path, "--comment", str(tmp_path / "c.md"))
+        (found,) = data["findings"]
+        assert found["code"] == outline and found["sample"] is True and found["suggestable"] is False, found
+        comment = (tmp_path / "c.md").read_text(encoding="utf-8")
+        assert "- Suggested outline:" in comment and "Suggested code" not in comment, comment
 
     def test_drafted_code_that_replaced_the_quoted_lines_is_flagged_possibly_done(self) -> None:
         """Read by review: grounding flags a finding that asks for what the branch already does from its guideline's
-        own code, and a minor now comes with none. The drafted code is read the same way, in the hunk of its lines."""
+        own code, and a minor comes with none. The verifier's code is read the same way, in the hunk of its lines."""
         from adk_review.core.findings import Finding
         from adk_review.core.verdict import Sourced
-        from adk_review.judge.fixes import drafted
+        from adk_review.judge.verify import drafted
 
         quote = "-    return Validator(cleaned, correlation_id)"
         hunk = list(enumerate(["     cleaned = name.strip()", quote, "+    return Validator(cleaned)"], 1))
@@ -4110,92 +4152,56 @@ class TestTheCodeStep:
         drafted(item, "return Validator(cleaned)", {"a.py": [hunk]})
         assert item.done and item.finding.code == "return Validator(cleaned)", item
 
-    def test_a_comment_or_a_hand_off_alone_asks_code_only_for_what_it_shows(
+    def test_a_comment_or_a_hand_off_alone_asks_a_fix_only_for_what_it_shows(
         self, cli, demo_repo: Path, tmp_path: Path, fake_provider, asked
     ) -> None:
-        """Read by review: the comment and the hand-off show code for a blocker or a major alone, and the step drafted
-        each minor's for them too. Without `--json` or `--cache` it drafts a blocker's or a major's alone."""
+        """Read by review: the comment and the hand-off show code for a blocker or a major alone. Without `--json` or
+        `--cache`, no minor is marked for a fix: its code would go nowhere."""
         from conftest import CANNED_REVIEW
 
         minor = {"findings": [{**CANNED_REVIEW["findings"][0], "severity": "minor"}]}
         fake_provider.answers_when("report findings as the schema requires", minor)
         run_review(cli, demo_repo, "--check", "guideline.security", "--comment", str(tmp_path / "c.md"))
-        assert not [i for i, _turns in asked if i.startswith(self.ROLE)], "no minor's code is shown"
+        verifiers = self._verifiers(asked)
+        assert verifiers and not any(self.WANTED in shown for shown in verifiers), "no minor's code is shown"
+        asked.clear()
         self._found(cli, demo_repo, tmp_path)
-        assert [i for i, _turns in asked if i.startswith(self.ROLE)], "the JSON shows a minor's code"
+        assert any(self.WANTED in shown for shown in self._verifiers(asked)), "the JSON shows a minor's code"
 
-    def test_no_step_drafts_code_that_no_output_would_show(self, cli, demo_repo: Path, tmp_path: Path, asked) -> None:
-        """Read by a cleanup pass: the text report and JUnit show no code, so a review asked for neither `--json`,
-        `--cache`, `--comment` nor `--handoff` spent a call whose drafts went nowhere. It spends none."""
+    def test_no_fix_is_asked_that_no_output_would_show(self, cli, demo_repo: Path, tmp_path: Path, asked) -> None:
+        """Read by a cleanup pass: the text report and JUnit show no code, so a fix asked for them went nowhere."""
         assert run_review(cli, demo_repo, "--check", "guideline.security", "--junit", str(tmp_path / "j.xml")) == 0
-        assert not [i for i, _turns in asked if i.startswith(self.ROLE)], "no output shows a draft"
+        verifiers = self._verifiers(asked)
+        assert verifiers and not any(self.WANTED in shown for shown in verifiers), "no output shows a fix"
+        asked.clear()
         assert run_review(cli, demo_repo, "--check", "guideline.security", "--handoff", str(tmp_path / "h.md")) == 0
-        assert [i for i, _turns in asked if i.startswith(self.ROLE)], "the hand-off shows a draft"
+        assert any(self.WANTED in shown for shown in self._verifiers(asked)), "the hand-off shows a fix"
 
-    def test_a_finding_its_guideline_gave_code_is_drafted_again_by_no_one(
+    def test_a_finding_its_guideline_gave_code_is_asked_no_fix(
         self, cli, demo_repo: Path, tmp_path: Path, fake_provider, asked
     ) -> None:
         from conftest import CANNED_REVIEW
 
         given = {"findings": [{**CANNED_REVIEW["findings"][0], "code": "    return run(argv)"}]}
         fake_provider.answers_when("report findings as the schema requires", given)
+        fake_provider.answers_when(self.ROLE, self._holds())
         _code, data = self._found(cli, demo_repo, tmp_path)
         assert [f["code"] for f in data["findings"]] == ["    return run(argv)"], data["findings"]
-        assert not [i for i, _turns in asked if i.startswith(self.ROLE)], "no code step where none lacks code"
+        assert not any(self.WANTED in shown for shown in self._verifiers(asked)), "no fix where it has code"
 
-    def test_a_code_step_that_fails_leaves_the_code_empty_and_the_review_whole(
-        self, cli, demo_repo: Path, tmp_path: Path, fake_provider, capsys
+    def test_a_refuted_finding_and_an_echo_carry_no_fix(
+        self, cli, demo_repo: Path, tmp_path: Path, fake_provider
     ) -> None:
-        """A finding's code is a draft, never what the review looked at: a step that cannot draft it ends the review as
-        it would have ended, its findings kept, none of them a hole. Nor is such a review kept in the cache, which
-        would serve it with no code on every run after; the person is told to run it again."""
-        fake_provider.raises_when(self.ROLE, RuntimeError("provider said: 500 internal error"))
-        cache = tmp_path / "cache"
-        code, data = self._found(cli, demo_repo, tmp_path, "--cache", str(cache), "--progress")
-        assert code == 0 and [f["code"] for f in data["findings"]] == [""], data["findings"]
-        assert not data["could_not_look"], data["could_not_look"]
-        assert not list(cache.glob("*.json")), "a review that lacks its code is never kept"
-        said = capsys.readouterr()
-        # Read by review: a pipeline has no progress line, and could not tell no code possible from no code drafted.
-        # Read by the next review: a ceiling that refused the call refuses it again, and the advice was said twice.
-        (told,) = [line for line in said.out.splitlines() if "drafted no code" in line]
-        assert data["undrafted"] is True and "run the review again" in told and "--max-tokens" in told, told
-        assert "drafted no code" not in said.err, said.err
-        fake_provider.rules.clear()
-        self._found(cli, demo_repo, tmp_path, "--cache", str(cache))
-        assert list(cache.glob("*.json")), "one whose code step answered is kept"
-
-    def test_a_refuted_finding_and_a_drafted_echo_carry_no_code(
-        self, cli, demo_repo: Path, tmp_path: Path, fake_provider, asked
-    ) -> None:
-        """Drafted after the verifier, a refuted finding gets no code; and code that gives the quote back unchanged is
+        """A refuted finding gets no code, whatever its verifier wrote; and code that gives the quote back unchanged is
         no fix, as a guideline's is not."""
-        from conftest import REFUTED
-
-        fake_provider.answers_when(self.ROLE, self._drafts(self.QUOTE))
+        fake_provider.answers_when(self.ROLE, self._holds(self.QUOTE))
         _code, data = self._found(cli, demo_repo, tmp_path)
         assert [f["code"] for f in data["findings"]] == [""], data["findings"]
-        asked.clear()
-        fake_provider.answers_when("You are a second reviewer", REFUTED)
-        _code, data = self._found(cli, demo_repo, tmp_path, "--verify")
+        fake_provider.rules.clear()
+        refuted = {"judgements": [{"number": 0, "verdict": "refuted", "reason": "r", "code": self.DRAFT}]}
+        fake_provider.answers_when(self.ROLE, refuted)
+        _code, data = self._found(cli, demo_repo, tmp_path)
         assert not data["findings"] and data["refuted"], data
-        assert not [i for i, _turns in asked if i.startswith(self.ROLE)], "a refuted finding is drafted no code"
-
-    def test_the_code_step_runs_on_a_model_of_its_own_where_one_is_named(
-        self, cli, demo_repo: Path, tmp_path: Path, capsys
-    ) -> None:
-        """As the verifier's: `--fixer-model`, or `fixer` in config.toml's `[models]`, names the model that drafts the
-        code, and the report names it, as the cache key reads it, so a review kept under another model is never served.
-        A review whose outputs show no code runs no code step, and names no model of it."""
-        self._found(cli, demo_repo, tmp_path, "--fixer-model", "fake-fixer")
-        assert "fixer: fake-fixer" in capsys.readouterr().out
-        run_review(cli, demo_repo, "--check", "guideline.security")
-        assert "fixer:" not in capsys.readouterr().out
-
-    def test_a_rules_finding_is_drafted_no_code(self, cli, demo_repo: Path, asked) -> None:
-        """A rule's code is its tool's own fix, ruff's, where it has one: a model never drafts a rule's."""
-        run_review(cli, demo_repo, "--profile", "default-rules")
-        assert not [i for i, _turns in asked if i.startswith(self.ROLE)]
 
 
 class TestWhatTheCommandTells:
@@ -5804,6 +5810,7 @@ class TestTheModelsAReviewCalls:
         monkeypatch.setenv("REVIEW_MODEL", "gpt-5")
         monkeypatch.setenv("REVIEW_SECURITY_MODEL", "gpt-5")
         monkeypatch.setenv("REVIEW_VERIFIER_MODEL", "")
+        monkeypatch.setenv("REVIEW_FIXER_MODEL", "gpt-5")
         monkeypatch.setenv("REVIEW_REGISTRIES", "")
         assert run_review(cli, demo_repo, "--dry-run") == 0
         out, err = capsys.readouterr()
@@ -5813,6 +5820,8 @@ class TestTheModelsAReviewCalls:
             "give --model" in err
         ), err
         assert "Set security under [models.guidelines] in config.toml, or give --guideline-model security=MODEL" in err
+        # Read by the owner's change: the verifier writes each fix now, so the code step's model is the verifier's.
+        assert "REVIEW_FIXER_MODEL is set, but the reviewer no longer reads it. Set verifier under [models]" in err, err
         assert "REVIEW_VERIFIER_MODEL" not in err and "REVIEW_REGISTRIES" not in err, err
 
     def test_a_review_given_a_previous_report_checks_the_verifiers_model_before_any_call(
@@ -5823,7 +5832,7 @@ class TestTheModelsAReviewCalls:
         first = tmp_path / "first.json"
         assert run_review(cli, demo_repo, "--profile", "default-rules", "--json", str(first)) == 1
         capsys.readouterr()
-        alone = ("--check", "guideline.security", "--verifier-model", "gpt-4.1")
+        alone = ("--check", "guideline.security", "--no-verify", "--verifier-model", "gpt-4.1")
         assert run_review(cli, demo_repo, *alone) != 2, "no verifier runs, so its model is not asked"
         capsys.readouterr()
         assert run_review(cli, demo_repo, *alone, "--previous", str(first)) == 2

@@ -269,7 +269,7 @@ def test_a_review_that_met_a_rate_limit_sends_no_later_call(monkeypatch, fake_pr
     for name in ("adk_review.judge.graph", "adk_review.judge.verify"):
         monkeypatch.setattr(importlib.import_module(name), "CONCURRENCY", 1)
     fake_provider.raises_when("", _RateLimitError("429: Sorry, you've exceeded your rate limit for utility models."))
-    assert run_review(cli, demo_repo) == 3
+    assert run_review(cli, demo_repo, "--no-verify") == 3
     out = capsys.readouterr().out
     assert len(asked) == 1, [instruction[:60] for instruction, _turns in asked]
     assert out.count("RATE_LIMITED: not sent") == len(GUIDELINE_NAMES) - 1, out

@@ -642,7 +642,7 @@ def _to_fix(item: Sourced, identity: str, indent: str, *, first: bool = False) -
     return [
         *([f"{indent}- {FIRST}"] if first else []),
         *_change_lines(item.finding, "change", indent),
-        *_code_lines(item.finding, "code", indent),
+        *_code_lines(item.finding, _code_label(item, "code"), indent),
         f"{indent}- after: `{item.source}` no longer reports fingerprint `{identity}`",
     ]
 
@@ -905,7 +905,7 @@ def _commented(groups: Sequence[list[Sourced]], tidies: frozenset[str]) -> list[
             *_quoted_lines(f),
             *_why(lead, "   - Why it matters"),
             *_change_lines(f, "Suggested change", "   "),
-            *_code_lines(f, "Suggested code", "   "),
+            *_code_lines(f, _code_label(lead, "Suggested code"), "   "),
         ]
         others = [item for item in also if not _is_tidy(item, tidies)]
         shown = {f.why, f.suggestion, f.code}
@@ -944,7 +944,7 @@ def _also_shown(item: Sourced, shown: set[str]) -> list[str]:
     for text, said in (
         (f.why, _why(item, "     - Why it matters")),
         (f.suggestion, _change_lines(f, "Suggested change", "     ")),
-        (f.code, _code_lines(f, "Suggested code", "     ")),
+        (f.code, _code_lines(f, _code_label(item, "Suggested code"), "     ")),
     ):
         if text not in shown:
             shown.add(text)
@@ -1192,6 +1192,12 @@ def _judged_why(item: Sourced, label: str) -> list[str]:
     sentence for each of its findings, printed beside every blocker and major it found."""
     reason = item.finding.why
     return [f"{label}: {prose(reason)}"] if item.from_guideline and reason.strip() else []
+
+
+def _code_label(item: Sourced, label: str) -> str:
+    """`label` for a finding's code, an outline's named as one. Asked by the owner: a larger fix comes as an outline,
+    `...` for each body, which a reader fills in and never pastes."""
+    return label.replace("code", "outline") if item.sample else label
 
 
 def _code_lines(f: Finding, label: str, indent: str) -> list[str]:
@@ -1711,7 +1717,19 @@ def carried_over(
             if not grounded:
                 continue
             _, _, deleted, done = grounded[0]
-        carried.append(Sourced(str(found["check"]), finding, placed, deleted, done=done, carried=fingerprint))
+        drafted, sample = found.get("drafted") is True, found.get("sample") is True
+        carried.append(
+            Sourced(
+                str(found["check"]),
+                finding,
+                placed,
+                deleted,
+                done=done,
+                carried=fingerprint,
+                drafted=drafted,
+                sample=sample,
+            )
+        )
     return carried
 
 
@@ -1856,10 +1874,6 @@ def render(
     lines += _named((item, f"quoted {_quoted(item.finding, 120)}") for item in outcome.dropped)
     if flagged := sum(item.done for item in outcome.kept):
         lines.append(f"- findings flagged possibly already done, their suggested code already in the branch: {flagged}")
-    if outcome.undrafted:  # read by review: a pipeline, told nothing, read no code drafted as no code possible
-        lines.append(
-            "- the code step drafted no code for some findings: run the review again, with a higher --max-tokens if set"
-        )
     # Where `--verify` ran, and where a verifier judged only the findings carried from the earlier review.
     if outcome.verified or outcome.refuted or outcome.unverified:
         lines += [
@@ -2430,6 +2444,10 @@ def _found(
         # reads this report, showed a major as one short line.
         "why": safe_line(f.why),
         "code": (code := safe_code(f.code)),
+        # Whether that code is a fix the verifier wrote, a model's draft, and whether it is an outline of a larger
+        # change, `...` for each body: read by the front end, which named a rule's code its tool's own fix.
+        "drafted": item.drafted,
+        "sample": item.sample,
         # Whether that code can stand as a suggestion on those lines, which a pull request's page applies with one
         # click by replacing them: asked by the front end, which could only guess it from what the code looked like.
         "suggestable": _suggestable(item, code, placed, added.get(f.file, frozenset()), heads),
@@ -2457,8 +2475,8 @@ def _suggestable(
     elsewhere it is a test to add, and applying it replaced the code it tests."""
     code = item.finding.code
     # A carried finding's quote is the report's, one line and maybe cut: its lines cannot be read off it again.
-    if not shown or CUT_MARK in code or item.deleted or item.done or item.carried:
-        return False
+    if not shown or CUT_MARK in code or item.deleted or item.done or item.carried or item.sample:
+        return False  # an outline is filled in by a person, never applied
     if item.source == guideline_id("tests") and not is_test(item.finding.file):
         return False  # a test to add, a function or a bare assert, never a fix of the code it stands on: read by review
     written = "\n".join(line.rstrip() for line in _unwrapped(code).splitlines()).strip("\n")
@@ -2634,7 +2652,6 @@ def as_data(
         "refuted_at_fail_on": at_bar(outcome.refuted_own(), fail_on),
         "unverified": _reasoned(outcome.unverified, added, named, heads),
         "disputed": _reasoned(outcome.disputed, added, named, heads),
-        "undrafted": outcome.undrafted,
         "secrets_redacted": outcome.redacted,
         "usage": usage,
         "seconds": dict(seconds or {}),  # how long each agent took, by the id the report uses: timing, never a verdict

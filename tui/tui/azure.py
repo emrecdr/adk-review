@@ -254,7 +254,7 @@ def suggests(row: FindingRow) -> bool:
     Read by three reviews: guessed here from what the code looked like, each guess had a case it missed. A fence in
     the code would close the block early, which is this file's own to know. A finding on no line offers none: a
     comment on a whole file replaces no line, whatever a report edited by hand says."""
-    return row.suggestable and row.span() is not None and _FENCE not in row.code
+    return row.suggestable and not row.sample and row.span() is not None and _FENCE not in row.code
 
 
 def suggestion_note(row: FindingRow) -> str:
@@ -268,6 +268,8 @@ def suggestion_note(row: FindingRow) -> str:
         return "As drafted, the comment holds a suggestion block."
     if _FENCE in row.code:
         return "As drafted, its code is to read: a ``` fence in it would end a suggestion block early."
+    if row.sample:
+        return "As drafted, its code is an outline to read: fill in each `...` before you use it."
     if row.already_held:
         return "As drafted, its code is to read: the branch may already hold it."
     return "As drafted, its code is to read: the report does not offer it as a one-click suggestion."
@@ -284,7 +286,7 @@ def draft(row: FindingRow) -> str:
     if fix := _suggested_fix(row.suggestion):
         parts.append(fix)
     if row.code.strip():  # a blank line that opens the code is the code's own: only what trails it goes
-        parts.append(_block(row.code.rstrip("\n"), applies=suggests(row)))
+        parts.append(_block(row.code.rstrip("\n"), applies=suggests(row), sample=row.sample))
     if sign := mark(row):
         parts.append(sign)
     return "\n\n".join(parts)
@@ -309,14 +311,15 @@ def _suggested_fix(change: str) -> str:
     return "\n\n".join(blocks) if blocks != ["Suggested fix:"] else ""
 
 
-def _block(code: str, *, applies: bool) -> str:
+def _block(code: str, *, applies: bool, sample: bool = False) -> str:
     """`code` as a block of a comment: one the author can apply, one to read, or, where it holds a fence itself,
-    indented, which needs none."""
+    indented, which needs none. An outline is named as one."""
     if applies:
         return f"{SUGGESTION}\n{code}\n{_FENCE}"
+    label = "Outline, not code to apply:" if sample else "Corrected code:"
     if _FENCE in code:
-        return "Corrected code:\n\n" + "\n".join(f"    {line}" for line in code.split("\n"))
-    return f"Corrected code:\n\n{_FENCE}\n{code}\n{_FENCE}"
+        return f"{label}\n\n" + "\n".join(f"    {line}" for line in code.split("\n"))
+    return f"{label}\n\n{_FENCE}\n{code}\n{_FENCE}"
 
 
 @dataclass(frozen=True)

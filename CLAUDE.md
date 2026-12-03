@@ -122,9 +122,8 @@ reached by no signal.
 A model call needs a configured arm and spends its quota: `adk web`, `adk run`, a review whose profile names a
 guideline, `--check guideline.<name>` and the three `live:` scripts make one, so run them only when the task says so. A
 review under `default` makes three calls, `simplify` three, `code-review` five and `full` six, seven with
-`--work-items`, and the code step one more for each 12 guideline findings with no code where an output shows it
-(`--json`, `--comment`, `--handoff` or `--cache`), with `--previous` the verifier one more for each 12 findings
-carried from it where `--verify` is off, at most three in flight
+`--work-items`, and the verifier one more for each 12 findings unless `--no-verify`, with `--previous` one more for
+each 12 findings carried from it where `--no-verify` is given, at most three in flight
 (`CONCURRENCY`): Gemini's free tier allowed `gemini-2.5-flash` five a minute and twenty a day, AI Studio showing each
 model's own, so a live script, three reviews of each
 branch by default, needs `--pause` on it and more than a day, and on Copilot each call is billed to the seat that logged
@@ -148,8 +147,8 @@ pin and the lock move together.
 The owner's rule: one home per setting. `.env` at the root (copy `.env.example`) holds the keys and the company's own
 hosts alone; every other setting is `adk_review/config.toml`'s. Its `[models]` names the arm and the models, each a
 flag's default for one run: `provider` (`copilot|gemini`, `--provider`), `model` (blank means `gpt-4.1` /
-`gemini-3.5-flash-lite`, `--model`), `verifier`, `fixer` (the code step's) and `fallback` (`--verifier-model`,
-`--fixer-model`, `--fallback-model`), and `[models.guidelines]` one guideline's own by its id (`--guideline-model
+`gemini-3.5-flash-lite`, `--model`), `verifier` (which checks each finding and writes its fix) and `fallback`
+(`--verifier-model`, `--fallback-model`), and `[models.guidelines]` one guideline's own by its id (`--guideline-model
 ID=MODEL`), over the `models` its file may name per arm, an id no guideline has being exit 2. The command and chat each
 choose once (`settings.choose`); `REVIEW_PROVIDER`, `REVIEW_MODEL` and each `REVIEW_*_MODEL` are no longer read, each
 one set named on stderr with its setting and its flag (`settings.retired`).
@@ -240,18 +239,18 @@ or else the branch `origin/HEAD` names.
 
 Evidence is gathered in Python first, the rules run as one `FunctionNode` before the guidelines in both shapes
 (`judge/checks.py`, every rule through `run_rule`), or straight from the driver through the same `run_rules` where no
-guideline follows, and code decides the verdict. Around them: retries, a token ceiling, a `--verify` second opinion
-(`judge/verify.py`: before the fold, one verifier a call of whole files that hold findings, up to `CHUNK_FINDINGS_MAX`
+guideline follows, and code decides the verdict. Around them: retries, a token ceiling, a second opinion, on unless
+`--no-verify` (`judge/verify.py`: before the fold, one verifier a call of whole files that hold findings, up to `CHUNK_FINDINGS_MAX`
 findings and `CHUNK_CAP_CHARS` of the block a call, asked of every finding of the change, a rule's and a guideline's,
 shown each of its files' parts of the block once or the whole block, the calls into what the change touched and the
 definitions it calls or overrides; a
 refuted finding dropped and named, a security rule's kept as `Outcome.disputed`, an unsure or unjudged one kept as
-`Outcome.unverified`, and one judged against the work items, which no verifier is shown, asked of none), the code
-step (`judge/fixes.py`: after the verifier, where `--json`, `--comment`, `--handoff` or `--cache` shows code, in calls
-packed as the verifier's by its own list, the corrected code of each guideline finding with none, a minor's only for
-`--json` or `--cache`, shown its reason and fix: measured on gpt-4.1, a guideline asked for code on every finding
-reported a quarter fewer, so each gives code for a blocker or a major alone; a call that fails drafts nothing, never
-a hole, and keeps the review out of the cache, `Outcome.undrafted`), a JSON
+`Outcome.unverified`, and one judged against the work items, which no verifier is shown, asked of none; in the same
+call, the fix of each finding it holds with no code yet, a rule's too, where `--json`, `--comment`, `--handoff` or
+`--cache` shows code, a minor's only for `--json` or `--cache` (`wants_fix`): a few lines, or an outline of a larger
+change, `Sourced.sample`, never suggestable, the verifier never shown the finding's own change or code: measured on
+gpt-4.1, a guideline asked for code on every finding reported a quarter fewer, so each gives code for a blocker or a
+major alone), a JSON
 report a pipeline reads (`--json FILE`, schema 2, written for every decided review, under
 the text report's safety rules), the same review as JUnit XML for a pipeline's test tab (`--junit FILE`,
 `deliver/junit.py`, each kept finding a failed test, the exit code still the gate), a comment for the branch's author

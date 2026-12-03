@@ -1527,7 +1527,7 @@ class TestWhatRanUntested:
 
     def test_the_planted_branch_redacts_six_secrets(self, cli, demo_repo: Path, capsys) -> None:
         """The count itself, where a test read only its label before."""
-        assert run_review(cli, demo_repo) == 1
+        assert run_review(cli, demo_repo, "--no-verify") == 1
         assert "- secrets redacted before any model call: 6" in capsys.readouterr().out
 
     def test_no_line_git_repeats_in_a_hunk_header_reaches_a_model(self, cli, asked, tmp_path: Path) -> None:

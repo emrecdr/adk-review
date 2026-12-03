@@ -32,7 +32,8 @@ OPTION_DESCRIPTIONS: dict[str, str] = {
     "fail_on": "Exit 1 at or above this severity: blocker, major or minor. Lower findings stay in the report.",
     "comment": "Write an author-ready PR review markdown file (comment-<repo>__<base>__<head>__...md).",
     "handoff": "Write coding-agent fix instructions (handoff-<repo>__<base>__<head>__...md).",
-    "verify": "Ask a second model to verify each finding and drop refuted non-security findings.",
+    "verify": "Ask a second model to check each finding and write its fix. It drops a refuted finding, but never a "
+    "security rule's.",
     "use_cache": "Keep each decided review, so the same review run again makes no model call.",
     "use_previous": "Compare against the last review of this branch (--previous): badge NEW and RESOLVED findings, and "
     "keep its findings that still stand.",
@@ -80,7 +81,7 @@ class ReviewSelection:
     fail_on: str = "blocker"
     comment: bool = True
     handoff: bool = False
-    verify: bool = False
+    verify: bool = True
     use_cache: bool = True
     use_previous: bool = True
     dry_run: bool = False

@@ -23,12 +23,13 @@ FLAGS = {
     "provider": "--provider",
     "model": "--model",
     "verifier": "--verifier-model",
-    "fixer": "--fixer-model",
     "fallback": "--fallback-model",
 }
 #: The variables that named the arm and the models before config.toml did. Asked by the owner: `.env` holds the keys
 #: and the company's hosts alone, so the reviewer reads none of these, and names each one set, with where it goes now.
 _RETIRED = re.compile(r"REVIEW_(?:PROVIDER|MODEL|(?P<role>[A-Z0-9_]+)_MODEL)")
+#: A role a variable named that is gone, by the role that does its work now: the verifier writes each fix.
+_MOVED = {"fixer": "verifier"}
 #: An address a registry is given as: over TLS, a host, its port where it has one, and a path under it. No user's
 #: name, which a lookalike host hides behind, no query and no space.
 _REGISTRY = re.compile(r"https://[A-Za-z0-9._-]+(?::\d+)?(?:/[^\s?#@]*)?")
@@ -40,8 +41,8 @@ _DOMAIN = re.compile(r"\*\.((?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z][a-z0-9-]
 @dataclass(frozen=True)
 class Choice:
     """The arm a review calls and each role's model, each model with what named it, as a refusal says it: config.toml's
-    `[models] model`, or the flag that overrides it for one run, `--model`. `roles` holds the verifier's, the code
-    step's and each guideline's own, by its role; a blank one runs on `model`, and a blank `model` on the arm's
+    `[models] model`, or the flag that overrides it for one run, `--model`. `roles` holds the verifier's and each
+    guideline's own, by its role; a blank one runs on `model`, and a blank `model` on the arm's
     default."""
 
     provider: str
@@ -99,7 +100,7 @@ def choice_of(
         provider=picked["provider"][1],
         model=picked["model"],
         fallback=picked["fallback"],
-        roles={"verifier": picked["verifier"], "fixer": picked["fixer"], **guidelines},
+        roles={"verifier": picked["verifier"], **guidelines},
     )
 
 
@@ -111,6 +112,7 @@ def retired() -> list[str]:
         if not (match := _RETIRED.fullmatch(var)) or not os.environ[var].strip():
             continue
         key = (match["role"] or var.removeprefix("REVIEW_")).lower().replace("_", "-")  # a hyphen in an id
+        key = _MOVED.get(key, key)
         keyed = key in FLAGS
         table, flag = ("[models]", FLAGS[key]) if keyed else ("[models.guidelines]", f"--guideline-model {key}=MODEL")
         said.append(
@@ -127,7 +129,7 @@ def provider() -> str:
 def model_pick(role: str = "", preset: Models | None = None) -> tuple[str, str]:
     """What names a role's model, and the model, the most specific choice first: the role's own, in config.toml or by
     its flag; a guideline's own `models` for the arm, from its file; everyone's `model`; the arm's default. The
-    verifier's role is `verifier`, the code step's `fixer`, a guideline's its id: `security`."""
+    verifier's role is `verifier`, a guideline's its id: `security`."""
     choice = chosen()
     arm = choice.provider
     if role and (own := choice.roles.get(role)) and own[1]:

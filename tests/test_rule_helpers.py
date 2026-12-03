@@ -447,14 +447,12 @@ def test_a_guidelines_models_name_an_arm_and_a_model_or_it_is_refused() -> None:
 
 def test_a_guideline_takes_no_id_a_role_of_the_reviewer_has() -> None:
     """Read by the sixth review: a guideline's id names its model's setting, under `[models.guidelines]`. A guideline
-    named `verifier`, `fixer` or `fallback` would share the model of `--verify`, of the code step or of every role's
-    fallback: refused. Read by review: `fixer` was not refused."""
+    named `verifier` or `fallback` would share the model of `--verify` or of every role's fallback: refused."""
     from adk_review.core.guidelines import RESERVED_IDS, Guideline
     from adk_review.judge.catalog import _guideline_problem
-    from adk_review.judge.fixes import FIXER
     from adk_review.judge.verify import VERIFIER
 
-    assert {VERIFIER, FIXER, "fallback"} <= RESERVED_IDS
+    assert {VERIFIER, "fallback"} <= RESERVED_IDS
 
     class Named(Guideline):
         title = "a name"

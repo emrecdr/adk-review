@@ -101,7 +101,7 @@ class ReviewDefaults:
     fail_on: str = "blocker"
     comment: bool = True
     handoff: bool = False
-    verify: bool = False
+    verify: bool = True
     use_cache: bool = True
     auto_previous: bool = True
 
@@ -225,7 +225,7 @@ def _defaults_text() -> str:
         'fail_on = "blocker"\n'
         "comment = true\n"
         "handoff = false\n"
-        "verify = false\n"
+        "verify = true\n"
         "use_cache = true\n"
         "auto_previous = true\n\n"
         "[projects]\n"
@@ -402,7 +402,7 @@ def _parse_defaults(section: object) -> ReviewDefaults:
         fail_on=_fail_on(section.get("fail_on"), "[defaults]", "blocker"),
         comment=bool(_switch("[defaults]", "comment", section.get("comment"), True)),
         handoff=bool(_switch("[defaults]", "handoff", section.get("handoff"), False)),
-        verify=bool(_switch("[defaults]", "verify", section.get("verify"), False)),
+        verify=bool(_switch("[defaults]", "verify", section.get("verify"), True)),
         use_cache=bool(_switch("[defaults]", "use_cache", section.get("use_cache"), True)),
         auto_previous=bool(_switch("[defaults]", "auto_previous", section.get("auto_previous"), True)),
     )

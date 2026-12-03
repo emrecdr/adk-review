@@ -60,6 +60,10 @@ class Sourced:
     #: as a finding, at the bar too, where its lines stand and a verifier holds it. Asked by the owner: a model passes
     #: over a finding from run to run, and a review of the same branches lost it. Empty for a finding of this review.
     carried: str = ""
+    #: Whether its code is a fix the verifier wrote, a model's draft, where a rule's own code is its tool's fix.
+    drafted: bool = False
+    #: Whether that fix is an outline of a larger change, `...` for each body: never applied as a suggestion.
+    sample: bool = False
 
     @property
     def from_guideline(self) -> bool:
@@ -85,9 +89,6 @@ class Outcome:
     #: A security rule's finding the verifier refuted, with why: kept and counted as before, since a model's word never
     #: drops what leaks, runs or steers, and named apart so a person reads the dispute.
     disputed: list[tuple[Sourced, str]] = field(default_factory=list)
-    #: Whether a call of the code step gave no answer, so its findings have no code. Never a hole, since code is a
-    #: draft: such a review is not kept in the cache, which would serve it codeless.
-    undrafted: bool = False
 
     def unproven(self, fail_on: str) -> list[Sourced]:
         """The findings at the bar set aside unproven, their quote not borne out or a verifier refuting them: a hole

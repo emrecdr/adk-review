@@ -79,7 +79,7 @@ class TestTheConfig:
         assert [path for path in kinds if not in_review(path, scan, third_party)] == []
         assert not in_review("venv/bin/activate", scan, third_party), "a virtual environment at the top is installed"
         cap = importlib.import_module(f"{cli.__package__}.collect.git").DIFF_CAP_CHARS  # the limit GUIDE.md names
-        assert config["review"] == {"fail_on": "blocker", "max_tokens": 0, "verify": False, "diff_cap": cap}
+        assert config["review"] == {"fail_on": "blocker", "max_tokens": 0, "verify": True, "diff_cap": cap}
         kept = ("vendor/github.com/x/y.go", "src/vendor/six.py", "web/node_modules/a/i.js", ".venv/lib/site.py")
         assert all(matches(path, *third_party) for path in kept), "another project's code, at any depth"
         own = ("src/vendors.py", "vendoring/notes.md", "app/third_party_api.py", "docs/node_modules.md", "venv.py")
@@ -184,7 +184,7 @@ class TestTheConfig:
         """Asked by the owner: every setting but a secret lives in config.toml, the arm and the models among them, each
         a flag's default for one run. A blank model is the arm's own default, and no guideline names its own."""
         shipped = cli.load_config(ROOT / "adk_review" / "config.toml")["models"]
-        blank = {"model": "", "verifier": "", "fixer": "", "fallback": "", "guidelines": {}}
+        blank = {"model": "", "verifier": "", "fallback": "", "guidelines": {}}
         assert shipped == {"provider": "copilot", **blank}, shipped
 
     def test_a_config_with_no_default_profile_is_refused_before_anything(
@@ -254,7 +254,7 @@ class TestTheConfig:
             ),
             (
                 WHOLE_CONFIG.replace('fallback = ""\n', 'fallback = ""\ntemperature = 0\n'),
-                "[models] temperature is not a setting. There are provider, model, verifier, fixer, fallback",
+                "[models] temperature is not a setting. There are provider, model, verifier, fallback",
             ),
             (WHOLE_CONFIG.replace('verifier = ""\n', ""), "[models] verifier is missing. Add it under [models]"),
             (WHOLE_CONFIG.replace('model = "fake"', "model = 4"), "[models] model must be a model's name, or blank"),
