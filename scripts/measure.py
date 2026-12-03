@@ -66,13 +66,17 @@ class Run:
     tokens: int = 0
 
 
-def credit(run: Run, findings: Iterable[tuple[str, str, Iterable[int], str]]) -> None:
+def credit(
+    run: Run,
+    findings: Iterable[tuple[str, str, Iterable[int], str]],
+    planted: Mapping[str, tuple[str, range]] = PLANTED,
+) -> None:
     """Each finding of a model's check, `(check, path, its lines, severity)`, to the planted defect whose lines it
     stands on, at its most severe reading and by the guideline that made it; one on none is stray. A folded finding's
-    severity is the one it was given."""
+    severity is the one it was given. `planted` is the demo's defects, or another branch's."""
     for check, path, lines, severity in findings:
         lines = set(lines)
-        hits = [name for name, (at, planted) in PLANTED.items() if path == at and lines & set(planted)]
+        hits = [name for name, (at, span) in planted.items() if path == at and lines & set(span)]
         for name in hits:
             run.named[name] = max(run.named.get(name, severity), severity, key=lambda s: RANK.get(s, 0))
             run.by.setdefault(name, set()).add(check)
@@ -93,9 +97,10 @@ def judged(data: dict) -> list[tuple[str, str, range, str]]:
     return found
 
 
-def read_json(data: dict, run: Run) -> Run:
-    """The JSON report: every finding a guideline made, kept or folded, placed by the lines the diff gives it."""
-    credit(run, judged(data))
+def read_json(data: dict, run: Run, planted: Mapping[str, tuple[str, range]] = PLANTED) -> Run:
+    """The JSON report: every finding a guideline made, kept or folded, placed by the lines the diff gives it, credited
+    to `planted`'s defects."""
+    credit(run, judged(data), planted)
     run.verdict, run.dropped, run.tokens = data["verdict"], len(data["dropped"]), data["usage"]["tokens"]
     return run
 
@@ -221,6 +226,21 @@ def _run_once(command: list[str], report: Path) -> tuple[int | None, float, dict
     return code, seconds, data
 
 
+def named_lines(runs: Sequence[Run], planted: Iterable[str], who: str) -> list[str]:
+    """Per planted defect, in how many of `runs` `who` named it, at what severity, and by which guidelines."""
+    lines = []
+    for name in planted:
+        readings = Counter(run.named[name] for run in runs if name in run.named)
+        said = tally(readings)
+        by = tally(Counter(check for run in runs for check in run.by.get(name, ())))
+        lines.append(
+            f"- {name}: named by {who} in {sum(readings.values())} of {len(runs)}"
+            + (f", as {said}" if said else "")
+            + (f"; by {by}" if by else "")
+        )
+    return lines
+
+
 def tally(counts: Counter[str]) -> str:
     """`counts`, the most first, as every live script's summary names them: `blocker x2, major x1`."""
     return ", ".join(f"{key} x{count}" for key, count in counts.most_common())
@@ -255,15 +275,7 @@ def main(argv: list[str] | None = None) -> int:
     what = "the planted branch as a whole project" if args.all else "the planted branch"
     under = f", under {' '.join(selection)}" if selection else ""
     print(f"\nadk-review at {head.stdout.strip() or 'an unknown commit'}, {total} runs of {what}{under}")
-    for name in PLANTED:
-        readings = Counter(run.named[name] for run in runs if name in run.named)
-        said = tally(readings)
-        by = tally(Counter(check for run in runs for check in run.by.get(name, ())))
-        print(
-            f"- {name}: named by {who} in {sum(readings.values())} of {total}"
-            + (f", as {said}" if said else "")
-            + (f"; by {by}" if by else "")
-        )
+    print("\n".join(named_lines(runs, PLANTED, who)))
     print(f"- {who}'s findings on no planted defect, an upper bound on its false ones: {sum(r.stray for r in runs)}")
     print(f"- {who}'s own blocker, the rules' set aside: in {sum(r.blockers > 0 for r in runs)} of {total} runs")
     verdicts = Counter(run.verdict for run in runs)

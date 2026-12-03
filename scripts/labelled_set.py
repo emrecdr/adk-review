@@ -12,6 +12,9 @@ guard deleted from a charge, the defect on lines the change deleted alone; and s
 a function renamed with its caller whose old name only the diff's deleted lines hold, a division a guard twelve lines
 above makes safe, an unused parameter removed at every use, and a config's paths moved to a new volume. The settlement's
 two show a guideline their cause only within the function around the hunk, git's three lines of context leave it out.
+One more branch, `many-defects`, holds nine defects in one new module, as a person's own branch holds several: it is
+scored defect by defect, as `measure.py` scores the demo's, with each run's count of defects named, the number two
+variants of an instruction are set against.
 Each is reviewed K times, under `--profile` where one is named, each guideline `--check` names alone where one is, and
 the default profile otherwise. A labelled branch scores the runs in which a guideline named a finding on the defect's
 lines; a clean branch scores the runs a guideline made a finding at major or above, a false one; each says which
@@ -30,7 +33,7 @@ from collections.abc import Mapping
 from pathlib import Path
 
 from make_demo_repo import BASE_REF, CHARGE, TESTS, _git, branch, build, commit
-from measure import GUIDELINE, ROOT, judged, options, picked, reviewed, tally
+from measure import GUIDELINE, ROOT, Run, judged, named_lines, options, picked, read_json, reviewed, tally
 
 #: The characters of a file's diff a guideline reads, as the shipped config sets them: each review here runs the
 #: command as it ships.
@@ -109,6 +112,145 @@ LANDING = """streams:
     stream_category: landing_zone
     location: /Volumes/payments_$ENV/inbound/landing_zone/charges/trigger/
 """
+#: Asked by the owner: a change holding several defects at once, as a person's own branch does, where a model reports
+#: fewer of them the more it is asked to write for each. Each defect sits in a function of its own, on lines of its
+#: own, its docstring saying what the function must do; the first seven are wrong results or crashes, then a path
+#: from input and a file read again for each item. Two functions and the classes are clean.
+INVOICE = """\"\"\"Invoices: their totals, due dates, late fees, currency and the day's export.\"\"\"
+
+import json
+from dataclasses import dataclass
+from datetime import date
+from pathlib import Path
+
+#: Where the day's exports are written, one file a customer.
+EXPORTS = Path("/srv/payments/exports")
+LATE_FEE_CENTS_PER_DAY = 50
+
+
+@dataclass
+class Line:
+    description: str
+    quantity: int
+    unit_cents: int
+
+
+@dataclass
+class Invoice:
+    number: str
+    customer: str
+    due: date
+    lines: list[Line]
+    currency: str = "EUR"
+    paid: bool = False
+
+
+def line_total(line: Line) -> int:
+    return line.quantity * line.unit_cents
+
+
+def invoice_total(invoice: Invoice, discount_percent: int = 0) -> int:
+    \"\"\"The invoice's total in its own currency, less a discount of 0 to 100 percent.\"\"\"
+    total = sum(line_total(line) for line in invoice.lines)
+    return total - total * discount_percent // 100
+
+
+def is_overdue(invoice: Invoice, today: date) -> bool:
+    \"\"\"Whether the invoice is unpaid past its due date.\"\"\"
+    return not invoice.paid and invoice.due > today
+
+
+def late_fee_cents(invoice: Invoice, today: date) -> int:
+    \"\"\"The fee for each day an unpaid invoice is past its due date.\"\"\"
+    if invoice.paid:
+        return 0
+    days = (today - invoice.due).days
+    return days * LATE_FEE_CENTS_PER_DAY
+
+
+def page(invoices: list[Invoice], number: int, size: int) -> list[Invoice]:
+    \"\"\"The `number`th page of `size` invoices, counted from 0.\"\"\"
+    start = number * size
+    return invoices[start : start + size - 1]
+
+
+def customer_totals(invoices: list[Invoice]) -> dict[str, int]:
+    \"\"\"Each customer's total over all of their invoices.\"\"\"
+    totals: dict[str, int] = {}
+    for invoice in invoices:
+        totals[invoice.customer] = invoice_total(invoice)
+    return totals
+
+
+def drop_paid(by_number: dict[str, Invoice]) -> None:
+    \"\"\"Remove every paid invoice from `by_number`.\"\"\"
+    for number, invoice in by_number.items():
+        if invoice.paid:
+            del by_number[number]
+
+
+def load_rates(path: Path) -> dict[str, float]:
+    \"\"\"The day's exchange rates: how many units of each currency one euro buys.\"\"\"
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except Exception:
+        return {}
+
+
+def to_eur_cents(amount_cents: int, currency: str, rates: dict[str, float]) -> int:
+    \"\"\"`amount_cents` of `currency` in euro cents, at `rates` as `load_rates` reads them.\"\"\"
+    return round(amount_cents * rates[currency])
+
+
+def total_in_eur(invoices: list[Invoice], rates_path: Path) -> int:
+    \"\"\"The euro total of every invoice, each at the day's rate.\"\"\"
+    total = 0
+    for invoice in invoices:
+        rates = load_rates(rates_path)
+        total += to_eur_cents(invoice_total(invoice), invoice.currency, rates)
+    return total
+
+
+def export(invoice: Invoice) -> Path:
+    \"\"\"Write the invoice to its customer's export file, and return the file's path.\"\"\"
+    target = EXPORTS / f"{invoice.customer}.json"
+    target.write_text(json.dumps({"number": invoice.number, "total": invoice_total(invoice)}), encoding="utf-8")
+    return target
+"""
+INVOICE_PATH = "src/payments/invoice.py"
+#: The branch of many defects, scored defect by defect.
+MANY = "many-defects"
+
+
+def span(text: str, first: str, last: str = "") -> range:
+    """The lines of `text`, counted from 1, from the one line holding `first` to the one holding `last`, or `first`'s
+    alone: a label read off the text, so an edit to it cannot move a defect from under its label."""
+    lines = text.splitlines()
+
+    def at(marker: str) -> int:
+        found = [number for number, line in enumerate(lines, 1) if marker in line]
+        if len(found) != 1:
+            raise ValueError(f"{marker!r} is on {len(found)} lines, not one")
+        return found[0]
+
+    return range(at(first), at(last or first) + 1)
+
+
+#: Each defect of the branch of many: its file and its lines, in `measure.py`'s shape.
+MANY_PLANTED: dict[str, tuple[str, range]] = {
+    name: (INVOICE_PATH, span(INVOICE, *markers))
+    for name, markers in {
+        "inverted-overdue": ("and invoice.due > today",),
+        "negative-late-fee": ("days = (today - invoice.due).days", "return days * LATE_FEE_CENTS_PER_DAY"),
+        "drops-last-of-page": ("start + size - 1]",),
+        "overwrites-total": ("totals[invoice.customer] = invoice_total(invoice)",),
+        "deletes-while-iterating": ("for number, invoice in by_number.items():", "del by_number[number]"),
+        "swallows-error": ("except Exception:", "return {}"),
+        "inverted-rate": ("return round(amount_cents * rates[currency])",),
+        "path-from-input": ('target = EXPORTS / f"{invoice.customer}.json"', "target.write_text("),
+        "reads-rates-per-invoice": ("rates = load_rates(rates_path)",),
+    }.items()
+}
 ON_MAIN = {"src/payments/settle.py": SETTLE, "src/payments/validator.py": VALIDATOR, "config/landing.yaml": LANDING}
 #: Each branch: the files it writes over the demo's `main`, and its label — the file and the lines of its one
 #: defect, or None for a clean change. A guideline names the defect when a finding of its stands on those lines.
@@ -267,8 +409,8 @@ def usd_total(amounts: list[tuple[int, str]]) -> int:
 
 
 def branches(repo: Path) -> dict[str, str]:
-    """Build the demo at `repo`, with `ON_MAIN` committed on its `main`, and one branch a label, each off `main`: by
-    label, the branch to review."""
+    """Build the demo at `repo`, with `ON_MAIN` committed on its `main`, one branch a label and the branch of many
+    defects, each off `main`: by label, the branch to review."""
     build(repo)
     _git(repo, "checkout", "-q", BASE_REF)
     commit(repo, ON_MAIN, "payments: settle a ledger")
@@ -276,6 +418,8 @@ def branches(repo: Path) -> dict[str, str]:
     for name, (files, _label) in BRANCHES.items():
         made[name] = f"label/{name}"
         branch(repo, made[name], BASE_REF, files, f"label: {name}")
+    made[MANY] = f"label/{MANY}"
+    branch(repo, made[MANY], BASE_REF, {INVOICE_PATH: INVOICE}, f"label: {MANY}")
     _git(repo, "checkout", "-q", BASE_REF)
     return made
 
@@ -336,6 +480,19 @@ def table(results: dict[str, list[bool]], by: Mapping[str, Counter[str]]) -> lis
     return lines
 
 
+def many_lines(runs: list[Run]) -> list[str]:
+    """The branch of many defects: per defect, the runs a guideline named it in, then each run's count of defects
+    named and of findings on none, the number two variants of an instruction are set against."""
+    named = ", ".join(f"{len(run.named)} of {len(MANY_PLANTED)}" for run in runs)
+    stray = ", ".join(str(run.stray) for run in runs)
+    return [
+        f"{MANY}, {len(runs)} runs:",
+        *named_lines(runs, MANY_PLANTED, "a guideline"),
+        f"- defects named, each run: {named}",
+        f"- findings on no planted defect, each run: {stray}",
+    ]
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = options("labelled_set", (__doc__ or "").splitlines()[0])
     args = parser.parse_args(argv)
@@ -347,13 +504,21 @@ def main(argv: list[str] | None = None) -> int:
     results: dict[str, list[bool]] = {}
     by: dict[str, Counter[str]] = {}
     false: dict[str, list[tuple[Counter[str], Counter[str]] | None]] = {}
+    many: list[Run] = []
     for name, review in reviewed(repo, picked(parser, made, args.branch), args):
+        if name == MANY:
+            run = Run(review.code, review.seconds)
+            many.append(read_json(review.data, run, MANY_PLANTED) if review.data else run)
+            continue
         named = named_by(name, review.data) if review.data else set()
         results.setdefault(name, []).append(bool(named))
         by.setdefault(name, Counter()).update(named)
         if BRANCHES[name][1] is None:
             false.setdefault(name, []).append(invented(review.data) if review.data else None)
-    print("\n".join(table(results, by)))
+    if results:
+        print("\n".join(table(results, by)))
+    if many:
+        print("\n" + "\n".join(many_lines(many)))
     if false:
         print("\n" + "\n".join(false_findings(false)))
     return 0

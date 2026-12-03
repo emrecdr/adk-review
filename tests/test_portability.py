@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ast
+import itertools
 import json
 import subprocess
 import tempfile
@@ -497,7 +498,7 @@ def test_the_labelled_set_builds_one_known_defect_a_branch_and_scores_each_run(l
 
     assert len(labelled.LONG) > labelled.CAP, "the long file's defect past the cap its reviews run under"
     repo, made = labelled_repo
-    assert list(made) == list(labelled.BRANCHES)
+    assert list(made) == [*labelled.BRANCHES, labelled.MANY]
     markers = {
         "sql-from-input": "SELECT",
         "misses-the-last": "len(charges) - 1",
@@ -543,6 +544,44 @@ def test_the_labelled_set_builds_one_known_defect_a_branch_and_scores_each_run(l
     tallied = {"repeated-io": Counter({"guideline.efficiency": 3, "guideline.tests": 1})}
     row = labelled.table({"repeated-io": [True, True, True]}, tallied)[-1]
     assert row == "| repeated-io | its defect named | 3 of 3 | guideline.efficiency x3, guideline.tests x1 |", row
+
+
+def test_the_labelled_set_scores_each_of_many_defects_planted_in_one_change(labelled_repo) -> None:
+    """Asked by the owner: a model reported fewer findings on a branch holding several defects, which the branches of
+    one defect never showed. One branch holds nine, each on lines of its own, whole within the cut; a finding names
+    the defect it stands on, and each run says how many it named and how many findings stood on none."""
+    import labelled_set as labelled
+    from measure import Run, read_json
+
+    repo, made = labelled_repo
+    assert _git_in(repo, "show", f"{made[labelled.MANY]}:{labelled.INVOICE_PATH}") == labelled.INVOICE.rstrip("\n")
+    assert len(labelled.INVOICE) < labelled.CAP, "the whole module within the cut"
+    spans = sorted((lines for _path, lines in labelled.MANY_PLANTED.values()), key=lambda lines: lines.start)
+    assert len(spans) == 9 and all(a.stop <= b.start for a, b in itertools.pairwise(spans)), spans
+    text = labelled.INVOICE.splitlines()
+    assert "invoice.due > today" in text[labelled.MANY_PLANTED["inverted-overdue"][1].start - 1]
+    with pytest.raises(ValueError, match="on 2 lines"):
+        labelled.span(labelled.INVOICE, "for invoice in invoices:")
+
+    def run(*findings: tuple[str, int, str]) -> Run:
+        found = [
+            {"check": check, "file": labelled.INVOICE_PATH, "line": n, "lines": [n, n], "severity": severity}
+            for check, n, severity in findings
+        ]
+        data = {"findings": found, "folded": [], "verdict": "REQUEST_CHANGES", "dropped": [], "usage": {"tokens": 1}}
+        return read_json(data, Run(1, 1.0), labelled.MANY_PLANTED)
+
+    overdue = labelled.MANY_PLANTED["inverted-overdue"][1].start
+    first = run(
+        ("guideline.correctness", overdue, "major"), ("rule.lint", overdue, "minor"), ("guideline.tests", 1, "minor")
+    )
+    assert first.named == {"inverted-overdue": "major"} and first.stray == 1, (first.named, first.stray)
+    lines = labelled.many_lines([first, run()])
+    assert "- inverted-overdue: named by a guideline in 1 of 2, as major x1; by guideline.correctness x1" in lines
+    assert lines[-2:] == [
+        "- defects named, each run: 1 of 9, 0 of 9",
+        "- findings on no planted defect, each run: 1, 0",
+    ]
 
 
 def test_the_labelled_set_counts_a_clean_branchs_false_findings_at_every_severity_each_run() -> None:
