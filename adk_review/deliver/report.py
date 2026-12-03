@@ -14,7 +14,7 @@ from collections import Counter
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path, PurePath, PureWindowsPath
-from typing import Any
+from typing import Any, TypeIs
 
 from ..core.blast import Blast, describe, is_test, parse
 from ..core.evidence import Evidence
@@ -1613,6 +1613,50 @@ def _compared(
     )
 
 
+#: What a carried finding is rebuilt from: its report's words, each made safe as the report wrote it.
+_CARRIED_FIELDS = ("file", "line", "severity", "title", "evidence", "why", "suggestion", "code")
+
+
+def carried_over(
+    previous: Earlier | None, outcome: Outcome, checks: Sequence[str], evidence: Evidence
+) -> list[Sourced]:
+    """The earlier review's own guideline findings this one did not find again, where both read the same commits: each
+    a finding still, with its earlier identity, of a guideline that ran and in the scope this review read. Asked by the
+    owner: a model passes over a finding from run to run, and a rerun of the same commits lost it, listed apart and
+    never at the bar. A rule's is not kept: code gives the same answer on the same commits, so one gone is the rule's
+    own change, a false finding fixed. After a new commit, or under `--staged`, none: the count starts again. A finding
+    its report cannot give back whole, one a person edited past the schema, is left out."""
+    pre = evidence["preflight"]
+    commits = (pre["head_sha"], None if evidence["whole"] else pre["base_sha"])
+    if previous is None or previous.commits is None or previous.commits != commits:
+        return []
+    identities = _identified(outcome.kept)
+    gone = _not_found(outcome, identities, "", previous, checks, evidence["scope"], _left_out(evidence)) or []
+    active, carried = set(previous.active), []
+    for found in gone:
+        if found.get("fingerprint") not in active or not str(found.get("check")).startswith(guideline_id("")):
+            continue
+        try:  # pydantic's error is a ValueError
+            finding = Finding.model_validate({key: found[key] for key in _CARRIED_FIELDS if found.get(key) is not None})
+        except ValueError:
+            continue
+        lines = found.get("lines")
+        placed = (lines[0], lines[1]) if _two_lines(lines) else None
+        done = found.get("already_held") is True
+        carried.append(Sourced(str(found["check"]), finding, placed, done=done, carried=found["fingerprint"]))
+    return carried
+
+
+def _two_lines(lines: object) -> TypeIs[list[int]]:
+    """Whether a report's `lines` is a first and a last line, as the report writes them."""
+    return (
+        isinstance(lines, list)
+        and len(lines) == 2
+        and all(isinstance(n, int) and not isinstance(n, bool) for n in lines)
+        and 0 < lines[0] <= lines[1]
+    )
+
+
 def still_standing(previous: Earlier | None, evidence: Evidence) -> tuple[str, ...]:
     """The fingerprints of the previous review's findings whose quoted lines all still stand in the head's text,
     read while the texts are held: the command asks it as the change is read, before the rules let them go."""
@@ -1826,6 +1870,7 @@ def _sections(
             new = _since(identity, item, previous, scope, exclude) == "new"
             mark = " — new since the previous review" if new else ""
             mark += " — possibly already done: it asks for what the branch already does" * item.done
+            mark += " — found by the earlier review of these commits, not by this run" * bool(item.carried)
             lines += [*_listed(f, mark), *_judged_why(item, "  - why"), f"  - fix: {prose(f.suggestion)}"]
             # Each folded here with its reason: read by review, a guideline's under a rule's lost it in this report.
             for also in under.get(id(item), []):
@@ -1985,6 +2030,10 @@ class Earlier:
     exclude: tuple[str, ...] = ()
     unread: tuple[str, ...] = ()
     unshown: tuple[str, ...] = ()
+    #: The head's and the base's commits it read, None under `--staged`, whose index changes with no commit, or where
+    #: its report names none; and the fingerprints of its own kept findings, which a review of the same commits keeps.
+    commits: tuple[str, str | None] | None = None
+    active: tuple[str, ...] = ()
 
     @functools.cached_property
     def _sets(self) -> tuple[frozenset[str], frozenset[str], frozenset[str]]:
@@ -2016,7 +2065,8 @@ class Earlier:
         served from the cache stays one. Read by review: kept while its findings' fingerprints held, a saved report's
         other parts went stale, its checks among them."""
         kept = tuple(sorted(self.findings))
-        return (kept, self.seen, self.ran, self.unlooked, self.scope, self.exclude, self.unread, self.unshown)
+        marked = (self.unread, self.unshown, self.commits, self.active)
+        return (kept, self.seen, self.ran, self.unlooked, self.scope, self.exclude, *marked)
 
     @classmethod
     def read(cls, kept: dict[str, dict], data: dict) -> Earlier:
@@ -2047,6 +2097,9 @@ class Earlier:
         named = isinstance(checks, list) and all(isinstance(check, str) for check in checks)
         reviewed = data.get("reviewed")
         reviewed = reviewed if isinstance(reviewed, dict) else {}
+        head, base = reviewed.get("head_sha"), reviewed.get("base_sha")
+        read = isinstance(head, str) and head != "staged" and (base is None or isinstance(base, str))
+        own = {found.get("fingerprint") for found in listed("findings") if isinstance(found, dict)}
         return cls(
             kept,
             safe(seen),
@@ -2056,6 +2109,8 @@ class Earlier:
             tuple(map(safe_line, keys(reviewed.get("exclude")))),
             safe([*keys(reviewed.get("skipped")), *keys(reviewed.get("ignored"))]),
             safe(keys(data.get("not_read"))),
+            (head, base) if read else None,
+            tuple(sorted(key for key in kept if key in own)),
         )
 
 
@@ -2225,6 +2280,9 @@ def _identified(items: Sequence[Sourced]) -> list[str]:
     seen: Counter[str] = Counter()
     found = []
     for item in items:
+        if item.carried:  # its earlier identity: the report keeps its quote cut and on one line, no fingerprint's text
+            found.append(item.carried)
+            continue
         first = fingerprint(item)  # the first occurrence's, which most findings are: hashed once
         found.append(fingerprint(item, seen[first]) if seen[first] else first)
         seen[first] += 1
@@ -2261,6 +2319,8 @@ def _found(
         "suggestable": _suggestable(item, code, placed, added.get(f.file, frozenset()), heads),
         # Whether its suggested code is what replaced the deleted lines it quotes: the change may have done it already.
         "already_held": item.done,
+        # Found by the earlier review of the same commits and not by this run: kept, at the bar too.
+        "carried": bool(item.carried),
     }
 
 
@@ -2278,7 +2338,8 @@ def _suggestable(
     file whose text was not read back is offered none. A test guideline's code is offered only on a test's own file:
     elsewhere it is a test to add, and applying it replaced the code it tests."""
     code = item.finding.code
-    if not shown or CUT_MARK in code or item.deleted or item.done:
+    # A carried finding's quote is the report's, one line and maybe cut: its lines cannot be read off it again.
+    if not shown or CUT_MARK in code or item.deleted or item.done or item.carried:
         return False
     if item.source == guideline_id("tests") and not is_test(item.finding.file):
         return False  # a test to add, a function or a bare assert, never a fix of the code it stands on: read by review

@@ -56,6 +56,10 @@ class Sourced:
     #: Whether its suggested code is what replaced the deleted lines it quotes, so the change may have done it already:
     #: kept, decided on as any finding is, and listed apart. Asked by the owner: a notice, not a major issue.
     done: bool = False
+    #: The fingerprint an earlier review of the same commits gave it, where this review did not find it again: kept as
+    #: a finding, at the bar too. Asked by the owner: a model passes over a finding from run to run, and a review of
+    #: the same commits lost it. Empty for a finding of this review.
+    carried: str = ""
 
     @property
     def from_guideline(self) -> bool:

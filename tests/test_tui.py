@@ -1072,6 +1072,7 @@ class TestFindingsExplorer:
                             "evidence": "import os",
                             "suggestion": "Remove it.",
                             "since_previous": "seen",
+                            "carried": True,
                         },
                     ],
                     "old_findings": [
@@ -1118,6 +1119,11 @@ class TestFindingsExplorer:
         passed = next(r for r in rows if r.tier == "Unchanged")
         detail = format_finding_detail(passed).lower()
         assert "not found again" in detail and "earlier review" in detail, detail
+        # Asked by the owner: a finding the earlier review of the same commits made, and this run passed over, is
+        # still a finding, and says whose it is.
+        carried = format_finding_detail(rows[1])
+        assert rows[1].tier == "Active" and "Found by the earlier review of these commits" in carried, carried
+        assert "earlier review" not in format_finding_detail(rows[0]).lower()
         assert len(filter_findings(rows, severity="blocker")) == 1
         assert len(filter_findings(rows, tier="Old")) == 1
         assert len(filter_findings(rows, query="Hardcoded")) == 1
@@ -4431,7 +4437,9 @@ class TestThePolishAnAuditAskedFor:
     ) -> None:
         """Read by an outside audit: the banner said a prior baseline was there, never which; a person could not tell
         last week's review from this morning's. It names the commit the saved review read, at 12 characters as the
-        screen names a commit elsewhere, the saved review shown or this session's own over it."""
+        screen names a commit elsewhere, the saved review shown or this session's own over it. A review of other commits
+        is saved over it, findings alike or not: a rerun keeps the earlier findings only against a review of its own
+        commits, as the owner asked."""
         pytest.importorskip("textual")
         from textual.widgets import Static
 
@@ -4447,14 +4455,14 @@ class TestThePolishAnAuditAskedFor:
             await _wait_for_branches(app, pilot)
             app.selected_base = "main"
             # Read by review: one commit for both read alike whichever the banner named. The saved review read `a`,
-            # this session's `b`, and the saved one stays saved, the same findings marking both.
+            # this session's `b`, which is saved over it, the same findings marking both.
             _saved_report(app, _report("APPROVED").replace("b" * 40, "a" * 40))
             saved = await refreshed(app, pilot)
             monkeypatch.setattr(app, "_stream_subprocess", _stubbed_run("APPROVED", 0))
             await _reviewed_once(app, pilot)
             own = await refreshed(app, pilot)
         assert "prior baseline aaaaaaaaaaaa |" in saved, saved
-        assert "prior baseline aaaaaaaaaaaa |" in own, own
+        assert "prior baseline bbbbbbbbbbbb |" in own, own
 
     @pytest.mark.asyncio
     async def test_p_opens_a_findings_lines_only_where_they_are_the_commit_revieweds(self, tmp_path: Path) -> None:

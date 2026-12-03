@@ -35,6 +35,8 @@ class FindingRow:
     fingerprint: str = ""
     lines: tuple[int, int] | None = None
     suggestable: bool = False
+    #: Found by the earlier review of the same commits, which this run passed over: a finding still, as the owner asked.
+    carried: bool = False
 
     def location(self) -> str:
         """Display location formatted as `file:line` or `file`."""
@@ -66,6 +68,7 @@ def _row_from_item(item: dict, tier: str) -> FindingRow:
         fingerprint=_text(item.get("fingerprint")),
         lines=_range(item.get("lines")),
         suggestable=item.get("suggestable") is True,
+        carried=item.get("carried") is True,
     )
 
 
@@ -189,6 +192,12 @@ _EARLIER = {
 }
 
 
+_CARRIED = (
+    "Found by the earlier review of these commits, not by this run. A model can pass over a finding from run to run, "
+    "so it is kept as a finding until a new commit."
+)
+
+
 def format_finding_detail(row: FindingRow) -> str:
     """One finding as plain text, drawn and copied as it is: its reason and its corrected code too, where the model gave
     them. Reported by the owner: a major read as one short line, with nothing to say what was wrong. Its title, fix and
@@ -206,6 +215,8 @@ def format_finding_detail(row: FindingRow) -> str:
     ]
     if row.tier in ("Unchanged", "Resolved"):  # read by an outside audit: these read as active findings
         lines.extend(["", _EARLIER[row.tier]])
+    if row.carried:
+        lines.extend(["", _CARRIED])
     if row.why:
         lines.extend(["", f"Why it matters: {row.why}"])
     if row.suggestion.strip():

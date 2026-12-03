@@ -327,7 +327,8 @@ def make_output_dir(sel: ReviewSelection, config: Path) -> None:
 
 def _marks(path: Path) -> tuple | None:
     """What in a report marks a later review's findings, as `--previous` reads it, or None where it cannot be read as
-    one: its findings' fingerprints, their words aside, its checks, holes, scope, unread files and unkept findings."""
+    one: its findings' fingerprints, their words aside, its checks, holes, scope, unread files, unkept findings and
+    commits."""
     try:
         earlier = read_previous(str(path))[0]
     except ValueError:
@@ -338,7 +339,8 @@ def _marks(path: Path) -> tuple | None:
 def promote_baseline(outputs: Mapping[str, Path], exit_code: int) -> None:
     """Make a decided review's JSON report its target's saved report, which the next review reads with `--previous`,
     where what marks a later review's findings differs from the saved one's: its findings' fingerprints, its checks,
-    holes, scope, unread files and unkept findings. The cache key reads the previous report, and read by review, and
+    holes, scope, unread files, unkept findings and the commits it read, since a rerun keeps the earlier findings only
+    against a review of its own commits. The cache key reads the previous report, and read by review, and
     measured, a report saved after every review changed that key each time, so the same review was served from the
     cache only from its fourth run, each a model call under a guideline's profile. Kept where those are the same, it
     marks them as it did, and the same review run a third time is served from the cache. Read by review too: kept

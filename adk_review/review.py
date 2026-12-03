@@ -122,6 +122,7 @@ try:
     from .deliver.report import (
         Previous,
         as_data,
+        carried_over,
         read_previous,
         render,
         render_checks,
@@ -1224,6 +1225,8 @@ def _reported(
             "fixed. Name the --json report of this branch's last review"
         )
         seen = seen_health = None
+    # The earlier review's findings of the same commits this run passed over, kept as findings before the verdict.
+    outcome.kept.extend(carried_over(seen, outcome, shown["checks"], evidence))
     verdict, code = decide(outcome, args.fail_on)
     report = render(
         evidence,
