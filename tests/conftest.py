@@ -105,7 +105,9 @@ def judged(verdict: str, reason: str, numbers: range = range(JUDGED)) -> dict:
 #: The verifier's answer: every finding holds. `REFUTED` is what a test tells the fake to answer instead.
 CANNED_JUDGEMENT = judged("holds", "the quoted lines show it")
 REFUTED = judged("refuted", "the lines do not show it")
-CANNED_ANSWERS = (CANNED_REVIEW, CANNED_JUDGEMENT)
+#: The code step's answer: no code for any finding, so a test reads the findings as before unless it asks for code.
+CANNED_FIXES = {"fixes": [{"number": n, "code": ""} for n in range(JUDGED)]}
+CANNED_ANSWERS = (CANNED_REVIEW, CANNED_JUDGEMENT, CANNED_FIXES)
 #: The planted branch of the demo repository, and how the command is given it.
 BASE, HEAD = "main", "feature/payments"
 PLANTED = ("--base", BASE, "--head", HEAD)

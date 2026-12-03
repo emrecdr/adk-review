@@ -42,7 +42,7 @@ from adk_review.core.profiles import rule_id, state_key
 from adk_review.core.text import TITLE_MAX_CHARS
 
 #: The heading only a verifier's instruction carries: a rule on it reaches the verifiers and no guideline.
-THE_VERIFIER = "## The findings"
+THE_VERIFIER = "You are a second reviewer"
 
 
 #: Text only a guideline's instruction carries.
@@ -225,7 +225,7 @@ class TestRetriesOnBothArms:
 
         async def answer(_client, model, **request):  # ADK names the model by keyword
             told = json.dumps(request.get("messages", []))
-            verifier = "## The findings" in told
+            verifier = THE_VERIFIER in told
             asked.append(f"{'verifier' if verifier else 'guideline'} {model}")
             refuted = judged("refuted", "the line is not what the pattern means")
             content = json.dumps(refuted) if verifier else '{"findings": []}'
@@ -864,7 +864,8 @@ class TestTheSecondOpinion:
         assert sum("- check: guideline." in told for told in verifiers) == 1, "charge.py's, beside S602"
         assert "findings refuted by the verifier: 0" in out
         guidelines = len(GUIDELINE_NAMES)
-        assert f"spend: {guidelines + 1} model call(s) completed of {guidelines + 1} attempted" in out
+        calls = guidelines + 2  # each guideline, the verifier, and the code step, which drafts the findings' code
+        assert f"spend: {calls} model call(s) completed of {calls} attempted" in out
         assert f"folded into one finding: {1 + guidelines}" in out, (
             "S105 into the secrets rule's, each guideline's into S602"
         )
@@ -1000,8 +1001,8 @@ class TestTheSecondOpinion:
             " — RuntimeError: provider said: 429 quota" in out
         )
         assert "- `rule.secrets`: secrets: a hard-coded credential — RuntimeError: provider said: 429 quota" in out
-        guidelines, verifiers = len(GUIDELINE_NAMES), 1
-        assert f"{guidelines} model call(s) completed of {guidelines + verifiers} attempted" in out, (
+        done = len(GUIDELINE_NAMES) + 1  # each guideline, and the code step, which drafts the findings' code
+        assert f"{done} model call(s) completed of {done + 1} attempted" in out, (
             "a call that failed is attempted, not completed"
         )
 

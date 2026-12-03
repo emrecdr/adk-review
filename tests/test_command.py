@@ -3765,7 +3765,7 @@ class TestTheRequirementsGuideline:
         asked of no verifier, and stands as the guideline gave it."""
         from conftest import REFUTED
 
-        fake_provider.answers_when("## The findings", REFUTED)
+        fake_provider.answers_when("You are a second reviewer", REFUTED)
         report = tmp_path / "r.json"
         items = str(self._items(tmp_path / "w.json"))
         flags = ("--check", "guideline.requirements", "--work-items", items, "--verify", "--json", str(report))
@@ -3819,6 +3819,97 @@ class TestTheRequirementsGuideline:
         assert run_review(cli, demo_repo, "--profile", "reqs") == 2
         said = capsys.readouterr().err
         assert "reqs" in said and "--work-items" in said, said
+
+
+class TestTheCodeStep:
+    """Asked by the owner, and measured on gpt-4.1 over eight runs a side: a guideline asked for the corrected code of
+    every finding reported a quarter fewer, a third fewer at major. Each guideline gives code for a blocker or a major
+    alone, and one step after them drafts the code of each guideline finding still without it, a minor's too, shown
+    each finding with its reason and its fix, and its file's part of the change."""
+
+    ROLE = "You write the corrected code"
+    DRAFT = "    return subprocess.run(shlex.split(command), check=False).returncode"
+    QUOTE = "return subprocess.run(command, shell=True, check=False).returncode"
+
+    def _drafts(self, code: str = DRAFT) -> dict:
+        return {"fixes": [{"number": 0, "code": code}]}
+
+    def _found(self, cli, demo_repo: Path, tmp_path: Path, *flags: str) -> tuple[int, dict]:
+        report = tmp_path / "r.json"
+        code = run_review(cli, demo_repo, "--check", "guideline.security", "--json", str(report), *flags)
+        return code, json.loads(report.read_text(encoding="utf-8"))
+
+    def test_a_step_after_the_guidelines_drafts_the_code_each_finding_lacks(
+        self, cli, demo_repo: Path, tmp_path: Path, fake_provider, asked
+    ) -> None:
+        fake_provider.answers_when(self.ROLE, self._drafts())
+        code, data = self._found(cli, demo_repo, tmp_path)
+        assert code == 0 and [f["code"] for f in data["findings"]] == [self.DRAFT], data["findings"]
+        drafted = [instruction for instruction, _turns in asked if instruction.startswith(self.ROLE)]
+        assert len(drafted) == 1, [instruction[:60] for instruction, _turns in asked]
+        shown = drafted[0]
+        for said in ("shell=True with request-controlled input", "Pass an argv list and drop shell=True.", self.QUOTE):
+            assert said in shown, said
+        assert "### src/payments/charge.py" in shown and "<<< findings" in shown and "<<< change" in shown, shown
+        assert shown.index(">>> change") < shown.index("The untrusted text ends"), "the reminder read last"
+
+    def test_a_finding_its_guideline_gave_code_is_drafted_again_by_no_one(
+        self, cli, demo_repo: Path, tmp_path: Path, fake_provider, asked
+    ) -> None:
+        from conftest import CANNED_REVIEW
+
+        given = {"findings": [{**CANNED_REVIEW["findings"][0], "code": "    return run(argv)"}]}
+        fake_provider.answers_when("report findings as the schema requires", given)
+        _code, data = self._found(cli, demo_repo, tmp_path)
+        assert [f["code"] for f in data["findings"]] == ["    return run(argv)"], data["findings"]
+        assert not [i for i, _turns in asked if i.startswith(self.ROLE)], "no code step where none lacks code"
+
+    def test_a_code_step_that_fails_leaves_the_code_empty_and_the_review_whole(
+        self, cli, demo_repo: Path, tmp_path: Path, fake_provider, capsys
+    ) -> None:
+        """A finding's code is a draft, never what the review looked at: a step that cannot draft it ends the review as
+        it would have ended, its findings kept, none of them a hole. Nor is such a review kept in the cache, which
+        would serve it with no code on every run after; the person is told to run it again."""
+        fake_provider.raises_when(self.ROLE, RuntimeError("provider said: 500 internal error"))
+        cache = tmp_path / "cache"
+        code, data = self._found(cli, demo_repo, tmp_path, "--cache", str(cache), "--progress")
+        assert code == 0 and [f["code"] for f in data["findings"]] == [""], data["findings"]
+        assert not data["could_not_look"], data["could_not_look"]
+        assert not list(cache.glob("*.json")), "a review that lacks its code is never kept"
+        assert "Run the review again to draft it" in capsys.readouterr().err
+        fake_provider.rules.clear()
+        self._found(cli, demo_repo, tmp_path, "--cache", str(cache))
+        assert list(cache.glob("*.json")), "one whose code step answered is kept"
+
+    def test_a_refuted_finding_and_a_drafted_echo_carry_no_code(
+        self, cli, demo_repo: Path, tmp_path: Path, fake_provider, asked
+    ) -> None:
+        """Drafted after the verifier, a refuted finding gets no code; and code that gives the quote back unchanged is
+        no fix, as a guideline's is not."""
+        from conftest import REFUTED
+
+        fake_provider.answers_when(self.ROLE, self._drafts(self.QUOTE))
+        _code, data = self._found(cli, demo_repo, tmp_path)
+        assert [f["code"] for f in data["findings"]] == [""], data["findings"]
+        asked.clear()
+        fake_provider.answers_when("You are a second reviewer", REFUTED)
+        _code, data = self._found(cli, demo_repo, tmp_path, "--verify")
+        assert not data["findings"] and data["refuted"], data
+        assert not [i for i, _turns in asked if i.startswith(self.ROLE)], "a refuted finding is drafted no code"
+
+    def test_the_code_step_runs_on_a_model_of_its_own_where_one_is_named(
+        self, cli, demo_repo: Path, monkeypatch, capsys
+    ) -> None:
+        """As the verifier's: `REVIEW_FIXER_MODEL` names the model that drafts the code, and the report names it, as
+        the cache key reads it, so a review kept under another model is never served."""
+        monkeypatch.setenv("REVIEW_FIXER_MODEL", "fake-fixer")
+        run_review(cli, demo_repo, "--check", "guideline.security")
+        assert "fixer: fake-fixer" in capsys.readouterr().out
+
+    def test_a_rules_finding_is_drafted_no_code(self, cli, demo_repo: Path, asked) -> None:
+        """A rule's code is its tool's own fix, ruff's, where it has one: a model never drafts a rule's."""
+        run_review(cli, demo_repo, "--profile", "default-rules")
+        assert not [i for i, _turns in asked if i.startswith(self.ROLE)]
 
 
 class TestWhatTheCommandTells:

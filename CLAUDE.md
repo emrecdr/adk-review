@@ -118,7 +118,7 @@ reached by no signal.
 A model call needs a configured arm and spends its quota: `adk web`, `adk run`, a review whose profile names a
 guideline, `--check guideline.<name>` and the three `live:` scripts make one, so run them only when the task says so. A
 review under `default` makes three calls, `simplify` three, `code-review` five and `full` six, seven with
-`--work-items`, at most three in flight
+`--work-items`, and the code step one more where a guideline's finding has no code, at most three in flight
 (`CONCURRENCY`): Gemini's free tier allowed `gemini-2.5-flash` five a minute and twenty a day, AI Studio showing each
 model's own, so a live script, three reviews of each
 branch by default, needs `--pause` on it and more than a day, and on Copilot each call is billed to the seat that logged
@@ -139,8 +139,9 @@ pin and the lock move together.
 ## Configuration
 
 One `.env` at the root (copy `.env.example`). `REVIEW_PROVIDER=copilot|gemini` picks the arm, `copilot` when unset;
-`REVIEW_MODEL` blank means `gpt-4.1` / `gemini-3.5-flash-lite`; `REVIEW_VERIFIER_MODEL` and `REVIEW_FALLBACK_MODEL`
-are read too, and `REVIEW_<ID>_MODEL` gives one guideline its own model, over the `models` its file may name per arm.
+`REVIEW_MODEL` blank means `gpt-4.1` / `gemini-3.5-flash-lite`; `REVIEW_VERIFIER_MODEL`, `REVIEW_FIXER_MODEL` (the
+code step's) and `REVIEW_FALLBACK_MODEL` are read too, and `REVIEW_<ID>_MODEL` gives one guideline its own model,
+over the `models` its file may name per arm.
 `REVIEW_REGISTRIES` names the operator's own package registries, addresses over TLS or domains, `*.example.com`, each
 domain with every host under it, a comma between two, which
 `judge/settings.py` reads, the catalog hands each rule as `own_registries` and `lockfile-sources` takes as known, as it
@@ -234,7 +235,11 @@ findings and `CHUNK_CAP_CHARS` of the block a call, asked of every finding of th
 shown each of its files' parts of the block once or the whole block, the calls into what the change touched and the
 definitions it calls or overrides; a
 refuted finding dropped and named, a security rule's kept as `Outcome.disputed`, an unsure or unjudged one kept as
-`Outcome.unverified`, and one judged against the work items, which no verifier is shown, asked of none), a JSON
+`Outcome.unverified`, and one judged against the work items, which no verifier is shown, asked of none), the code
+step (`judge/fixes.py`: after the verifier, in calls packed as the verifier's, the corrected code of each guideline
+finding with none, a minor's too, shown its reason and fix: measured on gpt-4.1, a guideline asked for code on every
+finding reported a quarter fewer, so each gives code for a blocker or a major alone; a call that fails drafts nothing,
+never a hole, and keeps the review out of the cache, `Outcome.undrafted`), a JSON
 report a pipeline reads (`--json FILE`, schema 2, written for every decided review, under
 the text report's safety rules), the same review as JUnit XML for a pipeline's test tab (`--junit FILE`,
 `deliver/junit.py`, each kept finding a failed test, the exit code still the gate), a comment for the branch's author

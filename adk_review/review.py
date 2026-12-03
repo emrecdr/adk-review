@@ -1068,12 +1068,14 @@ def _uncollected() -> Generator[None]:
 
 def _arm(verify: bool, guidelines: Sequence[Guideline] = ()) -> tuple[str | None, str]:
     """Whether the arm the guidelines call is ready, and the model the report names where it is: the verifier's own
-    model under --verify, beside everyone's, every model the run would build checked before anything is spent. The
-    engine's first import, made only where a guideline runs."""
+    model under --verify and the code step's where a guideline runs, beside everyone's, every model the run would build
+    checked before anything is spent. The engine's first import, made only where a guideline runs."""
     from .judge.config import require_ready, served
+    from .judge.fixes import FIXER
     from .judge.verify import VERIFIER
 
-    roles = ((VERIFIER,) if verify else ()) + tuple(guideline.id for guideline in guidelines)
+    roles = ((VERIFIER,) if verify else ()) + ((FIXER,) if guidelines else ())
+    roles += tuple(guideline.id for guideline in guidelines)
     presets = {guideline.id: guideline.models for guideline in guidelines}
     why = require_ready(roles=roles, presets=presets)
     return why, served(roles, presets) if why is None else ""
@@ -1137,6 +1139,7 @@ def _judged(
     from google.adk.runners import InMemoryRunner
 
     from .judge.agents import BLAST, DIFF, IGNORED, WORK_ITEMS, for_the_guidelines
+    from .judge.fixes import write_code
     from .judge.graph import build_app
     from .judge.plugins import ONE_TURN, Progress, accounted
     from .judge.run import read_checks, read_guidelines, run_seeded
@@ -1197,6 +1200,11 @@ def _judged(
                     security=security,
                     unshown=frozenset(chosen.work_item_readers()),
                 )
+        # After the verifier, so a refuted finding is drafted nothing: the code each guideline finding still lacks.
+        with _beating(say, lambda: "drafting the corrected code"):
+            write_code(outcome, evidence["diff"], app.plugins, loop.run, unshown=frozenset(chosen.work_item_readers()))
+        if outcome.undrafted and say is not None:
+            say("The code step drafted no code for some findings. Run the review again to draft it.")
     outcome.redacted, usage, seconds = accounted(app.plugins)
     fold(outcome, rules, chosen.ids(), chosen.tidies())
     return outcome, usage, seconds
@@ -1241,8 +1249,8 @@ def _reported(
     )
     # A review with a hole is never kept, nor one with a finding no verifier could judge: seen live, a verifier met
     # Copilot's 429 and the review approved a major no verifier judged, which the cache would have served again
-    # without asking. The next run looks again.
-    keep = cached is not None and code in (EXIT_CLEAN, EXIT_FINDINGS) and not outcome.unverified
+    # without asking. Nor one whose code step gave no answer, served codeless after. The next run looks again.
+    keep = cached is not None and code in (EXIT_CLEAN, EXIT_FINDINGS) and not (outcome.unverified or outcome.undrafted)
     # The hand-off and the JSON only where asked for, or kept: measured by review in-process, each costs about the
     # report's own time, 0.9 and 0.2 times it on the demo and 1.6 and 1.1 times over this repository whole.
     handoff = (

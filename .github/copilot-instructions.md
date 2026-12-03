@@ -38,8 +38,9 @@ gathers on `develop`, each feature on its own branch from it.
 One `.env` at the root (gitignored, copied from `.env.example`) holds `REVIEW_PROVIDER`, `REVIEW_MODEL` and the keys;
 the shell wins over it at every entry point. A guideline may name its own model per arm in its file,
 `models = Models(copilot=…, gemini=…)`, which `REVIEW_<ID>_MODEL` overrides; `REVIEW_VERIFIER_MODEL` gives `--verify`
-its own. `REVIEW_REGISTRIES` names the operator's own package registries, which `lockfile-sources` takes as known, as it
-does a uv index the project declares: a
+its own, and `REVIEW_FIXER_MODEL` the code step, which drafts the code of each guideline finding with none.
+`REVIEW_REGISTRIES` names the operator's own package registries, which `lockfile-sources` takes as known, as it does a
+uv index the project declares: a
 company's host is that setting, never a line of a rule, a guide or a test, since the repository is public. Never read,
 print or quote `.env`, a key, or the Copilot token or its folder (`~/.config/litellm/github_copilot`, or
 `GITHUB_COPILOT_TOKEN_DIR`), and never run `adk-review-login`: it needs the person at a browser, and `--force` replaces
@@ -70,7 +71,7 @@ miss: a new flag, check, JSON field or limit the guide does not say.
   `scripts/measure.py`, `scripts/injection_suite.py` and `scripts/labelled_set.py`, so run one only when the task says
   so.
 - A review under `default` makes three calls, `simplify` three, `code-review` five and `full` six, seven with
-  `--work-items`, at most three in
+  `--work-items`, and the code step one more where a guideline's finding has no code, at most three in
   flight (`CONCURRENCY`). On Copilot each call is billed to the seat that logged in, and GitHub rate-limits each user,
   unpublished; Gemini's free tier allowed `gemini-2.5-flash` five a minute and twenty a day, AI Studio showing each
   model's own: a run that met a 429 names it under
