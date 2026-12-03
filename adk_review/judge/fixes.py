@@ -6,9 +6,10 @@ finding reported a quarter fewer findings, a third fewer at major. So each guide
 major alone, as it did, and this step drafts the rest, a minor's among them: a finding found first, its code written
 after, by a call that does nothing else. Each call is shown the findings of whole files, up to `CHUNK_FINDINGS_MAX`
 findings and `CHUNK_CAP_CHARS` of the change, packed as the verifier's calls are: each finding with its reason and its
-fix, which a verifier is never shown, and its file's part of the change. Its model is `REVIEW_FIXER_MODEL`'s where one
-is named. A call that fails drafts nothing: a finding keeps no code, never a hole, since code is a draft to check and
-never what the review looked at. Its code passes the same checks a guideline's does, the cut and the echo among them.
+fix, which a verifier is never shown, and its file's part of the change. Its model is `[models] fixer`'s, or
+`--fixer-model`'s, where one is named. A call that fails drafts nothing: a finding keeps no code, never a hole, since
+code is a draft to check and never what the review looked at. Its code passes the same checks a guideline's does, the
+cut and the echo among them.
 """
 
 from __future__ import annotations

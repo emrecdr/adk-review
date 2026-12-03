@@ -27,7 +27,7 @@ from ..core.text import squash
 from .rule_helpers import self_test
 from .rule_helpers.testing import files_of
 
-#: The reviewer's one config file: the review policy and the profiles, beside the command.
+#: The reviewer's one config file: the review policy, the profiles, and the arm and its models, beside the command.
 CONFIG = Path(__file__).parents[1] / "config.toml"
 #: The two folders of checks, as packages. The rules' helpers are a folder of their own beside them, `rule_helpers/`,
 #: which is never read for checks: only these two are.
@@ -53,7 +53,7 @@ REVIEW = {
     "third_party": (lambda v: type(v) is list and all(type(g) is str and g for g in v), "a list of globs"),
 }
 #: What each section is a table of, as the sentence refusing another shape names it.
-TABLES = {"review": "settings", "profiles": "named lists"}
+TABLES = {"review": "settings", "profiles": "named lists", "models": "settings"}
 
 
 def _unreadable(path: Path, exc: Exception) -> NoReturn:
@@ -78,20 +78,43 @@ def load_config(path: Path) -> dict:
     except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError) as exc:
         _unreadable(path, exc)
     if strangers := sorted(set(config) - set(TABLES)):
-        there = " and ".join(f"[{section}]" for section in TABLES)
-        raise ValueError(f"{path.name}: no section [{strangers[0]}]. There are {there}")
+        *first, last = (f"[{section}]" for section in TABLES)
+        raise ValueError(f"{path.name}: no section [{strangers[0]}]. There are {', '.join(first)} and {last}")
     for section, of in TABLES.items():
         if type(config.setdefault(section, {})) is not dict:
             raise ValueError(f"{path.name}: [{section}] must be a table of {of}")
-    review = config["review"]
-    if strangers := sorted(set(review) - set(REVIEW)):
-        raise ValueError(f"{path.name}: [review] {strangers[0]} is not a setting. There are {', '.join(REVIEW)}")
-    for key, (fits, what) in REVIEW.items():
-        if key not in review:
-            raise ValueError(f"{path.name}: [review] {key} is missing. Add it under [review]")
-        if not fits(review[key]):
-            raise ValueError(f"{path.name}: [review] {key} must be {what}")
+    own = config["models"].setdefault("guidelines", {})
+    _held(path.name, "review", config["review"], REVIEW)
+    _held(path.name, "models", {k: v for k, v in config["models"].items() if k != "guidelines"}, _models())
+    if type(own) is not dict:
+        raise ValueError(f"{path.name}: [models.guidelines] must be a table of guideline ids and models")
+    for one, name in own.items():
+        if type(name) is not str:
+            raise ValueError(f"{path.name}: [models.guidelines] {one} must be a model's name, or blank")
     return config
+
+
+def _models() -> dict[str, tuple[Callable[[Any], bool], str]]:
+    """Every setting under `[models]`, as `REVIEW` holds `[review]`'s: the arm, and each role's model, a blank one the
+    arm's default or everyone's model, each the default of the flag `FLAGS` names. `[models.guidelines]`, a table of
+    each guideline's own model by its id, may be left out. Imported here, where the config is read: reading the checks
+    alone loads no module that reads the environment."""
+    from .settings import DEFAULTS, FLAGS
+
+    arm = (lambda v: type(v) is str and v in DEFAULTS, " or ".join(sorted(DEFAULTS)))
+    return {key: arm if key == "provider" else (lambda v: type(v) is str, "a model's name, or blank") for key in FLAGS}
+
+
+def _held(name: str, section: str, table: dict, settings: Mapping[str, tuple[Callable[[Any], bool], str]]) -> None:
+    """`[section]` of the config file `name`, holding each of its `settings` as it must be and no other key, or a
+    `ValueError` naming the first that does not."""
+    if strangers := sorted(set(table) - set(settings)):
+        raise ValueError(f"{name}: [{section}] {strangers[0]} is not a setting. There are {', '.join(settings)}")
+    for key, (fits, what) in settings.items():
+        if key not in table:
+            raise ValueError(f"{name}: [{section}] {key} is missing. Add it under [{section}]")
+        if not fits(table[key]):
+            raise ValueError(f"{name}: [{section}] {key} must be {what}")
 
 
 def _words(check: object, *parts: str) -> bool:

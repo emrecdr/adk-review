@@ -55,7 +55,8 @@ class Mine(Rule):
 
 
 class TestTheConfig:
-    """The one config file, `config.toml` beside `review.py`: the review policy and the profiles, read whole,
+    """The one config file, `config.toml` beside `review.py`: the review policy, the profiles and the models, read
+    whole,
     a command-line flag overriding a setting for one run. Nothing is read from the repository under review."""
 
     def test_the_shipped_config_sets_the_policy_the_talk_runs(self, cli) -> None:
@@ -88,7 +89,9 @@ class TestTheConfig:
         assert all(matches(path, *skip) for path in locks), "a lockfile, generated whole"
         left = ("bundle.zip", "release.p12", "manual.pdf", "icon.svg", "data.bin", "app.py", "requirements.txt")
         assert not any(matches(path, *skip) for path in left), "what can carry a credential, or is text, stays read"
-        assert set(config) == {"review", "profiles"}, "a rule's settings are its own file's, lint's codes among them"
+        assert set(config) == {"review", "profiles", "models"}, (
+            "a rule's settings are its own file's, lint's among them"
+        )
 
     def test_rules_only_and_full_leave_out_the_demos_rules_which_the_demo_profile_runs(self) -> None:
         """A new project's every pull request once ran the payments demo's own rules under `rules-only` and `full`,
@@ -177,6 +180,13 @@ class TestTheConfig:
         args = parser.parse_args(["--head", "x", *flags])
         assert (args.fail_on, args.max_tokens, args.verify, args.diff_cap) == ("blocker", 0, False, 100)
 
+    def test_the_shipped_config_names_the_arm_and_leaves_each_model_to_the_arms_default(self, cli) -> None:
+        """Asked by the owner: every setting but a secret lives in config.toml, the arm and the models among them, each
+        a flag's default for one run. A blank model is the arm's own default, and no guideline names its own."""
+        shipped = cli.load_config(ROOT / "adk_review" / "config.toml")["models"]
+        blank = {"model": "", "verifier": "", "fixer": "", "fallback": "", "guidelines": {}}
+        assert shipped == {"provider": "copilot", **blank}, shipped
+
     def test_a_config_with_no_default_profile_is_refused_before_anything(
         self, cli, demo_repo: Path, tmp_path: Path, monkeypatch, capsys
     ) -> None:
@@ -234,7 +244,24 @@ class TestTheConfig:
                 "no section [reveiw]",
             ),
             # Lint's codes are the lint rule's own, in its file, as every rule's settings are.
-            (WHOLE_CONFIG + '[lint]\nrules = ["E"]\n', "no section [lint]. There are [review] and [profiles]"),
+            (
+                WHOLE_CONFIG + '[lint]\nrules = ["E"]\n',
+                "no section [lint]. There are [review], [profiles] and [models]",
+            ),
+            (
+                WHOLE_CONFIG.replace('provider = "gemini"', 'provider = "anthropic"'),
+                "[models] provider must be copilot or gemini",
+            ),
+            (
+                WHOLE_CONFIG.replace('fallback = ""\n', 'fallback = ""\ntemperature = 0\n'),
+                "[models] temperature is not a setting. There are provider, model, verifier, fixer, fallback",
+            ),
+            (WHOLE_CONFIG.replace('verifier = ""\n', ""), "[models] verifier is missing. Add it under [models]"),
+            (WHOLE_CONFIG.replace('model = "fake"', "model = 4"), "[models] model must be a model's name, or blank"),
+            (
+                WHOLE_CONFIG + "[models.guidelines]\ncorrectness = 4\n",
+                "[models.guidelines] correctness must be a model's name, or blank",
+            ),
             ('profiles = ["rule.secrets"]\n' + WHOLE_CONFIG, "[profiles] must be a table of named lists"),
             ("review = 5\n", "[review] must be a table of settings"),
             ("[review\n", ". Correct the TOML there"),

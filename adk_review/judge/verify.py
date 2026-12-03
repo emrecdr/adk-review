@@ -2,7 +2,7 @@
 second graph, run like the first.
 
 A finding is an opinion, a rule's too: a rule matches a pattern, and a line can match it and mean something else.
-`--verify` asks a second agent — with its own model, so a stricter or a cheaper one, through `REVIEW_VERIFIER_MODEL` —
+`--verify` asks a second agent — with its own model, so a stricter or a cheaper one, through `[models] verifier` —
 whether the quoted lines really show the problem each finding names. A refuted finding is dropped and named, never
 silently, but a security rule's is kept and named as disputed: what leaks, runs or steers is never dropped on a
 model's word. A finding the verifier judged unsure, gave no judgement for or could not judge stays, and the reason is
@@ -48,7 +48,7 @@ from .agents import (
 from .config import CONCURRENCY, build_model, request_config
 from .run import run_seeded
 
-#: The role (`REVIEW_VERIFIER_MODEL`), and the stem of every verifier's name — the author of its error events.
+#: The role (`[models] verifier`), and the stem of every verifier's name — the author of its error events.
 VERIFIER = "verifier"
 #: The state key every verifier reads the calls into what the change touched from: the same calls for each call.
 CALLERS = "verifier_callers"

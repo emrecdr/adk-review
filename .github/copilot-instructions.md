@@ -36,10 +36,12 @@ first: README's "Releases" says how.
 
 ## Secrets and configuration
 
-One `.env` at the root (gitignored, copied from `.env.example`) holds `REVIEW_PROVIDER`, `REVIEW_MODEL` and the keys;
-the shell wins over it at every entry point. A guideline may name its own model per arm in its file,
-`models = Models(copilot=…, gemini=…)`, which `REVIEW_<ID>_MODEL` overrides; `REVIEW_VERIFIER_MODEL` gives `--verify`
-its own, and `REVIEW_FIXER_MODEL` the code step, which drafts the code of each guideline finding with none.
+One home per setting. One `.env` at the root (gitignored, copied from `.env.example`) holds the keys and the company's
+own hosts alone; the shell wins over it at every entry point. `adk_review/config.toml`'s `[models]` names the arm
+(`provider`) and the models (`model`, `verifier` for `--verify`, `fixer` for the code step, `fallback`), each a flag's
+default for one run (`--provider`, `--model`, `--verifier-model`, `--fixer-model`, `--fallback-model`). A guideline may
+name its own model per arm in its file, `models = Models(copilot=…, gemini=…)`, which `[models.guidelines]` or
+`--guideline-model ID=MODEL` overrides. `REVIEW_PROVIDER` and `REVIEW_*_MODEL` are no longer read.
 `REVIEW_REGISTRIES` names the operator's own package registries, which `lockfile-sources` takes as known, as it does a
 uv index the project declares: a
 company's host is that setting, never a line of a rule, a guide or a test, since the repository is public. Never read,

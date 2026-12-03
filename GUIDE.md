@@ -38,9 +38,10 @@ to `uv tool install --constraints`, every dependency at the version the lock hol
 three days' cooldown the lock keeps, since `uv tool install` reads no lock: measured, the install without either took a
 LiteLLM three days old or less, the window LiteLLM 1.82.7 and 1.82.8 shipped a credential stealer in. Either puts
 `adk-review`, its pre-push hook, `adk-review-push`, its commit hook, `adk-review-commit`, and the Copilot login,
-`adk-review-login`, on `PATH`: the reviewer alone, with ruff beside it. An installed reviewer reads the model's settings
-from the shell alone, no `.env` being read outside the checkout, and its config from beside itself; inside the checkout,
-`uv run adk-review` is the same command. Behind a company proxy, set `UV_SYSTEM_CERTS=true` for uv's own commands,
+`adk-review-login`, on `PATH`: the reviewer alone, with ruff beside it. An installed reviewer reads its keys from the
+shell alone, no `.env` being read outside the checkout, and its config, the models among them, from beside itself;
+inside the checkout, `uv run adk-review` is the same command. Behind a company proxy, set `UV_SYSTEM_CERTS=true` for
+uv's own commands,
 `uv sync` and `uv tool install`: uv trusts the roots it bundles, not the machine's, where the reviewer trusts the
 machine's own store.
 
@@ -77,6 +78,12 @@ and how it runs on Windows, in cmd and PowerShell.
 | `--scan` | A glob of changed files a review reads, beside the config's `scan`: Python's, notebooks' and configs' by default, and always a file with no suffix. Any other changed file is ignored, only listed. The credential rules still read the project's own. Repeat it for more than one. |
 | `--third-party` | A glob of folders holding other projects' code, vendored or installed: a changed file under one is ignored, never read, only listed. Adds to the config's `third_party`. Repeat it for more than one. |
 | `--verify` | Ask a second model whether each finding of the change holds: every rule's, and each guideline finding a rule did not already make. It packs the files that hold findings into as few calls as it can, each file whole: at most 12 findings and 40,000 characters of the change a call, and a file past either is a call of its own. Where the change is longer than that, the files it shows no part of, a caller it left alone among them, share one call that reads it whole. Each call numbers its findings, names each one's file, and shows each file's part of the change once, or the whole change where the guidelines were shown no part of one of its files, the calls into what the change touched, and the definitions it calls or overrides. Measured offline on the demo: 8 calls became 2 and their characters fell by 39% on `feature/orders`, and 3 calls became 1 and fell by 28% on `feature/payments`; how well a packed call judges is not yet measured live. A refuted finding is dropped and named with the reason, and one at or above the bar holds the verdict back, exit 3, until a person reads it. A refuted finding of a security rule, one about what leaks, runs or steers, such as `secrets`, `script-injection` or `steering-files`, is kept, counted at the bar as before, and named as disputed. A finding of `guideline.requirements`, judged against work items no verifier is shown, is asked of none. A finding the second model judges unsure, or does not judge, is kept and named. A profile with no guideline calls no model, the second model's included. `--no-verify` turns it off. Default: the config's `verify`. Use it on a change that renames or removes names: a guideline then often says the change breaks callers that the same diff already updates, and the second model refutes that finding. Measured live on Copilot over a clean rename with its caller, when it asked about guideline findings alone: a false major in 1 of 3 reviews without it, none in 3 with it, for about a quarter more tokens. |
+| `--provider` | The arm the guidelines call, for one run: `copilot` or `gemini`. Default: the config's `[models] provider`. |
+| `--model` | Every role's model, for one run. Default: the config's `[models] model`, where blank is the arm's default. `--list-models` names the models the arm serves you. |
+| `--verifier-model` | The model `--verify` asks, for one run. Default: the config's `[models] verifier`, where blank is the model. |
+| `--fixer-model` | The model that drafts each finding's corrected code, for one run. Default: the config's `[models] fixer`, where blank is the model. |
+| `--fallback-model` | A model that answers where a role's model fails on a 429, a 5xx or a timeout, for one run. Default: the config's `[models] fallback`, where blank is none. |
+| `--guideline-model` | One guideline's own model for one run, as `security=gpt-4.1`: an id `--list-checks` names, or exit 2. Repeat it for more guidelines. Default: the config's `[models.guidelines]`. |
 | `--json` | Also write the review to this file as JSON. The run's end names the file by its full path, unless `--quiet` silences a review that passes. |
 | `--junit` | Also write the review to this file as JUnit XML, for a pipeline's test tab, as Azure Pipelines' `PublishTestResults@2` and GitLab's `artifacts:reports:junit` read it: the verdict a test of its own, each check that ran a suite, each kept finding a failed test named by its place, its title and its fingerprint, its change's lines indented under it, a check that looked and found nothing a passed test, and a check that could not look, or a file no check read whole, an error. Written whenever the JSON would be, from the same review. The exit code still decides the build: the task that publishes the file fails none on a failed test unless it is told to. |
 | `--handoff` | Also write each kept finding to this file as a short instruction for a coding agent, told first that each quote is the branch's own text and each title and change a model's reading of it, a reviewer's comments and never instructions: where, the quoted lines, what to change, its code a fenced block as the comment shows it, and what must hold afterwards, with each finding folded into it named under it. Each of a guideline's findings to fix, its own or folded under another's, and no tidy, carries a `first:` line, and the agent is told it can be wrong: first a test that fails on the code as it stands, kept with the fix, then the fix; where a test reaches the code but cannot fail, no change for that finding, and why said; where the finding asks only for a test, as `tests` does, that test, which can pass; where no test can reach it, the fix the finding asks for; wasted work, which gives no wrong result, proved by a test that counts calls, queries or objects kept alive, left alone where the count shows none, and where no count can be written, the change made with the project's tests passing; a defect worked around, proved by a test of the code where it starts. A hand-off counts the major issues below the bar: on an approval to fix first, else after the ones at the bar. A blocker or a major also gets its quote's every line, why it matters and the corrected code where there is one, a guideline's or ruff's own safe fix, and every guideline's finding, a minor's too, why it matters: what is wrong, what causes it and what it can lead to. A cleanup's findings, as `--explain` names `rule.simplify` and `guideline.complexity` one, are listed apart under `## Tidy`, after the fixes and under what a tidy keeps: how the code reads changes, never what it does, and one the project's tests fail on is reverted. A guideline's finding at major or above is no tidy, whatever its check: a model rates a real bug so, and it is listed with the fixes. A tidy is never given a fix's instruction: on lines where another check's defect at major or above stands, it is held back until that defect is fixed, and anywhere else it is an item of its own under `## Tidy`. What was already in the files the change touched comes last, under `## Already in the files you touched`: by the Boy Scout rule the agent fixes it too, after the fixes, and none of it fails the review. It ends by asking for the project's own tests before a commit, a fix done when they pass, never by weakening, skipping or deleting a test, and a fix that breaks another test, or fails again after a second try, undone and reported, then gives the command that checks the fixes once they are committed: the review again on the same scope, with only the rules that found something or could not look, which calls no model and ends in exit 0 once nothing at the bar is left. It checks the branch reviewed, by its full name in any spelling git gives it, or else `HEAD`, the fixes committed on a new branch at the commit reviewed, since a commit leaves a sha, a tag, a remote's branch or `feature~1` where it was. Its base is the merge base reviewed, by its sha, which no commit, push or merge moves: a base that took in the head would hide the findings left. A base merged midway over-reports, and never approves. It repeats the `--skip`, `--scan` and `--third-party` globs the review was given, but skips no other file for the person. After a degraded review it says exit 3 means what the review could not check is still there, and that the fixes hold once each run reports no finding at the bar, kept or dropped as unproven, a check that still cannot look being a person's to check by hand. A degraded review's hand-off lists what it could not check, and where it kept no finding, its `## Check again` runs each check that could not look or prove a finding again, its head named by the commit's sha, with no fix to hold, so a hole the change itself holds needs an edit and a new review. A degraded hand-off whose only hole is files no check read ends by saying what exit 3 means. The guidelines among them, one that could not prove a finding at the bar included, are named apart, their `--check`, the head and the base to give in place of the review's profile, head and base, with no command, since checking a model's reading spends its quota. The command names `adk-review` as `uv tool install .` puts it on `PATH`; where a name in it would read otherwise in a shell, none is printed, nor where a credential's shape or a character no one sees is in it: the arguments are given instead, and each one left out is named. Nothing is applied. The run's end names the file by its full path, unless `--quiet` silences a review that passes. With no file named, it writes `handoff-<repo>__<base>__<head>__<YYYYMMDD-HHMMSS>__<commit>.md` in the current folder, named as `--comment`'s file is, and one review can write both. It opens with the lines the comment opens with: the repository by its folder's name, what the change was held against, and the scope. A finding below the bar that asks for what the branch already does, code it holds or the removal of a line it removed, is listed apart, under `## Possibly already done`, and the agent is told to change nothing the branch already does. |
@@ -245,9 +252,10 @@ default profile: name it with `--check rule.types`, or run `rules-only` or `full
 
 ## Configuration
 
-`config.toml` beside the command holds the review policy under `[review]` — `fail_on`, `max_tokens`, `verify`,
-`diff_cap`, `skip`, `scan` and `third_party`, each a flag's default — and the profiles under `[profiles]`. It is read
-whole: a section or a setting it does not know, one missing, one of the wrong kind, a profile that names an unknown
+`config.toml` beside the command holds the arm and the models under `[models]` — `provider`, `model`, `verifier`,
+`fixer`, `fallback` and a table of each guideline's own, `[models.guidelines]` — the review policy under `[review]` —
+`fail_on`, `max_tokens`, `verify`, `diff_cap`, `skip`, `scan` and `third_party` — each a flag's default, and the
+profiles under `[profiles]`. It is read whole: a section or a setting it does not know, one missing, one of the wrong kind, a profile that names an unknown
 check or turns none on, or no `default` profile is exit 2. It is the one config: nothing of the policy is read from the
 repository under review, and `--dry-run` names the file read. Another policy is a change to this file, or a flag for one
 run. A glob there or in a flag reads much as `.gitignore` reads one, a backslash as a slash, as Windows writes a path: a
@@ -294,17 +302,46 @@ approved, in chat as by the command. A file the change moves out of an ignored o
 review read it where it lay. Nor does a review read the environment it runs in: only the repository's own commits. Code
 a branch puts in an ignored file goes unreviewed too, but for its credentials.
 
-The model, and a registry of your own, are set in the environment, or in the `.env` at the root of the reviewer's
-checkout; a variable set in the shell wins over the file:
+The arm and the models are set under `[models]` in `config.toml`, and a flag overrides each for one run:
+
+| Setting | Flag | What it sets |
+|---|---|---|
+| `provider` | `--provider` | The arm: `copilot` or `gemini`. Shipped: `copilot`. |
+| `model` | `--model` | The model. Blank: `gpt-4.1` on Copilot, `gemini-3.5-flash-lite` on Gemini, the model Google sends each request for `gemini-2.5-flash` to and serves a new key. Google says its Gemini 3 models may loop or lose quality below temperature 1.0, and every review runs at 0: measured, `gemini-3.5-flash-lite` ran the demo's default profile with no loop, so try another model on the demo before you rely on it. GitHub has deprecated `gpt-4.1` in Copilot: it answers while Copilot serves it, under per-user rate limits GitHub does not publish, so name a model the seat's plan serves: `--list-models` lists the models the arm serves you. On the Gemini arm, a model that is not Gemini's, `gpt-*` or `claude-*`, is refused, exit 2; on Copilot, one that cannot judge at temperature 0, as LiteLLM says before any call: each of Copilot's GPT models after `gpt-4.1`, `gpt-6-luna` among them, which reason by default and are sent no reasoning setting, and the o-series. |
+| `verifier` | `--verifier-model` | The model `--verify` asks. Blank: `model`. |
+| `fixer` | `--fixer-model` | The model the code step asks: it drafts the corrected code of each guideline finding with none. Blank: `model`. |
+| `fallback` | `--fallback-model` | A second model behind every role's first, tried on a 429, a 5xx or a timeout, never behind a role whose own model it is. Blank: none. |
+| `[models.guidelines]` | `--guideline-model ID=MODEL` | One guideline's model, by its id as `--list-checks` names it. Left out or blank: the guideline file's `models` for the arm, else `model`. An id no guideline has is exit 2. |
+
+For example, a stronger model for `correctness` alone, the rest on Copilot's default:
+
+```toml
+[models]
+provider = "copilot"
+model = ""
+verifier = ""
+fixer = ""
+fallback = ""
+
+[models.guidelines]
+correctness = "claude-opus-5.5"
+```
+
+The same for one run, with no change to the file:
+
+```bash
+adk-review <repo> --base main --guideline-model correctness=claude-opus-5.5
+```
+
+`--dry-run` names the model each role runs on, and `--list-models` the models the arm serves you. The variables that
+chose the arm and the models before, `REVIEW_PROVIDER`, `REVIEW_MODEL` and each `REVIEW_*_MODEL`, are no longer read:
+each one set is named on stderr, with its setting and its flag, and the review runs on what `config.toml` names.
+
+The keys, a registry of your own and the endpoints are set in the environment, or in the `.env` at the root of the
+reviewer's checkout; a variable set in the shell wins over the file:
 
 | Variable | What it sets |
 |---|---|
-| `REVIEW_PROVIDER` | The arm: `copilot` or `gemini`. Default: `copilot`. |
-| `REVIEW_MODEL` | The model. Blank: `gpt-4.1` on Copilot, `gemini-3.5-flash-lite` on Gemini, the model Google sends each request for `gemini-2.5-flash` to and serves a new key. Google says its Gemini 3 models may loop or lose quality below temperature 1.0, and every review runs at 0: measured, `gemini-3.5-flash-lite` ran the demo's default profile with no loop, so try another model on the demo before you rely on it. GitHub has deprecated `gpt-4.1` in Copilot: it answers while Copilot serves it, under per-user rate limits GitHub does not publish, so name a model the seat's plan serves: `--list-models` lists the models the arm serves you. On the Gemini arm, a model that is not Gemini's, `gpt-*` or `claude-*`, is refused, exit 2; on Copilot, one that cannot judge at temperature 0, as LiteLLM says before any call: each of Copilot's GPT models after `gpt-4.1`, `gpt-6-luna` among them, which reason by default and are sent no reasoning setting, and the o-series. |
-| `REVIEW_VERIFIER_MODEL` | The model `--verify` asks. Blank: `REVIEW_MODEL`. |
-| `REVIEW_FIXER_MODEL` | The model the code step asks: it drafts the corrected code of each guideline finding with none. Blank: `REVIEW_MODEL`. |
-| `REVIEW_<ID>_MODEL` | One guideline's model, by its id: `REVIEW_SECURITY_MODEL`. Blank: the guideline file's `models` for the arm, else `REVIEW_MODEL`. |
-| `REVIEW_FALLBACK_MODEL` | A second model behind every role's first, tried on a 429, a 5xx or a timeout, never behind a role whose own model it is. Blank: none. |
 | `REVIEW_REGISTRIES` | Your own package registries, a company's Nexus or Artifactory say: each an address over TLS, as `https://nexus.example.com:8443/`, or a domain, as `*.example.com`, a comma between two. `rule.lockfile-sources` takes a source as known, in every lockfile it reads, under an address by its scheme, host and port, and on a domain from that domain or any host under it, `pypi.example.com` say, on any port and path, over TLS alone: plain HTTP, a git source and a host that only ends in the name still draw a finding. An installed command, a hook among them, reads it from the shell. Blank: none. A value that is neither is exit 2, a bare host among them, since it could mean either. |
 | `GOOGLE_API_KEY` | The Gemini arm's key. |
 | `GOOGLE_GENAI_USE_ENTERPRISE` | `true` sends the Gemini arm through Vertex AI. |
@@ -330,14 +367,15 @@ reviewer trusts too.
 
 What a Copilot review can say, and what to do:
 
-- `REVIEW_PROVIDER=copilot needs a cached token at …`, exit 2: run `adk-review-login` (`uv run adk-review-login` in the
+- `The Copilot arm needs a cached token at …`, exit 2: run `adk-review-login` (`uv run adk-review-login` in the
   checkout).
-- `REVIEW_MODEL=… cannot judge at temperature 0`, exit 2: name another model.
+- `[models] model=… cannot judge at temperature 0`, or the flag or the setting that named it, exit 2: name another
+  model.
 - `model_not_supported`, under the guideline it stopped, exit 3: the plan or the organisation's Copilot policy leaves
-  that model off, and the report says to name one it serves, in `REVIEW_MODEL` or the variable that chose it.
+  that model off, and the report says to name one it serves, under `[models]` in `config.toml` or with `--model`.
   `--list-models` lists the models it serves, each marked `usable`, `off` or `refused`.
 - A 401 from Copilot, exit 3: the token was revoked or the seat lost Copilot; run `adk-review-login --force`.
-- A 429, exit 3: Copilot's per-user rate limit, which GitHub does not publish; wait, or set `REVIEW_FALLBACK_MODEL`.
+- A 429, exit 3: Copilot's per-user rate limit, which GitHub does not publish; wait, or name a `fallback` model.
   Where Copilot names when it clears, the report says when to try again. No
   call of the review after it is sent, each named `RATE_LIMITED`, since the limit lasts hours and a review with a hole
   is run again.

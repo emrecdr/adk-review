@@ -1230,23 +1230,24 @@ def render_checks(rows: list[tuple[str, str, str, str, str, str]]) -> str:
     return "\n".join(lines)
 
 
-def render_models(arm: str, rows: list[tuple[str, str]], notes: list[str], chosen: str, default: bool) -> str:
-    """`--list-models`: each chat model `arm` serves and what a review can do on it, the model a review runs on marked,
-    a chosen model the list lacks said with what to do, then the arm's own `notes`. Names and words are the provider's
-    and LiteLLM's, so each is one line, and the whole is inert."""
+def render_models(arm: str, rows: list[tuple[str, str]], notes: list[str], chosen: str, named: str | None) -> str:
+    """`--list-models`: each chat model `arm` serves and what a review can do on it, the model a review runs on marked
+    by what `named` it, None for the arm's default, a chosen model the list lacks said with what to do, then the arm's
+    own `notes`. Names and words are the provider's and LiteLLM's, so each is one line, and the whole is inert."""
     width = max((len(one_line(model)) for model, _word in rows), default=0)
-    mark = "the default" if default else "REVIEW_MODEL"
+    mark = named or "the default"
     lines = [f"The chat models {arm} serves you:", ""]
     for model, word in rows:
         said = ", ".join(part for part in (word, mark if model == chosen else "") if part)
         lines.append(f"  {one_line(model).ljust(width)}  {one_line(said)}".rstrip())
     lines.append("")
     if chosen not in {model for model, _word in rows}:
-        named = f"The default, {one_line(chosen)}," if default else f"REVIEW_MODEL names {one_line(chosen)}, which"
-        lines.append(f"{named} is not in the list. Name a usable model from the list.")
+        said = f"{named} names {one_line(chosen)}, which" if named else f"The default, {one_line(chosen)},"
+        lines.append(f"{said} is not in the list. Name a usable model from the list.")
     lines += notes
     lines.append(
-        "Set REVIEW_MODEL, in .env or the shell, to a usable model. REVIEW_<ID>_MODEL gives one guideline its own."
+        "Set model under [models] in config.toml to a usable model, or give --model for one run. "
+        "[models.guidelines] gives one guideline its own."
     )
     return inert("\n".join(lines))
 

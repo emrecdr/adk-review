@@ -5,7 +5,8 @@ applyTo: "tests/**"
 # Tests
 
 - `conftest.py` has the plumbing: a `FakeModel` registered for `fake.*`; `load_agent(monkeypatch)`, which imports
-  `adk_review.agent` afresh with `REVIEW_MODEL=fake` so its real `build_model()`, graph, callbacks and plugins run, on
+  `adk_review.agent` afresh with `fake` named in a copy of config.toml's `[models]` (`config_choosing`; `chose` for a
+  test of the settings alone) so its real `build_model()`, graph, callbacks and plugins run, on
   the Gemini arm, where the fake registers, unless a test names another arm and model (`load_command` loads the command
   that way: the Copilot arm runs offline with ADK's LiteLLM client replaced, and LiteLLM's own routing only where a test
   replaces the network below it, as `test_a_copilot_call_carrying_a_tool_reaches_copilot` does); the `cli` fixture, the

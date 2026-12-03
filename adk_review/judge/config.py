@@ -3,9 +3,9 @@
 The only file in the reviewer that names a provider. GitHub Copilot is the arm
 when none is named; like everything that is not Gemini it goes through
 LiteLLM. Gemini, which ADK speaks natively, is a plain model name. Both are
-the same `LlmAgent` to the rest of the code; `REVIEW_PROVIDER` is the one
-switch, read from the environment at each call: the command loads `.env`
-first, and `adk web` before it imports this module.
+the same `LlmAgent` to the rest of the code; config.toml's `[models] provider`
+is the one switch, or `--provider` for one run, read at each call through
+`settings.py`, which holds what the command or chat chose.
 """
 
 from __future__ import annotations
@@ -36,6 +36,7 @@ from .settings import (
     copilot_key,
     copilot_token,
     fallback_name,
+    fallback_pick,
     model_name,
     model_pick,
     pin_copilot_dir,
@@ -89,7 +90,7 @@ def serving() -> str:
     """What a run's model calls go to, for the report and the cache's key: the model, its arm, and where the
     environment sends the arm past its own default — Vertex AI for Gemini, a GitHub Enterprise tenant's endpoint for
     Copilot. Every entry point lets the shell's variables win over `.env` — ADK restores what was set before it loads
-    the file — so a stale export picked the arm or the model unseen."""
+    the file — so a stale export picked the endpoint unseen, as one once picked the arm and the model."""
     arm = provider()
     if arm == "gemini":
         # Read by ADK's own reader: `GOOGLE_GENAI_USE_ENTERPRISE` where it is set, else `GOOGLE_GENAI_USE_VERTEXAI`,
@@ -124,8 +125,8 @@ def served(roles: tuple[str, ...], presets: Mapping[str, Models] | None = None) 
 
 
 def build_model(*, role: str = "", preset: Models | None = None) -> str | BaseLlm:
-    """The model for `REVIEW_PROVIDER`: a name ADK resolves natively on Gemini, a LiteLLM model otherwise — and, when
-    `REVIEW_FALLBACK_MODEL` names another, ADK's `FallbackModel` over both.
+    """The model for the arm chosen: a name ADK resolves natively on Gemini, a LiteLLM model otherwise — and, when
+    `[models] fallback` or `--fallback-model` names another, ADK's `FallbackModel` over both.
 
     A fallback moves a call to the next model on a 429, a 5xx or a timeout,
     each model tried once, the request's own retries spent first. Seen live on
@@ -336,15 +337,15 @@ def require_ready(*, roles: tuple[str, ...] = (), presets: Mapping[str, Models] 
     if (why := require_login()) is not None:
         return why
     named = [model_pick(role, (presets or {}).get(role)) for role in ("", *roles)]
-    if fallback := fallback_name():
-        named.append(("REVIEW_FALLBACK_MODEL", fallback))
+    if (fallback := fallback_pick())[1]:
+        named.append(fallback)
     return _copilot_refused(named) if provider() == "copilot" else _not_gemini(named)
 
 
 def require_login() -> str | None:
     """Why the chosen arm cannot be asked anything, its models aside: no Copilot token, or no Gemini client, or None.
-    `--list-models` asks this alone: read by review, a review's readiness refused `REVIEW_MODEL=gpt-5` with "Name
-    another model", the very moment the list was needed."""
+    `--list-models` asks this alone: read by review, a review's readiness refused `gpt-5` with "Name another model",
+    the very moment the list was needed."""
     try:
         arm = provider()
     except ValueError as exc:
@@ -354,13 +355,14 @@ def require_login() -> str | None:
     if (token := copilot_token()).is_file() and token.stat().st_size:  # an empty file is no token
         return None
     return (
-        f"REVIEW_PROVIDER=copilot needs a cached token at {token}. "
+        f"The Copilot arm needs a cached token at {token}. "
         "Run `adk-review-login` once: `uv run adk-review-login` in the checkout"
     )
 
 
 def _copilot_refused(named: list[tuple[str, str]]) -> str | None:
-    """Why the Copilot arm cannot run with the models `named`, each by the variable that names it, or None."""
+    """Why the Copilot arm cannot run with the models `named`, each by the setting or the flag that names it, or
+    None."""
     # LiteLLM takes any model name and fails at the call, which is that guideline's own answer; but a model it
     # knows cannot judge at temperature zero it refuses before any call, so that is said here, as LiteLLM says it.
     # The arm's own default is not asked: LiteLLM took two seconds to import, which every dry run and every usage
@@ -450,11 +452,11 @@ def _gemini_refused() -> str | None:
     except (ValueError, GoogleAuthError) as exc:
         if not is_enterprise_mode_enabled():
             return (
-                "REVIEW_PROVIDER=gemini needs GOOGLE_API_KEY, set in the shell or in .env at the checkout's root, or "
-                "Vertex AI and its project"
+                "The Gemini arm needs GOOGLE_API_KEY, set in the shell or in .env at the checkout's root, or Vertex "
+                "AI and its project"
             )
         return (
-            "REVIEW_PROVIDER=gemini through Vertex AI finds no project: set GOOGLE_CLOUD_PROJECT, or sign in with "
+            "The Gemini arm through Vertex AI finds no project: set GOOGLE_CLOUD_PROJECT, or sign in with "
             f"Application Default Credentials that name one (`gcloud auth application-default login`) ({exc})"
         )
     return None

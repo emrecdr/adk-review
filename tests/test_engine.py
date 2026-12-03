@@ -28,6 +28,7 @@ from conftest import (
     _git_in,
     branched,
     catalog,
+    chose,
     judged,
     load_agent,
     load_command,
@@ -89,7 +90,7 @@ class TestRetriesOnBothArms:
         after the SDK's last, its Retry-After unread, where asking for none spaced the same three requests."""
         from adk_review.judge.config import REQUEST_TIMEOUT_S, RETRY_ATTEMPTS, request_config
 
-        monkeypatch.setenv("REVIEW_PROVIDER", arm)
+        chose(monkeypatch, arm)
         options = request_config().http_options
         if arm == "gemini":
             assert options.retry_options is not None and options.retry_options.attempts == RETRY_ATTEMPTS
@@ -105,7 +106,7 @@ class TestRetriesOnBothArms:
         429s that pass, it is; a timeout and each 5xx are retried on both."""
         from adk_review.judge.config import request_config
 
-        monkeypatch.setenv("REVIEW_PROVIDER", "gemini")
+        chose(monkeypatch, "gemini")
         monkeypatch.setenv("GOOGLE_GENAI_USE_ENTERPRISE", "TRUE" if vertex else "FALSE")
         retries = request_config().http_options.retry_options
         assert retries is not None and retries.http_status_codes is not None
@@ -178,8 +179,7 @@ class TestRetriesOnBothArms:
 
         monkeypatch.setattr(LiteLLMClient, "acompletion", answer)
         _cached_copilot_token(monkeypatch, tmp_path)
-        monkeypatch.setenv("REVIEW_FALLBACK_MODEL", "gpt-4o")
-        cli, data = load_command(monkeypatch, "copilot", "gpt-4.1"), tmp_path / "review.json"
+        cli, data = load_command(monkeypatch, "copilot", "gpt-4.1", fallback="gpt-4o"), tmp_path / "review.json"
         monkeypatch.setattr(importlib.import_module("adk_review.judge.config"), "REQUEST_TIMEOUT_S", 0.5)
         started = time.perf_counter()
         assert run_review(cli, demo_repo, "--json", str(data)) == 1, capsys.readouterr().out
@@ -257,8 +257,7 @@ class TestRetriesOnBothArms:
 
         from adk_review.judge.config import REQUEST_TIMEOUT_S, RETRY_ATTEMPTS, build_model, request_config
 
-        monkeypatch.setenv("REVIEW_PROVIDER", "copilot")
-        monkeypatch.setenv("REVIEW_MODEL", "gpt-4.1")
+        chose(monkeypatch, "copilot", "gpt-4.1")
         called: dict = {}
 
         class Capture(LiteLLMClient):
@@ -290,8 +289,7 @@ class TestRetriesOnBothArms:
         key = {"token": "a key", "expires_at": time.time() + 3600, "endpoints": {"api": "https://copilot.invalid"}}
         (tmp_path / "api-key.json").write_text(json.dumps(key), encoding="utf-8")  # LiteLLM asks GitHub for none
         _cached_copilot_token(monkeypatch, tmp_path)
-        monkeypatch.setenv("REVIEW_PROVIDER", "copilot")
-        monkeypatch.setenv("REVIEW_MODEL", "gpt-4.1")
+        chose(monkeypatch, "copilot", "gpt-4.1")
         sent: list[dict] = []
 
         async def send(_client, request, *_args, **_kwargs):
@@ -327,8 +325,7 @@ class TestRetriesOnBothArms:
         key = {"token": "a key", "expires_at": time.time() + 3600, "endpoints": {"api": "https://copilot.invalid"}}
         (tmp_path / "api-key.json").write_text(json.dumps(key), encoding="utf-8")
         _cached_copilot_token(monkeypatch, tmp_path)
-        monkeypatch.setenv("REVIEW_PROVIDER", "copilot")
-        monkeypatch.setenv("REVIEW_MODEL", "gpt-4.1")
+        chose(monkeypatch, "copilot", "gpt-4.1")
 
         async def send(_client, request, *_args, **_kwargs):
             said = "Sorry, you've exceeded your rate limit for utility models."
@@ -361,8 +358,7 @@ class TestRetriesOnBothArms:
         key = {"token": "a key", "expires_at": time.time() + 3600, "endpoints": {"api": "https://copilot.invalid"}}
         (tmp_path / "api-key.json").write_text(json.dumps(key), encoding="utf-8")
         _cached_copilot_token(monkeypatch, tmp_path)
-        monkeypatch.setenv("REVIEW_PROVIDER", "copilot")
-        monkeypatch.setenv("REVIEW_MODEL", "gemini-3.8-flash")
+        chose(monkeypatch, "copilot", "gemini-3.8-flash")
 
         async def send(_client, request, *_args, **_kwargs):
             refused = {"message": "The requested model is not supported.", "code": "model_not_supported"}
@@ -377,7 +373,7 @@ class TestRetriesOnBothArms:
                 pass
         assert describe(raised.value) == (
             "model_not_supported: The requested model is not supported. "
-            "Name a model your Copilot seat serves, in REVIEW_MODEL or the variable that chose this one."
+            "Name a model your Copilot seat serves, under [models] in config.toml or with --model."
         )
 
     def test_a_rate_limit_names_its_wait_from_either_header_and_nothing_without_one(self) -> None:
@@ -576,16 +572,13 @@ class TestRetriesOnBothArms:
         `gemini-3.5-flash-lite` ran the demo's default profile at temperature 0, with no loop."""
         from adk_review.judge.config import build_model
 
-        monkeypatch.setenv("REVIEW_PROVIDER", "gemini")
-        monkeypatch.delenv("REVIEW_MODEL", raising=False)
+        chose(monkeypatch, "gemini")
         assert build_model() == "gemini-3.5-flash-lite"
 
     def test_a_role_may_choose_its_own_model(self, monkeypatch) -> None:
         from adk_review.judge.config import build_model
 
-        monkeypatch.setenv("REVIEW_PROVIDER", "gemini")
-        monkeypatch.setenv("REVIEW_MODEL", "gemini-2.5-flash")
-        monkeypatch.setenv("REVIEW_VERIFIER_MODEL", "gemini-2.5-pro")
+        chose(monkeypatch, "gemini", "gemini-2.5-flash", verifier="gemini-2.5-pro")
         assert (build_model(), build_model(role="verifier")) == ("gemini-2.5-flash", "gemini-2.5-pro")
 
     @pytest.mark.parametrize("provider", ["gemini", "copilot"])
@@ -596,10 +589,7 @@ class TestRetriesOnBothArms:
 
         from adk_review.judge.config import build_model
 
-        monkeypatch.setenv("REVIEW_PROVIDER", provider)
-        monkeypatch.setenv("REVIEW_MODEL", "first")
-        monkeypatch.setenv("REVIEW_VERIFIER_MODEL", "strict")
-        monkeypatch.setenv("REVIEW_FALLBACK_MODEL", "second")
+        chose(monkeypatch, provider, "first", verifier="strict", fallback="second")
         guidelines, verifier = build_model(), build_model(role="verifier")
         assert isinstance(guidelines, FallbackModel) and isinstance(verifier, FallbackModel)
 
@@ -609,59 +599,52 @@ class TestRetriesOnBothArms:
         prefix = "" if provider == "gemini" else "github_copilot/"
         assert names(guidelines) == [f"{prefix}first", f"{prefix}second"]
         assert names(verifier) == [f"{prefix}strict", f"{prefix}second"]
-        monkeypatch.delenv("REVIEW_FALLBACK_MODEL")
+        chose(monkeypatch, provider, "first", verifier="strict")
         assert not isinstance(build_model(), FallbackModel), "no fallback named, no wrapper"
 
     @pytest.mark.parametrize("provider", ["gemini", "copilot"])
     def test_a_fallback_that_is_the_roles_own_model_is_not_tried_twice(self, provider: str, monkeypatch) -> None:
-        """Read by review: with `REVIEW_VERIFIER_MODEL` and `REVIEW_FALLBACK_MODEL` one model, the verifier fell back
+        """Read by review: with the verifier's model and the fallback one model, the verifier fell back
         to itself, so a 429 or a timeout asked the same model again, its attempts and its wait doubled."""
         from google.adk.models import FallbackModel
 
         from adk_review.judge.config import build_model
 
-        monkeypatch.setenv("REVIEW_PROVIDER", provider)
-        monkeypatch.setenv("REVIEW_MODEL", "first")
-        monkeypatch.setenv("REVIEW_VERIFIER_MODEL", "second")
-        monkeypatch.setenv("REVIEW_FALLBACK_MODEL", "second")
+        chose(monkeypatch, provider, "first", verifier="second", fallback="second")
         assert isinstance(build_model(), FallbackModel), "the guidelines' model still has the fallback behind it"
         assert not isinstance(build_model(role="verifier"), FallbackModel), "one model, no wrapper"
 
     def test_a_model_name_no_class_claims_is_a_sentence_for_every_role_the_run_builds(self, monkeypatch) -> None:
         from adk_review.judge.config import require_ready
 
-        monkeypatch.setenv("REVIEW_PROVIDER", "gemini")
         monkeypatch.setenv("GOOGLE_API_KEY", "x")
-        monkeypatch.setenv("REVIEW_MODEL", "no-such-model")
-        assert (require_ready() or "").startswith("REVIEW_MODEL:")
-        monkeypatch.setenv("REVIEW_MODEL", "gemini-2.5-flash")
-        monkeypatch.setenv("REVIEW_VERIFIER_MODEL", "no-such-model")
+        chose(monkeypatch, "gemini", "no-such-model")
+        assert (require_ready() or "").startswith("[models] model:")
+        chose(monkeypatch, "gemini", "gemini-2.5-flash", verifier="no-such-model")
         assert require_ready() is None, "a role the run does not build is not checked"
-        assert (require_ready(roles=("verifier",)) or "").startswith("REVIEW_VERIFIER_MODEL:")
-        monkeypatch.setenv("REVIEW_VERIFIER_MODEL", "gemini-2.5-flash")
-        monkeypatch.setenv("REVIEW_FALLBACK_MODEL", "no-such-model")
-        assert (require_ready() or "").startswith("REVIEW_FALLBACK_MODEL:"), "the fallback is a model the run builds"
+        assert (require_ready(roles=("verifier",)) or "").startswith("[models] verifier:")
+        chose(monkeypatch, "gemini", "gemini-2.5-flash", verifier="gemini-2.5-flash", fallback="no-such-model")
+        assert (require_ready() or "").startswith("[models] fallback:"), "the fallback is a model the run builds"
 
 
 class TestAGuidelinesOwnModel:
-    """Asked by the owner: a guideline may name the model it runs on. Its file names one per arm, `REVIEW_<ID>_MODEL`
-    on a machine overrides it, and an arm the file leaves out runs on `REVIEW_MODEL`."""
+    """Asked by the owner: a guideline may name the model it runs on. Its file names one per arm, config.toml's
+    `[models.guidelines]` or `--guideline-model` overrides it, and an arm the file leaves out runs on everyone's
+    model."""
 
     def test_the_most_specific_choice_names_a_guidelines_model(self, monkeypatch) -> None:
         from adk_review.core.guidelines import Models
         from adk_review.judge.settings import model_name, model_pick
 
-        monkeypatch.setenv("REVIEW_PROVIDER", "gemini")
-        monkeypatch.setenv("REVIEW_MODEL", "everyone")
-        monkeypatch.delenv("REVIEW_SECURITY_MODEL", raising=False)
+        chose(monkeypatch, "gemini", "everyone")
         preset = Models(gemini="preset", copilot="claude-x")
         assert model_pick("security", preset) == ("guideline.security models.gemini", "preset")
-        monkeypatch.setenv("REVIEW_SECURITY_MODEL", "own")
-        assert model_pick("security", preset) == ("REVIEW_SECURITY_MODEL", "own")
-        monkeypatch.delenv("REVIEW_SECURITY_MODEL")
+        chose(monkeypatch, "gemini", "everyone", security="own")
+        assert model_pick("security", preset) == ("[models.guidelines] security", "own")
+        chose(monkeypatch, "gemini", "everyone")
         assert model_name("security", Models(copilot="claude-x")) == "everyone", "an arm the file leaves out"
-        monkeypatch.setenv("REVIEW_MY_CHECK_MODEL", "hyphen")
-        assert model_name("my-check") == "hyphen", "a hyphen in an id is an underscore in a variable's name"
+        chose(monkeypatch, "gemini", "everyone", **{"my-check": "hyphen"})
+        assert model_name("my-check") == "hyphen", "an id with a hyphen names its own model"
 
     def test_a_guideline_runs_on_the_model_its_file_names(self, monkeypatch) -> None:
         load_agent(monkeypatch)
@@ -679,9 +662,8 @@ class TestAGuidelinesOwnModel:
         from adk_review.core.guidelines import Models
         from adk_review.judge.config import require_ready, served
 
-        monkeypatch.setenv("REVIEW_PROVIDER", "gemini")
         monkeypatch.setenv("GOOGLE_API_KEY", "x")
-        monkeypatch.setenv("REVIEW_MODEL", "gemini-2.5-flash")
+        chose(monkeypatch, "gemini", "gemini-2.5-flash")
         presets = {"security": Models(gemini="no-such-model")}
         assert (require_ready(roles=("security",), presets=presets) or "").startswith(
             "guideline.security models.gemini:"

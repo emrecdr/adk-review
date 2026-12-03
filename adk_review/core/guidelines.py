@@ -14,16 +14,16 @@ from typing import ClassVar
 from .findings import Severity
 from .profiles import guideline_id
 
-#: Ids no guideline takes: each is a role of the reviewer's own, whose `REVIEW_<ID>_MODEL` names another model, the
-#: verifier's or every role's fallback. Read by the sixth review: a guideline `verifier` shared `--verify`'s variable.
+#: Ids no guideline takes: each is a role of the reviewer's own, whose model `[models]` names by its key, the
+#: verifier's or every role's fallback. Read by the sixth review: a guideline `verifier` shared `--verify`'s setting.
 RESERVED_IDS = frozenset({"verifier", "fallback"})
 
 
 @dataclass(frozen=True)
 class Models:
     """The model a guideline runs on, one field for each arm: `Models(copilot="claude-sonnet-4")`. An arm left blank
-    runs on `REVIEW_MODEL`, and `REVIEW_<ID>_MODEL` on a machine overrides both. Asked by the owner: a guideline may
-    name its own model. A name is one arm's, so the file names one per arm."""
+    runs on config.toml's `[models] model`, and `[models.guidelines]` or `--guideline-model` overrides both. Asked by
+    the owner: a guideline may name its own model. A name is one arm's, so the file names one per arm."""
 
     copilot: str = ""
     gemini: str = ""

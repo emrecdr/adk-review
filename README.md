@@ -97,8 +97,9 @@ rules find as they would anyone's.
 ### 5. Turn on a model
 
 The guidelines need a model. Copilot is the arm this reviewer targets, and the arm when nothing is set; Gemini is the
-other, first-class too. Settings go in the shell, or in `.env` at the root of this checkout, which the shell wins over:
-`uv run` reads that file, an installed command the shell alone.
+other, first-class too. The arm and the model are set under `[models]` in `adk_review/config.toml`, or by a flag for
+one run. The keys go in the shell, or in `.env` at the root of this checkout, which the shell wins over: `uv run` reads
+that file, an installed command the shell alone.
 
 ```bash
 cp .env.example .env                             # Windows: copy .env.example .env; then set what your arm needs
@@ -108,10 +109,12 @@ uv run adk-review <repo> --base main --dry-run   # says whether the arm is ready
 
 - **Copilot**: no key, but a GitHub account whose Copilot plan lets it choose a model (Free and Student choose for
   themselves) and the login above, `adk-review-login` once installed. Calls are billed to that seat, as its plan bills
-  Copilot chat. Set `REVIEW_MODEL` to a model the plan serves, which `adk-review --list-models` lists: the default, `gpt-4.1`, is one GitHub has deprecated in
-  Copilot, served while it lasts under per-user rate limits it does not publish. A `*.ghe.com` tenant also sets its
+  Copilot chat. Set `model` under `[models]` in `adk_review/config.toml` to a model the plan serves, or give `--model`
+  for one run; `adk-review --list-models` lists them. The default, `gpt-4.1`, is one GitHub has deprecated in Copilot,
+  served while it lasts under per-user rate limits it does not publish. A `*.ghe.com` tenant also sets its
   endpoints, as `.env.example` shows.
-- **Gemini**: `REVIEW_PROVIDER=gemini` and `GOOGLE_API_KEY`, or through Vertex AI a project, as `.env.example` says.
+- **Gemini**: `provider = "gemini"` under `[models]` in `adk_review/config.toml`, or `--provider gemini` for one run,
+  and `GOOGLE_API_KEY` in `.env`, or through Vertex AI a project, as `.env.example` says.
 
 Then drop `--profile`: `uv run adk-review <repo> --base main` runs the rules, then the guidelines. "Configuration" in
 `GUIDE.md` lists every variable, and what each Copilot message means.
@@ -213,8 +216,8 @@ that names none is refused, exit 2. `--help` prints every flag, and `uv run pyth
 command spelled long.
 
 Installed as a command, from this checkout with `make install` or from its address as step 2 says, the reviewer is on
-`PATH` alone, with ruff beside it. An installed reviewer reads the model's settings from the shell alone, no `.env`
-being read outside the checkout, and its config from beside itself: a team that wants another policy changes
+`PATH` alone, with ruff beside it. An installed reviewer reads its keys from the shell alone, no `.env` being read
+outside the checkout, and its config, the models among them, from beside itself: a team that wants another policy changes
 `config.toml` in its checkout and installs from there, `--editable` so a change applies at once, or passes flags.
 
 Chat runs the same checks: `uv run adk web --no_use_local_storage .` (`make web`) at the root of the checkout, pick
@@ -305,12 +308,12 @@ whole: a section or a setting it does not know, one missing, or one of the wrong
 setting quietly left at another value. It is the one place the review policy lives: nothing of it is read from the
 repository under review, and `--dry-run` names the file read.
 
-The model comes from the shell, or from the `.env` at the root of the checkout, which never wins over the shell:
-`REVIEW_PROVIDER` picks the arm, `copilot` when unset or `gemini`, and `REVIEW_MODEL` the model, blank for `gpt-4.1` or
-`gemini-3.5-flash-lite`; `REVIEW_VERIFIER_MODEL` and `REVIEW_FALLBACK_MODEL` give `--verify` and every role's fallback a
-model of their own, and `REVIEW_FIXER_MODEL` the code step, which drafts the corrected code of each guideline finding
-with none. `REVIEW_<ID>_MODEL` gives one guideline its own, over the `models` its file may name.
-`REVIEW_REGISTRIES` names the operator's own package registries, addresses over TLS or domains, `*.example.com`, which
+The arm and the models are set under `[models]` in the same file, each a flag's default for one run: `provider` picks
+the arm, `copilot` or `gemini`, and `model` the model, blank for `gpt-4.1` or `gemini-3.5-flash-lite`; `verifier` and
+`fallback` give `--verify` and every role's fallback a model of their own, and `fixer` the code step, which drafts the
+corrected code of each guideline finding with none. `[models.guidelines]` gives one guideline its own, over the `models`
+its file may name. The keys come from the shell, or from the `.env` at the root of the checkout, which never wins over
+the shell: `.env` holds the keys and the company's own hosts alone. `REVIEW_REGISTRIES` names the operator's own package registries, addresses over TLS or domains, `*.example.com`, which
 `lockfile-sources` takes as known: a company's host is a setting, never a line of this repository. Copilot is the arm
 this reviewer targets and the default; Gemini is first-class too. Readiness is asked before any call: Copilot's cached
 token, from the one-time `uv run adk-review-login`, or Gemini's `GOOGLE_API_KEY` or Vertex AI project, which
@@ -656,10 +659,10 @@ and the hand-off lists its findings as tidies, apart from the fixes. One it rate
 all the same: the scale every guideline is given calls a major a real bug.
 
 A guideline that needs a stronger or a cheaper model names one per arm, `models = Models(copilot="claude-sonnet-4",
-gemini="gemini-3.8-flash")`, with `Models` imported beside `Guideline`. An arm it leaves blank runs on `REVIEW_MODEL`.
-`REVIEW_<ID>_MODEL` on a machine overrides both: `REVIEW_NAMING_MODEL`. The review checks each model before any call,
-and the report names a guideline on a model of its own. Its id is never `verifier` or `fallback`: those roles are the
-reviewer's own, and their variables name other models.
+gemini="gemini-3.8-flash")`, with `Models` imported beside `Guideline`. An arm it leaves blank runs on `[models] model`.
+`[models.guidelines]` in `config.toml`, or `--guideline-model` for one run, overrides both: `naming = "…"`. The review
+checks each model before any call, and the report names a guideline on a model of its own. Its id is never `verifier`
+or `fallback`: those roles are the reviewer's own, and their settings name other models.
 
 1. Copy it to `judge/guidelines/<name>.py` and name the guideline after the file.
 2. Write the role: who the model is and what it judges the change for, in a sentence or two. The instruction asks
@@ -803,7 +806,7 @@ report when it does not. A pull request's checkout needs four things, each tried
 
 `--profile default-rules` needs no key, so it fits every pull request. `rules-only` adds every other rule but the
 payments demo's, examples written for one project that `demo` alone runs. The
-guidelines need a credential the pipeline can hold, `REVIEW_PROVIDER=gemini` with `GOOGLE_API_KEY` from its secrets:
+guidelines need a credential the pipeline can hold, `--provider gemini` with `GOOGLE_API_KEY` from its secrets:
 the Copilot login is a device flow no hosted runner can complete, its token a person's own, and a pull request from a
 fork gets no secrets. A self-hosted runner where a person ran the login once can run the Copilot arm, each review billed
 to that person's seat. Run the
@@ -1135,7 +1138,7 @@ runs from.
   seven, and against a local server answering 429, asking for one added LiteLLM's own retry twenty milliseconds after
   the SDK's last, its Retry-After unread, where asking for none spaced the same three requests. ADK's node
   `retry_config` would re-run a whole guideline, and with the error plugin turning errors into answers it would never
-  see one. A quota window outlasts any retry: `REVIEW_FALLBACK_MODEL` puts a second model behind every role's first,
+  see one. A quota window outlasts any retry: `[models] fallback` puts a second model behind every role's first,
   through ADK's `FallbackModel`, each model tried once on a 429, a 5xx or a timeout, since Gemini's free tier counts its
   quota per model and Copilot's rate limits differ by model. Seen live on Gemini's free tier, on `gemini-2.5-flash`:
   five requests a minute per model, AI Studio showing each model's own, and `--verify` made ten, so the last verifiers

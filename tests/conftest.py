@@ -1,9 +1,9 @@
 """Shared test plumbing: a fake model registered with ADK, and a way to run the reviewer through the real engine.
 
 The fake goes through ADK's own resolution path: `LLMRegistry` maps a model
-name to a class by regex, so registering `FakeModel` for `fake.*` and setting
-`REVIEW_MODEL=fake` makes the reviewer's real `build_model()` hand its agents
-the fake — nothing in the reviewer is patched. The fake answers like a
+name to a class by regex, so registering `FakeModel` for `fake.*` and naming
+`fake` in a copy of config.toml's `[models]` makes the reviewer's real
+`build_model()` hand its agents the fake — nothing in the reviewer is patched. The fake answers like a
 well-behaved reviewer: the canned answer the request's response schema
 accepts, a short sentence when there is no schema — and raises, or answers
 as told, when the `fake_provider` fixture says so for a request whose
@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import errno
 import functools
+import hashlib
 import http.server
 import importlib
 import json
@@ -275,6 +276,21 @@ def _nothing_from_the_shell(monkeypatch: pytest.MonkeyPatch, tmp_path_factory: p
     ]:
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv("GITHUB_COPILOT_TOKEN_DIR", str(tmp_path_factory.getbasetemp() / "no-copilot-login"))
+    _CONFIGS[:] = [tmp_path_factory.getbasetemp()]
+
+
+@pytest.fixture(autouse=True)
+def _no_models_chosen() -> Iterator[None]:
+    """Each test starts with no arm or model chosen, as a process does: the command chooses for the rest of its process,
+    and a test that ran it would hand its choice to the next test that reads the same modules."""
+
+    def forget() -> None:
+        if (settings := sys.modules.get("adk_review.judge.settings")) is not None:
+            settings._chosen = None
+
+    forget()
+    yield
+    forget()
 
 
 @pytest.fixture(scope="session")
@@ -770,16 +786,48 @@ def run_review(module, repo: Path, *extra: str) -> int:
     return module.main([str(repo), *PLANTED, *extra])
 
 
-def load_agent(monkeypatch: pytest.MonkeyPatch, provider: str = "gemini", model: str = "fake"):
-    """Import `adk_review.agent` fresh, with the real `build_model()` naming `model` on `provider`'s arm: the fake on
-    the Gemini arm, where it registers, unless a test names another; with a key present, which the command and chat
-    both ask for before a model is called."""
-    monkeypatch.setenv("REVIEW_PROVIDER", provider)
-    monkeypatch.setenv("REVIEW_MODEL", model)
+#: The session's own folder, where each copy of config.toml a test chooses its models by is written.
+_CONFIGS: list[Path] = []
+
+
+def config_choosing(provider: str = "gemini", model: str = "fake", **models: str) -> Path:
+    """A copy of the reviewer's config.toml whose `[models]` names `provider`, `model` and each role's model in
+    `models`, the verifier's, the code step's and the fallback by their keys, a guideline's by its id: the file a test's
+    command and chat read, as a person's names their own. One file a choice, so a test changes no other's."""
+    text = (ROOT / "adk_review" / "config.toml").read_text(encoding="utf-8")
+    keys = {"provider": provider, "model": model} | {k: v for k, v in models.items() if k in KEYED_ROLES}
+    for key, value in keys.items():
+        text, done = re.subn(rf'(?m)^{key} = "[^"]*"', f'{key} = "{value}"', text, count=1)
+        assert done == 1, f"config.toml's [models] holds no {key}"
+    own = "".join(f'"{one}" = "{name}"\n' for one, name in models.items() if one not in KEYED_ROLES)
+    text = text.replace("[models.guidelines]\n", f"[models.guidelines]\n{own}", 1)
+    path = _CONFIGS[0] / f"config-{hashlib.sha256(text.encode()).hexdigest()[:16]}.toml"
+    path.write_text(text, encoding="utf-8", newline="\n")
+    return path
+
+
+#: The roles `[models]` keys by name; every other role is a guideline's, keyed under `[models.guidelines]`.
+KEYED_ROLES = ("verifier", "fixer", "fallback")
+
+
+def chose(monkeypatch: pytest.MonkeyPatch, provider: str = "gemini", model: str = "", **models: str) -> None:
+    """The arm and the models the modules loaded now run on, as config.toml's `[models]` names them: for a test that
+    asks the settings or a model's build, not the command, which reads the config and its flags itself."""
+    catalog_module = importlib.import_module("adk_review.judge.catalog")
+    monkeypatch.setattr(catalog_module, "CONFIG", config_choosing(provider, model, **models))
+    importlib.import_module("adk_review.judge.settings")._chosen = None  # read again, from the copy
+
+
+def load_agent(monkeypatch: pytest.MonkeyPatch, provider: str = "gemini", model: str = "fake", **models: str):
+    """Import `adk_review.agent` fresh, with the real `build_model()` naming `model` on `provider`'s arm, and each
+    role's in `models`: the fake on the Gemini arm, where it registers, unless a test names another; with a key present,
+    which the command and chat both ask for before a model is called. Chosen in a copy of config.toml, which the command
+    and chat imported after it read, as they read the shipped one."""
     monkeypatch.setenv("GOOGLE_API_KEY", "test-key")
     # The front end's package too, a separate application that imports the reviewer's: kept, it would hold the old one.
     for name in [m for m in sys.modules if m in ("adk_review", "tui") or m.startswith(("adk_review.", "tui."))]:
         del sys.modules[name]
+    chose(monkeypatch, provider, model, **models)
     return importlib.import_module("adk_review.agent")
 
 
@@ -842,10 +890,10 @@ def _github_answers(monkeypatch: pytest.MonkeyPatch, reply: object) -> None:
     monkeypatch.setattr(httpx, "Client", Client)  # the login imports httpx and resolves Client at the call
 
 
-def load_command(monkeypatch: pytest.MonkeyPatch, provider: str = "gemini", model: str = "fake"):
+def load_command(monkeypatch: pytest.MonkeyPatch, provider: str = "gemini", model: str = "fake", **models: str):
     """The command's module, loaded as `load_agent` loads the package, on `provider`'s arm, never reading the
     developer's `.env`."""
-    load_agent(monkeypatch, provider, model)
+    load_agent(monkeypatch, provider, model, **models)
     module = importlib.import_module("adk_review.review")
     monkeypatch.setattr(module, "load_dotenv", lambda *_args, **_kwargs: False)  # never the developer's `.env`
     return module
@@ -992,10 +1040,11 @@ def _broken(error: BaseException | None = None, kind: type | None = None):
 SOME_CHECKS = ("rule.secrets", "rule.lint", "guideline.security", "guideline.tests", "guideline.complexity")
 
 
-#: A whole `config.toml` with no profiles, for the tests that spoil one setting of it.
+#: A whole `config.toml` with no profiles, for the tests that spoil one setting of it: on the fake, as every test runs.
 WHOLE_CONFIG = (
     '[review]\nfail_on = "blocker"\nmax_tokens = 0\nverify = false\ndiff_cap = 4000\n'
     "skip = []\nscan = []\nthird_party = []\n"
+    '[models]\nprovider = "gemini"\nmodel = "fake"\nverifier = ""\nfixer = ""\nfallback = ""\n'
 )
 
 

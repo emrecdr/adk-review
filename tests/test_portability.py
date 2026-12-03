@@ -12,7 +12,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-from conftest import ROOT, _git_in, gathered
+from conftest import ROOT, _git_in, chose, gathered
 
 SOURCES = list((ROOT / "adk_review").rglob("*.py")) + list((ROOT / "scripts").glob("*.py"))
 
@@ -682,7 +682,7 @@ def test_the_copilot_login_is_a_command_of_the_install(monkeypatch, tmp_path: Pa
     scripts = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["scripts"]
     assert scripts["adk-review-login"] == "adk_review.login:run" and callable(login.run)
     assert login.token_path is copilot_token, "one token path, the reviewer's"
-    monkeypatch.setenv("REVIEW_PROVIDER", "copilot")
+    chose(monkeypatch, "copilot")
     monkeypatch.setenv("GITHUB_COPILOT_TOKEN_DIR", str(tmp_path))
     why = require_ready()
     assert why and "Run `adk-review-login` once" in why and "scripts/" not in why, why

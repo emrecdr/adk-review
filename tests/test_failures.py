@@ -38,6 +38,7 @@ from conftest import (
     _pushed_from,
     _script,
     _with_profiles,
+    chose,
     confirms,
     judge_module,
     load_agent,
@@ -326,7 +327,7 @@ def test_litellms_banner_is_turned_off_where_the_copilot_arm_is_built(monkeypatc
     that arm, imports it and turns the banner off as it is imported, its model built after: measured at the top of a
     command, the import cost about a second of every start and fetched a price list."""
     monkeypatch.setattr(litellm, "suppress_debug_info", False)
-    monkeypatch.setenv("REVIEW_PROVIDER", "copilot")
+    chose(monkeypatch, "copilot")
     importlib.import_module(judge_module("config")).build_model()
     assert litellm.suppress_debug_info
 
@@ -373,7 +374,7 @@ def test_each_arms_error_reads_as_its_reason_not_its_body() -> None:
     # Read by review: on this path the code is 400 and Copilot's own code is in the message, so the step goes there too.
     assert describe(mapped.value) == (
         "400: model_not_supported: The requested model is not supported. "
-        "Name a model your Copilot seat serves, in REVIEW_MODEL or the variable that chose this one."
+        "Name a model your Copilot seat serves, under [models] in config.toml or with --model."
     )
     assert "deadline" in describe(TimeoutError()), "the one error that says nothing of itself"
     # Measured live, Copilot's rate limit: a body of plain text, read as "RateLimitError: 429: RateLimitError:
@@ -488,14 +489,14 @@ def test_a_reviewed_file_python_warns_about_prints_none_of_python_s_own_warnings
 
 
 def test_a_misspelt_provider_is_a_sentence_and_exit_2_from_every_command() -> None:
-    """Measured before: a chat graph built at import raised on `REVIEW_PROVIDER=gemni` — a
+    """Measured before: a chat graph built at import raised on a provider misspelt `gemni` — a
     traceback and Python's exit 1, the code for "a blocker was found" — before the readiness check could answer."""
     import os
     import subprocess
 
-    env = {**os.environ, "REVIEW_PROVIDER": "gemni", "LITELLM_LOCAL_MODEL_COST_MAP": "True"}
+    env = {**os.environ, "LITELLM_LOCAL_MODEL_COST_MAP": "True"}
     done = subprocess.run(
-        [sys.executable, "-m", "adk_review.review", "--head", "x"],
+        [sys.executable, "-m", "adk_review.review", "--head", "x", "--provider", "gemni"],
         cwd=ROOT,
         env=env,
         capture_output=True,
@@ -504,19 +505,19 @@ def test_a_misspelt_provider_is_a_sentence_and_exit_2_from_every_command() -> No
         check=False,
     )
     assert done.returncode == 2, done.stderr[-400:]
-    assert "REVIEW_PROVIDER must be one of" in done.stderr and "'gemni'" in done.stderr, done.stderr[-400:]
+    assert "--provider: invalid choice: 'gemni'" in done.stderr, done.stderr[-400:]
     assert "Traceback" not in done.stderr, done.stderr[-400:]
 
 
 def test_the_report_names_the_model_that_ran(monkeypatch, tmp_path: Path) -> None:
-    """Every entry point lets the shell's variables win over `.env`, so a stale export picks the arm or the model
-    unseen: the report names both, and Vertex AI when the environment sends the Gemini arm there. Measured by review:
-    a GitHub Enterprise tenant's own Copilot endpoint went unnamed, in the report and in the cache's key, which reads
-    this line, so one tenant's review was served for another's. And traced in LiteLLM's source: the calls go where the
-    cached API key's endpoint says before the variable, so the report reads the two in that order."""
+    """The report names the model and the arm it ran on, and Vertex AI when the environment sends the Gemini arm
+    there: every entry point lets the shell's variables win over `.env`, so a stale export picks the endpoint unseen.
+    Measured by review: a GitHub Enterprise tenant's own Copilot endpoint went unnamed, in the report and in the cache's
+    key, which reads this line, so one tenant's review was served for another's. And traced in LiteLLM's source: the
+    calls go where the cached API key's endpoint says before the variable, so the report reads the two in that order."""
     load_agent(monkeypatch)
     config = importlib.import_module(judge_module("config"))
-    monkeypatch.setenv("REVIEW_PROVIDER", "copilot")
+    chose(monkeypatch, "copilot", "fake")
     assert config.serving() == "fake on copilot"
     monkeypatch.setenv("GITHUB_COPILOT_API_BASE", "https://copilot-api.my-company.ghe.com")
     assert config.serving() == "fake on copilot through copilot-api.my-company.ghe.com"
@@ -528,7 +529,7 @@ def test_the_report_names_the_model_that_ran(monkeypatch, tmp_path: Path) -> Non
     ):
         issued.write_text(json.dumps({"token": "a key", "endpoints": {"api": f"https://{endpoint}"}}), encoding="utf-8")
         assert config.serving() == said, "the cached key's endpoint before the variable, as LiteLLM reads them"
-    monkeypatch.setenv("REVIEW_PROVIDER", "gemini")
+    chose(monkeypatch, "gemini", "fake")
     assert config.serving() == "fake on gemini"
     monkeypatch.setenv("GOOGLE_GENAI_USE_VERTEXAI", "true")
     assert config.serving() == "fake on gemini through Vertex AI"
@@ -630,12 +631,11 @@ def test_copilot_refuses_a_model_that_cannot_judge_at_temperature_zero(monkeypat
     _cached_copilot_token(monkeypatch, tmp_path)
     config = importlib.import_module(judge_module("config"))
     why = config.require_ready()
-    assert why and why.startswith("REVIEW_MODEL=gpt-5-mini") and "temperature" in why, why
-    monkeypatch.setenv("REVIEW_MODEL", "gpt-4.1")
-    monkeypatch.setenv("REVIEW_VERIFIER_MODEL", "o4-mini")
+    assert why and why.startswith("[models] model=gpt-5-mini") and "temperature" in why, why
+    chose(monkeypatch, "copilot", "gpt-4.1", verifier="o4-mini")
     why = config.require_ready(roles=("verifier",))
-    assert why and why.startswith("REVIEW_VERIFIER_MODEL=o4-mini"), why
-    monkeypatch.setenv("REVIEW_VERIFIER_MODEL", "claude-sonnet-4")  # served by Copilot, and takes it
+    assert why and why.startswith("[models] verifier=o4-mini"), why
+    chose(monkeypatch, "copilot", "gpt-4.1", verifier="claude-sonnet-4")  # served by Copilot, and takes it
     assert config.require_ready(roles=("verifier",)) is None
 
 
@@ -648,23 +648,22 @@ def test_the_copilot_default_judges_at_temperature_zero_as_litellm_says() -> Non
 
 
 def test_the_gemini_arm_runs_no_model_adk_sends_to_another_provider(monkeypatch) -> None:
-    """Measured by review: `REVIEW_PROVIDER=gemini` beside `REVIEW_MODEL=gpt-4.1`, Copilot's default left in `.env`,
-    was ready, and ADK sends `gpt-*` to its own OpenAI class: the diff would have gone to OpenAI's API under a report
-    naming gemini. On the Gemini arm every role's model and the fallback is one ADK sends to Gemini."""
+    """Measured by review: the Gemini arm beside the model `gpt-4.1`, Copilot's default left in a setting, was ready,
+    and ADK sends `gpt-*` to its own OpenAI class: the diff would have gone to OpenAI's API under a report naming
+    gemini. On the Gemini arm every role's model and the fallback is one ADK sends to Gemini."""
     load_agent(monkeypatch)
     config = importlib.import_module(judge_module("config"))
-    monkeypatch.setenv("REVIEW_MODEL", "gpt-4.1")
+    chose(monkeypatch, "gemini", "gpt-4.1")
     why = config.require_ready()
-    assert why and why.startswith("REVIEW_MODEL=gpt-4.1") and "OpenAILlm" in why, why
-    assert why.endswith(". Name a Gemini model in REVIEW_MODEL"), why
-    monkeypatch.setenv("REVIEW_MODEL", "gemini-2.5-flash")
-    monkeypatch.setenv("REVIEW_VERIFIER_MODEL", "claude-sonnet-4")
+    assert why and why.startswith("[models] model=gpt-4.1") and "OpenAILlm" in why, why
+    assert why.endswith(". Name a Gemini model in [models] model"), why
+    chose(monkeypatch, "gemini", "gemini-2.5-flash", verifier="claude-sonnet-4")
     why = config.require_ready(roles=("verifier",))
     # The reviewer serves Copilot and Gemini only and installs no other provider's package, so ADK has no class for
     # `claude-*` and its error advises an install. The refusal keeps the error's first line, with no such advice.
-    assert why and why.startswith("REVIEW_VERIFIER_MODEL") and "install" not in why, why
-    assert why.endswith(". Name a Gemini model in REVIEW_VERIFIER_MODEL") and ".." not in why, why
-    monkeypatch.setenv("REVIEW_VERIFIER_MODEL", "gemma-3-27b-it")  # Gemma, served by the Gemini API
+    assert why and why.startswith("[models] verifier") and "install" not in why, why
+    assert why.endswith(". Name a Gemini model in [models] verifier") and ".." not in why, why
+    chose(monkeypatch, "gemini", "gemini-2.5-flash", verifier="gemma-3-27b-it")  # Gemma, served by the Gemini API
     assert config.require_ready(roles=("verifier",)) is None
 
     # Measured by review: a `class:name` prefix makes ADK import that class's package, and an absent one raised
@@ -674,10 +673,10 @@ def test_the_gemini_arm_runs_no_model_adk_sends_to_another_provider(monkeypatch)
         raise ModuleNotFoundError("No module named 'anthropic'")
 
     monkeypatch.setattr(config.LLMRegistry, "resolve", absent)
-    monkeypatch.setenv("REVIEW_MODEL", "claude:claude-sonnet-4")
+    chose(monkeypatch, "gemini", "claude:claude-sonnet-4")
     assert (
         config.require_ready()
-        == "REVIEW_MODEL=claude:claude-sonnet-4 is no Gemini model. Name a Gemini model in REVIEW_MODEL"
+        == "[models] model=claude:claude-sonnet-4 is no Gemini model. Name a Gemini model in [models] model"
     )
 
 
@@ -686,7 +685,7 @@ def test_an_empty_copilot_token_is_no_token(monkeypatch, tmp_path) -> None:
     inside the first model call, three minutes, its code printed where no one was looking."""
     load_agent(monkeypatch)
     _cached_copilot_token(monkeypatch, tmp_path, "")
-    monkeypatch.setenv("REVIEW_PROVIDER", "copilot")
+    chose(monkeypatch, "copilot")
     why = importlib.import_module(judge_module("config")).require_ready()
     assert why and "needs a cached token" in why, why
 
@@ -697,7 +696,7 @@ def test_the_copilot_token_never_reaches_a_log(monkeypatch, caplog) -> None:
     import logging
 
     load_agent(monkeypatch)
-    monkeypatch.setenv("REVIEW_PROVIDER", "copilot")
+    chose(monkeypatch, "copilot")
     importlib.import_module(judge_module("config")).build_model()
     with caplog.at_level(logging.DEBUG, logger="LiteLLM"):
         logging.getLogger("LiteLLM").debug("-d '%s'", '{"extra_headers": {"Authorization": "Bearer tid=abc123;exp=9"}}')
@@ -1051,7 +1050,7 @@ def test_an_arm_that_cannot_run_is_a_sentence(arm: str, said: str, monkeypatch, 
     """Measured by coverage: neither refusal ran in a test. A key missing, or no token cached, is named before
     anything is spent."""
     load_agent(monkeypatch)
-    monkeypatch.setenv("REVIEW_PROVIDER", arm)
+    chose(monkeypatch, arm)
     monkeypatch.delenv("GOOGLE_API_KEY", raising=False)
     _cached_copilot_token(monkeypatch, tmp_path, None)
     why = importlib.import_module(judge_module("config")).require_ready()

@@ -46,7 +46,7 @@ DIFF = "diff"
 IGNORED = "ignored"
 BLAST = "blast"
 QUOTABLE = "quotable"
-#: The code step's role (`REVIEW_FIXER_MODEL`), and the stem of each of its agents' names: the token ceiling reads it.
+#: The code step's role (`[models] fixer`), and the stem of each of its agents' names: the token ceiling reads it.
 FIXER = "fixer"
 FINDINGS = "findings"
 #: The work items a pull request links, as text, for a guideline that reads them: the command seeds it.

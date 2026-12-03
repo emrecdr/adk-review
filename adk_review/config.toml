@@ -1,7 +1,20 @@
-# The reviewer's one config file: how it reviews. It is read from this folder alone, never from the repository under
-# review. It is read whole: a key it does not know, or
-# one missing, is refused and named, never ignored. A command-line flag overrides a setting for one run. The provider,
-# the models and the keys are the environment's, or the .env's at the root of the checkout, which is never committed.
+# The reviewer's one config file: how it reviews, and the arm and the models it calls. It is read from this folder
+# alone, never from the repository under review. It is read whole: a key it does not know, or one missing, is refused
+# and named, never ignored. A command-line flag overrides a setting for one run. The keys and the company's own hosts
+# are the environment's, or the .env's at the root of the checkout, which is never committed.
+
+# The arm a review calls, and each role's model. `adk-review --list-models` names the models the arm serves you, and
+# `--dry-run` names the model each role runs on.
+[models]
+provider = "copilot"  # copilot or gemini (--provider)
+model = ""            # every role's model; blank is the arm's default: gpt-4.1, or gemini-3.5-flash-lite (--model)
+verifier = ""         # the second opinion's model under --verify; blank is the model above (--verifier-model)
+fixer = ""            # the model that drafts each finding's corrected code; blank is the model above (--fixer-model)
+fallback = ""         # a model that answers where a role's model fails on a 429 or a 5xx; blank is none (--fallback-model)
+
+# One guideline's own model, by its id, as `--list-checks` names it: `correctness = "claude-opus-5.5"`. A guideline
+# left out runs on its file's own model for the arm, else on the model above (--guideline-model ID=MODEL).
+[models.guidelines]
 
 [review]
 fail_on = "blocker"  # exit 1 at or above this severity: minor, major or blocker (--fail-on)

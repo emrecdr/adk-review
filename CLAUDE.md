@@ -145,10 +145,14 @@ pin and the lock move together.
 
 ## Configuration
 
-One `.env` at the root (copy `.env.example`). `REVIEW_PROVIDER=copilot|gemini` picks the arm, `copilot` when unset;
-`REVIEW_MODEL` blank means `gpt-4.1` / `gemini-3.5-flash-lite`; `REVIEW_VERIFIER_MODEL`, `REVIEW_FIXER_MODEL` (the
-code step's) and `REVIEW_FALLBACK_MODEL` are read too, and `REVIEW_<ID>_MODEL` gives one guideline its own model,
-over the `models` its file may name per arm.
+The owner's rule: one home per setting. `.env` at the root (copy `.env.example`) holds the keys and the company's own
+hosts alone; every other setting is `adk_review/config.toml`'s. Its `[models]` names the arm and the models, each a
+flag's default for one run: `provider` (`copilot|gemini`, `--provider`), `model` (blank means `gpt-4.1` /
+`gemini-3.5-flash-lite`, `--model`), `verifier`, `fixer` (the code step's) and `fallback` (`--verifier-model`,
+`--fixer-model`, `--fallback-model`), and `[models.guidelines]` one guideline's own by its id (`--guideline-model
+ID=MODEL`), over the `models` its file may name per arm, an id no guideline has being exit 2. The command and chat each
+choose once (`settings.choose`); `REVIEW_PROVIDER`, `REVIEW_MODEL` and each `REVIEW_*_MODEL` are no longer read, each
+one set named on stderr with its setting and its flag (`settings.retired`).
 `REVIEW_REGISTRIES` names the operator's own package registries, addresses over TLS or domains, `*.example.com`, each
 domain with every host under it, a comma between two, which
 `judge/settings.py` reads, the catalog hands each rule as `own_registries` and `lockfile-sources` takes as known, as it
@@ -161,8 +165,8 @@ google-genai itself, never a copy of its rules, and on the Gemini arm refuses a 
 and is measured live on each, on Copilot first. `adk_review/judge/config.py` injects `truststore` before any client is
 built, so certificates are verified through the operating system's store (a company proxy's root the machine trusts,
 Python trusts too), with `SSL_CERT_FILE` still read where set; the login, `adk_review/login.py`, does the same and reads
-the `GITHUB_COPILOT_*` endpoints from `.env`. `adk_review/judge/settings.py` reads the environment and builds nothing,
-so a rules-only review's cache key and the login import no engine. The shell wins over `.env` at every entry point: ADK
+the `GITHUB_COPILOT_*` endpoints from `.env`. `adk_review/judge/settings.py` reads the environment and the models
+chosen, and builds nothing, so a rules-only review's cache key and the login import no engine. The shell wins over `.env` at every entry point: ADK
 restores the variables set before it loads the file, and the command loads it without overriding. The report names the
 model, the arm that ran, and Vertex AI or a GitHub Enterprise tenant's host where the arm goes through one. Never read,
 print or quote `.env`, a key, or the Copilot token or its folder (`~/.config/litellm/github_copilot`, or
@@ -221,9 +225,9 @@ lists every check with its kind, its profiles and its file, `--check ID` runs on
 section; inside ADK it is `state_key`'s identifier, `rule_<name>`.
 
 The one config file, `config.toml` beside `review.py`, holds the profiles under `[profiles]` — named lists of check ids
-or the groups `rules` and `guidelines`, `default` the basics — and the review policy (`[review]` `fail_on`,
-`max_tokens`, `verify`, `diff_cap`, `skip`, `scan`, `third_party`, each a flag's default), read whole so a misspelt key
-is exit 2. With no `--profile`, `default` runs, and a check runs only where a profile names it, or alone with `--check
+or the groups `rules` and `guidelines`, `default` the basics — the review policy (`[review]` `fail_on`,
+`max_tokens`, `verify`, `diff_cap`, `skip`, `scan`, `third_party`, each a flag's default) and the arm and the models
+(`[models]`), read whole so a misspelt key is exit 2. With no `--profile`, `default` runs, and a check runs only where a profile names it, or alone with `--check
 ID`. `--profile` is the only choice, and nothing is read from the repository under review, `.gitignore` included: git
 keeps ignored files out of commits (under `--staged` git reads it only to name the untracked files the report lists).
 The one exception, the owner's call: a uv index its pyproject.toml or uv.toml declares, which `lockfile-sources` takes
@@ -284,8 +288,8 @@ Load-bearing rules the tests enforce:
   `--trace`, `--debug-log` or `--record`, the engine's own flags, asks for its run; a test runs those modes and such a
   review with `google` unimportable.
 - **Providers.** `judge/config.py` is the only file that builds a provider's model: Gemini is a plain model string,
-  Copilot is `LiteLlm("github_copilot/…")`; `judge/settings.py` only reads which arm and which names the environment
-  sets. Every change must work on both arms. Judging agents run at temperature zero; a model that cannot, as LiteLLM
+  Copilot is `LiteLlm("github_copilot/…")`; `judge/settings.py` only reads which arm and which names `[models]` and
+  the flags chose. Every change must work on both arms. Judging agents run at temperature zero; a model that cannot, as LiteLLM
   says offline, is refused by `require_ready`, exit 2: Copilot's GPT models after `gpt-4.1`, `gpt-6-luna` among them,
   which reason by default and are sent no reasoning setting, and the o-series. Copilot is sent the instruction as its
   system turn (`litellm.disable_copilot_system_to_assistant`), as Gemini reads it, and LiteLLM's MCP gateway is skipped
@@ -427,10 +431,11 @@ Conventions:
 ## Tests
 
 The suite is fully offline. `tests/conftest.py` registers a `FakeModel` in ADK's `LLMRegistry` for `fake.*`.
-`load_agent(monkeypatch)` sets `REVIEW_MODEL=fake` and imports `adk_review.agent` fresh, so the real `build_model()`,
-Runner, `Workflow`, callbacks and plugins all run; the `cli` fixture is the command's module loaded that way. Both run
-on the Gemini arm, where the fake registers, unless a test names another: `load_agent(monkeypatch, "copilot",
-"gpt-4.1")`, or `load_command` for the command, with ADK's LiteLLM client replaced, runs the Copilot arm's own path
+`load_agent(monkeypatch)` names `fake` in a copy of config.toml (`config_choosing`) and imports `adk_review.agent`
+fresh, so the real `build_model()`, Runner, `Workflow`, callbacks and plugins all run; the `cli` fixture is the
+command's module loaded that way, and `chose(monkeypatch, arm, model, verifier=…)` chooses for a test that asks the
+settings or a model's build alone. Both run on the Gemini arm, where the fake registers, unless a test names another:
+`load_agent(monkeypatch, "copilot", "gpt-4.1")`, or `load_command` for the command, with ADK's LiteLLM client replaced, runs the Copilot arm's own path
 offline (`test_the_planted_review_runs_end_to_end_on_the_copilot_arm`); a change to that path needs a test there.
 LiteLLM's own routing runs only where the network alone is replaced, below LiteLLM, as
 `test_a_copilot_call_carrying_a_tool_reaches_copilot` does: a call carrying a tool, which LiteLLM 1.106.0 failed, passed

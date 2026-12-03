@@ -871,7 +871,7 @@ class TestWhatAReviewCovers:
             cli.main([str(repo), "--staged", "--base", "main"])
         assert refused.value.code == 2
 
-    def test_every_usage_error_names_the_next_step(self, cli, tmp_path: Path, monkeypatch, capsys) -> None:
+    def test_every_usage_error_names_the_next_step(self, cli, tmp_path: Path, capsys) -> None:
         """Asked by the owner, who wants the tool to guide a person as far as it can: an error before any review starts
         says what was wrong and what to do instead, a flag's or a path's, so the next run is the right one."""
 
@@ -899,8 +899,6 @@ class TestWhatAReviewCovers:
         assert "Name a Python file, or a folder that holds one" in told(["--try", str(tmp_path / "plain")])
         previous = [str(repo), "--head", "feature", "--base", "main", "--previous", str(tmp_path / "none.json")]
         assert "Name the JSON a review wrote with --json" in told(previous)
-        monkeypatch.setenv("REVIEW_PROVIDER", "anthropic")
-        assert "Set it in .env or the shell" in told([str(repo), "--head", "feature", "--base", "main"])
 
     def test_a_branch_only_on_a_remote_is_named_with_the_fetch_that_brings_it(self, cli, tmp_path: Path, capsys):
         """Asked by the owner: a branch that exists on the remote read as one that does not exist. The review fetches
@@ -1028,15 +1026,14 @@ class TestTheDryRun:
         )
         assert run_review(cli, demo_repo) == 2, "a review stops at it"
 
-    def test_a_dry_run_on_a_misspelt_provider_names_why_and_runs_nothing(
-        self, demo_repo: Path, cli, monkeypatch, capsys
+    def test_a_dry_run_on_an_arm_that_is_not_ready_names_why_and_runs_nothing(
+        self, demo_repo: Path, cli, capsys
     ) -> None:
-        """Measured before: the dry run asked the misspelt arm for its model, and ended in exit 3 and an exception's
-        name. The arm that is not ready names no model; the guidelines' line says why."""
-        monkeypatch.setenv("REVIEW_PROVIDER", "copilott")
-        assert run_review(cli, demo_repo, "--dry-run") == 0
+        """Measured before: the dry run asked an arm that could not run for its model, and ended in exit 3 and an
+        exception's name. The arm that is not ready names no model; the guidelines' line says why."""
+        assert run_review(cli, demo_repo, "--dry-run", "--provider", "copilot") == 0
         out = capsys.readouterr().out
-        assert "- model " not in out and "copilott" in out.split("- guidelines ")[1].split("\n")[0], out
+        assert "- model " not in out and "Copilot arm" in out.split("- guidelines ")[1].split("\n")[0], out
 
     def test_a_negative_ceiling_is_refused_and_the_repository_is_named_whole(
         self, demo_repo: Path, cli, monkeypatch, capsys
@@ -4090,13 +4087,12 @@ class TestTheCodeStep:
         assert not [i for i, _turns in asked if i.startswith(self.ROLE)], "a refuted finding is drafted no code"
 
     def test_the_code_step_runs_on_a_model_of_its_own_where_one_is_named(
-        self, cli, demo_repo: Path, tmp_path: Path, monkeypatch, capsys
+        self, cli, demo_repo: Path, tmp_path: Path, capsys
     ) -> None:
-        """As the verifier's: `REVIEW_FIXER_MODEL` names the model that drafts the code, and the report names it, as
-        the cache key reads it, so a review kept under another model is never served. A review whose outputs show no
-        code runs no code step, and names no model of it."""
-        monkeypatch.setenv("REVIEW_FIXER_MODEL", "fake-fixer")
-        self._found(cli, demo_repo, tmp_path)
+        """As the verifier's: `--fixer-model`, or `fixer` in config.toml's `[models]`, names the model that drafts the
+        code, and the report names it, as the cache key reads it, so a review kept under another model is never served.
+        A review whose outputs show no code runs no code step, and names no model of it."""
+        self._found(cli, demo_repo, tmp_path, "--fixer-model", "fake-fixer")
         assert "fixer: fake-fixer" in capsys.readouterr().out
         run_review(cli, demo_repo, "--check", "guideline.security")
         assert "fixer:" not in capsys.readouterr().out
@@ -4498,18 +4494,18 @@ class TestListModels:
         fake_models.answer("/models", {"data": [{"id": "gpt-4.1", "capabilities": CHAT}]})
         assert cli.main(["--list-models"]) == 0
         out = capsys.readouterr().out
-        assert "REVIEW_MODEL names claude-gone, which is not in the list. Name a usable model" in out, out
+        assert "[models] model names claude-gone, which is not in the list. Name a usable model" in out, out
 
     def test_a_chosen_model_a_review_refuses_still_gets_the_list(
         self, monkeypatch, tmp_path: Path, capsys, fake_models
     ) -> None:
-        """Read by review: the list asked a review's readiness, which refused `REVIEW_MODEL=gpt-5` with "Name another
-        model", exit 2, the very moment the list was needed. It asks the login alone, and marks the model refused."""
+        """Read by review: the list asked a review's readiness, which refused `gpt-5` with "Name another model", exit
+        2, the very moment the list was needed. It asks the login alone, and marks the model refused."""
         cli = self._copilot(monkeypatch, tmp_path, fake_models, "gpt-5")
         fake_models.answer("/models", {"data": [{"id": "gpt-5", "capabilities": CHAT}]})
         assert cli.main(["--list-models"]) == 0
         (row,) = [line for line in capsys.readouterr().out.splitlines() if line.startswith("  ")]
-        assert row.split()[1] == "refused:" and row.endswith(", REVIEW_MODEL"), row
+        assert row.split()[1] == "refused:" and row.endswith(", [models] model"), row
 
     def test_a_list_with_no_login_says_how_to_log_in_and_starts_no_login(
         self, monkeypatch, capsys, fake_models
@@ -4543,7 +4539,7 @@ class TestListModels:
         assert cli.main(["--list-models"]) == 0
         out = capsys.readouterr().out
         assert [line.split()[0] for line in out.splitlines() if line.startswith("  ")] == ["gemini-4-neon"], out
-        assert "REVIEW_MODEL names fake, which is not in the list" in out, out
+        assert "[models] model names fake, which is not in the list" in out, out
         (seen,) = fake_models.seen
         assert seen.headers["x-goog-api-key"] == "test-key", seen.headers
 
@@ -5027,7 +5023,7 @@ class TestAStoppedReview:
         awaits its model as a network read does, the stop no frame of the run's own code catches. Measured by review:
         a test raised the exception and none sent the signal, so a run without the handler passed the whole suite and
         a stopped job killed it where it stood, 143 by the shell's count, no sentence and ruff's copies left."""
-        argv = ["adk-review", str(demo_repo), *PLANTED]
+        argv = ["adk-review", str(demo_repo), *PLANTED, "--provider", "gemini", "--model", "fake"]
         code = (
             "import asyncio, sys\n"
             "sys.path.insert(0, 'tests')\n"
@@ -5042,7 +5038,7 @@ class TestAStoppedReview:
             f"sys.argv = {argv!r}\n"
             "sys.exit(review.run())\n"
         )
-        env = {**os.environ, "REVIEW_PROVIDER": "gemini", "REVIEW_MODEL": "fake", "GOOGLE_API_KEY": "test-key"}
+        env = {**os.environ, "GOOGLE_API_KEY": "test-key"}
         child = subprocess.Popen(
             [sys.executable, "-c", code], cwd=ROOT, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True
         )
@@ -5665,3 +5661,61 @@ class TestWhatANewcomerReads:
             assert command in out, (command, out[-800:])
         assert out.index("everyday:") < out.index("exit codes:  0 approved"), "the tasks first"
         assert "GUIDE.md" in out
+
+
+class TestTheModelsAReviewCalls:
+    """Asked by the owner: config.toml's [models] names the arm and each role's model, and a flag overrides one for one
+    run. The environment names none: .env keeps the keys and the company's hosts alone."""
+
+    def test_each_flag_names_its_roles_model_for_one_run(self, cli, demo_repo: Path, capsys) -> None:
+        flags = ["--model", "fake.all", "--verifier-model", "fake.strict", "--fallback-model", "fake.spare"]
+        flags += ["--guideline-model", "security=fake.strong", "--guideline-model", "tests=fake.tested", "--verify"]
+        assert run_review(cli, demo_repo, "--dry-run", *flags) == 0
+        out = capsys.readouterr().out
+        assert "fake.all on gemini (" in out, out
+        assert "verifier: fake.strict" in out and "security: fake.strong" in out and "tests: fake.tested" in out, out
+        assert importlib.import_module("adk_review.judge.settings").fallback_name() == "fake.spare"
+
+    def test_the_provider_flag_chooses_the_arm_for_one_run(self, cli, demo_repo: Path, capsys) -> None:
+        """No Copilot login in a test: the dry run says the arm the flag chose is not ready, and why."""
+        assert run_review(cli, demo_repo, "--dry-run", "--provider", "copilot") == 0
+        assert "The Copilot arm needs a cached token at " in capsys.readouterr().out
+
+    def test_a_guideline_model_for_no_guideline_is_refused_with_the_ids_there_are(
+        self, cli, demo_repo: Path, capsys
+    ) -> None:
+        assert run_review(cli, demo_repo, "--dry-run", "--guideline-model", "corectness=fake.x") == 2
+        err = capsys.readouterr().err
+        assert "--guideline-model names corectness, which is no guideline. Give one of altitude, " in err, err
+        with pytest.raises(SystemExit) as refused:
+            run_review(cli, demo_repo, "--dry-run", "--guideline-model", "fake.x")
+        assert refused.value.code == 2 and "'fake.x' is not ID=MODEL. Give it as security=" in capsys.readouterr().err
+
+    def test_a_configs_model_for_no_guideline_is_refused_before_anything(
+        self, cli, demo_repo: Path, tmp_path: Path, monkeypatch, capsys
+    ) -> None:
+        (config := tmp_path / "config.toml").write_text(
+            WHOLE_CONFIG + '[models.guidelines]\ncorectness = "fake.x"\n' + PROFILES_TOML, encoding="utf-8"
+        )
+        monkeypatch.setattr(cli, "CONFIG", config)
+        assert run_review(cli, demo_repo, "--dry-run") == 2
+        assert "[models.guidelines] names corectness, which is no guideline" in capsys.readouterr().err
+
+    def test_a_model_variable_the_reviewer_no_longer_reads_is_named_with_its_config_key_and_flag(
+        self, cli, demo_repo: Path, monkeypatch, capsys
+    ) -> None:
+        """Measured: a pipeline or a `.env` that set `REVIEW_MODEL` before would run on config.toml's model unseen. Each
+        one set is named once, with where it goes now; a blank one changes nothing, so nothing is said of it."""
+        monkeypatch.setenv("REVIEW_MODEL", "gpt-5")
+        monkeypatch.setenv("REVIEW_SECURITY_MODEL", "gpt-5")
+        monkeypatch.setenv("REVIEW_VERIFIER_MODEL", "")
+        monkeypatch.setenv("REVIEW_REGISTRIES", "")
+        assert run_review(cli, demo_repo, "--dry-run") == 0
+        out, err = capsys.readouterr()
+        assert "fake on gemini" in out, "config.toml's model runs, never the variable's"
+        assert (
+            "REVIEW_MODEL is set, but the reviewer no longer reads it. Set model under [models] in config.toml, or "
+            "give --model" in err
+        ), err
+        assert "Set security under [models.guidelines] in config.toml, or give --guideline-model security=MODEL" in err
+        assert "REVIEW_VERIFIER_MODEL" not in err and "REVIEW_REGISTRIES" not in err, err

@@ -154,6 +154,7 @@ try:
     )
     from .judge.checks import run_rules, unspent
     from .judge.rule_helpers.testing import as_change
+    from .judge.settings import DEFAULTS, FLAGS, choice_of, choose, retired
 except Exception as exc:  # noqa: BLE001 -- a broken install's own words, whatever it raised
     UNLOADED = f"{type(exc).__name__}: {exc}"
 
@@ -305,8 +306,14 @@ class _Parser(argparse.ArgumentParser):
         super().error(f"{message}\n{self.prog}: --help lists every flag, with the everyday tasks")
 
 
-def build_parser(review: dict) -> argparse.ArgumentParser:
-    """The command's flags, each setting's default taken from `config.toml`'s `[review]`: a flag wins for one run."""
+def build_parser(review: dict, models: dict | None = None) -> argparse.ArgumentParser:
+    """The command's flags, each setting's default taken from `config.toml`'s `[review]`: a flag wins for one run. A
+    model flag's default is None, a flag not given: `[models]` names the model then, which its help names."""
+    configured = models or {}
+
+    def config(key: str, blank: str) -> str:  # the setting a model flag overrides, as its help names it
+        return f"(config.toml: {configured.get(key) or blank})"
+
     parser = _Parser(
         prog="adk-review",
         description="Review a branch: rules in Python, guidelines judge, code decides.",
@@ -410,6 +417,42 @@ def build_parser(review: dict) -> argparse.ArgumentParser:
         default=review["verify"],
         help="ask a second model whether each finding holds, several files a call. It drops and names a refuted "
         f"finding, but keeps a security rule's (config.toml: {'on' if review['verify'] else 'off'})",
+    )
+    parser.add_argument(
+        FLAGS["provider"],
+        choices=sorted(DEFAULTS),
+        help=f"the arm the guidelines call, for one run {config('provider', 'copilot')}",
+    )
+    parser.add_argument(
+        FLAGS["model"],
+        metavar="NAME",
+        help="every role's model, for one run " + config("model", "the arm's default") + ". --list-models names the "
+        "models the arm serves you",
+    )
+    parser.add_argument(
+        FLAGS["verifier"],
+        metavar="NAME",
+        help=f"the model that checks each finding under --verify, for one run {config('verifier', 'the model')}",
+    )
+    parser.add_argument(
+        FLAGS["fixer"],
+        metavar="NAME",
+        help=f"the model that drafts each finding's corrected code, for one run {config('fixer', 'the model')}",
+    )
+    parser.add_argument(
+        FLAGS["fallback"],
+        metavar="NAME",
+        help="a model that answers where a role's model fails on a 429 or a 5xx, for one run "
+        f"{config('fallback', 'none')}",
+    )
+    parser.add_argument(
+        "--guideline-model",
+        action="append",
+        default=[],
+        type=_guideline_model,
+        metavar="ID=MODEL",
+        help="one guideline's own model, for one run, as security=gpt-4.1. Repeat it for more guidelines. "
+        "config.toml's [models.guidelines] names one for every run",
     )
     which = parser.add_mutually_exclusive_group()
     which.add_argument(
@@ -815,7 +858,7 @@ def _review(argv: list[str] | None = None) -> int:
     try:  # before anything runs: the config, the rules and the profiles read whole, or a sentence and exit 2
         # The config first, since every flag's default is one of its settings.
         config = load_config(CONFIG)
-        parser = build_parser(config["review"])
+        parser = build_parser(config["review"], config["models"])
         args = parser.parse_args(argv)
         args.added = _added(parser, args)
         # A cap given, which the plan of runs is made at: read by review, a run copied without it went past the block.
@@ -823,6 +866,13 @@ def _review(argv: list[str] | None = None) -> int:
         from .judge.settings import registries  # read with the catalog, where a wrong one is a usage error
 
         found = catalog(registries())
+        # The arm and the models, as `[models]` names them and a flag overrides one for one run, each guideline's own
+        # held to the guidelines there are; and each variable that named one before, said with where it goes now.
+        given = {key: getattr(args, flag[2:].replace("-", "_")) for key, flag in FLAGS.items()}
+        ids = [guideline.id for guideline in found.guidelines]
+        choose(choice_of(config["models"], given, args.guideline_model, ids))
+        for line in retired():
+            _say(line)
         # One run's `--check` list is held to what a profile is, and named in the report as the flag.
         selected = select(found, config["profiles"], args.profile, args.check)
         # The flags held to the mode and the hand-off before any file they name is read: read by review, and
@@ -867,7 +917,7 @@ def _models() -> int:
     login starts: LiteLLM starts GitHub's device login where it finds no token. Asked by the owner: no command named
     the models, and one the plan leaves off showed only at a review's call, as `model_not_supported`."""
     from .judge.config import available_models, require_login
-    from .judge.settings import DEFAULTS, model_name, provider
+    from .judge.settings import model_pick, provider
 
     if (why := require_login()) is not None:
         _say(why)
@@ -877,9 +927,18 @@ def _models() -> int:
     except ValueError as exc:
         _say(str(exc))
         return EXIT_DEGRADED
-    chosen = model_name()
-    print(render_models(arm, rows, notes, chosen, chosen == DEFAULTS[provider()]))
+    named, chosen = model_pick()
+    print(render_models(arm, rows, notes, chosen, None if chosen == DEFAULTS[provider()] else named))
     return EXIT_CLEAN
+
+
+def _guideline_model(given: str) -> str:
+    """One `--guideline-model`, `ID=MODEL`: a guideline's id and a model, each named. The id is held to the guidelines
+    there are where the catalog is read."""
+    one, said, name = given.partition("=")
+    if not (said and one.strip() and name.strip()):
+        raise argparse.ArgumentTypeError(f"{given!r} is not ID=MODEL. Give it as security=gpt-4.1")
+    return given
 
 
 def _added(parser: argparse.ArgumentParser, args: argparse.Namespace) -> tuple[str, ...]:

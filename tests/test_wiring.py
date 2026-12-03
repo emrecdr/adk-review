@@ -9,18 +9,25 @@ from pathlib import Path
 
 import litellm
 import pytest
-from conftest import INTAKE, ROOT, Chat, _cached_copilot_token, confirms, judge_module, load_agent, run_turn
+from conftest import INTAKE, ROOT, Chat, _cached_copilot_token, chose, confirms, judge_module, load_agent, run_turn
 from google.adk.cli.utils.agent_loader import AgentLoader
 from google.adk.models.lite_llm import LiteLlm
 
 
 def test_the_loader_lists_it_and_the_agent_is_named_after_its_folder(monkeypatch) -> None:
     monkeypatch.chdir(ROOT)
-    monkeypatch.setenv("REVIEW_PROVIDER", "gemini")
+    chose(monkeypatch, "gemini")
     loader = AgentLoader(agents_dir=".")
     assert "adk_review" in loader.list_agents()
     loaded = loader.load_agent("adk_review")
     assert loaded.root_agent.name == "adk_review", "the App, which the loader prefers: a bare agent loses the plugins"
+
+
+def test_chat_names_a_model_variable_it_no_longer_reads(monkeypatch, capsys) -> None:
+    """As the command names it: chat reads config.toml's [models], and `adk web` loads `.env` before it."""
+    monkeypatch.setenv("REVIEW_PROVIDER", "copilot")
+    load_agent(monkeypatch)
+    assert "REVIEW_PROVIDER is set, but the reviewer no longer reads it" in capsys.readouterr().err
 
 
 def test_adk_web_lists_the_package_and_nothing_else(monkeypatch) -> None:
@@ -52,20 +59,12 @@ def test_chat_gives_its_rules_the_operators_own_registries_as_the_command_does(m
     assert rules["lockfile-sources"].own_registries == ("https://nexus.example.com:8443/",)
 
 
-@pytest.mark.parametrize(
-    ("provider", "expected"),
-    [("gemini", str), ("copilot", LiteLlm), (None, LiteLlm), ("", LiteLlm), ("  ", LiteLlm)],
-)
+@pytest.mark.parametrize(("provider", "expected"), [("gemini", str), ("copilot", LiteLlm), (None, LiteLlm)])
 def test_both_arms_build_a_model(provider: str | None, expected: type, monkeypatch) -> None:
-    """Gemini is a native model string; everything else is LiteLlm. One variable decides, and names Copilot, the
-    default arm, when it names none: left out, or left blank as a blank `REVIEW_MODEL=` is the default model.
-    Measured by review: python-dotenv reads `REVIEW_PROVIDER=` as the empty string, which was refused as no provider
-    at all."""
-    if provider is None:
-        monkeypatch.delenv("REVIEW_PROVIDER", raising=False)
-    else:
-        monkeypatch.setenv("REVIEW_PROVIDER", provider)
-    monkeypatch.delenv("REVIEW_MODEL", raising=False)
+    """Gemini is a native model string; everything else is LiteLlm. config.toml's `[models] provider` decides, and the
+    shipped file names Copilot, the arm this reviewer targets, on its default model."""
+    if provider is not None:
+        chose(monkeypatch, provider)
     name = judge_module("config")
     sys.modules.pop(name, None)
     assert isinstance(importlib.import_module(name).build_model(), expected)
