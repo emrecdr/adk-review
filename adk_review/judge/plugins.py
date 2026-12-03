@@ -85,7 +85,9 @@ def describe(error: Exception) -> str:
 #: GitHub's pricing lists, was refused so, and the report said only to check each guideline by hand. GitHub has
 #: deprecated `gpt-4.1`, the arm's default: a review meets this the day Copilot stops serving it.
 UNSERVED = "model_not_supported"
-UNSERVED_NEXT = "Name a model your Copilot seat serves, under [models] in config.toml or with --model."
+UNSERVED_NEXT = (
+    "Name a model your Copilot seat serves, in config.toml's [models] or [models.guidelines], or by its flag."
+)
 #: LiteLLM's words where the token cached cannot buy a key: revoked, or the account lost its seat, and what to do.
 #: Read by an audit against a server answering 401: every guideline failed with these words and no next step.
 REFRESH = "Failed to refresh API key"

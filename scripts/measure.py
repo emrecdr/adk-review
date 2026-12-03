@@ -1,17 +1,17 @@
 """How often the guidelines find what the demo plants: `uv run python scripts/measure.py [--runs N] [--pause S]
-[--all] [--profile NAME | --check ID]`.
+[--all] [--profile NAME | --check ID] [--provider ARM] [--model NAME]`.
 
 What code finds is found every run; what a guideline finds is the model's doing and varies. This builds the planted
 branch, reviews it N times, and reads each review from the JSON report it writes; a review that decided nothing wrote
-none and found nothing to read. Per planted defect, in how many runs
-a model's check named it, kept or folded into another source's finding, and at what severity; the model's findings on
-no planted defect, an upper bound on its false ones; the model's own blockers, the rules' set aside, since the rules
-find the planted key every run; the verdicts across runs; the findings dropped for a quote the diff does not bear out;
-the tokens and the time. Each run calls the model of the arm `.env` names, on Copilot about 5,000 tokens, and each
-run's line names the model and its arm, since a measurement holds for the arm it ran on. The report names the
-reviewer's commit it measured. `--all` reviews the planted branch as a whole project, every file at its head, as
-`--all` does: a file's line there is its line at the head, as on the diff's new side, so the planted lines
-are read the same way.
+none and found nothing to read. Per planted defect, in how many runs a model's check named it, kept or folded into
+another source's finding, and at what severity; the model's findings on no planted defect, an upper bound on its false
+ones; the model's own blockers, the rules' set aside, since the rules find the planted key every run; the verdicts
+across runs; the findings dropped for a quote the diff does not bear out; the tokens and the time. Each run calls the
+arm and the model config.toml's `[models]` names, or `--provider` and `--model` name for these runs, on Copilot about
+5,000 tokens, and each run's line names the model and its arm, since a measurement holds for the arm it ran on. The
+report names the reviewer's commit it measured. `--all` reviews the planted branch as a whole project, every file at its
+head, as `--all` does: a file's line there is its line at the head, as on the diff's new side, so the planted lines are
+read the same way.
 
 Measured before, reading the text alone: every planted defect was credited to whatever model finding sat in its lines,
 six unrelated ones among them, and the exit code it counted came from the rules' blockers.
@@ -106,24 +106,30 @@ def read_json(data: dict, run: Run, planted: Mapping[str, tuple[str, range]] = P
 
 
 def live(parser: argparse.ArgumentParser) -> argparse.ArgumentParser:
-    """The flags every live measurement takes: how many runs, the pause between them, and what each review runs: a
-    profile, the shipped default unless one is named, or each check named alone. Measured live under `full`: every
-    guideline's finding stood on a small file's planted lines, so which one found a defect could not be told; a
-    guideline run alone can only be its own."""
+    """The flags every live measurement takes: how many runs, the pause between them, what each review runs: a
+    profile, the shipped default unless one is named, or each check named alone; and the arm and the model it calls,
+    config.toml's unless named, as the command takes them: read by review, the reviewer reads no model variable now.
+    Measured live under `full`: every guideline's finding stood on a small file's planted lines, so which one found a
+    defect could not be told; a guideline run alone can only be its own."""
     parser.add_argument("--runs", type=int, default=3, help="reviews of each branch (each calls the model)")
     parser.add_argument("--pause", type=float, default=0.0, help="seconds to wait between runs (a quota's worth)")
     which = parser.add_mutually_exclusive_group()
     which.add_argument("--profile", help="the profile each review runs, as the command takes it; default unless named")
     which.add_argument("--check", action="append", help="run this check alone, as the command does; repeat for more")
+    parser.add_argument(
+        "--provider", help="the arm each review calls, as the command takes it; config.toml's unless named"
+    )
+    parser.add_argument("--model", help="every role's model, as the command takes it; config.toml's unless named")
     return parser
 
 
 def chosen(args: argparse.Namespace) -> list[str]:
     """What each review runs, as the command's own flags: each check named, or the profile named, or none, the
-    default."""
+    default; and the arm and the model named, if any."""
+    models = [flag for key in ("provider", "model") if (value := getattr(args, key)) for flag in (f"--{key}", value)]
     if args.check:
-        return [flag for check in args.check for flag in ("--check", check)]
-    return ["--profile", args.profile] if args.profile else []
+        return [flag for check in args.check for flag in ("--check", check)] + models
+    return (["--profile", args.profile] if args.profile else []) + models
 
 
 def options(script: str, description: str) -> argparse.ArgumentParser:

@@ -373,7 +373,7 @@ class TestRetriesOnBothArms:
                 pass
         assert describe(raised.value) == (
             "model_not_supported: The requested model is not supported. "
-            "Name a model your Copilot seat serves, under [models] in config.toml or with --model."
+            "Name a model your Copilot seat serves, in config.toml's [models] or [models.guidelines], or by its flag."
         )
 
     def test_a_rate_limit_names_its_wait_from_either_header_and_nothing_without_one(self) -> None:

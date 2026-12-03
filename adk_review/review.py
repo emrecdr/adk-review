@@ -1046,7 +1046,10 @@ def _reviewed(args: argparse.Namespace, chosen: Selection, scope: tuple[str, ...
     guidelines = tuple(guideline.check_id for guideline in chosen.guidelines)
     # Only a guideline calls a model: a profile without one needs no key, and runs no verifier either.
     verify = args.verify and bool(guidelines)
-    why, model = _arm(verify, chosen.guidelines, _drafts(args) is not None) if guidelines else (None, "")
+    # Read by review: `--previous` may carry earlier findings, which a verifier is asked of with or without `--verify`,
+    # and its model went unchecked until its call.
+    asks = verify or (bool(guidelines) and bool(args.previous) and not args.staged)
+    why, model = _arm(asks, chosen.guidelines, _drafts(args) is not None) if guidelines else (None, "")
     if why is not None and not args.dry_run:  # a dry run reports an arm that is not ready; a review stops at it
         _say(why)
         return EXIT_USAGE
@@ -1167,8 +1170,9 @@ def _drafts(args: argparse.Namespace) -> Severity | None:
 
 def _arm(verify: bool, guidelines: Sequence[Guideline] = (), drafts: bool = False) -> tuple[str | None, str]:
     """Whether the arm the guidelines call is ready, and the model the report names where it is: the verifier's own
-    model under --verify and the code step's where it runs, beside everyone's, every model the run would build
-    checked before anything is spent. The engine's first import, made only where a guideline runs."""
+    model where one may be asked, under --verify or of the findings --previous carries, and the code step's where it
+    runs, beside everyone's, every model the run would build checked before anything is spent. The engine's first
+    import, made only where a guideline runs."""
     from .judge.config import require_ready, served
     from .judge.fixes import FIXER
     from .judge.verify import VERIFIER

@@ -44,7 +44,9 @@ def render_junit(data: Mapping) -> str:
         (found, said)
         for key, said in SET_ASIDE.items()
         for found in data.get(key) or []
-        if _at_bar(found.get("severity"), fail_on)
+        # One carried from an earlier review and refuted now never holds the verdict back: read by review, it was an
+        # error here where the review approved with exit 0.
+        if _at_bar(found.get("severity"), fail_on) and found.get("carried") is not True
     ]
     _suite(root, VERDICT_SUITE, [_verdict(data, len(set_aside))])
     judged = {

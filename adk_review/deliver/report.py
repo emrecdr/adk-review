@@ -18,15 +18,25 @@ from typing import Any
 
 from ..core.blast import Blast, describe, is_test, parse
 from ..core.evidence import Evidence
-from ..core.findings import RANK, Checked, Finding, at_or_above
+from ..core.findings import RANK, Checked, Finding, Review, at_or_above
 from ..core.health import Health, found_by_rule, grade
 from ..core.paths import in_scope, no_such_path
 from ..core.profiles import guideline_id, rule_id
 from ..core.rules import is_python_text
 from ..core.secrets import holds_private_key, scrub
-from ..core.text import CUT_MARK, EVIDENCE_MAX_CHARS, REASON_MAX_CHARS, as_words, backticks, cut_at, short_ref, squash
+from ..core.text import (
+    CUT_MARK,
+    EVIDENCE_MAX_CHARS,
+    REASON_MAX_CHARS,
+    as_words,
+    backticks,
+    cut_at,
+    lines_of,
+    short_ref,
+    squash,
+)
 from ..core.text import fence as make_fence
-from ..core.verdict import DELETED_QUOTED, Outcome, Sourced, at_bar, fix_parts, without_fences
+from ..core.verdict import DELETED_QUOTED, Outcome, Sourced, at_bar, drop_ungrounded, fix_parts, without_fences
 from .threads import AUTHOR_MAX_CHARS, DECIDED_STATUSES, OPEN_STATUSES, THREAD_MAX_CHARS, THREADS_SHOWN, OpenThread
 from .work_items import NO_WORK_ITEMS, WORK_ITEM_MAX_CHARS, WORK_ITEMS_SHOWN, WorkItem, WorkItems
 
@@ -1660,17 +1670,22 @@ def carried_over(
     in the scope this review read. Asked by the owner: a model passes over a finding from run to run, and a rerun lost
     it, listed apart and never at the bar; and a branch moves, its base too, while what it holds stays. After a new
     commit, a finding is kept only where its quoted lines still stand at the head, and is placed where they stand now,
-    nearest its earlier lines; the command then asks a verifier of each, with or without `--verify`. Lines gone are
-    counted fixed. A rule's is not kept: code gives the same answer on the same code, so one gone is a change of the
-    code or the rule. Under `--staged`, none: the index changes with no commit. A finding its report cannot give back
-    whole, one a person edited past the schema, is left out."""
+    nearest its earlier lines, and only where the change's diff bears its quote out, as this run's own findings are
+    held: read by review, one on lines the base took from the branch was kept at the bar, on lines the change no longer
+    holds. The command then asks a verifier of each, with or without `--verify`. Lines gone are counted fixed. The
+    branches match by name only where each name is its branch itself (`_by_name`). A rule's is not kept: code gives
+    the same answer on the same code, so one gone is a change of the code or the rule. Under `--staged`, none: the
+    index changes with no commit. A finding its report cannot give back whole, one a person edited past the schema, is
+    left out."""
     pre = evidence["preflight"]
     commits = (pre["head_sha"], None if evidence["whole"] else pre["base_sha"])
     if previous is None or previous.commits is None or pre.get("staged"):
         return []
     same = previous.commits == commits
-    if not same and previous.branches != _reviewed_branches(evidence):
+    if not same and not (_by_name(evidence) and previous.branches == _reviewed_branches(evidence)):
         return []
+    quotable = {entry["path"]: entry["quotable"] for entry in evidence["files"]}
+    framing = {entry["path"]: entry["framing"] for entry in evidence["files"]}
     places = _standing(previous, evidence)
     identities = _identified(outcome.kept)
     gone = _not_found(outcome, identities, "", previous, checks, evidence["scope"], _left_out(evidence)) or []
@@ -1691,6 +1706,11 @@ def carried_over(
             continue
         placed = line_range(found.get("lines"))
         done, deleted = found.get("already_held") is True, found.get("deleted") is True
+        if not same:  # held to this change's diff, and read in it, as this run's own findings are
+            grounded, _ = drop_ungrounded(Review(findings=[finding]), quotable, framing)
+            if not grounded:
+                continue
+            _, _, deleted, done = grounded[0]
         carried.append(Sourced(str(found["check"]), finding, placed, deleted, done=done, carried=fingerprint))
     return carried
 
@@ -1763,7 +1783,7 @@ def _as_quoted(text: str) -> tuple[tuple[str, str, int], ...]:
     reader sees a space, its spaces squashed, and each opener `inert` breaks broken; twice, as it reads opening a quote
     and further in, where a `::` that opened its line no longer opens one; and its number in the file, from 1."""
     lines = []
-    for number, line in enumerate(text.splitlines(), 1):
+    for number, line in enumerate(lines_of(text), 1):  # as git numbers them: read by review, a form feed broke one
         if squashed := " ".join(_CONTROL.sub(" ", line).split()):
             inside = _RUNNER_COMMAND.sub(r"\g<0> ", squashed).replace("<!--", "<! --")
             lines.append((_LINE_COMMAND.sub(r"\1: :", inside), inside, number))
@@ -2225,6 +2245,18 @@ def read_previous(path: str) -> Previous:
             f"--previous {path}: {getattr(exc, 'strerror', None) or exc}. Name the JSON a review wrote with --json"
         ) from None
     return earlier, health, scope
+
+
+def _by_name(evidence: Evidence) -> bool:
+    """Whether the head and the base a review read are each named by their branch itself, as a later review of them
+    names them: `main`, `origin/main`, `refs/heads/main`. `HEAD`, `@` and `x~1` move from commit to commit, and git
+    resolves them to no branch of that name: read by review, `HEAD` matched itself across commits, and an earlier
+    commit's finding was carried into a review of another. No base under `--all`."""
+    pre = evidence["preflight"]
+    named = [(pre["head"], pre.get("head_ref", ""))]
+    if not evidence["whole"]:
+        named.append((pre["base"], pre.get("base_ref", "")))
+    return all(ref and (ref == name or ref.endswith(f"/{name}")) for name, ref in named)
 
 
 def _reviewed_branches(evidence: Evidence) -> tuple[str, str | None]:

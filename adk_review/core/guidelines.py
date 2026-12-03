@@ -15,8 +15,9 @@ from .findings import Severity
 from .profiles import guideline_id
 
 #: Ids no guideline takes: each is a role of the reviewer's own, whose model `[models]` names by its key, the
-#: verifier's or every role's fallback. Read by the sixth review: a guideline `verifier` shared `--verify`'s setting.
-RESERVED_IDS = frozenset({"verifier", "fallback"})
+#: verifier's, the code step's or every role's fallback. Read by the sixth review: a guideline `verifier` shared
+#: `--verify`'s setting; and by review, a guideline `fixer` the code step's.
+RESERVED_IDS = frozenset({"verifier", "fixer", "fallback"})
 
 
 @dataclass(frozen=True)

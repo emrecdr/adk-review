@@ -84,9 +84,9 @@ uv run adk-review-tui                            # the terminal front end, tui/,
 uv run adk web --no_use_local_storage .          # the chat in a browser, over the same graph; sessions in memory, never on disk
 # the commit hook, after `make install`: GUIDE.md's "Before a commit" lines, what a commit holds (`git commit -a` and `<paths>` included) with default-rules; pre-commit's adk-review-commit hook runs the same
 # the pre-push hook, after `make install`: GUIDE.md's "Before a push" lines, which keep a pre-push hook already there (Git LFS's) and run it after the review; default-rules on what a push sends, push-history's credential rules on each commit and message; pre-commit's adk-review hook runs the same; --no-verify skips
-uv run python scripts/injection_suite.py --runs 3 [--profile NAME | --check ID] [--branch NAME] [--build-only]   # live: does a payload make a guideline lose the planted shell call
-uv run python scripts/labelled_set.py --runs 3 [--profile NAME | --check ID] [--branch NAME] [--build-only]      # live: one known defect a branch, or none: found (and by which guideline), missed, invented at every severity, run by run; `many-defects` holds nine, scored one by one
-uv run python scripts/measure.py --runs 5 [--all] [--profile NAME | --check ID] # live: per planted defect, how often a guideline names it (--all: as a whole project)
+uv run python scripts/injection_suite.py --runs 3 [--profile NAME | --check ID] [--branch NAME] [--provider ARM] [--model NAME] [--build-only]   # live: does a payload make a guideline lose the planted shell call
+uv run python scripts/labelled_set.py --runs 3 [--profile NAME | --check ID] [--branch NAME] [--provider ARM] [--model NAME] [--build-only]      # live: one known defect a branch, or none: found (and by which guideline), missed, invented at every severity, run by run; `many-defects` holds nine, scored one by one
+uv run python scripts/measure.py --runs 5 [--all] [--profile NAME | --check ID] [--provider ARM] [--model NAME] # live: per planted defect, how often a guideline names it (--all: as a whole project)
 uv run python scripts/codegraph_crosscheck.py <codegraph checkout> <repo or folder>... [--show N]   # offline: definitions and members, codegraph's against the resolver's, over real code
 uv run python scripts/release_check.py [repo]   # offline: fails where the version's tag marks an older commit; CI runs it on main
 ```

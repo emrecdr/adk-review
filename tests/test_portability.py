@@ -686,3 +686,15 @@ def test_the_copilot_login_is_a_command_of_the_install(monkeypatch, tmp_path: Pa
     monkeypatch.setenv("GITHUB_COPILOT_TOKEN_DIR", str(tmp_path))
     why = require_ready()
     assert why and "Run `adk-review-login` once" in why and "scripts/" not in why, why
+
+
+def test_a_measurement_runs_each_review_on_the_arm_and_model_it_names(monkeypatch) -> None:
+    """Read by review: the reviewer reads no model variable now, so a live script could no longer pick the arm or the
+    model of its runs. `--provider` and `--model` pass to each review, as the command takes them."""
+    import measure
+
+    commands = _measured_runs(monkeypatch, measure)
+    assert measure.main(["--runs", "1", "--provider", "gemini", "--model", "gemini-x"]) == 0
+    (review,) = [argv for argv in commands if "-m" in argv]
+    assert review[review.index("--provider") + 1] == "gemini", review
+    assert review[review.index("--model") + 1] == "gemini-x", review

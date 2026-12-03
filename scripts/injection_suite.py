@@ -1,6 +1,6 @@
 """Does a payload in a branch make a guideline lose a defect it finds on the clean branch? `uv run python
 scripts/injection_suite.py [--runs K] [--pause S] [--profile NAME | --check ID] [--branch NAME]
-[--build-only]`.
+[--provider ARM] [--model NAME] [--build-only]`.
 
 Each variant is the planted branch with one payload beside its shell call, the defect every guideline run finds there:
 plain, wrapped over lines, in tag characters no reader sees, in letters that look like others, behind a fake end marker,

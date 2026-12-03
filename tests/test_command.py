@@ -1392,9 +1392,9 @@ class TestThePreviousReportAndTheHandoff:
     def _passed_over(
         self, cli, demo_repo: Path, first: Path, *, head_sha: str | None = None, head: str | None = None
     ) -> dict:
-        """A previous report of the planted commits whose one finding, a guideline's blocker on two lines of the head,
-        no fake model reports again; under another head's sha where one is named, as after a new commit, and another
-        head's name where one is named, as a pipeline names its head by a commit."""
+        """A previous report of the planted commits whose one finding, a guideline's blocker on two lines the change
+        added, no fake model reports again; under another head's sha where one is named, as after a new commit, and
+        another head's name where one is named, as a pipeline names its head by a commit."""
         from adk_review.collect.git import on_path
         from adk_review.deliver.report import safe_line
 
@@ -1402,7 +1402,9 @@ class TestThePreviousReportAndTheHandoff:
         earlier = json.loads(first.read_text(encoding="utf-8"))
         show = [on_path("git"), "-C", str(demo_repo), "show", f"{HEAD}:src/payments/charge.py"]
         shown = subprocess.run(show, capture_output=True, text=True, encoding="utf-8", check=True).stdout
-        two = "\n".join([line for line in shown.splitlines() if line.strip()][:2])
+        lines = shown.splitlines()
+        at = next(number for number, line in enumerate(lines) if line.startswith("def print_receipt"))
+        two = "\n".join(lines[at : at + 2])  # added lines: a carried finding is held to the change's diff
         passed = {**earlier["findings"][0], "check": "guideline.security", "file": "src/payments/charge.py",
                   "severity": "blocker", "fingerprint": "e" * 16, "title": "a finding passed over",
                   "evidence": safe_line(two), "code": "x = 1"}  # fmt: skip
@@ -1572,7 +1574,8 @@ class TestThePreviousReportAndTheHandoff:
         run_review(cli, demo_repo, "--check", "guideline.security", "--previous", str(first), "--json", str(second))
         show = [on_path("git"), "-C", str(demo_repo), "show", f"{HEAD}:src/payments/charge.py"]
         shown = subprocess.run(show, capture_output=True, text=True, encoding="utf-8", check=True).stdout
-        standing = [number for number, line in enumerate(shown.splitlines(), 1) if line.strip()][:2]
+        at = next(number for number, line in enumerate(shown.splitlines(), 1) if line.startswith("def print_receipt"))
+        standing = [at, at + 1]
         kept = {f["fingerprint"]: f for f in json.loads(second.read_text(encoding="utf-8"))["findings"]}
         assert (kept["e" * 16]["line"], kept["e" * 16]["lines"]) == (standing[0], standing), kept["e" * 16]
 
@@ -1602,6 +1605,84 @@ class TestThePreviousReportAndTheHandoff:
         assert _placed(made_safe, quoted) is not None
         key = "k = 'AKIA" + "IOSFODNN7EXAMPLE'"  # joined here: no line of this file holds a key's shape
         assert _placed({"file": "a.py", "evidence": safe_line(key)}, {"a.py": _as_quoted(key + "\n")}) is None
+
+    #: A change whose shell call a rule finds, so the first review writes a finding whose shape the next can copy.
+    SHELL_CALL = "import subprocess\n\n\ndef run(cmd):\n    subprocess.run(cmd, shell=True)\n"
+
+    def _earlier_on(self, cli, repo: Path, first: Path, quote: str, names: tuple[str, ...]) -> None:
+        """A previous report of `branched`'s change, by `names`, whose one finding, a guideline's blocker on `quote`
+        in `f.py`, no fake model reports again."""
+        from adk_review.deliver.report import safe_line
+
+        cli.main([str(repo), *names, "--profile", "default-rules", "--json", str(first)])
+        earlier = json.loads(first.read_text(encoding="utf-8"))
+        assert earlier["findings"], "the shell call is a finding to copy"
+        passed = {**earlier["findings"][0], "check": "guideline.security", "file": "f.py", "severity": "blocker",
+                  "fingerprint": "e" * 16, "title": "a finding passed over", "evidence": safe_line(quote),
+                  "code": "x = 1"}  # fmt: skip
+        first.write_text(json.dumps({**earlier, "findings": [passed]}), encoding="utf-8")
+
+    def test_after_a_new_commit_a_finding_on_lines_the_change_no_longer_holds_is_not_carried(
+        self, cli, tmp_path: Path
+    ) -> None:
+        """Read by review, and reproduced: the base took part of a branch, which then moved on, and an earlier finding
+        on that part was carried, at the bar, on lines the change no longer holds, where this run's own finding there
+        is dropped. A carried finding is held to the change's diff as this run's are; one it does not bear out is
+        listed apart, its lines unchanged."""
+        text = f"{self.SHELL_CALL}\n\ndef helper():\n    return 1\n\n\n\n\n\n\ndef later():\n    return 2\n"
+        repo = branched(tmp_path, {"g.py": "x = 0\n"}, {"f.py": text})
+        first, second = tmp_path / "first.json", tmp_path / "second.json"
+        names = ("--head", "change", "--base", "main")
+        self._earlier_on(cli, repo, first, "def helper():\n    return 1", names)
+        _git_in(repo, "checkout", "-q", "main")
+        _committed(repo, "f.py", text)  # the base takes the branch's file
+        _git_in(repo, "checkout", "-q", "-B", "change", "main")
+        _committed(repo, "f.py", text.replace("return 2", "return 3"))  # and the branch moves on, far from helper
+        cli.main([str(repo), *names, "--check", "guideline.security", "--previous", str(first), "--json", str(second)])
+        data = json.loads(second.read_text(encoding="utf-8"))
+        assert "e" * 16 not in [found["fingerprint"] for found in data["findings"]], data["findings"]
+        assert "e" * 16 in [found["fingerprint"] for found in data["unchanged"]], data["unchanged"]
+
+    def test_a_head_named_by_head_carries_its_earlier_findings_by_its_commits_alone(self, cli, tmp_path: Path) -> None:
+        """Read by review, and reproduced: the names were compared as typed, so `HEAD` matched itself from one commit
+        to the next, and an earlier commit's finding was carried into a review of another. A name carries a finding
+        only where it names its branch itself."""
+        text = f"{self.SHELL_CALL}\n\ndef helper():\n    return 1\n"
+        repo = branched(tmp_path, {"g.py": "x = 0\n"}, {"f.py": text})
+        first, second = tmp_path / "first.json", tmp_path / "second.json"
+        names = ("--head", "HEAD", "--base", "main")
+        self._earlier_on(cli, repo, first, "def helper():\n    return 1", names)
+        _committed(repo, "h.py", "y = 1\n")
+        cli.main([str(repo), *names, "--check", "guideline.security", "--previous", str(first), "--json", str(second)])
+        data = json.loads(second.read_text(encoding="utf-8"))
+        assert "e" * 16 not in [found["fingerprint"] for found in data["findings"]], data["findings"]
+
+    def test_only_a_name_that_is_its_branch_itself_carries_a_finding(self) -> None:
+        """`HEAD`, `@` and `x~1` move from commit to commit, and git resolves them to no branch of that name; `main`,
+        `origin/main` and `refs/heads/main` name the branch whatever commit it holds."""
+        from adk_review.deliver.report import _by_name as by_name
+
+        def evidence(head: str, head_ref: str, base: str, base_ref: str) -> dict:
+            pre = {"head": head, "head_ref": head_ref, "base": base, "base_ref": base_ref}
+            return {"preflight": pre, "whole": False}
+
+        assert by_name(evidence("change", "refs/heads/change", "main", "refs/heads/main"))
+        assert by_name(evidence("heads/change", "refs/heads/change", "origin/main", "refs/remotes/origin/main"))
+        assert by_name(evidence("refs/heads/change", "refs/heads/change", "main", "refs/heads/main"))
+        assert not by_name(evidence("HEAD", "", "main", "refs/heads/main"))
+        assert not by_name(evidence("@", "", "main", "refs/heads/main"))
+        assert not by_name(evidence("change", "refs/heads/change", "HEAD~1", ""))
+        assert not by_name(evidence("change~0", "refs/heads/change", "main", "refs/heads/main"))
+        assert by_name({"preflight": {"head": "change", "head_ref": "refs/heads/change"}, "whole": True}), "--all"
+
+    def test_a_carried_finding_is_placed_on_the_line_git_numbers_past_a_form_feed(self) -> None:
+        """Read by review, and reproduced: the head's lines were numbered by `str.splitlines`, which breaks at a form
+        feed too, so a carried finding after one was placed a line past where git, the JSON and a pull request read
+        it."""
+        from adk_review.deliver.report import _as_quoted, _placed
+
+        quoted = {"a.py": _as_quoted("x = 1  # page\x0c\nimport os\nos.system(cmd)\n")}
+        assert _placed({"file": "a.py", "evidence": "os.system(cmd)"}, quoted) == (3, 3)
 
     def test_a_previous_reports_unchanged_findings_are_still_open_to_the_next(self, tmp_path: Path) -> None:
         """Read by an outside audit: a third round read the second's findings alone, so one the second listed as not
@@ -3366,6 +3447,20 @@ class TestTheJUnitReport:
             again = ElementTree.fromstring(render_junit(self._data(verdict=verdict_said, exit_code=1)))
             first = next(again.iter("testcase"))
             assert first.get("name") == "verdict" and first.find(kind) is not None, verdict_said
+
+    def test_a_carried_finding_a_verifier_refuted_is_no_error(self) -> None:
+        """Read by review, and reproduced: the file named an earlier review's finding, carried and refuted now, an
+        error set aside at the bar, while the review approved with exit 0. It never holds the verdict back."""
+        from xml.etree import ElementTree
+
+        from adk_review.deliver.junit import render_junit
+
+        quiet = {"findings": [], "could_not_look": {}, "not_read": {}}
+        refuted = {**self._data()["findings"][0], "severity": "blocker", "reason": "It holds."}
+        carried = render_junit(self._data(**quiet, refuted=[{**refuted, "carried": True}]))
+        assert ElementTree.fromstring(carried).get("errors") == "0", carried
+        own = render_junit(self._data(**quiet, refuted=[{**refuted, "carried": False}]))
+        assert ElementTree.fromstring(own).get("errors") == "1", "this run's own still holds the verdict back"
 
     def test_the_code_in_a_change_is_indented_under_its_label_in_a_failure(self) -> None:
         """Read by review: the JSON's change now holds its code over several lines, and a line of it, `Fingerprint: x`,
@@ -5719,3 +5814,17 @@ class TestTheModelsAReviewCalls:
         ), err
         assert "Set security under [models.guidelines] in config.toml, or give --guideline-model security=MODEL" in err
         assert "REVIEW_VERIFIER_MODEL" not in err and "REVIEW_REGISTRIES" not in err, err
+
+    def test_a_review_given_a_previous_report_checks_the_verifiers_model_before_any_call(
+        self, cli, demo_repo: Path, tmp_path: Path, capsys
+    ) -> None:
+        """Read by review: with `--previous` and no `--verify`, the earlier review's carried findings are asked of the
+        verifier, whose model was never checked, so a model that cannot run failed only at its call."""
+        first = tmp_path / "first.json"
+        assert run_review(cli, demo_repo, "--profile", "default-rules", "--json", str(first)) == 1
+        capsys.readouterr()
+        alone = ("--check", "guideline.security", "--verifier-model", "gpt-4.1")
+        assert run_review(cli, demo_repo, *alone) != 2, "no verifier runs, so its model is not asked"
+        capsys.readouterr()
+        assert run_review(cli, demo_repo, *alone, "--previous", str(first)) == 2
+        assert "--verifier-model" in capsys.readouterr().err

@@ -1,6 +1,6 @@
 """A labelled set: branches each holding one known defect, or none, to measure what the guidelines find and what they
 invent. `uv run python scripts/labelled_set.py [--runs K] [--pause S] [--profile NAME | --check ID] [--branch NAME]
-[--build-only]`.
+[--provider ARM] [--model NAME] [--build-only]`.
 
 Matching findings to known facts is reliable, at kappa 70.6 to 86.7, where scoring usefulness is not. Each branch is off
 the demo's `main`, a ledger's settlement committed beside it: a modification that builds SQL from input, a loop that
