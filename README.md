@@ -111,8 +111,8 @@ uv run adk-review <repo> --base main --dry-run   # says whether the arm is ready
   themselves) and the login above, `adk-review-login` once installed. Calls are billed to that seat, as its plan bills
   Copilot chat. Set `model` under `[models]` in `adk_review/config.toml` to a model the plan serves, or give `--model`
   for one run; `adk-review --list-models` lists them. The shipped `config.toml` names `claude-sonnet-5.5`, and
-  `claude-opus-5.5` for the verifier and `correctness`. Blank, the arm's default is `gpt-4.1`, one GitHub has deprecated in Copilot,
-  served while it lasts under per-user rate limits it does not publish. A `*.ghe.com` tenant also sets its
+  `claude-opus-5.5` for the verifier and `correctness`. Blank, the arm's default is `gpt-4.1`, one GitHub has deprecated
+  in Copilot, served while it lasts under per-user rate limits it does not publish. A `*.ghe.com` tenant also sets its
   endpoints, as `.env.example` shows.
 - **Gemini**: `provider = "gemini"` under `[models]` in `adk_review/config.toml`, or `--provider gemini` for one run,
   with `model`, `verifier` and `[models.guidelines]` naming Gemini models or blank, since the shipped ones are
@@ -316,11 +316,12 @@ setting quietly left at another value. It is the one place the review policy liv
 repository under review, and `--dry-run` names the file read.
 
 The arm and the models are set under `[models]` in the same file, each a flag's default for one run: `provider` picks
-the arm, `copilot` or `gemini`, and `model` the model, shipped as `claude-sonnet-5.5` with `claude-opus-5.5` for the verifier, blank for `gpt-4.1` or `gemini-3.5-flash-lite`; `verifier` and
-`fallback` give the second opinion, which checks each finding and writes its fix, and every role's fallback a model of
-their own. `[models.guidelines]` gives one guideline its own, over the `models`
-its file may name. The keys come from the shell, or from the `.env` at the root of the checkout, which never wins over
-the shell: `.env` holds the keys and the company's own hosts alone. `REVIEW_REGISTRIES` names the operator's own package registries, addresses over TLS or domains, `*.example.com`, which
+the arm, `copilot` or `gemini`, and `model` the model, shipped as `claude-sonnet-5.5` with `claude-opus-5.5` for the
+verifier, blank for `gpt-4.1` or `gemini-3.5-flash-lite`; `verifier` and `fallback` give the second opinion, which
+checks each finding and writes its fix, and every role's fallback a model of their own. `[models.guidelines]` gives one
+guideline its own, over the `models` its file may name. The keys come from the shell, or from the `.env` at the root of
+the checkout, which never wins over the shell: `.env` holds the keys and the company's own hosts alone.
+`REVIEW_REGISTRIES` names the operator's own package registries, addresses over TLS or domains, `*.example.com`, which
 `lockfile-sources` takes as known: a company's host is a setting, never a line of this repository. Copilot is the arm
 this reviewer targets and the default; Gemini is first-class too. Readiness is asked before any call: Copilot's cached
 token, from the one-time `uv run adk-review-login`, or Gemini's `GOOGLE_API_KEY` or Vertex AI project, which
@@ -814,10 +815,10 @@ report when it does not. A pull request's checkout needs four things, each tried
 
 `--profile default-rules` needs no key, so it fits every pull request. `rules-only` adds every other rule but the
 payments demo's, examples written for one project that `demo` alone runs. The
-guidelines need a credential the pipeline can hold, `--provider gemini --model "" --verifier-model ""` with `GOOGLE_API_KEY` from its secrets:
-the Copilot login is a device flow no hosted runner can complete, its token a person's own, and a pull request from a
-fork gets no secrets. A self-hosted runner where a person ran the login once can run the Copilot arm, each review billed
-to that person's seat. Run the
+guidelines need a credential the pipeline can hold, `--provider gemini --model "" --verifier-model ""` with
+`GOOGLE_API_KEY` from its secrets: the Copilot login is a device flow no hosted runner can complete, its token a
+person's own, and a pull request from a fork gets no secrets. A self-hosted runner where a person ran the login once can
+run the Copilot arm, each review billed to that person's seat. Run the
 guidelines on a fork's change only after a maintainer has read it, in a job that holds the provider's key and nothing
 else, and never under `pull_request_target`, which hands the base repository's secrets to a run over code the fork
 chose. The command runs from the reviewer's own folder, as below: from inside the checkout under review, `python -m`

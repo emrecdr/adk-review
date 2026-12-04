@@ -1667,7 +1667,6 @@ def _compared(
     )
 
 
-#: What a carried finding is rebuilt from: its report's words, each made safe as the report wrote it.
 #: Why an earlier finding not found again, its lines unchanged, was not carried and checked again: the JSON's
 #: `why_unchanged`, asked by the owner, whom an Unchanged finding with no reason confused.
 FOUND_BY_A_RULE = "A rule found it. A rule gives the same answer on the same code, so no model checks it again."
@@ -1678,6 +1677,7 @@ NO_EARLIER_COMMITS = "The earlier report names no commits it read, so no finding
 NOT_GIVEN_BACK = "The earlier report cannot give it back whole, as after an edit by hand."
 
 
+#: What a carried finding is rebuilt from: its report's words, each made safe as the report wrote it.
 def carried_over(
     previous: Earlier | None, outcome: Outcome, checks: Sequence[str], evidence: Evidence
 ) -> list[Sourced]:

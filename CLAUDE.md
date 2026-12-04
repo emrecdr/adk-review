@@ -146,14 +146,14 @@ pin and the lock move together.
 
 The owner's rule: one home per setting. `.env` at the root (copy `.env.example`) holds the keys and the company's own
 hosts alone; every other setting is `adk_review/config.toml`'s. Its `[models]` names the arm and the models, each a
-flag's default for one run: `provider` (`copilot|gemini`, `--provider`), `model` (shipped `claude-sonnet-5.5`, the verifier and `correctness` on `claude-opus-5.5`; blank means `gpt-4.1` /
-`gemini-3.5-flash-lite`, `--model`), `verifier` (which checks each finding and writes its fix) and `fallback`
-(`--verifier-model`, `--fallback-model`), and `[models.guidelines]` one guideline's own by its id (`--guideline-model
-ID=MODEL`), over the `models` its file may name per arm, an id no guideline has being exit 2. The command and chat each
-choose once (`settings.choose`); `REVIEW_PROVIDER`, `REVIEW_MODEL` and each `REVIEW_*_MODEL` are no longer read, each
-one set named on stderr with its setting and its flag (`settings.retired`).
-`REVIEW_REGISTRIES` names the operator's own package registries, addresses over TLS or domains, `*.example.com`, each
-domain with every host under it, a comma between two, which
+flag's default for one run: `provider` (`copilot|gemini`, `--provider`), `model` (shipped `claude-sonnet-5.5`, the
+verifier and `correctness` on `claude-opus-5.5`; blank means `gpt-4.1` / `gemini-3.5-flash-lite`, `--model`), `verifier`
+(which checks each finding and writes its fix) and `fallback` (`--verifier-model`, `--fallback-model`), and
+`[models.guidelines]` one guideline's own by its id (`--guideline-model ID=MODEL`), over the `models` its file may name
+per arm, an id no guideline has being exit 2. The command and chat each choose once (`settings.choose`);
+`REVIEW_PROVIDER`, `REVIEW_MODEL` and each `REVIEW_*_MODEL` are no longer read, each one set named on stderr with its
+setting and its flag (`settings.retired`). `REVIEW_REGISTRIES` names the operator's own package registries, addresses
+over TLS or domains, `*.example.com`, each domain with every host under it, a comma between two, which
 `judge/settings.py` reads, the catalog hands each rule as `own_registries` and `lockfile-sources` takes as known, as it
 does a uv index the pyproject.toml or uv.toml beside the lock declares (`indexes`), the
 cache key reading them too: a company's host is that setting, never a line of a rule, a guide or a test, since the
@@ -342,8 +342,8 @@ Load-bearing rules the tests enforce:
   writing no line twice that it leaves beside it and leaving a Python file one Python parses, and a test guideline's
   code is offered only on a test's own file. A post whose answer did not come back is never said to be unposted: the next try finds it by its mark, or by its own words. Its tests are offline: a fake Azure
   DevOps on a local port, and a fake `az`. Every string a repository, a branch or a model wrote is drawn with no markup:
-  Textual reads `[name]` as a tag. No link in a model's words opens on a click: a finding is plain text, and the comment
-  and the hand-off open none. On Windows, from cmd and PowerShell alike: the command it shows is quoted by
+  Textual reads `[name]` as a tag. No link in a model's words opens on a click: a finding is plain text, and the report,
+  the comment and the hand-off open none. On Windows, from cmd and PowerShell alike: the command it shows is quoted by
   `windows_word`, or not shown; no key is one a terminal sends as another or the classic console keeps (Ctrl+A, C, F, M,
   V); the action keys go first, Stop while a review runs alone, since Ctrl+X is a text field's cut, and none but Stop,
   and Textual's own Ctrl+Q, which quits, runs behind a dialog; a review it runs gets UTF-8 streams; and a copy goes to
@@ -422,11 +422,12 @@ Conventions:
   the removal raised after the work was done. Every file a script or a fixture commits is written with `newline="\n"`, a
   `.env` that is not UTF-8 is a sentence and exit 2 (1 from the login), and `.github/workflows/ci.yml` and
   `azure-pipelines.yml` run lint, the type check and the suite on Windows, Linux and macOS, once a release: on `main`,
-  a pull request to it, and a run asked on `develop` (`gh workflow run ci.yml --ref develop`), never a feature's push. Every action a workflow uses
-  is pinned by its full commit SHA, the same commit in every workflow and the README's sample, and uv by one exact
-  version in every pipeline and the README's, since `required-version` reads as a floor (`tests/test_copilot.py`), and
-  by none newer than the pinned `setup-uv` holds a checksum for (its `known-checksums.json`, which no offline test
-  reads): it checks a newer uv only against a checksum the download's own host serves.
+  a pull request to it, and a run asked on `develop` (`gh workflow run ci.yml --ref develop`), never a feature's push.
+  Every action a workflow uses is pinned by its full commit SHA, the same commit in every workflow and the README's
+  sample, and uv by one exact version in every pipeline and the README's, since `required-version` reads as a floor
+  (`tests/test_copilot.py`), and by none newer than the pinned `setup-uv` holds a checksum for (its
+  `known-checksums.json`, which no offline test reads): it checks a newer uv only against a checksum the download's own
+  host serves.
 
 ## Tests
 

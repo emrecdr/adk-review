@@ -508,7 +508,8 @@ in one place. The TUI's Findings tab shows the same, as its tiers.
 | This review has a hole | Not compared | Nothing counted fixed | Not shown |
 
 An earlier review's own unchanged finding is carried and checked again as its kept ones are. A finding already in the
-files before the change, `old_findings`, is not compared: it is the base's, listed apart, and the TUI's Old tier.
+files before the change, `old_findings`, is the base's, listed apart, and the TUI's Old tier: it is never counted fixed
+or unchanged, and one found again is `seen`.
 
 `why_unchanged` names one reason, the one the carry acted on:
 
