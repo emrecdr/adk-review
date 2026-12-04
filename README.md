@@ -110,11 +110,15 @@ uv run adk-review <repo> --base main --dry-run   # says whether the arm is ready
 - **Copilot**: no key, but a GitHub account whose Copilot plan lets it choose a model (Free and Student choose for
   themselves) and the login above, `adk-review-login` once installed. Calls are billed to that seat, as its plan bills
   Copilot chat. Set `model` under `[models]` in `adk_review/config.toml` to a model the plan serves, or give `--model`
-  for one run; `adk-review --list-models` lists them. The default, `gpt-4.1`, is one GitHub has deprecated in Copilot,
+  for one run; `adk-review --list-models` lists them. The shipped `config.toml` names `claude-sonnet-5.5`, and
+  `claude-opus-5.5` for the verifier and `correctness`. Blank, the arm's default is `gpt-4.1`, one GitHub has deprecated in Copilot,
   served while it lasts under per-user rate limits it does not publish. A `*.ghe.com` tenant also sets its
   endpoints, as `.env.example` shows.
 - **Gemini**: `provider = "gemini"` under `[models]` in `adk_review/config.toml`, or `--provider gemini` for one run,
-  and `GOOGLE_API_KEY` in `.env`, or through Vertex AI a project, as `.env.example` says.
+  with `model`, `verifier` and `[models.guidelines]` naming Gemini models or blank, since the shipped ones are
+  Copilot's: for one run, `--model "" --verifier-model ""`, and `--guideline-model correctness=gemini-3.5-flash-lite`
+  under a profile that runs `correctness`. Then `GOOGLE_API_KEY` in `.env`, or through Vertex AI a project, as
+  `.env.example` says.
 
 Then drop `--profile`: `uv run adk-review <repo> --base main` runs the rules, then the guidelines. "Configuration" in
 `GUIDE.md` lists every variable, and what each Copilot message means.
@@ -312,7 +316,7 @@ setting quietly left at another value. It is the one place the review policy liv
 repository under review, and `--dry-run` names the file read.
 
 The arm and the models are set under `[models]` in the same file, each a flag's default for one run: `provider` picks
-the arm, `copilot` or `gemini`, and `model` the model, blank for `gpt-4.1` or `gemini-3.5-flash-lite`; `verifier` and
+the arm, `copilot` or `gemini`, and `model` the model, shipped as `claude-sonnet-5.5` with `claude-opus-5.5` for the verifier, blank for `gpt-4.1` or `gemini-3.5-flash-lite`; `verifier` and
 `fallback` give the second opinion, which checks each finding and writes its fix, and every role's fallback a model of
 their own. `[models.guidelines]` gives one guideline its own, over the `models`
 its file may name. The keys come from the shell, or from the `.env` at the root of the checkout, which never wins over
@@ -809,7 +813,7 @@ report when it does not. A pull request's checkout needs four things, each tried
 
 `--profile default-rules` needs no key, so it fits every pull request. `rules-only` adds every other rule but the
 payments demo's, examples written for one project that `demo` alone runs. The
-guidelines need a credential the pipeline can hold, `--provider gemini` with `GOOGLE_API_KEY` from its secrets:
+guidelines need a credential the pipeline can hold, `--provider gemini --model "" --verifier-model ""` with `GOOGLE_API_KEY` from its secrets:
 the Copilot login is a device flow no hosted runner can complete, its token a person's own, and a pull request from a
 fork gets no secrets. A self-hosted runner where a person ran the login once can run the Copilot arm, each review billed
 to that person's seat. Run the

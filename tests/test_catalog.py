@@ -180,12 +180,12 @@ class TestTheConfig:
         args = parser.parse_args(["--head", "x", *flags])
         assert (args.fail_on, args.max_tokens, args.verify, args.diff_cap) == ("blocker", 0, False, 100)
 
-    def test_the_shipped_config_names_the_arm_and_leaves_each_model_to_the_arms_default(self, cli) -> None:
+    def test_the_shipped_config_names_the_arm_and_the_owners_models(self, cli) -> None:
         """Asked by the owner: every setting but a secret lives in config.toml, the arm and the models among them, each
-        a flag's default for one run. A blank model is the arm's own default, and no guideline names its own."""
+        a flag's default for one run. Shipped: Sonnet 5.5 for every role, Opus 5.5 for the verifier and correctness."""
         shipped = cli.load_config(ROOT / "adk_review" / "config.toml")["models"]
-        blank = {"model": "", "verifier": "", "fallback": "", "guidelines": {}}
-        assert shipped == {"provider": "copilot", **blank}, shipped
+        owners = {"model": "claude-sonnet-5.5", "verifier": "claude-opus-5.5", "fallback": ""}
+        assert shipped == {"provider": "copilot", **owners, "guidelines": {"correctness": "claude-opus-5.5"}}, shipped
 
     def test_a_config_with_no_default_profile_is_refused_before_anything(
         self, cli, demo_repo: Path, tmp_path: Path, monkeypatch, capsys

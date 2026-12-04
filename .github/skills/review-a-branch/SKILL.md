@@ -21,7 +21,8 @@ every check with its kind, its profiles and its file.
    whole head with `--all`.
 2. With the guidelines, only when asked and when a `--dry-run` says the arm is ready: with nothing set the arm is
    Copilot, the one this reviewer targets, ready once the person has run `adk-review-login`; Gemini needs
-   `--provider gemini`, or `provider = "gemini"` under `[models]` in `adk_review/config.toml`, with `GOOGLE_API_KEY`
+   `--provider gemini --model "" --verifier-model ""`, or `provider = "gemini"` under `[models]` in `adk_review/config.toml` with its models
+   Gemini's or blank, and `GOOGLE_API_KEY`
    or a Vertex AI project. Drop `--profile`. Where the dry run prints the
    parts of a change too large for one run, run each as printed, then the rules' run it names: a review of the whole
    asks at a terminal whether to go on, and waits for an answer. Never run the login, read `.env`, or open the Copilot

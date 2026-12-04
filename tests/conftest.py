@@ -791,9 +791,13 @@ _CONFIGS: list[Path] = []
 def config_choosing(provider: str = "gemini", model: str = "fake", **models: str) -> Path:
     """A copy of the reviewer's config.toml whose `[models]` names `provider`, `model` and each role's model in
     `models`, the verifier's and the fallback by their keys, a guideline's by its id: the file a test's
-    command and chat read, as a person's names their own. One file a choice, so a test changes no other's."""
+    command and chat read, as a person's names their own. One file a choice, so a test changes no other's. The models
+    the shipped file names are left out first, Copilot's, which a test on the fake would otherwise run on unasked."""
     text = (ROOT / "adk_review" / "config.toml").read_text(encoding="utf-8")
-    keys = {"provider": provider, "model": model} | {k: v for k, v in models.items() if k in KEYED_ROLES}
+    # The shipped guidelines' own models, each line up to the blank one that ends the table, go: a test names its own.
+    text = re.sub(r"(?m)^\[models\.guidelines\]\n(?:[^\[\n#][^\n]*\n)*", "[models.guidelines]\n", text, count=1)
+    chosen = dict.fromkeys(KEYED_ROLES, "") | {k: v for k, v in models.items() if k in KEYED_ROLES}
+    keys = {"provider": provider, "model": model} | chosen
     for key, value in keys.items():
         text, done = re.subn(rf'(?m)^{key} = "[^"]*"', f'{key} = "{value}"', text, count=1)
         assert done == 1, f"config.toml's [models] holds no {key}"

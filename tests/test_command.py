@@ -5194,6 +5194,7 @@ class TestAStoppedReview:
         a test raised the exception and none sent the signal, so a run without the handler passed the whole suite and
         a stopped job killed it where it stood, 143 by the shell's count, no sentence and ruff's copies left."""
         argv = ["adk-review", str(demo_repo), *PLANTED, "--provider", "gemini", "--model", "fake"]
+        argv += ["--verifier-model", ""]  # the shipped verifier is Copilot's: blank, it is the model above
         code = (
             "import asyncio, sys\n"
             "sys.path.insert(0, 'tests')\n"
