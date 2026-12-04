@@ -1668,6 +1668,16 @@ def _compared(
 
 
 #: What a carried finding is rebuilt from: its report's words, each made safe as the report wrote it.
+#: Why an earlier finding not found again, its lines unchanged, was not carried and checked again: the JSON's
+#: `why_unchanged`, asked by the owner, whom an Unchanged finding with no reason confused.
+FOUND_BY_A_RULE = "A rule found it. A rule gives the same answer on the same code, so no model checks it again."
+LINES_LEFT_THE_CHANGE = "Its lines are no longer in the change, so no finding is kept on them."
+BRANCHES_UNMATCHED = "This review and the earlier one read other commits, and their branches do not match by name."
+STAGED_CARRIES_NONE = "A review of staged files carries no earlier finding, since the index changes with no commit."
+NO_EARLIER_COMMITS = "The earlier report names no commits it read, so no finding of it is matched."
+NOT_GIVEN_BACK = "The earlier report cannot give it back whole, as after an edit by hand."
+
+
 def carried_over(
     previous: Earlier | None, outcome: Outcome, checks: Sequence[str], evidence: Evidence
 ) -> list[Sourced]:
@@ -1683,54 +1693,118 @@ def carried_over(
     the same answer on the same code, so one gone is a change of the code or the rule. Under `--staged`, none: the
     index changes with no commit. A finding its report cannot give back whole, one a person edited past the schema, is
     left out."""
+    return _carry(previous, outcome, checks, evidence)[0]
+
+
+def why_unchanged(
+    previous: Earlier | None, outcome: Outcome, checks: Sequence[str], evidence: Evidence
+) -> dict[str, str]:
+    """Why each earlier finding this review did not find again was not carried, by its fingerprint: what the JSON says
+    of each it lists as unchanged, asked by the owner. Read after the carry, so a carried one is found, and named
+    none."""
+    return _carry(previous, outcome, checks, evidence)[1]
+
+
+def _carry(
+    previous: Earlier | None, outcome: Outcome, checks: Sequence[str], evidence: Evidence
+) -> tuple[list[Sourced], dict[str, str]]:
+    """`carried_over`'s findings, and why it carried no other finding not found again, by its fingerprint: one rule
+    decides both, so the reason the JSON names is the one the carry acted on."""
+    if previous is None:
+        return [], {}
+    gone = _not_found(outcome, _identified(outcome.kept), "", previous, checks, evidence["scope"], _left_out(evidence))
     pre = evidence["preflight"]
-    commits = (pre["head_sha"], None if evidence["whole"] else pre["base_sha"])
-    if previous is None or previous.commits is None or pre.get("staged"):
-        return []
-    same = previous.commits == commits
+    same = previous.commits == (pre["head_sha"], None if evidence["whole"] else pre["base_sha"])
+    if (none := _carries_none(previous, evidence, same=same)) is not None:
+        return [], {str(found.get("fingerprint")): none for found in gone or []}
+    held = _Held(
+        {entry["path"]: entry["quotable"] for entry in evidence["files"]},
+        {entry["path"]: entry["framing"] for entry in evidence["files"]},
+        _standing(previous, evidence),
+        frozenset(previous.active),
+        same,
+    )
+    carried, why = [], {}
+    for found in gone or []:
+        made = _carried_one(found, held)
+        if isinstance(made, Sourced):
+            carried.append(made)
+        elif made is not None:
+            why[str(found.get("fingerprint"))] = made
+    return carried, why
+
+
+def _carries_none(previous: Earlier, evidence: Evidence, *, same: bool) -> str | None:
+    """Why this review carries no earlier finding at all, or None where it may carry some: the same commits, or
+    branches each named by its branch itself and named alike."""
+    if evidence["preflight"].get("staged"):
+        return STAGED_CARRIES_NONE
+    if previous.commits is None:
+        return NO_EARLIER_COMMITS
     if not same and not (_by_name(evidence) and previous.branches == _reviewed_branches(evidence)):
-        return []
-    quotable = {entry["path"]: entry["quotable"] for entry in evidence["files"]}
-    framing = {entry["path"]: entry["framing"] for entry in evidence["files"]}
-    places = _standing(previous, evidence)
-    identities = _identified(outcome.kept)
-    gone = _not_found(outcome, identities, "", previous, checks, evidence["scope"], _left_out(evidence)) or []
-    active, carried = set(previous.active), []
-    for found in gone:
-        if found.get("fingerprint") not in active or not str(found.get("check")).startswith(guideline_id("")):
-            continue
-        fingerprint = str(found["fingerprint"])
-        if not same:  # the code check: its lines stand at the head, where it now stands on them
-            if (now := places.get(fingerprint)) is None:
-                continue
-            found = {**found, "line": now[0], "lines": list(now)}
-        try:  # pydantic's error is a ValueError
-            finding = Finding.model_validate(
-                {key: found[key] for key in Finding.model_fields if found.get(key) is not None}
-            )
-        except ValueError:
-            continue
-        placed = line_range(found.get("lines"))
-        done, deleted = found.get("already_held") is True, found.get("deleted") is True
-        if not same:  # held to this change's diff, and read in it, as this run's own findings are
-            grounded, _ = drop_ungrounded(Review(findings=[finding]), quotable, framing)
-            if not grounded:
-                continue
-            _, _, deleted, done = grounded[0]
-        drafted, sample = found.get("drafted") is True, found.get("sample") is True
-        carried.append(
-            Sourced(
-                str(found["check"]),
-                finding,
-                placed,
-                deleted,
-                done=done,
-                carried=fingerprint,
-                drafted=drafted,
-                sample=sample,
-            )
+        return BRANCHES_UNMATCHED
+    return None
+
+
+@dataclass(frozen=True)
+class _Held:
+    """What an earlier finding is held to before it is carried: each file's quotable lines and framing in this change's
+    diff, where its quoted lines stand at the head, the earlier review's own findings, and whether both reviews read
+    the same commits."""
+
+    quotable: dict
+    framing: dict
+    places: dict[str, tuple[int, int]]
+    active: frozenset[str]
+    same: bool
+
+
+def _carried_one(found: dict, held: _Held) -> Sourced | str | None:
+    """One earlier finding not found again, carried, or why not, as the JSON names it: None where it is not the
+    earlier review's own, or its lines are gone, so it is resolved and never unchanged."""
+    fingerprint = str(found.get("fingerprint"))
+    if not str(found.get("check")).startswith(guideline_id("")):
+        return FOUND_BY_A_RULE
+    if fingerprint not in held.active:
+        return None
+    if not held.same:  # the code check: its lines stand at the head, where it now stands on them
+        if (now := held.places.get(fingerprint)) is None:
+            return None
+        found = {**found, "line": now[0], "lines": list(now)}
+    try:  # pydantic's error is a ValueError
+        finding = Finding.model_validate(
+            {key: found[key] for key in Finding.model_fields if found.get(key) is not None}
         )
-    return carried
+    except ValueError:
+        return NOT_GIVEN_BACK
+    done, deleted = found.get("already_held") is True, found.get("deleted") is True
+    if not held.same:  # held to this change's diff, and read in it, as this run's own findings are
+        grounded, _ = drop_ungrounded(Review(findings=[finding]), held.quotable, held.framing)
+        if not grounded:
+            return LINES_LEFT_THE_CHANGE
+        _, _, deleted, done = grounded[0]
+    return Sourced(
+        str(found["check"]),
+        finding,
+        line_range(found.get("lines")),
+        deleted,
+        done=done,
+        carried=fingerprint,
+        drafted=found.get("drafted") is True,
+        sample=found.get("sample") is True,
+    )
+
+
+def _explained(unchanged: list[dict], why: dict[str, str]) -> list[dict]:
+    """Each unchanged finding with why no check looked at it again, `why_unchanged`, where the carry names it: asked
+    by the owner. The earlier report's own reason goes first: it was that review's, and may no longer hold."""
+    explained = []
+    for found in unchanged:
+        entry = {key: value for key, value in found.items() if key != "why_unchanged"}
+        if (reason := why.get(str(entry.get("fingerprint")))) is not None:
+            entry["why_unchanged"] = reason
+        explained.append(entry)
+    return explained
 
 
 def line_range(raw: object) -> tuple[int, int] | None:
@@ -2135,7 +2209,8 @@ class Earlier:
     unread: tuple[str, ...] = ()
     unshown: tuple[str, ...] = ()
     #: The head's and the base's commits it read, None under `--staged`, whose index changes with no commit, or where
-    #: its report names none; the fingerprints of its own kept findings, which a review of the same branches keeps;
+    #: its report names none; the fingerprints of its own kept and unchanged findings, which a review of the same
+    #: branches keeps;
     #: and the head's and the base's names, as its report writes them, None where it names none.
     commits: tuple[str, str | None] | None = None
     active: tuple[str, ...] = ()
@@ -2207,10 +2282,12 @@ class Earlier:
         read = isinstance(head, str) and head != "staged" and (base is None or isinstance(base, str))
         name, against = reviewed.get("head"), reviewed.get("base")
         branched = read and isinstance(name, str) and (against is None or isinstance(against, str))
-        # A fingerprint that is no string is none: read by review, a list in a report a person edited raised here.
+        # A fingerprint that is no string is none: read by review, a list in a report a person edited raised here. Its
+        # unchanged ones are its own too: asked by the owner, an earlier finding not found again is checked again, and
+        # one it listed as unchanged was never checked again, Unchanged in every later review while its lines stood.
         own = {
             found["fingerprint"]
-            for found in listed("findings")
+            for found in (*listed("findings"), *listed("unchanged"))
             if isinstance(found, dict) and isinstance(found.get("fingerprint"), str)
         }
         return cls(
@@ -2646,7 +2723,9 @@ def as_data(
         # this one has a hole, which resolves nothing.
         "resolved": None if compared is None else compared[0],
         # The previous review's findings no longer found whose quoted lines still stand at the head: none of them fixed.
-        "unchanged": None if compared is None else compared[1],
+        "unchanged": None
+        if compared is None
+        else _explained(compared[1], why_unchanged(previous, outcome, checks, evidence)),
         "could_not_look": {source: safe_line(why, REASON_MAX_CHARS) for source, why in outcome.errors.items()},
         "not_read": {safe_line(path): safe_line(why, REASON_MAX_CHARS) for path, why in outcome.unread.items()},
         "folded": [

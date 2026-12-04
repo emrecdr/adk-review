@@ -1661,7 +1661,11 @@ class TestThePreviousReportAndTheHandoff:
         cli.main([str(repo), *names, "--check", "guideline.security", "--previous", str(first), "--json", str(second)])
         data = json.loads(second.read_text(encoding="utf-8"))
         assert "e" * 16 not in [found["fingerprint"] for found in data["findings"]], data["findings"]
-        assert "e" * 16 in [found["fingerprint"] for found in data["unchanged"]], data["unchanged"]
+        from adk_review.deliver.report import LINES_LEFT_THE_CHANGE
+
+        (left,) = [found for found in data["unchanged"] if found["fingerprint"] == "e" * 16]
+        # Asked by the owner: an unchanged finding says why no check looked at it again.
+        assert left["why_unchanged"] == LINES_LEFT_THE_CHANGE, left
 
     def test_a_head_named_by_head_carries_its_earlier_findings_by_its_commits_alone(self, cli, tmp_path: Path) -> None:
         """Read by review, and reproduced: the names were compared as typed, so `HEAD` matched itself from one commit
@@ -1676,6 +1680,10 @@ class TestThePreviousReportAndTheHandoff:
         cli.main([str(repo), *names, "--check", "guideline.security", "--previous", str(first), "--json", str(second)])
         data = json.loads(second.read_text(encoding="utf-8"))
         assert "e" * 16 not in [found["fingerprint"] for found in data["findings"]], data["findings"]
+        from adk_review.deliver.report import BRANCHES_UNMATCHED
+
+        (left,) = [found for found in data["unchanged"] if found["fingerprint"] == "e" * 16]
+        assert left["why_unchanged"] == BRANCHES_UNMATCHED, left
 
     def test_only_a_name_that_is_its_branch_itself_carries_a_finding(self) -> None:
         """`HEAD`, `@` and `x~1` move from commit to commit, and git resolves them to no branch of that name; `main`,
@@ -1732,6 +1740,36 @@ class TestThePreviousReportAndTheHandoff:
         report.write_text(json.dumps({"schema": 2, "findings": [], "unchanged": [held]}), encoding="utf-8")
         earlier = read_previous(str(report))[0]
         assert earlier is not None and "e" * 16 in earlier.findings, earlier
+
+    def test_an_earlier_reviews_unchanged_finding_is_checked_again_as_a_kept_one_is(
+        self, cli, demo_repo: Path, tmp_path: Path
+    ) -> None:
+        """Asked by the owner: an earlier finding this review did not find again is checked again, kept where it holds
+        and dropped where not. Reproduced: one the earlier review itself listed as unchanged was never checked again,
+        Unchanged in every later review while its lines stood. It is carried as a kept one is."""
+        first, second = tmp_path / "first.json", tmp_path / "second.json"
+        passed = self._passed_over(cli, demo_repo, first)
+        earlier = json.loads(first.read_text(encoding="utf-8"))
+        first.write_text(json.dumps({**earlier, "findings": [], "unchanged": [passed]}), encoding="utf-8")
+        run_review(cli, demo_repo, "--check", "guideline.security", "--previous", str(first), "--json", str(second))
+        data = json.loads(second.read_text(encoding="utf-8"))
+        kept = {found["fingerprint"]: found for found in data["findings"]}
+        assert "e" * 16 in kept and kept["e" * 16]["carried"], data["findings"]
+        assert not data["unchanged"], data["unchanged"]
+
+    def test_a_rules_unchanged_finding_says_a_rule_found_it(self, cli, demo_repo: Path, tmp_path: Path) -> None:
+        """Asked by the owner: an unchanged finding says why no check looked at it again. A rule's is never carried:
+        code gives the same answer on the same code, so one not found again means its code or the rule changed."""
+        first, second = tmp_path / "first.json", tmp_path / "second.json"
+        passed = self._passed_over(cli, demo_repo, first)
+        earlier = json.loads(first.read_text(encoding="utf-8"))
+        first.write_text(json.dumps({**earlier, "findings": [{**passed, "check": "rule.lint"}]}), encoding="utf-8")
+        run_review(cli, demo_repo, "--profile", "default-rules", "--previous", str(first), "--json", str(second))
+        data = json.loads(second.read_text(encoding="utf-8"))
+        from adk_review.deliver.report import FOUND_BY_A_RULE
+
+        (left,) = [found for found in data["unchanged"] if found["fingerprint"] == "e" * 16]
+        assert left["why_unchanged"] == FOUND_BY_A_RULE, left
 
     def test_a_comment_against_the_previous_review_says_what_was_fixed_and_what_is_new(
         self, cli, demo_repo: Path, tmp_path: Path, capsys
