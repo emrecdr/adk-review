@@ -1107,6 +1107,7 @@ class TestFindingsExplorer:
                             "title": "Passed over",
                             "evidence": "total = int(price)",
                             "suggestion": "Round it.",
+                            "why_unchanged": "Its lines are no longer in the change, so no finding is kept on them.",
                         }
                     ],
                 }
@@ -1114,15 +1115,23 @@ class TestFindingsExplorer:
             encoding="utf-8",
         )
         rows = load_report(report)[0]
-        assert [r.tier for r in rows] == ["NEW", "Active", "Unchanged", "Old", "Resolved"]
+        # Asked by the owner: no tier tells a finding new since the earlier review from one it found too. Both are New.
+        assert [r.tier for r in rows] == ["New", "New", "Unchanged", "Old", "Resolved"]
+        assert len(filter_findings(rows, tier="New")) == 2
         # Read by an outside audit: its detail read as an active finding's, with no word on why its lines open nothing.
         passed = next(r for r in rows if r.tier == "Unchanged")
         detail = format_finding_detail(passed).lower()
         assert "not found again" in detail and "earlier review" in detail, detail
+        # Asked by the owner: an Unchanged finding's detail says why it was not checked again, as the report names it.
+        said = format_finding_detail(passed)
+        assert "Why it is unchanged: Its lines are no longer in the change" in said, said
+        # Asked by the owner: an Old finding's detail says what Old means, which read as an earlier review's finding.
+        old = format_finding_detail(next(r for r in rows if r.tier == "Old"))
+        assert "This was in the file before the change" in old and "--fail-on" in old, old
         # Asked by the owner: a finding the earlier review of the same commits made, and this run passed over, is
         # still a finding, and says whose it is.
         carried = format_finding_detail(rows[1])
-        assert rows[1].tier == "Active" and "Found by the earlier review of this branch" in carried, carried
+        assert rows[1].tier == "New" and "Found by the earlier review of this branch" in carried, carried
         assert "earlier review" not in format_finding_detail(rows[0]).lower()
         assert len(filter_findings(rows, severity="blocker")) == 1
         assert len(filter_findings(rows, tier="Old")) == 1
@@ -4658,32 +4667,33 @@ class TestThePolishAnAuditAskedFor:
 
         app = _payments_screen(tmp_path)
         pr = PullRequest("https://dev.azure.com/contoso", "Web", "payments", 7)
-        row = FindingRow("major", "Active", "rule.lint", "src/app.py", 4, "t", "+ x", "s", lines=(4, 6))
+        row = FindingRow("major", "New", "rule.lint", "src/app.py", 4, "t", "+ x", "s", lines=(4, 6))
         async with app.run_test(size=(140, 45)) as pilot:
             await _wait_for_branches(app, pilot)
             app._reviewed = "a" * 40
             opened: list[str] = []
             app._open = opened.append
-            for tier in ("Active", "Resolved"):
+            for tier in ("New", "Resolved"):
                 app._finding_to_open = lambda tier=tier: (replace(row, tier=tier), pr)
                 app.action_open_pull_request()
         assert opened == [files_link(pr, "src/app.py", (4, 6)), files_link(pr, "src/app.py")], opened
 
     @pytest.mark.asyncio
     async def test_each_tier_of_a_finding_is_drawn_its_own_way(self, tmp_path: Path) -> None:
-        """Read by an outside audit: NEW, Active, Unchanged, Old and Resolved read alike in the table. A new finding's
-        row stands out, one older than the change or resolved steps back, in weight and strike, never in color alone;
-        one the last review left open stays plain, being open still. Read by review: the whole row, not one cell."""
+        """Read by an outside audit: the tiers read alike in the table. One older than the change or resolved steps
+        back, in weight and strike, never in color alone; a New or an Unchanged one, open still, stays plain: asked by
+        the owner, no tier tells a finding new since the earlier review from one it found too. Read by review: the
+        whole row, not one cell."""
         pytest.importorskip("textual")
         from dataclasses import replace
 
-        from textual.widgets import DataTable
+        from textual.widgets import DataTable, Select
 
         from tui.findings import FindingRow
 
         base = FindingRow(
             severity="major",
-            tier="NEW",
+            tier="New",
             check="rule.lint",
             file="a.py",
             line=1,
@@ -4691,7 +4701,7 @@ class TestThePolishAnAuditAskedFor:
             evidence="e",
             suggestion="s",
         )
-        tiers = ("NEW", "Active", "Unchanged", "Old", "Resolved")
+        tiers = ("New", "Unchanged", "Old", "Resolved")
         app = _payments_screen(tmp_path)
         async with app.run_test(size=(140, 45)) as pilot:
             await _wait_for_branches(app, pilot)
@@ -4701,9 +4711,13 @@ class TestThePolishAnAuditAskedFor:
             table = app.query_one("#findings-table", DataTable)
             rows = [table.get_row_at(n) for n in range(table.row_count)]
             styles = {str(row[1]): {str(cell.style) for cell in row} for row in rows}
+            # The filter names the tiers the table draws: read by the owner, New and Active told apart confused.
+            app.query_one("#finding-tier-filter", Select).value = "New"
+            await pilot.pause()
+            shown = [str(table.get_row_at(n)[1]) for n in range(table.row_count)]
+        assert shown == ["New"], shown
         assert styles == {
-            "NEW": {"bold"},
-            "Active": {""},
+            "New": {""},
             "Unchanged": {""},
             "Old": {"dim"},
             "Resolved": {"dim strike"},
@@ -5844,6 +5858,35 @@ class TestWhatAnAuditFound:
 class TestHowTheScreenSaysWhatAReviewDecided:
     """The verdict a review's JSON holds, read beside its findings. Read by an audit of the screen, which read the
     findings alone, so a review that did not look read as one that found nothing."""
+
+    @pytest.mark.asyncio
+    async def test_the_report_tab_draws_the_reports_markdown_and_keeps_every_character(self, tmp_path: Path) -> None:
+        """Asked by the owner: the Report tab draws the report's Markdown formatted, as the comment's tab does, its
+        `#`, `**` and backticks gone. Rich draws it, measured: the comment's widget took 105 seconds over a report of
+        12,000 lines, Rich 0.6. Its HTML reads as text, since Rich dropped a tag, `<repo>` among them, and no link
+        opens on a click. What the screen says itself, a review's own error lines, stays as written, a line each."""
+        pytest.importorskip("textual")
+        from textual.widgets import RichLog
+
+        report = "# Review: feature/x against main\n\n**blocker** `a.py:4` in comment-<repo>.md, <b>bold</b>\n\n"
+        report += "[site](https://example.com/a)\n"
+        app = _payments_screen(tmp_path)
+        async with app.run_test(size=(140, 45)) as pilot:
+            await _wait_for_branches(app, pilot)
+            app._report_says(report, markdown=True)
+            await pilot.pause()
+            lines = list(app.query_one("#report-log", RichLog).lines)
+            copied = app.last_report_md
+            app._report_says("It said:\n\n*one*\ntwo")
+            await pilot.pause()
+            said = [line.text.rstrip() for line in app.query_one("#report-log", RichLog).lines]
+        text = "\n".join(line.text for line in lines)
+        assert "Review: feature/x against main" in text and "# Review" not in text, text
+        assert "blocker" in text and "**" not in text and "`" not in text, text
+        assert "comment-<repo>.md" in text and "<b>bold</b>" in text, text
+        assert not [part for line in lines for part in line if part.style and part.style.link], "a link opens"
+        assert copied == report, "Ctrl+Y copies the report as written"
+        assert said == ["It said:", "", "*one*", "two"], said
 
     @pytest.mark.asyncio
     async def test_a_review_that_could_not_check_everything_never_reads_as_one_with_no_findings(

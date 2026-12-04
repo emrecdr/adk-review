@@ -134,12 +134,22 @@ marked `prior`, since a review that could not check everything is never saved. A
 every panel, so its results take the screen; `Ctrl+O` restores them. A review that kept findings opens on the Findings
 tab, its table focused on the first. A line over the table names when the review shown was made, the tokens and model
 calls it spent in all, and the models that made it, read from its own report: a saved review names its own, and one
-where no guideline ran says `rules only, no model`. The Report tab's `spend` line splits the tokens by guideline. A dry run, or a review refused, leaves them open, the step to change among them. A
+where no guideline ran says `rules only, no model`. The Report tab's `spend` line splits the tokens by guideline. The Report tab draws the report's Markdown formatted, as
+the comment's tab does: its headings, its table, bold and code, any HTML as text, and no link to click. `Ctrl+Y` copies
+it as the review wrote it. A dry run, or a review refused, leaves them open, the step to change among them. A
 review you stop says so in the Report tab, and that is what `Ctrl+Y` copies from it. Stopped, or unable to run, after
-you chose another target, it says so on the banner alone: the tab is the new target's. In the table a new finding's row
-is bold, one older than the change dim, and one resolved dim and struck through, where the terminal draws them. Windows'
-classic console draws neither: there the Tier column tells them apart. One the last review left open stays plain: it is
-open still.
+you chose another target, it says so on the banner alone: the tab is the new target's. In the table a finding older than the
+change is dim, and a resolved one dim and struck through, where the terminal draws them. New and Unchanged ones, open
+still, stay plain. Windows' classic console draws neither: there the Tier column tells them apart.
+
+Each finding has one tier, and the detail under the table says what its tier means:
+
+| Tier | What it means | Opens its line, takes a comment |
+|---|---|---|
+| New | This review found it, whether the earlier review found it too or not. Or the earlier review of the same branches found it, this run passed over it, and the second model still agrees: its detail says "Found by the earlier review of this branch". | Yes |
+| Unchanged | The earlier review found it, this one did not, and its code is still in the file. Nothing checked it again, and its detail says why: a rule found it, its lines are no longer in the change, or the review could not match the earlier one by its branches. `GUIDE.md`'s "An earlier review's findings" names each case. | No: its lines are of an earlier commit |
+| Old | It was in the file before the change, on a line the change did not touch: ruff found it there on the base too. The branch did not cause it, and it does not count at the `--fail-on` bar. | Yes |
+| Resolved | The earlier review found it, and its code is gone. | No |
 
 A line splits the table from the chosen finding's detail. Drag it up or down to give either more rows. The table keeps
 4 rows, its header among them, and the detail 3; the chosen finding stays in view, and each keeps its part as the window

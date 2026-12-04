@@ -43,6 +43,8 @@ class FindingRow:
     #: change, `...` for each body, which no one applies: as the report says, False where it says nothing.
     drafted: bool = False
     sample: bool = False
+    #: Why an Unchanged finding was not checked again, in the report's words: empty where its report names none.
+    why_unchanged: str = ""
 
     def location(self) -> str:
         """Display location formatted as `file:line` or `file`."""
@@ -77,6 +79,7 @@ def _row_from_item(item: dict, tier: str) -> FindingRow:
         carried=item.get("carried") is True,
         drafted=item.get("drafted") is True,
         sample=item.get("sample") is True,
+        why_unchanged=_text(item.get("why_unchanged")),
     )
 
 
@@ -87,13 +90,14 @@ def _text(raw: object, default: str = "") -> str:
 
 
 def _extend_rows(rows: list[FindingRow], items: object, tier_resolver: str | None = None) -> None:
-    """Append dict entries from `items` into `rows` using fixed or `since_previous` tier resolution."""
+    """Append dict entries from `items` into `rows`, each of `tier`, else New: asked by the owner, a finding new since
+    the earlier review and one it found too, which `since_previous` tells apart, read as the same, and confused."""
     if not isinstance(items, list):
         return
     for item in items:
         if not isinstance(item, dict):
             continue
-        tier = tier_resolver or ("NEW" if item.get("since_previous") == "new" else "Active")
+        tier = tier_resolver or "New"
         rows.append(_row_from_item(item, tier))
 
 
@@ -193,7 +197,7 @@ def filter_findings(
     tier: str = "all",
     query: str = "",
 ) -> list[FindingRow]:
-    """Filter finding rows by severity, tier (`Active`/`NEW`/`Unchanged`/`Old`/`Resolved`), and free-text query."""
+    """Filter finding rows by severity, tier (`New`/`Unchanged`/`Old`/`Resolved`), and free-text query."""
     needle = query.strip().lower()
     kept: list[FindingRow] = []
     for row in rows:
@@ -209,12 +213,17 @@ def filter_findings(
     return kept
 
 
-#: What the detail says of an earlier review's finding: its line numbers are that review's, so it opens nothing.
-_EARLIER = {
+#: What the detail says of a tier: an earlier review's finding, whose line numbers are that review's, so it opens
+#: nothing, and one older than the change, asked by the owner, whom Old read as an earlier review's.
+_TIER_NOTES = {
+    "Old": "This was in the file before the change, on a line it did not touch. The branch did not cause it, and it "
+    "does not count at the --fail-on bar.",
     "Unchanged": "Not found again by this review, but its code is unchanged, perhaps at other line numbers. Its "
     "lines are of an earlier review, so it opens no line and takes no comment.",
     "Resolved": "Its code is gone since the earlier review. Its lines are of that review, so it opens no line.",
 }
+#: Why an Unchanged finding was not checked again, where its report names no reason: one older than the reason.
+_UNNAMED = "This report does not say. Often a rule found it, or its lines are no longer in the change."
 
 
 _CARRIED = (
@@ -238,8 +247,10 @@ def format_finding_detail(row: FindingRow) -> str:
         "Evidence:",
         *(f"    {line}" for line in (row.evidence or "(none)").splitlines()),
     ]
-    if row.tier in ("Unchanged", "Resolved"):  # read by an outside audit: these read as active findings
-        lines.extend(["", _EARLIER[row.tier]])
+    if (note := _TIER_NOTES.get(row.tier)) is not None:  # read by an outside audit: these read as active findings
+        lines.extend(["", note])
+    if row.tier == "Unchanged":  # asked by the owner: why the reviewer did not check it again
+        lines.append(f"Why it is unchanged: {row.why_unchanged or _UNNAMED}")
     if row.carried:
         lines.extend(["", _CARRIED])
     if row.why:

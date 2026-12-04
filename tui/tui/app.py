@@ -17,7 +17,9 @@ from pathlib import Path
 from typing import ClassVar, NamedTuple
 from urllib.parse import quote
 
+from markdown_it import MarkdownIt
 from rich.cells import cell_len, set_cell_size
+from rich.markdown import Markdown as RichMarkdown
 from rich.padding import Padding
 from rich.text import Text
 from textual import events, on, work
@@ -212,10 +214,10 @@ NOTHING_TO_COPY = {
 #: The last lines a run that wrote no report said, shown in the report's place: read by review, a run cut short
 #: repeated its every progress line there, and its last is what it said as it ended.
 NO_REPORT_LINES = 20
-#: How each tier of a finding's row is drawn in the table: a new one stands out, one older than the change or resolved
-#: steps back, in weight and strike, never in color alone; Active and Unchanged, open still, are drawn plain. Read by
-#: an outside audit: every tier read alike.
-TIER_STYLES = {"NEW": "bold", "Old": "dim", "Resolved": "dim strike"}
+#: How each tier of a finding's row is drawn in the table: one older than the change or resolved steps back, in weight
+#: and strike, never in color alone; New and Unchanged, open still, are drawn plain. Read by an outside audit: every
+#: tier read alike.
+TIER_STYLES = {"Old": "dim", "Resolved": "dim strike"}
 #: The most of a line the banner shows, a run's error line or git's among them.
 BANNER_CHARS = 300
 #: How long a second `q` quits over a comment not posted yet, in seconds.
@@ -227,6 +229,19 @@ _NONE_WRITTEN = "*No `--{flag}` generated yet.*"
 RUN_FIRST = "Run a review to see its findings."
 #: What the Findings tab says of a saved review of the target that kept no finding: an older review, never the last.
 SAVED_NONE = "The saved review of this target has no findings. Press Ctrl+R to review it as it stands."
+
+
+class _Report(RichMarkdown):
+    """A review's report as Rich draws Markdown: asked by the owner, formatted as the comment's tab draws it. Rich,
+    not Textual's widget there: measured, that took 105 seconds over a report of 12,000 lines, the screen still, and
+    Rich 0.6. Its HTML reads as text, since Rich's parser dropped a tag, `<repo>` among them, and a line of one whole;
+    and no link opens on a click, as none in a model's words does."""
+
+    def __init__(self, text: str) -> None:
+        super().__init__("", hyperlinks=False)
+        # Rich's own parse, with HTML off: it names no option for it. Read by its version's test if it changes.
+        self.markup = text
+        self.parsed = MarkdownIt("commonmark", {"html": False}).enable("strikethrough").enable("table").parse(text)
 
 
 @dataclass(frozen=True)
@@ -649,8 +664,7 @@ class AdkReviewTuiApp(App[int]):
         sev_opts = [("All severities", "all"), ("blocker", "blocker"), ("major", "major"), ("minor", "minor")]
         tier_opts = [
             ("All tiers", "all"),
-            ("NEW", "NEW"),
-            ("Active", "Active"),
+            ("New", "New"),
             ("Unchanged", "Unchanged"),
             ("Old", "Old"),
             ("Resolved", "Resolved"),
@@ -2163,16 +2177,18 @@ class AdkReviewTuiApp(App[int]):
             again = "Ctrl+D" if dry_run else "Ctrl+R"
             self._report_says(f"The {label} was stopped before its report was shown. Press {again} to run it again.")
 
-    def _report_says(self, text: str) -> None:
+    def _report_says(self, text: str, *, markdown: bool = False) -> None:
         """`text` on the Report tab, and as what Ctrl+Y copies from it: one place keeps the two the same. Read by
         review three times on this branch: a run with no report, one stopped and one cut short each left them apart.
-        Nothing is drawn once the screen has closed."""
+        A review's report is Markdown, drawn formatted where `markdown`, as asked by the owner; what the screen says
+        itself stays as written, a line each, since Markdown joins lines into one. Nothing is drawn once the screen
+        has closed."""
         if self._has_dom("#report-log"):
             self.last_report_md = text
             report_log = self.query_one("#report-log", RichLog)
             report_log.clear()
             if text:
-                report_log.write(text.rstrip("\n"))
+                report_log.write(_Report(text) if markdown else text.rstrip("\n"))
 
     def _set_reviewing(self, on: bool) -> None:
         """Whether a review runs, and the line under the screen redrawn for it: it shows the keys that act now, Stop
@@ -2223,7 +2239,7 @@ class AdkReviewTuiApp(App[int]):
             return
         if not self._has_dom("#output-tabs"):  # read by the third code review: the screen closed as the report was read
             return
-        self._report_says(stdout_text)
+        self._report_says(stdout_text, markdown=True)
         tabs, table = self.query_one("#output-tabs", TabbedContent), self.query_one("#findings-table", DataTable)
         # A review that kept findings opens on them, the table focused: read by an audit, and counted, it opened on the
         # report, the focus on the repository's chip and the table nine keys away.
