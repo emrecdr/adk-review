@@ -113,6 +113,20 @@ class TestRetriesOnBothArms:
         assert (429 in retries.http_status_codes) == vertex, retries.http_status_codes
         assert {408, 500, 502, 503, 504} <= set(retries.http_status_codes)
 
+    @pytest.mark.parametrize(
+        ("arm", "vertex", "stored"), [("gemini", False, False), ("gemini", True, None), ("copilot", False, None)]
+    )
+    def test_the_gemini_api_is_asked_to_store_no_request(self, arm: str, vertex: bool, stored, monkeypatch) -> None:
+        """Read in Google's changelog, and measured live: since 2026-10-26 a new paid Gemini API project stores each
+        request unless the request says `store=false`, which the key path took. Vertex AI keeps its project's own
+        setting: genai refuses the field there before anything is sent. Copilot is sent none: `store` is an OpenAI
+        parameter LiteLLM could forward."""
+        from adk_review.judge.config import request_config
+
+        chose(monkeypatch, arm)
+        monkeypatch.setenv("GOOGLE_GENAI_USE_ENTERPRISE", "TRUE" if vertex else "FALSE")
+        assert request_config().store is stored
+
     def test_copilot_is_sent_the_instruction_as_its_system_turn(self, monkeypatch) -> None:
         """Measured by review: LiteLLM sends Copilot each system message as an assistant turn unless told not to, so
         the fences around the branch's text, and the reminder after them, reached Copilot as words the model had said

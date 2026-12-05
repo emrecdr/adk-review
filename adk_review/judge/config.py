@@ -286,7 +286,8 @@ def _gemini_retried() -> list[int]:
 
 def request_config(thinking_budget: int | None = None) -> types.GenerateContentConfig:
     """What every judging call carries, on both arms: temperature zero and a deadline; on Gemini its retries, which
-    Copilot's OpenAI SDK makes itself (`build_model`); and a guideline's thinking budget, where the provider has one.
+    Copilot's OpenAI SDK makes itself (`build_model`), and on its API key path a request to store nothing; and a
+    guideline's thinking budget, where the provider has one.
 
     A severity is a decision, and a demo that gives a different verdict on every run
     teaches the wrong lesson. The deadline is one number, on the request, and both
@@ -315,6 +316,9 @@ def request_config(thinking_budget: int | None = None) -> types.GenerateContentC
     return types.GenerateContentConfig(
         temperature=0.0,
         thinking_config=types.ThinkingConfig(thinking_budget=thinking_budget) if thinking_budget and gemini else None,
+        # A new paid Gemini API project stores each request unless it says not to, since 2026-10-26. Vertex AI keeps
+        # its project's own setting: genai refuses the field there before sending. Copilot is sent none.
+        store=False if gemini and not is_enterprise_mode_enabled() else None,
         http_options=types.HttpOptions(
             timeout=int(REQUEST_TIMEOUT_S * 1000),
             retry_options=types.HttpRetryOptions(
