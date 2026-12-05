@@ -107,7 +107,19 @@ def judged(verdict: str, reason: str, numbers: range = range(JUDGED)) -> dict:
 #: The verifier's answer: every finding holds. `REFUTED` is what a test tells the fake to answer instead.
 CANNED_JUDGEMENT = judged("holds", "the quoted lines show it")
 REFUTED = judged("refuted", "the lines do not show it")
-CANNED_ANSWERS = (CANNED_REVIEW, CANNED_JUDGEMENT)
+#: A checklist guideline's answer: the first claim done by the planted shell call.
+CANNED_CHECKLIST = {
+    "labels": [
+        {
+            "claim": 1,
+            "status": "done",
+            "file": "src/payments/charge.py",
+            "evidence": CANNED_REVIEW["findings"][0]["evidence"],
+            "note": "It runs the charge command.",
+        }
+    ]
+}
+CANNED_ANSWERS = (CANNED_REVIEW, CANNED_JUDGEMENT, CANNED_CHECKLIST)
 #: The planted branch of the demo repository, and how the command is given it.
 BASE, HEAD = "main", "feature/payments"
 PLANTED = ("--base", BASE, "--head", HEAD)

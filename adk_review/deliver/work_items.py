@@ -65,6 +65,14 @@ def read_work_items(path: str) -> WorkItems:
 _NAME_IT = "Name the file the front end wrote, or leave the flag out"
 
 
+def criteria(work: WorkItems) -> tuple[tuple[str, str], ...]:
+    """What each work item asks of the change, for `guideline.intent`'s claims: its acceptance criteria, or its title
+    where it holds none, as a bug's repro steps say what went wrong and never what the change must do."""
+    return tuple(
+        (f"work item {item.number}", dict(item.texts).get("Acceptance criteria") or item.title) for item in work.items
+    )
+
+
 def work_items_of(data: object) -> WorkItems:
     """The work items in Azure DevOps' answer to its work items call, or a `ValueError` saying what is wrong with it."""
     if not isinstance(data, dict) or not isinstance(data.get("value"), list):

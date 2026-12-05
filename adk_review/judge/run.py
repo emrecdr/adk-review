@@ -23,6 +23,7 @@ from google.genai import types
 
 from ..core.evidence import Entry, entry
 from ..core.findings import RANK, Checked, Review, Severity
+from ..core.intent import Checklist, Claim, Intent, checked
 from ..core.profiles import state_key
 from ..core.rules import AnyRule
 from ..core.verdict import Outcome, Sourced, decide, drop_ungrounded, fold, from_rules, not_read
@@ -119,6 +120,19 @@ def read_guidelines(
         outcome.kept += [Sourced(check, f, lines, deleted, done=done) for f, lines, deleted, done in kept]
         outcome.dropped += [Sourced(check, f) for f in dropped]
     return outcome
+
+
+def read_checklist(run: Run, check: str, claims: Sequence[Claim], more: int, files: list[Entry]) -> Intent:
+    """What a checklist guideline left in state, read back: each claim with its label, a quote held to its file's
+    diff, or why there is no checklist, a failure it names and never a hole: the checklist never decides the
+    verdict."""
+    key = state_key(check)
+    answer = read_back(run.state, key, Checklist, run.why(key, "the guideline produced no output"))
+    if isinstance(answer, str):
+        return Intent(check, more=more, failed=answer)
+    quotable = {f["path"]: f["quotable"] for f in files}
+    framing = {f["path"]: f["framing"] for f in files}
+    return Intent(check, tuple(checked(claims, answer, quotable, framing)), more)
 
 
 def build_grounding(checks: Catalog, fail_on: str) -> FunctionNode:

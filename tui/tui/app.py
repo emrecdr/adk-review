@@ -263,6 +263,8 @@ RULE = "\u2500" * 44
 
 #: What each kind of file kept for the hand-off holds, as the screen names it.
 HANDED_OFF = {"threads": "pull request's comments", "work-items": "pull request's work items"}
+#: The kind of the file that keeps a pull request's title and description, read as it opens, for guideline.intent.
+SAID = "pull-request"
 
 
 def _kept_for_handoff(folder: str, pr: PullRequest, kind: str, data: dict) -> Path:
@@ -1215,6 +1217,7 @@ class AdkReviewTuiApp(App[int]):
             output_dir=self.tui_config.output_dir,
             threads=str(self._for_handoff.get(("threads", web), "")) if web else "",
             work_items=str(self._for_handoff.get(("work-items", web), "")) if web else "",
+            pull_request=str(self._for_handoff.get((SAID, web), "")) if web else "",
         )
 
     def _has_dom(self, *selectors: str) -> bool:
@@ -1654,6 +1657,7 @@ class AdkReviewTuiApp(App[int]):
             )
             return
         project, remote = found
+        await self._keep_said(pr, head)
         if self._has_dom("#mode-select") and self.selected_mode != "branch":
             self.query_one("#mode-select", Select).value = "branch"
         if chosen is not None and os.path.normcase(chosen.path) == os.path.normcase(project.path):
@@ -1661,6 +1665,20 @@ class AdkReviewTuiApp(App[int]):
         else:
             self._on_project_chosen(project)
         self._opening = _Opening(project.path, remote, head, pr)  # the listing just started, which runs after this
+
+    async def _keep_said(self, pr: PullRequest, head: PullRequestHead) -> None:
+        """`pr`'s title and description written where the next review reads them, `--pull-request`, for
+        guideline.intent to check what the change does of each claim; one that cannot be written is said."""
+        said = {"title": head.title, "description": head.description}
+        try:
+            path = await asyncio.to_thread(_kept_for_handoff, self.tui_config.output_dir, pr, SAID, said)
+        except OSError as exc:
+            self.notify(
+                f"The pull request's title and description could not be kept: {exc}", severity="warning", markup=False
+            )
+            self._for_handoff.pop((SAID, pr.web), None)
+        else:
+            self._for_handoff[(SAID, pr.web)] = path
 
     def _opened_branches(self, project: ProjectInfo, branches: Sequence[BranchInfo]) -> tuple[str, str] | str | None:
         """The head and the base a pull request being opened chooses in `project`, or what to say where its remote

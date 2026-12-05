@@ -72,9 +72,9 @@ uv run pytest -q tests/test_rules.py       # one file
 uv run ruff check . && uv run ruff format --check .   # lint (make lint); `make format` fixes
 uv run pyrefly check                                  # types: the package and scripts, no error (make typecheck); `make ci` = lint + typecheck + test
 
-uv run python scripts/make_demo_repo.py          # build <tmp>/adk-demo-repo: main + feature/payments with 4 planted defects + feature/orders with a defect for each check but requirements
+uv run python scripts/make_demo_repo.py          # build <tmp>/adk-demo-repo: main + feature/payments with 4 planted defects + feature/orders with a defect for each check but requirements and intent
 uv run python scripts/make_demo_repo.py --fix    # commit the two fixes on feature/payments
-uv run adk-review [repo] [--head B] [--base main | --all | --staged] [--path DIR] [--path-exclude DIR] [--fail-on …] [--verify | --no-verify] [--max-tokens N] [--diff-cap N] [--skip GLOB] [--scan GLOB] [--third-party GLOB] [--profile NAME | --check ID] [--json FILE] [--junit FILE] [--handoff [FILE]] [--comment [FILE]] [--cache DIR] [--previous FILE] [--threads FILE] [--work-items FILE] [--progress | --quiet] [--debug-log FILE] [--trace FILE] [--record DIR] [--dry-run] [--list-checks] [--list-models] [--explain ID] [--try PATH…] [--version]
+uv run adk-review [repo] [--head B] [--base main | --all | --staged] [--path DIR] [--path-exclude DIR] [--fail-on …] [--verify | --no-verify] [--max-tokens N] [--diff-cap N] [--skip GLOB] [--scan GLOB] [--third-party GLOB] [--profile NAME | --check ID] [--json FILE] [--junit FILE] [--handoff [FILE]] [--comment [FILE]] [--cache DIR] [--previous FILE] [--threads FILE] [--work-items FILE] [--pull-request FILE] [--progress | --quiet] [--debug-log FILE] [--trace FILE] [--record DIR] [--dry-run] [--list-checks] [--list-models] [--explain ID] [--try PATH…] [--version]
 uv run adk-review <demo repo> --head feature/payments --base main --profile demo   # every rule, the demo's own among them, no model call, no key
 uv run adk-review <demo repo> --head feature/payments --base main --dry-run   # what a review would cover and run, nothing run
 uv run adk-review <demo repo> --head feature/orders --base main --profile rules-only   # each rule finds its own planted defect, exit 1; no model call
@@ -122,7 +122,7 @@ reached by no signal.
 A model call needs a configured arm and spends its quota: `adk web`, `adk run`, a review whose profile names a
 guideline, `--check guideline.<name>` and the three `live:` scripts make one, so run them only when the task says so. A
 review under `default` makes three calls, `simplify` three, `code-review` five and `full` six, seven with
-`--work-items`, and the verifier one more for each 12 findings unless `--no-verify`, with `--previous` one more for
+`--pull-request`, eight with `--work-items`, and the verifier one more for each 12 findings unless `--no-verify`, with `--previous` one more for
 each 12 findings carried from it where `--no-verify` is given, at most three in flight
 (`CONCURRENCY`): Gemini's free tier allowed `gemini-2.5-flash` five a minute and twenty a day, AI Studio showing each
 model's own, so a live script, three reviews of each

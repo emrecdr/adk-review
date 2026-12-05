@@ -1425,6 +1425,8 @@ class TestWhatTheLanesRead:
         for guideline in catalog().guidelines:
             instruction = build_guideline(guideline).instruction
             assert DIFF_MARKS in instruction, guideline.check_id
+            if guideline.checklist:  # it labels claims and reports no finding: no defect for it to place
+                continue
             assert "Report a defect only in code the branch holds." in instruction, guideline.check_id
             # Measured live on Copilot, gpt-4.1, three runs a side: a parameter removed at every use drew four false
             # majors in two of three runs, none after these, and the dropped guard was still named in three of three.
@@ -1463,7 +1465,7 @@ class TestWhatTheLanesRead:
         assert "minor" not in finding["why"]["description"], finding["why"]["description"]
         assert "the code's own terms" in finding["title"]["description"], finding["title"]["description"]
         assert "never a line number" in finding["title"]["description"], finding["title"]["description"]
-        for guideline in catalog().guidelines:
+        for guideline in (g for g in catalog().guidelines if not g.checklist):  # a checklist reports no finding
             instruction = build_guideline(guideline).instruction
             assert "For every finding, say in two to four sentences what is wrong" in instruction, guideline.check_id
             assert "Never use the jargon of your dimension" in instruction, guideline.check_id

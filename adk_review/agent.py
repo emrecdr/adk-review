@@ -26,7 +26,7 @@ found = catalog(registries())
 choose(choice_of(config["models"], ids=[guideline.id for guideline in found.guidelines]))
 for line in retired():
     print(f"adk_review: {line}", file=sys.stderr)
-checks = select(found, config["profiles"], DEFAULT).without_work_items()  # chat is given none
+checks = select(found, config["profiles"], DEFAULT).without_work_items().without_claims()  # chat is given none
 app = build_app(
     chat=True,
     checks=checks,

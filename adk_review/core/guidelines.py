@@ -51,6 +51,10 @@ class Guideline:
     reads_work_items: ClassVar[bool] = False
     #: The most severe a finding of it is reported: one its model rates above is lowered to this.
     most_severe: ClassVar[Severity] = "blocker"
+    #: Whether it labels each claim the pull request and its work items make, `--pull-request` and `--work-items`, as a
+    #: checklist, and reports no finding (`core/intent.py`): a review given no claim never runs it, and the checklist
+    #: never decides the verdict.
+    checklist: ClassVar[bool] = False
 
     @property
     def check_id(self) -> str:

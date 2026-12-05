@@ -689,6 +689,10 @@ class TestTheClient:
             "active",
             False,
         )
+        assert (read.title, read.description) == ("", ""), "none given: none read"
+        fake_ado.instead("GET", "", {**answer, "title": "Tax", "description": "- Adds tax"})
+        said = client.Client(fake_ado.pr, FakeToken()).pull_request()
+        assert (said.title, said.description) == ("Tax", "- Adds tax"), "what guideline.intent checks"
         fake_ado.instead("GET", "", {**answer, "forkSource": {"name": "refs/heads/feature/tax"}})
         assert client.Client(fake_ado.pr, FakeToken()).pull_request().fork
         fake_ado.instead("GET", "", {**answer, "sourceRefName": "refs/tags/v1"})

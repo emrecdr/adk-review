@@ -3099,6 +3099,7 @@ class TestAzureDevOpsOnTheScreen:
         from conftest import FakeToken
         from textual.widgets import Input, Select, Static
 
+        import tui.app as screen
         from tui import azure_state
         from tui.app import AdkReviewTuiApp
 
@@ -3112,7 +3113,7 @@ class TestAzureDevOpsOnTheScreen:
             await pilot.pause()
             listed = [command.title for command in app.get_system_commands(app.screen)]
             clone = tmp_path / "workspace" / "payments"
-            _opened(fake_ado, _git(clone, "rev-parse", "feature/tax").strip())
+            _opened(fake_ado, _git(clone, "rev-parse", "feature/tax").strip(), title="Tax", description="- Adds tax")
             app._open_pull_request(fake_ado.pr)
             await _until(
                 pilot, lambda: app.selected_head == "origin/feature/tax" and app._listing_for is None, "opened"
@@ -3121,6 +3122,7 @@ class TestAzureDevOpsOnTheScreen:
             await pilot.pause()
             chosen = (app.selected_project.name, app.selected_head, app.selected_base, app.selected_mode)
             field = app.query_one("#pr-url", Input).value
+            kept = app._for_handoff.get((screen.SAID, fake_ado.pr.web), "")  # the fake's address parses as none
             banner = str(app.query_one("#status-banner", Static).render())
             pair = app._pair()
         assert chosen == ("payments", "origin/feature/tax", "origin/main", "branch"), chosen
@@ -3128,6 +3130,10 @@ class TestAzureDevOpsOnTheScreen:
         assert azure_state.pull_request_url(*before) == "", "the branch chosen before keeps none of it"
         assert "Pull request 123" in banner and "F5" not in banner, banner
         assert "Open pull request" in listed, "the palette, Ctrl+P, opens one too"
+        import json
+
+        said = json.loads(await asyncio.to_thread(Path(kept).read_text, encoding="utf-8"))
+        assert said == {"title": "Tax", "description": "- Adds tax"}, "kept for guideline.intent, --pull-request"
 
     @pytest.mark.asyncio
     async def test_a_pull_request_opened_on_the_branch_already_chosen_shows_its_own_address(
@@ -3709,6 +3715,19 @@ class TestAzureDevOpsOnTheScreen:
         default, _ = build_review_argv(ReviewSelection(**base, profile="default", work_items=items))
         handed, _ = build_review_argv(ReviewSelection(**base, profile="default", work_items=items, handoff=True))
         assert "--work-items" in full and "--work-items" not in default and "--work-items" in handed
+        alone, _ = build_review_argv(ReviewSelection(**base, checks=["guideline.intent"], work_items=items))
+        assert "--work-items" in alone, "guideline.intent checks each acceptance criterion"
+
+    def test_the_pull_requests_words_go_where_the_checklist_runs(self, tmp_path: Path) -> None:
+        """The title and the description go to a run that holds guideline.intent, and to no other: the review
+        refuses a flag that does nothing."""
+        from tui.options import ReviewSelection, build_review_argv
+
+        said = str(tmp_path / "pr.json")
+        base = {"repo": str(tmp_path), "head": "feature", "base": "main", "output_dir": str(tmp_path)}
+        full, _ = build_review_argv(ReviewSelection(**base, profile="full", pull_request=said))
+        default, _ = build_review_argv(ReviewSelection(**base, profile="default", pull_request=said, handoff=True))
+        assert full[full.index("--pull-request") + 1] == said and "--pull-request" not in default
 
     def test_whether_a_run_reads_work_items_reads_the_catalog_once_whatever_is_typed(
         self, tmp_path: Path, monkeypatch

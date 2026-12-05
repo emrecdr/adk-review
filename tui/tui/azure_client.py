@@ -170,14 +170,17 @@ def _opener() -> urllib.request.OpenerDirector:
 
 @dataclass(frozen=True)
 class PullRequestHead:
-    """What a review of a pull request reads of it: its branches, the commit its last push brought, its status, and
-    whether its source is a fork's branch, in another repository."""
+    """What a review of a pull request reads of it: its branches, the commit its last push brought, its status,
+    whether its source is a fork's branch, in another repository, and its title and description, the claims
+    guideline.intent checks."""
 
     source: str
     target: str
     commit: str
     status: str
     fork: bool
+    title: str = ""
+    description: str = ""
 
 
 def _author(comment: dict) -> str:
@@ -224,6 +227,8 @@ class Client:
             commit if isinstance(commit, str) else "",
             str(answer.get("status") or "unknown"),
             bool(answer.get("forkSource")),
+            _text(answer.get("title")),
+            _text(answer.get("description")),
         )
 
     def status(self) -> str:

@@ -15,7 +15,7 @@ from bisect import bisect_left, bisect_right
 from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from functools import lru_cache
-from typing import NamedTuple
+from typing import TYPE_CHECKING, NamedTuple
 
 from .blast import parse, parse_or_stop
 from .evidence import Entry
@@ -23,6 +23,9 @@ from .findings import RANK, Checked, Finding, Review, at_or_above
 from .profiles import guideline_id
 from .secrets import scrub
 from .text import REASON_MAX_CHARS, cut_at, squash
+
+if TYPE_CHECKING:
+    from .intent import Intent
 
 EXIT_CLEAN, EXIT_FINDINGS, EXIT_USAGE, EXIT_DEGRADED = 0, 1, 2, 3
 #: The verdicts `decide` reaches, as the report and the JSON name them: the front end reads them from the JSON.
@@ -89,6 +92,8 @@ class Outcome:
     #: A security rule's finding the verifier refuted, with why: kept and counted as before, since a model's word never
     #: drops what leaks, runs or steers, and named apart so a person reads the dispute.
     disputed: list[tuple[Sourced, str]] = field(default_factory=list)
+    #: The checklist of what the pull request says, where a checklist guideline ran: listed, never read by the verdict.
+    intent: Intent | None = None
 
     def unproven(self, fail_on: str) -> list[Sourced]:
         """The findings at the bar set aside unproven, their quote not borne out or a verifier refuting them: a hole

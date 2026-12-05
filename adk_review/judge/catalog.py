@@ -168,7 +168,11 @@ def _guideline_problem(guideline: Guideline) -> str | None:
         return f"{guideline.id!r} has models {models!r}, not Models(copilot=..., gemini=...) of model names"
     if (most := getattr(guideline, "most_severe", "blocker")) not in RANK:
         return f"{guideline.id!r} has most_severe {most!r}, not one of {', '.join(RANK)}"
-    return _flag_problem(guideline, "cleanup", "reads_work_items")
+    if flagged := _flag_problem(guideline, "cleanup", "reads_work_items", "checklist"):
+        return flagged
+    if guideline.checklist and (guideline.cleanup or guideline.reads_work_items):
+        return f"{guideline.id!r} is a checklist, which reports no finding. Leave cleanup and reads_work_items off"
+    return None
 
 
 def _file(module: str) -> str:
@@ -298,12 +302,14 @@ def _described(one: AnyRule | Guideline, runs: Mapping[str, str]) -> dict:
         needs = (
             {"needs": "--work-items, naming the work items it judges the change against"}
             if one.reads_work_items
+            else {"needs": "--pull-request or --work-items, naming what the change claims to do"}
+            if one.checklist
             else {}
         )
         return {
             **said,
             "kind": "guideline",
-            "severity": f"the model's, by finding{capped}",
+            "severity": "none: a checklist, never the verdict" if one.checklist else f"the model's, by finding{capped}",
             **needs,
             "role": squash(one.role),
         }
@@ -336,7 +342,18 @@ class Selection(Catalog):
     def without_work_items(self) -> Selection:
         """This selection with each guideline that judges the change against its work items left off, as a review
         given none, and chat, which is given none, run: its silence would read as a change that meets them."""
-        unread = self.work_item_readers()
+        return self._without(self.work_item_readers())
+
+    def claim_readers(self) -> tuple[str, ...]:
+        """The ids of the guidelines here that label the claims a pull request and its work items make, in order."""
+        return tuple(g.check_id for g in self.guidelines if g.checklist)
+
+    def without_claims(self) -> Selection:
+        """This selection with each checklist guideline left off, as a review given no claim, and chat, run."""
+        return self._without(self.claim_readers())
+
+    def _without(self, unread: tuple[str, ...]) -> Selection:
+        """This selection with the guidelines `unread` names left off, and named with what the profile left off."""
         kept = tuple(g for g in self.guidelines if g.check_id not in unread)
         # In the catalog's order, the rules and then the guidelines, each by its id: read by review, appended, it was
         # named after every check the profile had left off.

@@ -792,7 +792,8 @@ class TestTheProfiles:
         out = capsys.readouterr().out
         assert (
             "- profile      demo (off: guideline.altitude, guideline.complexity, guideline.correctness, "
-            "guideline.efficiency, guideline.requirements, guideline.security, guideline.tests)" in out
+            "guideline.efficiency, guideline.intent, guideline.requirements, guideline.security, guideline.tests)"
+            in out
         ), "what a profile leaves off is named: here the guidelines, and no rule, since code alone decides"
         assert "demo-money-in-cents: cents divided into a float (src/payments/report.py:5)" in out
         assert "charge.py:19" not in out

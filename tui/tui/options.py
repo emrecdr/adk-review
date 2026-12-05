@@ -92,6 +92,7 @@ class ReviewSelection:
     output_dir: str = str(OUTPUTS_DIR)
     threads: str = ""  # a pull request's open comments, read on the screen, for the hand-off to quote
     work_items: str = ""  # the work items it links, read with them, for the hand-off and a guideline to judge against
+    pull_request: str = ""  # its title and description, read as it opened, for guideline.intent's claims
 
 
 def load_profile_options() -> list[ProfileOption]:
@@ -272,14 +273,24 @@ def _output_flags(sel: ReviewSelection, argv: list[str]) -> dict[str, Path]:
             argv.extend(["--threads", sel.threads])
     # The work items, for the hand-off's agent to check the change against, or a guideline that judges it against
     # them: read by review, those read with the hand-off off never reached `full`'s guideline.
-    if sel.work_items and (sel.handoff or _reads_work_items(sel)):
+    # Its title and description, and its work items' criteria, are the claims guideline.intent checks.
+    claims = _reads_claims(sel)
+    if sel.work_items and (sel.handoff or _reads_work_items(sel) or claims):
         argv.extend(["--work-items", sel.work_items])
+    if sel.pull_request and claims:
+        argv.extend(["--pull-request", sel.pull_request])
     return outputs
 
 
 def _reads_work_items(sel: ReviewSelection) -> bool:
     """Whether the review `sel` runs holds a guideline that judges the change against its work items."""
     return _profile_reads_work_items(sel.profile or DEFAULT, tuple(c.strip() for c in sel.checks if c.strip()))
+
+
+def _reads_claims(sel: ReviewSelection) -> bool:
+    """Whether the review `sel` runs holds a guideline that checks the claims its pull request makes."""
+    checks = tuple(c.strip() for c in sel.checks if c.strip())
+    return _profile_reads_work_items(sel.profile or DEFAULT, checks, claims=True)
 
 
 @functools.cache
@@ -295,16 +306,17 @@ def _checks_and_profiles() -> tuple[Catalog, dict] | None:
         return None
 
 
-def _profile_reads_work_items(profile: str, checks: tuple[str, ...]) -> bool:
-    """Whether `profile`, or `checks` where named, holds such a guideline, as the reviewer resolves them. One the
-    reviewer would refuse, or a catalog that cannot be read, is not this question's to answer."""
+def _profile_reads_work_items(profile: str, checks: tuple[str, ...], *, claims: bool = False) -> bool:
+    """Whether `profile`, or `checks` where named, holds such a guideline, or where `claims`, one that checks the
+    claims a pull request makes, as the reviewer resolves them. One the reviewer would refuse, or a catalog that cannot
+    be read, is not this question's to answer."""
     if (read := _checks_and_profiles()) is None:
         return False
     try:
         chosen = select(*read, profile, list(checks))
     except ValueError:
         return False
-    return bool(chosen.work_item_readers())
+    return bool(chosen.claim_readers() if claims else chosen.work_item_readers())
 
 
 def _output_dir(sel: ReviewSelection) -> Path:

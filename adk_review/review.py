@@ -100,6 +100,7 @@ try:
     from .core.findings import RANK, Severity
     from .core.guidelines import Guideline
     from .core.health import Health, measured
+    from .core.intent import claims_of, claims_text
     from .core.paths import matches
     from .core.profiles import DEFAULT, expanded
     from .core.rules import is_python_text
@@ -118,6 +119,7 @@ try:
         not_read,
     )
     from .deliver.junit import render_junit
+    from .deliver.pull_request import NO_PULL_REQUEST, PullRequestText, read_pull_request
     from .deliver.report import (
         Earlier,
         Previous,
@@ -140,7 +142,7 @@ try:
         work_items_text,
     )
     from .deliver.threads import read_threads
-    from .deliver.work_items import NO_WORK_ITEMS, read_work_items
+    from .deliver.work_items import NO_WORK_ITEMS, criteria, read_work_items
     from .judge.catalog import (
         CONFIG,
         REVIEW,
@@ -217,6 +219,7 @@ REVIEW_ONLY = {
     "previous": "--previous",
     "threads": "--threads",
     "work_items": "--work-items",
+    "pull_request": "--pull-request",
     "record": "--record",
     "trace": "--trace",
     "debug_log": "--debug-log",
@@ -225,7 +228,10 @@ REVIEW_ONLY = {
 #: where nothing would.
 HANDED_OFF = {
     "threads": ("--threads", "is quoted in the hand-off alone"),
-    "work_items": ("--work-items", "is read by the hand-off and by guideline.requirements, which this run leaves off"),
+    "work_items": (
+        "--work-items",
+        "is read by the hand-off, guideline.requirements and guideline.intent, which this run leaves off",
+    ),
 }
 #: What names the change a review reads, by dest: a dry run plans with each, and `--try` reads the files it is given.
 OF_A_CHANGE = {
@@ -517,7 +523,14 @@ def build_parser(review: dict, models: dict | None = None) -> argparse.ArgumentP
         "--work-items",
         metavar="FILE",
         help="read the work items a pull request links from FILE, Azure DevOps' answer. The hand-off quotes them, "
-        "and guideline.requirements judges the change against them. The review makes no call for them",
+        "and guideline.requirements judges the change against them. guideline.intent checks each acceptance "
+        "criterion. The review makes no call for them",
+    )
+    parser.add_argument(
+        "--pull-request",
+        metavar="FILE",
+        help="read a pull request's title and description from FILE, Azure DevOps' answer. guideline.intent checks "
+        "what the change does of each claim they make. The review makes no call for it",
     )
     parser.add_argument(
         "--debug-log",
@@ -876,7 +889,7 @@ def _review(argv: list[str] | None = None) -> int:
         _mode_alone(args)
         # Read by review: with no hand-off to quote them in, each flag did nothing. A guideline the run names may read
         # work items, even a file of none, which it then says left the guideline off. A dry run writes no hand-off.
-        read = {"work_items"} if selected.work_item_readers() else set()
+        read = {"work_items"} if selected.work_item_readers() or selected.claim_readers() else set()
         unread = [named for dest, named in HANDED_OFF.items() if getattr(args, dest) and dest not in read]
         if unread and not args.handoff and not args.dry_run:
             flag, why = unread[0]
@@ -884,9 +897,12 @@ def _review(argv: list[str] | None = None) -> int:
         # As the hand-off quotes them, so the cache key reads them too, through `vars(args)`, with the file's name.
         args.threads_read = read_threads(args.threads) if args.threads else ()
         args.work_items_read = read_work_items(args.work_items) if args.work_items else NO_WORK_ITEMS
-        chosen = _given_work_items(selected, args)
+        args.pull_request_read = _pull_request_read(args, found, selected)
+        chosen = _given_claims(_given_work_items(selected, args), args)
         args.rules_alone = _rules_alone(found, config["profiles"], chosen)
-        args.guidelines_alone = tuple(("--check", guideline.check_id) for guideline in chosen.guidelines)
+        # A part of a change too large for one run holds a part of it: a claim another part does reads as not seen.
+        alone = [guideline.check_id for guideline in chosen.guidelines if not guideline.checklist]
+        args.guidelines_alone = tuple(("--check", check) for check in alone)
         scope = scope_of(args.path)
         args.path_exclude = exclude_of(args.path_exclude)  # as git spells each, which the cache key reads too
         explanation = explained(found, config["profiles"], args.explain) if args.explain else None
@@ -977,6 +993,45 @@ def _given_work_items(chosen: Selection, args: argparse.Namespace) -> Selection:
     return left
 
 
+def _pull_request_read(args: argparse.Namespace, found: Catalog, selected: Selection) -> PullRequestText:
+    """What `--pull-request` names, read, or none where it names nothing; refused before it is read where no check of
+    the run reads it: given there, the flag did nothing."""
+    if not args.pull_request:
+        return NO_PULL_REQUEST
+    if not selected.claim_readers():
+        named = " or ".join(g.check_id for g in found.guidelines if g.checklist) or "no guideline"
+        raise ValueError(f"--pull-request is read by {named}, which this run leaves off. Run it, or drop the flag")
+    return read_pull_request(args.pull_request)
+
+
+def _given_claims(chosen: Selection, args: argparse.Namespace) -> Selection:
+    """`chosen`, each checklist guideline left off where the pull request and its work items make no claim, as
+    `_given_work_items` leaves off what reads work items: its silence would read as a change that does what they say.
+    The claims are kept on `args`, where the run reads them. One asked for by name is a usage error then, and so is a
+    profile left with no check."""
+    pull = args.pull_request_read
+    args.claims = claims_of(pull.title, pull.description, criteria(args.work_items_read))
+    mode = any(getattr(args, dest) for dest in MODES if dest != "dry_run")  # a dry run plans the review itself
+    unread = list(chosen.claim_readers())
+    if mode or args.claims[0] or not unread:
+        return chosen
+    files = [
+        f"{flag} {path}" for flag, path in (("--pull-request", args.pull_request), ("--work-items", args.work_items))
+    ]
+    given = [said for said, path in zip(files, (args.pull_request, args.work_items), strict=True) if path]
+    names = "names" if len(given) == 1 else "name"
+    why = f"{' and '.join(given)} {names} no claim" if given else "no --pull-request was given"
+    give = "Give --pull-request a file that says what the change does"
+    if named := [check for check in unread if check in args.check]:
+        raise ValueError(f"{named[0]} checks what the change does of each claim, and {why}. {give}, or drop the check")
+    left = chosen.without_claims()
+    if not left.rules and not left.guidelines:
+        raise ValueError(f"Profile {chosen.name} runs no check without a claim, and {why}. {give}, or choose another")
+    if not args.quiet and (args.progress or _terminal(sys.stderr)):
+        _say(f"{', '.join(unread)} did not run: {why}")
+    return left
+
+
 def _parted(chosen: Selection, args: argparse.Namespace) -> tuple[tuple[str, ...], ...]:
     """The flags each part of a change too large for one run gives its guidelines: `--work-items=FILE` too where the
     work items were read, and none of the guidelines that read them where none were, as a review given none leaves
@@ -1009,7 +1064,7 @@ def _mode_alone(args: argparse.Namespace) -> None:
         return
     # A dry run plans with the work items as the review reads them: read by review, one that took none planned a
     # guideline the review it planned left off.
-    planned = {"work_items"} if stops == "--dry-run" else set()
+    planned = {"work_items", "pull_request"} if stops == "--dry-run" else set()
     if given := [flag for dest, flag in REVIEW_ONLY.items() if getattr(args, dest) and dest not in planned]:
         raise ValueError(f"{given[0]} is a review's, and {stops} runs no review. Drop one of them")
     if stops != "--try":
@@ -1255,13 +1310,16 @@ def _judged(
 
     from google.adk.runners import InMemoryRunner
 
-    from .judge.agents import BLAST, DIFF, IGNORED, WORK_ITEMS, for_the_guidelines
+    from .judge.agents import BLAST, CLAIMS, DIFF, IGNORED, WORK_ITEMS, for_the_guidelines
     from .judge.graph import build_app
     from .judge.plugins import ONE_TURN, Progress, accounted
-    from .judge.run import read_checks, read_guidelines, run_seeded
+    from .judge.run import read_checklist, read_checks, read_guidelines, run_seeded
     from .judge.verify import second_opinion
 
-    guidelines = tuple(guideline.check_id for guideline in chosen.guidelines)
+    # A checklist reports no finding: read apart, and never asked of a verifier.
+    guidelines = tuple(guideline.check_id for guideline in chosen.guidelines if not guideline.checklist)
+    checklists = chosen.claim_readers()
+    claims = {CLAIMS: claims_text(*args.claims)} if checklists else {}
     # The work items as a guideline that reads them is shown them: a review given none never runs one.
     reads = bool(chosen.work_item_readers())
     work_items = {WORK_ITEMS: work_items_text(args.work_items_read)} if reads else {}
@@ -1294,12 +1352,18 @@ def _judged(
                             evidence["blast"], evidence.get("callers", ""), evidence.get("callees", "")
                         ),
                         **work_items,
+                        **claims,
                     },
                     prompt=ONE_TURN,
                 )
             )
         rules, holes = read_checks(run, chosen.rules)
         outcome = read_guidelines(run, evidence["files"], guidelines, holes, chosen.caps())
+        said, more = args.claims
+        for check in checklists:
+            outcome.intent = read_checklist(run, check, said, more, evidence["files"])
+            # Probed: shown the guidelines' block, alone it named no file cut from it, and a claim there read not seen.
+            outcome.unread = not_read(evidence["files"], (check,))
         # Before the verifier and the fold: read by review, carried after them, one was judged by no verifier, and one
         # this run found again in other words, under another fingerprint, was counted twice at the bar.
         outcome.kept += carried_over(earlier, outcome, chosen.ids(), evidence)
