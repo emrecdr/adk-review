@@ -317,7 +317,7 @@ def render_handoff(
     )
     where = reviewed_where(evidence)
     asking = [thread for thread in threads if thread.status in OPEN_STATUSES]  # a decided one asks for nothing
-    unfinished = _unfinished(outcome.intent)
+    unfinished, notes = _unfinished(outcome.intent), _intent_notes(outcome.intent)
     given = (("a work item", work_items.items), ("a claim", unfinished), ("an open comment", asking))
     asks = " or ".join(name for name, there in given if there)
     lines = [
@@ -373,10 +373,10 @@ def render_handoff(
     else:
         lines += [*([""] if hole else []), *hole]
     lines += _work_items(work_items)
-    if unfinished or (outcome.intent and _intent_notes(outcome.intent)):
+    if unfinished or notes:
         lines += ["", f"## {INTENT_HEADING}", "", *(_paragraph(*INTENT_FOR_AGENT) if unfinished else ()), ""]
         lines += [line for item in unfinished for line in _claim_lines(item)]
-        lines += _intent_notes(outcome.intent) if outcome.intent else []
+        lines += notes
     lines += _open_comments(threads)
     to_commit = bool(outcome.kept or outcome.old)  # by the Boy Scout rule, what was already there is fixed too
     lines += _check_again(evidence, outcome, fail_on, added, degraded=degraded, fixes=to_commit)
@@ -778,12 +778,6 @@ def render_comment(
         ("Optional tidy-ups", optional, TIDY_NOTE),
         (APART_HEADING, apart, ALREADY_NOTE),
     ]
-    tail: list[tuple[list[str], list[list[str]]]] = []  # last, so the size cap leaves the claims out first
-    if (intent := outcome.intent) and ((unfinished := _unfinished(intent)) or _intent_notes(intent)):
-        done = sum(item.status == "done" for item in intent.items)
-        told = INTENT_NOTE + ("" if intent.failed else f" The change shows {done} of {len(intent.items)} claims done.")
-        groups = [*(_claim_lines(item) for item in unfinished), *([note] for note in _intent_notes(intent))]
-        tail.append((["", f"## {INTENT_HEADING}", "", told, ""], groups))
     old = _by_severity([[item] for item in outcome.old], None)
     for title, note, sections in (("Caused by this change", "", caused), (OLD_HEADING, f"{OLD_NOTE} {OLD_SEEN}", old)):
         shown = [(heading, groups, said) for heading, groups, said in sections if groups]
@@ -794,7 +788,12 @@ def render_comment(
             else:
                 points = _briefed(groups) if heading == APART_HEADING else _commented(groups, tidies)
             lanes.append(([*top, "", f"### {heading}", *(["", said] if said else []), ""], points))
-    lanes += tail
+    intent, unfinished, notes = outcome.intent, _unfinished(outcome.intent), _intent_notes(outcome.intent)
+    if intent and (unfinished or notes):  # last, so the size cap leaves the claims out first
+        done = sum(item.status == "done" for item in intent.items)
+        told = INTENT_NOTE + ("" if intent.failed else f" The change shows {done} of {len(intent.items)} claims done.")
+        groups = [*(_claim_lines(item) for item in unfinished), *([note] for note in notes)]
+        lanes.append((["", f"## {INTENT_HEADING}", "", told, ""], groups))
     return inert("\n".join(_within(lines, lanes, _unchecked(outcome, fail_on)))) + "\n"
 
 
@@ -1147,7 +1146,7 @@ def _heading(check: str, failed: str | None) -> str:
     return f"### {check}" + (f" — FAILED: {_reason(failed)}" if failed else "")
 
 
-def _quoted(f: Finding, limit: int = EVIDENCE_MAX_CHARS) -> str:
+def _quoted(f: Finding | Item, limit: int = EVIDENCE_MAX_CHARS) -> str:
     """A finding's evidence as every report prints it: one line, cut, in a code span."""
     return code_span(cut_at(one_line(f.evidence), limit))
 
@@ -1308,14 +1307,14 @@ def _as_resolved(name: str, ref: str) -> str:
     return f"{prose(name)} (the tag {prose(ref)})" if ref.startswith("refs/tags/") and ref != name else prose(name)
 
 
-def _spot(f: Finding) -> str:
+def _spot(f: Finding | Item) -> str:
     """A finding's place as a code span on one line, where markdown shows it: a dropped finding's file is the model's
     own text, never replaced by the diff's path, and cut where it was dropped. Read by review: printed bare, one forged
     a heading and showed a token."""
     return code_span(one_line(_place(f)))
 
 
-def _place(f: Finding) -> str:
+def _place(f: Finding | Item) -> str:
     """A finding's file and line, `path:line`, or its file alone where it names no line: the branch's text, or a
     model's for a finding it dropped, made safe where it is printed."""
     return f"{f.file}:{f.line}" if f.line else f.file
@@ -1592,7 +1591,7 @@ def _claims_planned(claims: Claims | None) -> list[str]:
         return []
     lines = ["## The claims the checklist would label", ""]
     lines += [f"{claim.number}. ({claim.source}) {prose(claim.text)}" for claim in claims.listed]
-    lines += _intent_notes(Intent("", more=claims.more, withheld=claims.withheld))
+    lines += _claim_notes(claims.more, claims.withheld)
     return [*lines, ""]
 
 
@@ -2032,14 +2031,22 @@ def _intent(intent: Intent | None) -> list[str]:
     return [*lines, *(line for item in intent.items for line in _claim_lines(item)), *_intent_notes(intent)]
 
 
-def _intent_notes(intent: Intent) -> list[str]:
+def _intent_notes(intent: Intent | None) -> list[str]:
     """What the checklist could not do, one line each, wherever it is listed: read by review, the comment and the
     hand-off were silent where it failed, past the cap and where a text was withheld, and silence read as nothing
     left undone."""
-    notes = [f"- The checklist could not be made: {_reason(intent.failed)}"] if intent.failed else []
-    notes += [f"- No model was shown {source}: it holds a private key." for source in intent.withheld]
-    if intent.more:
-        notes.append(f"- {intent.more} more claim{'s are' if intent.more > 1 else ' is'} not checked, past the cap")
+    if intent is None:
+        return []
+    failed = [f"- The checklist could not be made: {_reason(intent.failed)}"] if intent.failed else []
+    return [*failed, *_claim_notes(intent.more, intent.withheld)]
+
+
+def _claim_notes(more: int, withheld: Sequence[str]) -> list[str]:
+    """The claims no model labels, one line each: each text withheld, since it holds a private key, and the count past
+    the cap. A dry run lists them too."""
+    notes = [f"- No model was shown {source}: it holds a private key." for source in withheld]
+    if more:
+        notes.append(f"- {more} more claim{'s are' if more > 1 else ' is'} not checked, past the cap")
     return notes
 
 
@@ -2057,9 +2064,8 @@ def _claim_lines(item: Item) -> list[str]:
 
 
 def _bearing(item: Item) -> str:
-    """The lines that bear a claim out, after their place, each a code span on one line."""
-    place = f"{item.file}:{item.line}" if item.line else item.file
-    return f"{code_span(one_line(place))}: {code_span(cut_at(one_line(item.evidence), EVIDENCE_MAX_CHARS))}"
+    """The lines that bear a claim out, after their place, each a code span on one line, as a finding's are."""
+    return f"{_spot(item)}: {_quoted(item)}"
 
 
 def _intent_data(intent: Intent | None) -> dict | None:

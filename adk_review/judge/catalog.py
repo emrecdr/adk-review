@@ -249,6 +249,15 @@ class Catalog:
         read its answers through them, so the two cannot report it otherwise."""
         return {g.check_id: g.most_severe for g in self.guidelines if g.most_severe != "blocker"}
 
+    def finders(self) -> tuple[str, ...]:
+        """The ids of the guidelines here that report findings, in order: each but a checklist, which labels claims,
+        is verified and decides the verdict. Read by a simplify pass: the question was spelled four times."""
+        return tuple(g.check_id for g in self.guidelines if not g.checklist)
+
+    def claim_readers(self) -> tuple[str, ...]:
+        """The ids of the guidelines here that label the claims a pull request and its work items make, in order."""
+        return tuple(g.check_id for g in self.guidelines if g.checklist)
+
     def groups(self) -> dict[str, list[str]]:
         """The two names a profile may give for every check of a kind."""
         return {"rules": [rule.check_id for rule in self.rules], "guidelines": [g.check_id for g in self.guidelines]}
@@ -343,10 +352,6 @@ class Selection(Catalog):
         """This selection with each guideline that judges the change against its work items left off, as a review
         given none, and chat, which is given none, run: its silence would read as a change that meets them."""
         return self._without(self.work_item_readers())
-
-    def claim_readers(self) -> tuple[str, ...]:
-        """The ids of the guidelines here that label the claims a pull request and its work items make, in order."""
-        return tuple(g.check_id for g in self.guidelines if g.checklist)
 
     def without_claims(self) -> Selection:
         """This selection with each checklist guideline left off, as a review given no claim, and chat, run."""

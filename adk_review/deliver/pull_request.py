@@ -35,10 +35,12 @@ def read_pull_request(path: str) -> PullRequestText:
         raise ValueError(f"--pull-request {path}: nested deeper than Azure DevOps answers. {_NAME_IT}") from None
     except (OSError, ValueError) as exc:
         raise ValueError(f"--pull-request {path}: {getattr(exc, 'strerror', None) or exc}. {_NAME_IT}") from None
+    refused = f"--pull-request {path}: no pull request with a title and a description as text. {_NAME_IT}"
+    if not isinstance(answer, dict):
+        raise ValueError(refused)
     # GitHub names the description `body`, as `gh pr view --json title,body` writes it: read, it lost every claim.
-    keys = ("title", "description" if not isinstance(answer, dict) or "description" in answer else "body")
-    fields = [answer.get(key) if isinstance(answer, dict) else None for key in keys]
-    if not isinstance(answer, dict) or any(value is not None and not isinstance(value, str) for value in fields):
-        raise ValueError(f"--pull-request {path}: no pull request with a title and a description as text. {_NAME_IT}")
+    fields = [answer.get(key) for key in ("title", "description" if "description" in answer else "body")]
+    if any(value is not None and not isinstance(value, str) for value in fields):
+        raise ValueError(refused)
     title, description = (value or "" for value in fields)
     return PullRequestText(title, description)

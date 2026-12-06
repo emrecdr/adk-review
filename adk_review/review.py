@@ -901,8 +901,7 @@ def _review(argv: list[str] | None = None) -> int:
         chosen = _given_claims(_given_work_items(selected, args), args)
         args.rules_alone = _rules_alone(found, config["profiles"], chosen)
         # A part of a change too large for one run holds a part of it: a claim another part does reads as not seen.
-        alone = [guideline.check_id for guideline in chosen.guidelines if not guideline.checklist]
-        args.guidelines_alone = tuple(("--check", check) for check in alone)
+        args.guidelines_alone = tuple(("--check", check) for check in chosen.finders())
         scope = scope_of(args.path)
         args.path_exclude = exclude_of(args.path_exclude)  # as git spells each, which the cache key reads too
         explanation = explained(found, config["profiles"], args.explain) if args.explain else None
@@ -974,20 +973,38 @@ def _given_work_items(chosen: Selection, args: argparse.Namespace) -> Selection:
     and approved. A dry run chooses as the review it plans: read by a second review, and reproduced, it kept a
     guideline the review left off. Another mode takes no work items, and lists or tries the run as the profile makes
     it. Where progress is told, it says so: a pipeline's log holds the report, whose `off` names it."""
-    mode = any(getattr(args, dest) for dest in MODES if dest != "dry_run")  # a dry run plans the review itself
-    unread = list(chosen.work_item_readers())
-    if mode or args.work_items_read.items or not unread:
+    unread = chosen.work_item_readers()
+    if _planned(args) or args.work_items_read.items or not unread:
         return chosen
     given = f"--work-items {args.work_items} names no work item it could read"
     why = given if args.work_items else "no --work-items was given"
-    give = "Give --work-items a file that names some"
+    does = ("judges the change against its work items", "work items", "Give --work-items a file that names some")
+    return _left_off(chosen, chosen.without_work_items(), unread, args, why, does)
+
+
+def _planned(args: argparse.Namespace) -> bool:
+    """Whether another mode than a review runs, which lists or tries the run as the profile makes it: a dry run plans
+    the review itself, so it chooses as the review does."""
+    return any(getattr(args, dest) for dest in MODES if dest != "dry_run")
+
+
+def _left_off(
+    chosen: Selection,
+    left: Selection,
+    unread: tuple[str, ...],
+    args: argparse.Namespace,
+    why: str,
+    does: tuple[str, ...],
+) -> Selection:
+    """`left`, `chosen` with the guidelines `unread` names left off, since the review gives them nothing to read, as
+    `why` says: one asked for by name is a usage error, and so is a profile left with no check. `does` is what such a
+    guideline does, what it is left without, and what to give it. Read by a simplify pass: the work items' and the
+    claims' policy were one copied."""
+    what, without, give = does
     if named := [check for check in unread if check in args.check]:
-        raise ValueError(f"{named[0]} judges the change against its work items, and {why}. {give}, or drop the check")
-    left = chosen.without_work_items()
+        raise ValueError(f"{named[0]} {what}, and {why}. {give}, or drop the check")
     if not left.rules and not left.guidelines:
-        raise ValueError(
-            f"Profile {chosen.name} runs no check without work items, and {why}. {give}, or choose another"
-        )
+        raise ValueError(f"Profile {chosen.name} runs no check without {without}, and {why}. {give}, or choose another")
     if not args.quiet and (args.progress or _terminal(sys.stderr)):
         _say(f"{', '.join(unread)} did not run: {why}")
     return left
@@ -999,7 +1016,7 @@ def _pull_request_read(args: argparse.Namespace, found: Catalog, selected: Selec
     if not args.pull_request:
         return NO_PULL_REQUEST
     if not selected.claim_readers():
-        if not (readers := [guideline.check_id for guideline in found.guidelines if guideline.checklist]):
+        if not (readers := found.claim_readers()):
             raise ValueError("--pull-request is read by no guideline of this reviewer. Drop the flag")
         named = " or ".join(readers)
         raise ValueError(
@@ -1015,25 +1032,16 @@ def _given_claims(chosen: Selection, args: argparse.Namespace) -> Selection:
     profile left with no check."""
     pull = args.pull_request_read
     args.claims = claims_of(pull.title, pull.description, criteria(args.work_items_read))
-    mode = any(getattr(args, dest) for dest in MODES if dest != "dry_run")  # a dry run plans the review itself
-    unread = list(chosen.claim_readers())
-    if mode or args.claims.listed or not unread:
+    unread = chosen.claim_readers()
+    if _planned(args) or args.claims.listed or not unread:
         return chosen
-    files = [
-        f"{flag} {path}" for flag, path in (("--pull-request", args.pull_request), ("--work-items", args.work_items))
-    ]
-    given = [said for said, path in zip(files, (args.pull_request, args.work_items), strict=True) if path]
+    files = (("--pull-request", args.pull_request), ("--work-items", args.work_items))
+    given = [f"{flag} {path}" for flag, path in files if path]
     names = "names" if len(given) == 1 else "name"
     why = f"{' and '.join(given)} {names} no claim" if given else "no --pull-request was given"
     give = "Give --pull-request a file that says what the change does"
-    if named := [check for check in unread if check in args.check]:
-        raise ValueError(f"{named[0]} checks what the change does of each claim, and {why}. {give}, or drop the check")
-    left = chosen.without_claims()
-    if not left.rules and not left.guidelines:
-        raise ValueError(f"Profile {chosen.name} runs no check without a claim, and {why}. {give}, or choose another")
-    if not args.quiet and (args.progress or _terminal(sys.stderr)):
-        _say(f"{', '.join(unread)} did not run: {why}")
-    return left
+    does = ("checks what the change does of each claim", "a claim", give)
+    return _left_off(chosen, chosen.without_claims(), unread, args, why, does)
 
 
 def _parted(chosen: Selection, args: argparse.Namespace) -> tuple[tuple[str, ...], ...]:
@@ -1103,7 +1111,7 @@ def _reviewed(args: argparse.Namespace, chosen: Selection, scope: tuple[str, ...
     guidelines = tuple(guideline.check_id for guideline in chosen.guidelines)
     # Only a guideline calls a model: a profile without one needs no key, and runs no verifier either.
     # A checklist reports no finding, so no verifier is asked of it: read by review, its model was asked for and named.
-    findings = any(not guideline.checklist for guideline in chosen.guidelines)
+    findings = bool(chosen.finders())
     verify = args.verify and findings
     # Read by review: `--previous` may carry earlier findings, which a verifier is asked of with or without `--verify`,
     # and its model went unchecked until its call.
@@ -1324,7 +1332,7 @@ def _judged(
     from .judge.verify import second_opinion
 
     # A checklist reports no finding: read apart, and never asked of a verifier.
-    guidelines = tuple(guideline.check_id for guideline in chosen.guidelines if not guideline.checklist)
+    guidelines = chosen.finders()
     checklists = chosen.claim_readers()
     # Probed by review: a README the scan leaves out reached no model, and a claim it did read as not seen.
     unseen = [*evidence.get("ignored", []), *(f["path"] for f in evidence["files"] if f["unread"])]
@@ -1368,10 +1376,10 @@ def _judged(
             )
         rules, holes = read_checks(run, chosen.rules)
         outcome = read_guidelines(run, evidence["files"], guidelines, holes, chosen.caps())
-        for check in checklists:
-            outcome.intent = read_checklist(run, check, args.claims, evidence["files"])
+        if checklists:  # one, guideline.intent: `Outcome.intent` holds one checklist
+            outcome.intent = read_checklist(run, checklists[0], args.claims, evidence["files"])
             # Probed: shown the guidelines' block, alone it named no file cut from it, and a claim there read not seen.
-            outcome.unread = not_read(evidence["files"], (check,))
+            outcome.unread = not_read(evidence["files"], checklists)
         # Before the verifier and the fold: read by review, carried after them, one was judged by no verifier, and one
         # this run found again in other words, under another fingerprint, was counted twice at the bar.
         outcome.kept += carried_over(earlier, outcome, chosen.ids(), evidence)

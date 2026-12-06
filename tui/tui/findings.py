@@ -89,7 +89,7 @@ def _text(raw: object, default: str = "") -> str:
     return raw if isinstance(raw, str) and raw else default
 
 
-def _extend_rows(rows: list[FindingRow], items: object, tier_resolver: str | None = None) -> None:
+def _extend_rows(rows: list[FindingRow], items: object, tier: str = "New") -> None:
     """Append dict entries from `items` into `rows`, each of `tier`, else New: asked by the owner, a finding new since
     the earlier review and one it found too, which `since_previous` tells apart, read as the same, and confused."""
     if not isinstance(items, list):
@@ -97,7 +97,6 @@ def _extend_rows(rows: list[FindingRow], items: object, tier_resolver: str | Non
     for item in items:
         if not isinstance(item, dict):
             continue
-        tier = tier_resolver or "New"
         rows.append(_row_from_item(item, tier))
 
 
