@@ -50,8 +50,10 @@ FINDINGS_ALLOWANCE = 2_000
 #: The room a verifier's answer has: a judgement and a fix for up to 12 findings, a few lines each, about 250 tokens.
 #: Read by review: reserved an answer's room, three such calls in flight could pass the ceiling by thousands of tokens.
 JUDGEMENTS_ALLOWANCE = 3_000
-#: The room a checklist's answer has: a label, a note and a quote for each of up to 40 claims, about 75 tokens each.
-#: Read by review: reserved the room of 10 findings, three calls in flight could pass the ceiling by thousands.
+#: The room a checklist's answer has: a label, a note and a quote for each of up to 40 claims, about 75 tokens each,
+#: a typical label and no bound, as no allowance here is one: a note may run to `WHY_MAX_CHARS`, and the ceiling counts
+#: what each call spent once it answers. Read by review: reserved the room of 10 findings, three calls in flight could
+#: pass the ceiling by thousands.
 LABELS_ALLOWANCE = 3_000
 
 

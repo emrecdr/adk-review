@@ -47,10 +47,10 @@ def test_the_claims_are_the_title_and_each_line_a_person_wrote() -> None:
 
 
 def test_each_line_of_a_work_items_criteria_is_a_claim() -> None:
-    claims = claims_of("", "", (("work item 7", "A charge is retried\nEach retry is logged"), ("work item 8", "")))
+    claims = claims_of("", "", (("work item 7", "A charge is retried\nat most three times"), ("work item 8", "")))
     assert [(c.source, c.text) for c in claims.listed] == [
         ("work item 7", "A charge is retried"),
-        ("work item 7", "Each retry is logged"),
+        ("work item 7", "at most three times"),
     ]
 
 
@@ -682,10 +682,11 @@ class TestWhatTheSecondCodeReviewFound:
             "Adds retries to the HTTP client so a timeout no longer fails the sync",
             "Logs each retry",
         ]
-        wrapped = "Retry each failed charge three times before giving\nup, and log each retry.\nKeep the timeout."
+        first = "Retry each failed charge three times before giving up, and write a line"  # 71 characters, as git wraps
+        wrapped = f"{first}\nto the log for each retry.\nKeep it."
         assert said(wrapped) == [
-            "Retry each failed charge three times before giving up, and log each retry.",
-            "Keep the timeout.",
+            "Retry each failed charge three times before giving up, and write a line to the log for each retry.",
+            "Keep it.",
         ]
         assert said("Retry a failed charge\nLog each retry") == ["Retry a failed charge", "Log each retry"], "two lines"
 
@@ -749,3 +750,47 @@ class TestWhatTheSecondCodeReviewFound:
         assert run_review(cli, demo_repo, *argv, "--handoff", str(tmp_path / "h.md")) == 2
         told = capsys.readouterr().err
         assert "one run each" in told and "Give no run --work-items" not in told, "a hand-off quotes them in each run"
+
+
+class TestWhatTheThirdCodeReviewFound:
+    """The third code review over develop, the last: each finding reproduced by a test that failed first."""
+
+    CRITERION = "Microsoft.VSTS.Common.AcceptanceCriteria"
+
+    def _criteria(self, text: str) -> list[str]:
+        from adk_review.deliver.work_items import criteria, work_items_of
+
+        fields = {"System.Title": "Retry charges", self.CRITERION: text}
+        return [
+            c.text for c in claims_of("", "", criteria(work_items_of({"value": [{"id": 7, "fields": fields}]}))).listed
+        ]
+
+    def test_each_line_of_a_work_items_criteria_stays_a_claim_in_lower_case(self) -> None:
+        """Reproduced: the join for a wrapped description read the criteria too, where each <div> is a line its author
+        ended, and two criteria, or a table's rows, became one claim, a criterion not done hidden by one done."""
+        assert self._criteria("<div>retries a failed charge</div><div>logs each retry</div>") == [
+            "retries a failed charge",
+            "logs each retry",
+        ]
+
+    def test_a_work_items_criteria_kept_as_a_markdown_table_give_a_claim_each_row(self) -> None:
+        """Reproduced: the round of dashes under the header read as a table's, so every row was left off, and the
+        title stood in for both criteria."""
+        table = (
+            "| Given | Then |\n| --- | --- |\n| a failed charge | it retries three times |\n| a retry | it is logged |"
+        )
+        assert "a failed charge | it retries three times |" in self._criteria(table)
+
+    def test_short_lines_in_lower_case_stay_claims_of_their_own(self) -> None:
+        """Reproduced: a description of short lines with no full stop, as many are written, became one claim."""
+        from adk_review.core.intent import said
+
+        assert said("fix the login\nadd a test for it") == ["fix the login", "add a test for it"]
+
+    def test_a_long_wrapped_paragraph_is_never_cut_at_the_claims_cap(self) -> None:
+        """Reproduced: joined whole, a paragraph past the cap was cut, and its last clauses never reached the model."""
+        line = "retry each failed charge three times and write each attempt to the log"
+        paragraph = "Retry each failed charge three times and write each attempt to the log,\n" + "\n".join([line] * 6)
+        claims = claims_of("", paragraph, ()).listed
+        assert claims and not any("cut" in c.text for c in claims), [c.text for c in claims]
+        assert sum(c.text.count("retry each failed charge") for c in claims) == 6, "every clause reaches the model"

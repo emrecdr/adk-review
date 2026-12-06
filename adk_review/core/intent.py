@@ -65,6 +65,9 @@ _UNDERLINE = re.compile(r"=+|-+")
 _DELIMITER = re.compile(r"\|?\s*:?-+:?(?:\s*\|\s*:?-+:?)+\s*\|?")
 #: How a whole sentence ends: a line that ends otherwise and is followed by one in lower case is wrapped.
 _ENDS = (".", "!", "?", ";")
+#: How long a line is that a column wrapped: git wraps a commit's body, which a pull request's description often is, at
+#: 72 characters.
+WRAP_WIDTH = 60
 _LAYOUT = re.compile(r"[|>]|</?[A-Za-z]")
 _BOLD = re.compile(r"(\*\*|__)[^*_]+\1")
 _NO_WORDS = re.compile(r"!\[[^\]]*\]\([^)]*\)|https?://\S+")
@@ -149,10 +152,12 @@ class Claims:
     withheld: tuple[str, ...] = ()
 
 
-def said(text: str) -> list[str]:
+def said(text: str, markdown: bool = True) -> list[str]:
     """Each line a person wrote in `text`, Markdown as a pull request's description is or text as a work item's
     criteria are read: no comment, heading, unticked box, code block, table, quote, HTML tag or lead-in, no line with
-    no word, and no list marker."""
+    no word, and no list marker. Only `markdown` joins a line wrapped mid-sentence and reads a table with no bar first:
+    read by review, a work item's criteria, from HTML, end each line where their author did, and a table's rows there
+    are claims."""
     raw = _COMMENT.sub("", text).splitlines()
     rows = [row.strip() for row in raw]
     lines, fenced, indented, tabled, last = [], False, False, False, -1
@@ -162,7 +167,7 @@ def said(text: str) -> list[str]:
             continue
         # A table needs no bar first: its header is the row above a row of dashes, and its rows hold a bar up to a
         # blank line. Read by review, one with no bar first gave its header and each row a claim.
-        header = at + 1 < len(rows) and "|" in row and _DELIMITER.fullmatch(rows[at + 1])
+        header = markdown and at + 1 < len(rows) and "|" in row and _DELIMITER.fullmatch(rows[at + 1])
         tabled = bool(row) and (header or (tabled and "|" in row))
         if tabled:
             continue
@@ -179,13 +184,17 @@ def said(text: str) -> list[str]:
         if _HEADING.match(line) or _UNTICKED.match(line) or line.endswith(":") or _BOLD.fullmatch(line):
             continue
         # A line wrapped mid-sentence goes on the claim above it: read by review, a description wrapped at 72 columns
-        # gave half a sentence a claim. A line that is whole, or opens a list item, stays a claim of its own.
+        # gave half a sentence a claim. One in lower case is wrapped only under a line as long as a wrapped one is,
+        # and none joins past the cap: read by review, short lines and a long paragraph became one claim, cut there.
+        wrapped = raw[at][:1] == " " or (row[:1].islower() and len(rows[at - 1]) >= WRAP_WIDTH)
         if (
-            lines
+            markdown
+            and lines
             and last == at - 1
             and line == row
+            and wrapped
             and not lines[-1].endswith(_ENDS)
-            and (row[:1].islower() or raw[at][:1] == " ")
+            and len(lines[-1]) + len(row) < CLAIM_MAX_CHARS
         ):
             lines[-1], last = squash(f"{lines[-1]} {line}"), at
         elif any(ch.isalpha() for ch in _NO_WORDS.sub("", line)):
@@ -204,7 +213,7 @@ def claims_of(title: str, description: str, criteria: Iterable[tuple[str, str]])
         (source, line)
         for source, text in texts
         if source not in withheld
-        for line in (said(text)[:1] if source == TITLE else said(text))
+        for line in said(text, markdown=source in (TITLE, DESCRIPTION))[: 1 if source == TITLE else None]
     ]
     seen: set[str] = set()
     unique = []

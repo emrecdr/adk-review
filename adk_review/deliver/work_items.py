@@ -75,7 +75,7 @@ def criteria(work: WorkItems) -> tuple[tuple[str, str], ...]:
     asked = []
     for item in work.items:
         text = _TABLE_ROW.sub("", dict(item.texts).get("Acceptance criteria", ""))
-        asked.append((f"work item {item.number}", text if said(text) else item.title))
+        asked.append((f"work item {item.number}", text if said(text, markdown=False) else item.title))
     return tuple(asked)
 
 
