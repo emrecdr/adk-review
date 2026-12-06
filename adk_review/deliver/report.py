@@ -20,7 +20,7 @@ from ..core.blast import Blast, describe, is_test, parse
 from ..core.evidence import Evidence
 from ..core.findings import RANK, Checked, Finding, Review, at_or_above
 from ..core.health import Health, found_by_rule, grade
-from ..core.intent import Intent, Item
+from ..core.intent import Claims, Intent, Item
 from ..core.paths import in_scope, no_such_path
 from ..core.profiles import guideline_id, rule_id
 from ..core.rules import is_python_text
@@ -373,9 +373,10 @@ def render_handoff(
     else:
         lines += [*([""] if hole else []), *hole]
     lines += _work_items(work_items)
-    if unfinished:
-        lines += ["", f"## {INTENT_HEADING}", "", *_paragraph(*INTENT_FOR_AGENT), ""]
+    if unfinished or (outcome.intent and _intent_notes(outcome.intent)):
+        lines += ["", f"## {INTENT_HEADING}", "", *(_paragraph(*INTENT_FOR_AGENT) if unfinished else ()), ""]
         lines += [line for item in unfinished for line in _claim_lines(item)]
+        lines += _intent_notes(outcome.intent) if outcome.intent else []
     lines += _open_comments(threads)
     to_commit = bool(outcome.kept or outcome.old)  # by the Boy Scout rule, what was already there is fixed too
     lines += _check_again(evidence, outcome, fail_on, added, degraded=degraded, fixes=to_commit)
@@ -778,10 +779,11 @@ def render_comment(
         (APART_HEADING, apart, ALREADY_NOTE),
     ]
     tail: list[tuple[list[str], list[list[str]]]] = []  # last, so the size cap leaves the claims out first
-    if (intent := outcome.intent) and (unfinished := _unfinished(intent)):
+    if (intent := outcome.intent) and ((unfinished := _unfinished(intent)) or _intent_notes(intent)):
         done = sum(item.status == "done" for item in intent.items)
-        told = f"{INTENT_NOTE} The change shows {done} of {len(intent.items)} claims done."
-        tail.append((["", f"## {INTENT_HEADING}", "", told, ""], [_claim_lines(item) for item in unfinished]))
+        told = INTENT_NOTE + ("" if intent.failed else f" The change shows {done} of {len(intent.items)} claims done.")
+        groups = [*(_claim_lines(item) for item in unfinished), *([note] for note in _intent_notes(intent))]
+        tail.append((["", f"## {INTENT_HEADING}", "", told, ""], groups))
     old = _by_severity([[item] for item in outcome.old], None)
     for title, note, sections in (("Caused by this change", "", caused), (OLD_HEADING, f"{OLD_NOTE} {OLD_SEEN}", old)):
         shown = [(heading, groups, said) for heading, groups, said in sections if groups]
@@ -1562,10 +1564,12 @@ def render_dry_run(
     config: str,
     told: Sequence[str] = (),
     reviewer: tuple[str, str | None] = ("", None),
+    claims: Claims | None = None,
 ) -> str:
     """`--dry-run`: what a review would cover and run, resolved as the review resolves it, and nothing run — the
     cheapest way to find the wrong branch, the wrong profile, or a key that is not there before any of it costs, and a
-    change too large for the guidelines in one run, with the runs that read it: `told`, from `told_in_parts`."""
+    change too large for the guidelines in one run, with the runs that read it: `told`, from `told_in_parts`; and,
+    where a checklist would run, the `claims` it would label, read from the files before any call costs."""
     lines = [
         f"# Dry run: {what(evidence)}",
         "",
@@ -1574,11 +1578,22 @@ def render_dry_run(
         *([f"- guidelines   {', '.join(guidelines)}: {ready}"] if guidelines else []),
         f"- config       {one_line(config)}",
         "",
+        *_claims_planned(claims),
         *_blast(evidence["blast"]),
         *([*told, ""] if told else []),
         "Nothing ran: no rule, no guideline, no model call. Drop --dry-run to review.",
     ]
     return inert("\n".join(lines))  # the paths are the branch's, here as in the review
+
+
+def _claims_planned(claims: Claims | None) -> list[str]:
+    """The claims a checklist would label, by number and where each was said, as its model would read them."""
+    if not claims or not claims.listed:
+        return []
+    lines = ["## The claims the checklist would label", ""]
+    lines += [f"{claim.number}. ({claim.source}) {prose(claim.text)}" for claim in claims.listed]
+    lines += _intent_notes(Intent("", more=claims.more, withheld=claims.withheld))
+    return [*lines, ""]
 
 
 def _beside(outcome: Outcome, fail_on: str) -> str:
@@ -2014,12 +2029,18 @@ def _intent(intent: Intent | None) -> list[str]:
     if intent is None:
         return []
     lines = ["", f"## {INTENT_HEADING}", "", f"`{intent.check}`: {INTENT_NOTE}", ""]
-    if intent.failed:
-        return [*lines, f"- The checklist could not be made: {_reason(intent.failed)}"]
-    lines += [line for item in intent.items for line in _claim_lines(item)]
+    return [*lines, *(line for item in intent.items for line in _claim_lines(item)), *_intent_notes(intent)]
+
+
+def _intent_notes(intent: Intent) -> list[str]:
+    """What the checklist could not do, one line each, wherever it is listed: read by review, the comment and the
+    hand-off were silent where it failed, past the cap and where a text was withheld, and silence read as nothing
+    left undone."""
+    notes = [f"- The checklist could not be made: {_reason(intent.failed)}"] if intent.failed else []
+    notes += [f"- No model was shown {source}: it holds a private key." for source in intent.withheld]
     if intent.more:
-        lines.append(f"- {intent.more} more claim{'s are' if intent.more > 1 else ' is'} not checked, past the cap")
-    return lines
+        notes.append(f"- {intent.more} more claim{'s are' if intent.more > 1 else ' is'} not checked, past the cap")
+    return notes
 
 
 def _unfinished(intent: Intent | None) -> list[Item]:
@@ -2059,7 +2080,14 @@ def _intent_data(intent: Intent | None) -> dict | None:
         for item in intent.items
     ]
     failed = safe_line(intent.failed, REASON_MAX_CHARS) if intent.failed else None
-    return {"check": intent.check, "claims": claims, "more": intent.more, "could_not_check": failed}
+    withheld = list(intent.withheld)
+    return {
+        "check": intent.check,
+        "claims": claims,
+        "more": intent.more,
+        "withheld": withheld,
+        "could_not_check": failed,
+    }
 
 
 def _stored(staged: bool, on: str = "") -> str:

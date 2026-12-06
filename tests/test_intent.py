@@ -3,6 +3,7 @@ held to the diff. Pure: no model, no repository."""
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import ClassVar
 
 from adk_review.core.intent import (
@@ -33,41 +34,41 @@ Retry a failed charge three times.
 def test_the_claims_are_the_title_and_each_line_a_person_wrote() -> None:
     """A heading, a comment, a rule line and an unticked box are the template's, never the author's claim: read by
     research, a template fills most of a description, and a hidden comment is a known way to steer a model."""
-    claims, more = claims_of("Retry failed charges", TEMPLATE, ())
-    assert [(c.number, c.source, c.text) for c in claims] == [
+    claims = claims_of("Retry failed charges", TEMPLATE, ())
+    assert [(c.number, c.source, c.text) for c in claims.listed] == [
         (1, "the pull request's title", "Retry failed charges"),
         (2, "the pull request's description", "Retry a failed charge three times."),
         (3, "the pull request's description", "Docs updated"),
         (4, "the pull request's description", "Log each retry"),
         (5, "the pull request's description", "Keep the timeout at 30 s"),
     ]
-    assert more == 0
+    assert claims.more == 0
 
 
 def test_each_line_of_a_work_items_criteria_is_a_claim() -> None:
-    claims, _ = claims_of("", "", (("work item 7", "A charge is retried\nat most three times"), ("work item 8", "")))
-    assert [(c.source, c.text) for c in claims] == [
+    claims = claims_of("", "", (("work item 7", "A charge is retried\nat most three times"), ("work item 8", "")))
+    assert [(c.source, c.text) for c in claims.listed] == [
         ("work item 7", "A charge is retried"),
         ("work item 7", "at most three times"),
     ]
 
 
 def test_a_claim_said_twice_is_one_claim() -> None:
-    claims, _ = claims_of("Log each retry", "Log each retry\n- log each retry", ())
-    assert [c.text for c in claims] == ["Log each retry"]
+    claims = claims_of("Log each retry", "Log each retry\n- log each retry", ())
+    assert [c.text for c in claims.listed] == ["Log each retry"]
 
 
 def test_the_claims_past_the_cap_are_counted_and_a_long_one_is_cut_where_it_says() -> None:
     lines = "\n".join(f"Claim number {n}" for n in range(CLAIMS_MAX + 3))
-    claims, more = claims_of("", lines, ())
-    assert (len(claims), more) == (CLAIMS_MAX, 3)
-    (long,), _ = claims_of("", "x" * (CLAIM_MAX_CHARS * 2), ())
+    claims = claims_of("", lines, ())
+    assert (len(claims.listed), claims.more) == (CLAIMS_MAX, 3)
+    (long,) = claims_of("", "x" * (CLAIM_MAX_CHARS * 2), ()).listed
     assert len(long.text) < CLAIM_MAX_CHARS + 60 and "cut" in long.text
 
 
 def test_the_model_is_shown_each_claim_by_its_number_and_source_and_the_count_past_the_cap() -> None:
-    claims, _ = claims_of("Retry failed charges", "Log each retry", ())
-    assert claims_text(claims, 2) == (
+    claims = claims_of("Retry failed charges", "Log each retry", ())
+    assert claims_text(replace(claims, more=2)) == (
         "1. (the pull request's title) Retry failed charges\n"
         "2. (the pull request's description) Log each retry\n"
         "2 more claims are not shown."
@@ -78,8 +79,8 @@ HUNK = [(1, " def charge(card):"), (2, "+    for _ in range(3):"), (3, "+       
 
 
 def _checked(*labels: Label):
-    claims, _ = claims_of("Retry failed charges", "Log each retry\nKeep the timeout", ())
-    return checked(claims, Checklist(labels=list(labels)), {"pay.py": [HUNK]}, {"pay.py": []})
+    claims = claims_of("Retry failed charges", "Log each retry\nKeep the timeout", ())
+    return checked(claims, Checklist(labels=list(labels)), {"pay.py": [HUNK]}, {"pay.py": []}, {"pay.py": {2, 3}})
 
 
 def test_a_done_claim_stands_on_the_diff_lines_it_quotes() -> None:
@@ -262,8 +263,8 @@ class TestTheIntentChecklist:
 def test_a_text_that_holds_a_private_key_gives_no_claim() -> None:
     """No model is shown a line of a private key, as no model is shown a file that holds one."""
     key = "-----BEGIN RSA " + "PRIVATE KEY-----\nMIIEowIBAAKCAQEA\n-----END RSA " + "PRIVATE KEY-----"
-    claims, _ = claims_of("Rotate the key", f"Use this key:\n{key}", (("work item 3", "Keep the old key"),))
-    assert [c.text for c in claims] == ["Rotate the key", "Keep the old key"]
+    claims = claims_of("Rotate the key", f"Use this key:\n{key}", (("work item 3", "Keep the old key"),))
+    assert [c.text for c in claims.listed] == ["Rotate the key", "Keep the old key"]
 
 
 def test_a_file_cut_from_the_checklists_block_is_named_not_read(cli, demo_repo, tmp_path, monkeypatch) -> None:
@@ -295,3 +296,177 @@ def test_a_work_items_criteria_are_checked_without_a_pull_request(cli, demo_repo
     assert run_review(cli, demo_repo, "--check", "guideline.intent", "--work-items", str(items)) == 0
     shown = [i for i, _ in asked if TestTheIntentChecklist.ROLE in i]
     assert shown and "1. (work item 12) No shell" in shown[0], [i[:80] for i, _ in asked]
+
+
+class TestWhatTheReviewOfTheChecklistFound:
+    """Found by a fresh review of the checklist, each probed first, and fixed as the owner chose: every finding, a
+    file `gh` writes, and the claims a dry run would check."""
+
+    HUNK_CHANGED: ClassVar[dict] = {"pay.py": frozenset({2, 3})}
+
+    @staticmethod
+    def _checked(*labels: Label):
+        claims = claims_of("Retry failed charges", "Log each retry\nKeep the timeout", ())
+        changed = TestWhatTheReviewOfTheChecklistFound.HUNK_CHANGED
+        return checked(claims, Checklist(labels=list(labels)), {"pay.py": [HUNK]}, {"pay.py": []}, changed)
+
+    def test_a_list_marker_or_a_tick_is_stripped_only_where_the_line_starts(self) -> None:
+        """Probed: each was removed wherever it first stood, so "limit to 5. Then" lost its number and "matrix[x]"
+        its index, and the model judged another claim."""
+        from adk_review.core.intent import said
+
+        for line in ("Set the limit to 5. Then retry once.", "Support matrix[x] lookups", "Compute a + b"):
+            assert said(line) == [line], line
+        assert said("- [x] Docs updated\n2) Keep it") == ["Docs updated", "Keep it"]
+
+    def test_the_layout_of_a_description_makes_no_claim(self) -> None:
+        """Probed on a real description's shapes: each became a claim, spent the cap and read not seen, and the
+        hand-off asked its agent to make a line of a code block happen."""
+        from adk_review.core.intent import said
+
+        description = "\n".join(
+            [
+                "Summary",
+                "=======",
+                "**Changes**",
+                "The following changed:",
+                "```python",
+                'client.fetch("https://example.com")',
+                "```",
+                "~~~",
+                "a traceback line",
+                "~~~",
+                "| Field | Before |",
+                "|---|---|",
+                "> A quote of the issue",
+                "![screenshot](https://example.com/s.png)",
+                "<details>",
+                "<summary>Logs</summary>",
+                "</details>",
+                "https://example.com/run/1",
+                "Retry a failed charge three times.",
+            ]
+        )
+        assert said(description) == ["Retry a failed charge three times."]
+
+    def test_a_done_claim_that_quotes_only_lines_the_change_left_alone_is_unclear(self) -> None:
+        """Probed: a claim was called done by an unchanged line beside a hunk. Done means the changed lines do it."""
+        from adk_review.core.intent import UNCHANGED
+
+        context = Label(claim=1, status="done", file="pay.py", evidence=" def charge(card):", note="It charges.")
+        first, *_ = self._checked(context)
+        assert (first.status, first.note, first.evidence) == ("unclear", UNCHANGED, "")
+        removed = Label(claim=1, status="done", file="pay.py", evidence="-    pay(card)", note="It drops a call.")
+        first, *_ = self._checked(removed)
+        assert first.status == "done", "a line the change deleted is a changed line: a claim to remove one stands"
+
+    def test_a_done_or_partly_claim_with_no_quote_says_it_quoted_none(self) -> None:
+        """Probed: such a claim said the model named lines the diff does not hold, though it named none."""
+        from adk_review.core.intent import NO_QUOTE
+
+        first, *_ = self._checked(Label(claim=1, status="partly", note="Part of it."))
+        assert (first.status, first.note) == ("unclear", NO_QUOTE)
+
+    def test_a_text_that_holds_a_private_key_is_named_as_withheld(self) -> None:
+        from adk_review.core.intent import DESCRIPTION
+
+        key = "-----BEGIN RSA " + "PRIVATE KEY-----\nMIIEowIBAAKCAQEA\n-----END RSA " + "PRIVATE KEY-----"
+        claims = claims_of("Rotate the key", f"Use this key:\n{key}", ())
+        assert [c.text for c in claims.listed] == ["Rotate the key"] and claims.withheld == (DESCRIPTION,)
+
+    def test_the_model_is_told_each_changed_file_it_is_not_shown(self) -> None:
+        """Probed: a README the scan leaves out reached no model, which was never told, so "Document the install"
+        read as not seen and the hand-off asked for it: did not look read as not done."""
+        claims = claims_of("Document the install", "", ())
+        text = claims_text(claims, unseen=["README.md", "docs/a.md"])
+        assert text.endswith("\nFiles the change touches that you are not shown: README.md, docs/a.md."), text
+
+    def test_a_file_the_scan_leaves_out_is_named_to_the_model(self, cli, tmp_path, asked) -> None:
+        from conftest import branched, run_review
+
+        repo = branched(
+            tmp_path,
+            {"app.py": "x = 1\n", "README.md": "# App\n"},
+            {"app.py": "x = 2\n", "README.md": "# App\n\nInstall it.\n"},
+        )
+        pr = TestTheIntentChecklist._pull_request(tmp_path / "pr.json", "- Document the install in the README")
+        run_review(cli, repo, "--head", "change", "--base", "main", "--check", "guideline.intent", "--pull-request", pr)
+        shown = [i for i, _ in asked if TestTheIntentChecklist.ROLE in i]
+        assert shown and "you are not shown: README.md." in shown[0], [i[-400:] for i in shown]
+        assert "unclear, never not_seen" in shown[0]
+
+    def test_a_failed_checklist_is_never_kept(self, cli, demo_repo, tmp_path, fake_provider, asked) -> None:
+        """Probed: a checklist that met a 429 was kept, and the next run served it without a call."""
+        from conftest import quota, run_review
+
+        fake_provider.raises_when(TestTheIntentChecklist.ROLE, quota())
+        pr, cache = TestTheIntentChecklist._pull_request(tmp_path / "pr.json"), tmp_path / "cache"
+        argv = ("--check", "guideline.intent", "--pull-request", pr, "--cache", str(cache))
+        run_review(cli, demo_repo, *argv)
+        before = len(asked)
+        run_review(cli, demo_repo, *argv)
+        assert len(asked) > before, "the second run looked again"
+
+    def test_the_comment_and_the_handoff_say_what_the_checklist_could_not_do(
+        self, cli, demo_repo, tmp_path, fake_provider
+    ) -> None:
+        """Read by review: a checklist that failed, the claims past the cap and a text withheld left the comment and
+        the hand-off silent, which read as nothing left undone."""
+        from conftest import quota, run_review
+
+        key = "-----BEGIN RSA " + "PRIVATE KEY-----\nMIIEowIBAAKCAQEA\n-----END RSA " + "PRIVATE KEY-----"
+        comment, handoff = tmp_path / "c.md", tmp_path / "h.md"
+        outputs = ("--comment", str(comment), "--handoff", str(handoff))
+        fake_provider.raises_when(TestTheIntentChecklist.ROLE, quota())
+        pr = TestTheIntentChecklist._pull_request(tmp_path / "pr.json")
+        run_review(cli, demo_repo, "--check", "guideline.intent", "--pull-request", pr, *outputs)
+        for path in (comment, handoff):
+            assert "The checklist could not be made" in path.read_text(encoding="utf-8"), path
+        fake_provider.answers_when(TestTheIntentChecklist.ROLE, TestTheIntentChecklist.DONE)
+        many = "\n".join(f"- Claim number {n}" for n in range(CLAIMS_MAX + 2))
+        pr = TestTheIntentChecklist._pull_request(tmp_path / "many.json", many)
+        run_review(cli, demo_repo, "--check", "guideline.intent", "--pull-request", pr, *outputs)
+        for path in (comment, handoff):
+            assert "3 more claims are not checked" in path.read_text(encoding="utf-8"), path
+        pr = TestTheIntentChecklist._pull_request(tmp_path / "key.json", f"Use this key:\n{key}")
+        run_review(cli, demo_repo, "--check", "guideline.intent", "--pull-request", pr, *outputs)
+        for path in (comment, handoff):
+            text = path.read_text(encoding="utf-8")
+            assert "No model was shown the pull request's description: it holds a private key." in text, path
+            assert "MIIEowIBAAKCAQEA" not in text
+
+    def test_alone_it_asks_for_no_verifier(self, cli, demo_repo, tmp_path, capsys) -> None:
+        """Read by review: the checklist counted as a guideline a verifier checks, so its model was asked for and
+        named, though no verifier runs for a checklist."""
+        from conftest import run_review
+
+        pr = TestTheIntentChecklist._pull_request(tmp_path / "pr.json")
+        argv = ("--check", "guideline.intent", "--pull-request", pr, "--verify", "--verifier-model", "fake.verifier")
+        run_review(cli, demo_repo, *argv)  # a verifier of its own model, which the report names beside everyone's
+        named = [line for line in capsys.readouterr().out.splitlines() if line.startswith("- model")]
+        assert named and "verifier" not in named[0], named
+
+    def test_the_refusal_names_the_check_to_give(self, cli, demo_repo, tmp_path, capsys) -> None:
+        from conftest import run_review
+
+        pr = TestTheIntentChecklist._pull_request(tmp_path / "pr.json")
+        assert run_review(cli, demo_repo, "--profile", "simplify", "--pull-request", pr) == 2
+        assert "Give --check guideline.intent, or drop the flag" in capsys.readouterr().err
+
+    def test_a_file_gh_writes_gives_its_body_as_the_description(self, tmp_path) -> None:
+        """`gh pr view --json title,body` names the description `body`: read, it lost every claim but the title."""
+        from adk_review.deliver.pull_request import PullRequestText, read_pull_request
+
+        (answer := tmp_path / "pr.json").write_text('{"title": "Retry", "body": "- Log each retry"}', encoding="utf-8")
+        assert read_pull_request(str(answer)) == PullRequestText("Retry", "- Log each retry")
+
+    def test_a_dry_run_lists_the_claims_the_checklist_would_label(
+        self, cli, demo_repo, tmp_path, capsys, asked
+    ) -> None:
+        from conftest import run_review
+
+        pr = TestTheIntentChecklist._pull_request(tmp_path / "pr.json")
+        assert run_review(cli, demo_repo, "--check", "guideline.intent", "--pull-request", pr, "--dry-run") == 0
+        out = capsys.readouterr().out
+        assert "1. (the pull request's title) Run the charge command" in out and not asked, out[-600:]
+        assert "2. (the pull request's description) Retry a failed charge" in out

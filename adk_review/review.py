@@ -999,8 +999,12 @@ def _pull_request_read(args: argparse.Namespace, found: Catalog, selected: Selec
     if not args.pull_request:
         return NO_PULL_REQUEST
     if not selected.claim_readers():
-        named = " or ".join(g.check_id for g in found.guidelines if g.checklist) or "no guideline"
-        raise ValueError(f"--pull-request is read by {named}, which this run leaves off. Run it, or drop the flag")
+        if not (readers := [guideline.check_id for guideline in found.guidelines if guideline.checklist]):
+            raise ValueError("--pull-request is read by no guideline of this reviewer. Drop the flag")
+        named = " or ".join(readers)
+        raise ValueError(
+            f"--pull-request is read by {named}, which this run leaves off. Give --check {readers[0]}, or drop the flag"
+        )
     return read_pull_request(args.pull_request)
 
 
@@ -1013,7 +1017,7 @@ def _given_claims(chosen: Selection, args: argparse.Namespace) -> Selection:
     args.claims = claims_of(pull.title, pull.description, criteria(args.work_items_read))
     mode = any(getattr(args, dest) for dest in MODES if dest != "dry_run")  # a dry run plans the review itself
     unread = list(chosen.claim_readers())
-    if mode or args.claims[0] or not unread:
+    if mode or args.claims.listed or not unread:
         return chosen
     files = [
         f"{flag} {path}" for flag, path in (("--pull-request", args.pull_request), ("--work-items", args.work_items))
@@ -1098,10 +1102,12 @@ def _reviewed(args: argparse.Namespace, chosen: Selection, scope: tuple[str, ...
     imported for a graph holding no agent, which the pre-push hook paid on every push."""
     guidelines = tuple(guideline.check_id for guideline in chosen.guidelines)
     # Only a guideline calls a model: a profile without one needs no key, and runs no verifier either.
-    verify = args.verify and bool(guidelines)
+    # A checklist reports no finding, so no verifier is asked of it: read by review, its model was asked for and named.
+    findings = any(not guideline.checklist for guideline in chosen.guidelines)
+    verify = args.verify and findings
     # Read by review: `--previous` may carry earlier findings, which a verifier is asked of with or without `--verify`,
     # and its model went unchecked until its call.
-    asks = verify or (bool(guidelines) and bool(args.previous) and not args.staged)
+    asks = verify or (findings and bool(args.previous) and not args.staged)
     why, model = _arm(asks, chosen.guidelines) if guidelines else (None, "")
     if why is not None and not args.dry_run:  # a dry run reports an arm that is not ready; a review stops at it
         _say(why)
@@ -1169,6 +1175,7 @@ def _reviewed(args: argparse.Namespace, chosen: Selection, scope: tuple[str, ...
                 unread=unread,
                 config=str(CONFIG),
                 told=told,
+                claims=args.claims if chosen.claim_readers() else None,
             )
         )
         return EXIT_CLEAN
@@ -1319,7 +1326,9 @@ def _judged(
     # A checklist reports no finding: read apart, and never asked of a verifier.
     guidelines = tuple(guideline.check_id for guideline in chosen.guidelines if not guideline.checklist)
     checklists = chosen.claim_readers()
-    claims = {CLAIMS: claims_text(*args.claims)} if checklists else {}
+    # Probed by review: a README the scan leaves out reached no model, and a claim it did read as not seen.
+    unseen = [*evidence.get("ignored", []), *(f["path"] for f in evidence["files"] if f["unread"])]
+    claims = {CLAIMS: claims_text(args.claims, unseen)} if checklists else {}
     # The work items as a guideline that reads them is shown them: a review given none never runs one.
     reads = bool(chosen.work_item_readers())
     work_items = {WORK_ITEMS: work_items_text(args.work_items_read)} if reads else {}
@@ -1359,9 +1368,8 @@ def _judged(
             )
         rules, holes = read_checks(run, chosen.rules)
         outcome = read_guidelines(run, evidence["files"], guidelines, holes, chosen.caps())
-        said, more = args.claims
         for check in checklists:
-            outcome.intent = read_checklist(run, check, said, more, evidence["files"])
+            outcome.intent = read_checklist(run, check, args.claims, evidence["files"])
             # Probed: shown the guidelines' block, alone it named no file cut from it, and a claim there read not seen.
             outcome.unread = not_read(evidence["files"], (check,))
         # Before the verifier and the fold: read by review, carried after them, one was judged by no verifier, and one
@@ -1428,7 +1436,8 @@ def _reported(
     # A review with a hole is never kept, nor one with a finding no verifier could judge: seen live, a verifier met
     # Copilot's 429 and the review approved a major no verifier judged, which the cache would have served again
     # without asking, nor one a verifier gave no fix because its call failed. The next run looks again.
-    keep = cached is not None and code in (EXIT_CLEAN, EXIT_FINDINGS) and not outcome.unverified
+    failed = outcome.intent is not None and bool(outcome.intent.failed)  # probed by review: kept, then served
+    keep = cached is not None and code in (EXIT_CLEAN, EXIT_FINDINGS) and not outcome.unverified and not failed
     # The hand-off and the JSON only where asked for, or kept: measured by review in-process, each costs about the
     # report's own time, 0.9 and 0.2 times it on the demo and 1.6 and 1.1 times over this repository whole.
     handoff = (

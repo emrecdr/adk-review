@@ -26,16 +26,18 @@ _NAME_IT = "Name the file the front end wrote, or leave the flag out"
 
 
 def read_pull_request(path: str) -> PullRequestText:
-    """The title and the description the file at `path` holds, as Azure DevOps answered, or a sentence for anything
-    else, before the review runs. A field the answer leaves out, as it leaves out an empty description, reads as
-    empty."""
+    """The title and the description the file at `path` holds, as Azure DevOps answered, or GitHub, whose `body` is
+    the description, or a sentence for anything else, before the review runs. A field the answer leaves out, as it
+    leaves out an empty description, reads as empty."""
     try:
         answer = json.loads(Path(path).expanduser().read_text(encoding="utf-8"))
     except RecursionError:
         raise ValueError(f"--pull-request {path}: nested deeper than Azure DevOps answers. {_NAME_IT}") from None
     except (OSError, ValueError) as exc:
         raise ValueError(f"--pull-request {path}: {getattr(exc, 'strerror', None) or exc}. {_NAME_IT}") from None
-    fields = [answer.get(key) if isinstance(answer, dict) else None for key in ("title", "description")]
+    # GitHub names the description `body`, as `gh pr view --json title,body` writes it: read, it lost every claim.
+    keys = ("title", "description" if not isinstance(answer, dict) or "description" in answer else "body")
+    fields = [answer.get(key) if isinstance(answer, dict) else None for key in keys]
     if not isinstance(answer, dict) or any(value is not None and not isinstance(value, str) for value in fields):
         raise ValueError(f"--pull-request {path}: no pull request with a title and a description as text. {_NAME_IT}")
     title, description = (value or "" for value in fields)

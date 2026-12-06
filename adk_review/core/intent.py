@@ -10,7 +10,7 @@ verdict: read by research, no product or study measures how often such a label i
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Literal
 
@@ -19,12 +19,14 @@ from pydantic import BaseModel, Field, field_validator
 from .findings import Finding, Review
 from .secrets import holds_private_key
 from .text import WHY_MAX_CHARS, cut_at, squash
-from .verdict import drop_ungrounded
+from .verdict import Lines, drop_ungrounded
 
 #: The most claims a model is shown and the checklist lists, in the order they are read, the rest counted.
 CLAIMS_MAX = 40
 #: The longest claim, cut where it says so: one line of a description, or one of a work item's criteria.
 CLAIM_MAX_CHARS = 400
+#: The most changed files a model is told it is not shown, the rest counted.
+UNSEEN_SHOWN = 20
 
 #: What a model says of one claim: done or partly done by lines it quotes, not seen in the diff, or unclear, as a claim
 #: about a test run or a deployment is, which no line of code shows.
@@ -34,18 +36,31 @@ QUOTED = frozenset({"done", "partly"})
 
 TITLE = "the pull request's title"
 DESCRIPTION = "the pull request's description"
-#: What a claim the model gave no label says, and one whose quote the diff does not hold.
+#: What a claim the model gave no label says, one it called done with no quote, one whose quote the diff does not
+#: hold, and one whose quote holds no line the change added or deleted.
 NO_LABEL = "The model gave this claim no label."
+NO_QUOTE = "The model quoted no line for this claim."
 NOT_IN_THE_DIFF = "The model named lines that the diff does not hold."
+UNCHANGED = "The model quoted only lines that the change did not touch."
 
 #: An HTML comment, a closing one missing too: a template's prompts, and read by research, a known way to hide words
 #: from the person and show them to a model.
 _COMMENT = re.compile(r"<!--.*?(?:-->|\Z)", re.DOTALL)
 _HEADING = re.compile(r"#{1,6}(?:\s|$)")
-_MARKER = re.compile(r"(?:[-*+]|\d+[.)])\s+")
+#: A list's marker and a ticked box, each only where the line starts: probed by review, unanchored, each was cut
+#: wherever it first stood, and "the limit to 5. Then" lost its number.
+_MARKER = re.compile(r"^(?:[-*+]|\d+[.)])\s+")
 #: A box no one ticked is a template's prompt, never the author's claim; a ticked one is the claim it names.
 _UNTICKED = re.compile(r"\[ \]")
-_TICKED = re.compile(r"\[[xX]\]\s*")
+_TICKED = re.compile(r"^\[[xX]\]\s*")
+#: The layout of a description, never a claim, probed by review on a real one: a fence opens or closes a code block,
+#: a setext heading's underline, a table's row, a quote and an HTML tag open a line, a bold line is a heading, a line
+#: that ends in a colon leads in a list, and an image or an address alone holds no word.
+_FENCE = ("```", "~~~")
+_UNDERLINE = re.compile(r"=+|-+")
+_LAYOUT = re.compile(r"[|>]|</?[A-Za-z]")
+_BOLD = re.compile(r"(\*\*|__)[^*_]+\1")
+_NO_WORDS = re.compile(r"!\[[^\]]*\]\([^)]*\)|https?://\S+")
 
 
 @dataclass(frozen=True)
@@ -99,35 +114,56 @@ class Item:
 @dataclass(frozen=True)
 class Intent:
     """The checklist one review made: the check that made it, each claim it lists, how many claims past the cap it
-    does not, and why it could not be made, where it was not."""
+    does not, why it could not be made, where it was not, and each text no model was shown, holding a private key."""
 
     check: str
     items: tuple[Item, ...] = ()
     more: int = 0
     failed: str = ""
+    withheld: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class Claims:
+    """The claims a checklist is shown, in order; how many past the cap it is not; and where each text that holds a
+    private key, which gave none, was said."""
+
+    listed: tuple[Claim, ...] = ()
+    more: int = 0
+    withheld: tuple[str, ...] = ()
 
 
 def said(text: str) -> list[str]:
     """Each line a person wrote in `text`, Markdown as a pull request's description is or text as a work item's
-    criteria are read: no comment, heading, unticked box or line with no letter, and no list marker."""
-    lines = []
-    for raw in _COMMENT.sub("", text).splitlines():
-        line = _MARKER.sub("", raw.strip(), count=1)
-        if _HEADING.match(line) or _UNTICKED.match(line) or not any(ch.isalpha() for ch in line):
+    criteria are read: no comment, heading, unticked box, code block, table, quote, HTML tag or lead-in, no line with
+    no word, and no list marker."""
+    rows = [row.strip() for row in _COMMENT.sub("", text).splitlines()]
+    lines, fenced = [], False
+    for at, row in enumerate(rows):
+        if row.startswith(_FENCE):
+            fenced = not fenced
             continue
-        lines.append(squash(_TICKED.sub("", line, count=1)))
+        underlined = at + 1 < len(rows) and _UNDERLINE.fullmatch(rows[at + 1]) and not _MARKER.match(row)
+        if fenced or underlined or _LAYOUT.match(row):
+            continue
+        line = _MARKER.sub("", row, count=1)
+        if _HEADING.match(line) or _UNTICKED.match(line) or line.endswith(":") or _BOLD.fullmatch(line):
+            continue
+        if any(ch.isalpha() for ch in _NO_WORDS.sub("", line)):
+            lines.append(squash(_TICKED.sub("", line, count=1)))
     return lines
 
 
-def claims_of(title: str, description: str, criteria: Iterable[tuple[str, str]]) -> tuple[tuple[Claim, ...], int]:
+def claims_of(title: str, description: str, criteria: Iterable[tuple[str, str]]) -> Claims:
     """The claims the pull request's `title` and `description` and each work item's `criteria`, by where each was said,
     make, in that order, each once, and how many past `CLAIMS_MAX` are not listed. A text that holds a private key
-    gives none: no model is shown a line of one, as no model is shown a file that holds one."""
+    gives none, and is named: no model is shown a line of one, as no model is shown a file that holds one."""
     texts = [(TITLE, title), (DESCRIPTION, description), *criteria]
+    withheld = tuple(source for source, text in texts if holds_private_key(text))
     found = [
         (source, line)
         for source, text in texts
-        if not holds_private_key(text)
+        if source not in withheld
         for line in (said(text)[:1] if source == TITLE else said(text))
     ]
     seen: set[str] = set()
@@ -139,39 +175,54 @@ def claims_of(title: str, description: str, criteria: Iterable[tuple[str, str]])
     claims = tuple(
         Claim(number, source, cut_at(text, CLAIM_MAX_CHARS)) for number, (source, text) in enumerate(unique, 1)
     )
-    return claims[:CLAIMS_MAX], max(len(claims) - CLAIMS_MAX, 0)
+    return Claims(claims[:CLAIMS_MAX], max(len(claims) - CLAIMS_MAX, 0), withheld)
 
 
-def claims_text(claims: Sequence[Claim], more: int) -> str:
-    """The claims as a model reads them, one a line by its number and where it was said, and the count past the cap."""
-    lines = [f"{claim.number}. ({claim.source}) {claim.text}" for claim in claims]
-    if more:
-        lines.append(f"{more} more claim{'s are' if more > 1 else ' is'} not shown.")
+def claims_text(claims: Claims, unseen: Sequence[str] = ()) -> str:
+    """The claims as a model reads them, one a line by its number and where it was said, the count past the cap, and
+    each changed file it is `unseen`, as the scan leaves out a README: a claim one may do is not seen for that alone."""
+    lines = [f"{claim.number}. ({claim.source}) {claim.text}" for claim in claims.listed]
+    if claims.more:
+        lines.append(f"{claims.more} more claim{'s are' if claims.more > 1 else ' is'} not shown.")
+    if unseen:
+        past = len(unseen) - UNSEEN_SHOWN
+        named = ", ".join(cut_at(path, CLAIM_MAX_CHARS) for path in unseen[:UNSEEN_SHOWN])
+        lines.append(
+            f"Files the change touches that you are not shown: {named}{f', and {past} more' if past > 0 else ''}."
+        )
     return "\n".join(lines)
 
 
 def checked(
-    claims: Sequence[Claim],
+    claims: Claims,
     checklist: Checklist,
     quotable: Mapping[str, list[list[tuple[int, str]]]],
     framing: Mapping[str, Sequence[str]],
+    changed: Mapping[str, Collection[int]],
 ) -> list[Item]:
     """Each claim in order with the model's first label for it, a quote of done or partly held to its file's diff as a
-    finding's is (`drop_ungrounded`): one the diff does not bear out is unclear, and says why, never done."""
+    finding's is (`drop_ungrounded`), and to a line it `changed`, a line the change added by its number or one it
+    deleted: probed by review, an unchanged line beside a hunk bore a claim out. One that fails is unclear, and says
+    why, never done."""
     first: dict[int, Label] = {}
     for label in checklist.labels:
         first.setdefault(label.claim, label)
     items = []
-    for claim in claims:
+    for claim in claims.listed:
         label = first.get(claim.number)
         if label is None:
             items.append(Item(claim, "unclear", NO_LABEL))
         elif label.status not in QUOTED:
             items.append(Item(claim, label.status, label.note))
-        elif placed := _placed(claim, label, quotable, framing):
-            items.append(Item(claim, label.status, label.note, placed.file, placed.line, placed.evidence))
-        else:
+        elif not label.evidence.strip():
+            items.append(Item(claim, "unclear", NO_QUOTE))
+        elif not (kept := _placed(claim, label, quotable, framing)):
             items.append(Item(claim, "unclear", NOT_IN_THE_DIFF))
+        elif not _touches(kept, changed):
+            items.append(Item(claim, "unclear", UNCHANGED))
+        else:
+            placed = kept[0]
+            items.append(Item(claim, label.status, label.note, placed.file, placed.line, placed.evidence))
     return items
 
 
@@ -180,11 +231,17 @@ def _placed(
     label: Label,
     quotable: Mapping[str, list[list[tuple[int, str]]]],
     framing: Mapping[str, Sequence[str]],
-) -> Finding | None:
-    """The label's quote as grounding places a finding's, its file the diff's and its evidence the lines as the diff
-    holds them, or None where the diff does not bear it out."""
-    if not label.evidence.strip():
-        return None
+) -> tuple[Finding, Lines, bool, bool] | None:
+    """The label's quote as grounding places a finding's: the finding, its file the diff's and its evidence the lines
+    as the diff holds them, the lines it stands on, and whether it holds a deleted one; None where the diff does not
+    bear it out."""
     quoted = Finding(file=label.file, severity="minor", title=claim.text, evidence=label.evidence, suggestion="")
     kept, _dropped = drop_ungrounded(Review(findings=[quoted]), dict(quotable), framing)
-    return kept[0][0] if kept else None
+    return kept[0] if kept else None
+
+
+def _touches(kept: tuple[Finding, Lines, bool, bool], changed: Mapping[str, Collection[int]]) -> bool:
+    """Whether a placed quote holds a line the change deleted or one it added, by its number in the new file."""
+    finding, lines, deleted, _done = kept
+    added = changed.get(finding.file, ())
+    return deleted or (lines is not None and any(number in added for number in range(lines[0], lines[1] + 1)))
