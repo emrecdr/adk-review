@@ -850,9 +850,9 @@ jobs:
           ref: <a commit of the reviewer> # pinned: the change under review never chooses it
           path: reviewer
           persist-credentials: false
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          version: "0.13.9" # pinned, as the reviewer's own lock file is
+          version: "0.13.12" # pinned, as the reviewer's own lock file is
       - name: Review
         shell: bash # -o pipefail, so the review's exit code survives the tee
         working-directory: reviewer
