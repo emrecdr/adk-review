@@ -13,6 +13,7 @@ from adk_review.core.intent import (
     NOT_IN_THE_DIFF,
     Checklist,
     Label,
+    Quote,
     checked,
     claims_of,
     claims_text,
@@ -84,7 +85,9 @@ def _checked(*labels: Label):
 
 
 def test_a_done_claim_stands_on_the_diff_lines_it_quotes() -> None:
-    done = Label(claim=1, status="done", file="pay.py", evidence="+    for _ in range(3):", note="It loops.")
+    done = Label(
+        claim=1, status="done", quotes=[Quote(file="pay.py", evidence="+    for _ in range(3):")], note="It loops."
+    )
     first, *_ = _checked(done)
     assert (first.status, first.file, first.line, first.evidence) == ("done", "pay.py", 2, "    for _ in range(3):")
 
@@ -92,7 +95,9 @@ def test_a_done_claim_stands_on_the_diff_lines_it_quotes() -> None:
 def test_a_done_claim_whose_quote_the_diff_does_not_hold_is_unclear_and_says_why() -> None:
     """Read by research: a model calls a claim met for code it saw nowhere. The quote is held to the diff, as a
     finding's is, and a claim it does not bear out is never called done."""
-    made_up = Label(claim=1, status="done", file="pay.py", evidence="+    retry(card)", note="It retries.")
+    made_up = Label(
+        claim=1, status="done", quotes=[Quote(file="pay.py", evidence="+    retry(card)")], note="It retries."
+    )
     first, *_ = _checked(made_up)
     assert (first.status, first.note, first.evidence) == ("unclear", NOT_IN_THE_DIFF, "")
 
@@ -100,7 +105,7 @@ def test_a_done_claim_whose_quote_the_diff_does_not_hold_is_unclear_and_says_why
 def test_each_claim_is_listed_once_in_order_and_one_with_no_label_says_so() -> None:
     labels = (
         Label(claim=3, status="not_seen", note="No timeout is set."),
-        Label(claim=3, status="done", file="pay.py", evidence="+        pay(card)", note="Twice."),
+        Label(claim=3, status="done", quotes=[Quote(file="pay.py", evidence="+        pay(card)")], note="Twice."),
         Label(claim=9, status="done", note="No such claim."),
     )
     items = _checked(*labels)
@@ -112,7 +117,9 @@ def test_each_claim_is_listed_once_in_order_and_one_with_no_label_says_so() -> N
 
 
 def test_a_not_seen_claim_keeps_no_quote() -> None:
-    (_, item, _) = _checked(Label(claim=2, status="not_seen", file="pay.py", evidence="+x", note="No log."))
+    (_, item, _) = _checked(
+        Label(claim=2, status="not_seen", quotes=[Quote(file="pay.py", evidence="+x")], note="No log.")
+    )
     assert (item.status, item.file, item.evidence) == ("not_seen", "", "")
 
 
@@ -160,8 +167,12 @@ class TestTheIntentChecklist:
             {
                 "claim": 1,
                 "status": "done",
-                "file": "src/payments/charge.py",
-                "evidence": "return subprocess.run(command, shell=True, check=False).returncode",
+                "quotes": [
+                    {
+                        "file": "src/payments/charge.py",
+                        "evidence": "return subprocess.run(command, shell=True, check=False).returncode",
+                    }
+                ],
                 "note": "It runs the charge command.",
             },
             {"claim": 2, "status": "not_seen", "note": "The change adds no retry."},
@@ -353,18 +364,22 @@ class TestWhatTheReviewOfTheChecklistFound:
         """Probed: a claim was called done by an unchanged line beside a hunk. Done means the changed lines do it."""
         from adk_review.core.intent import UNCHANGED
 
-        context = Label(claim=1, status="done", file="pay.py", evidence=" def charge(card):", note="It charges.")
+        context = Label(
+            claim=1, status="done", quotes=[Quote(file="pay.py", evidence=" def charge(card):")], note="It charges."
+        )
         first, *_ = self._checked(context)
         assert (first.status, first.note, first.evidence) == ("unclear", UNCHANGED, "")
-        removed = Label(claim=1, status="done", file="pay.py", evidence="-    pay(card)", note="It drops a call.")
+        removed = Label(
+            claim=1, status="done", quotes=[Quote(file="pay.py", evidence="-    pay(card)")], note="It drops a call."
+        )
         first, *_ = self._checked(removed)
         assert first.status == "done", "a line the change deleted is a changed line: a claim to remove one stands"
 
-    def test_a_done_or_partly_claim_with_no_quote_says_it_quoted_none(self) -> None:
+    def test_a_done_claim_with_no_quote_says_it_quoted_none(self) -> None:
         """Probed: such a claim said the model named lines the diff does not hold, though it named none."""
         from adk_review.core.intent import NO_QUOTE
 
-        first, *_ = self._checked(Label(claim=1, status="partly", note="Part of it."))
+        first, *_ = self._checked(Label(claim=1, status="done", note="All of it."))
         assert (first.status, first.note) == ("unclear", NO_QUOTE)
 
     def test_a_text_that_holds_a_private_key_is_named_as_withheld(self) -> None:
@@ -470,3 +485,43 @@ class TestWhatTheReviewOfTheChecklistFound:
         out = capsys.readouterr().out
         assert "1. (the pull request's title) Run the charge command" in out and not asked, out[-600:]
         assert "2. (the pull request's description) Retry a failed charge" in out
+
+
+class TestWhatTheLiveCheckFound:
+    """Measured live on Copilot, gpt-4.1, three runs of two labelled pull requests: no false done in 48 labels, and
+    three gaps each raw answer showed, under --debug-log."""
+
+    def test_a_claim_done_in_several_files_stands_on_any_files_own_quote(self) -> None:
+        """Measured: the title and a claim done in two files quoted each file's lines as one quote, its file named
+        `charge.py, refund.py`, and never grounded: each claim it summed up read unclear."""
+        quotes = [
+            Quote(file="pay.py, other.py", evidence="+    for _ in range(3):\n+    other()"),
+            Quote(file="other.py", evidence="+    other()"),
+            Quote(file="pay.py", evidence="+    for _ in range(3):"),
+        ]
+        first, *_ = TestWhatTheReviewOfTheChecklistFound._checked(
+            Label(claim=1, status="done", quotes=quotes, note="It loops.")
+        )
+        assert (first.status, first.file, first.line) == ("done", "pay.py", 2)
+
+    def test_a_partly_claim_that_shows_no_changed_line_stays_partly_and_says_so(self) -> None:
+        """Measured: "prints receipts but does not email them", partly with no quote, read unclear and left the
+        comment and the hand-off, though the email was not done. A part undone is a part to do, quoted or not."""
+        from adk_review.core.intent import NO_QUOTE
+
+        label = Label(claim=1, status="partly", note="It prints but sends no mail.")
+        first, *_ = TestWhatTheReviewOfTheChecklistFound._checked(label)
+        assert (first.status, first.note, first.evidence) == ("partly", f"It prints but sends no mail. {NO_QUOTE}", "")
+
+    def test_the_model_is_told_a_claim_about_code_stays_not_seen(self, monkeypatch) -> None:
+        """Measured: told a README was not shown, it called "Add a --verbose flag" unclear two runs of three, since the
+        README "may document" it. Only a claim that file could itself do is unclear."""
+        from conftest import load_agent
+
+        load_agent(monkeypatch)
+        from adk_review.judge.agents import build_guideline
+        from adk_review.judge.guidelines.intent import Intent
+
+        instruction = build_guideline(Intent()).instruction
+        assert "A claim about code stays not_seen." in instruction, instruction[:900]
+        assert "one quote for each file" in instruction

@@ -113,8 +113,7 @@ CANNED_CHECKLIST = {
         {
             "claim": 1,
             "status": "done",
-            "file": "src/payments/charge.py",
-            "evidence": CANNED_REVIEW["findings"][0]["evidence"],
+            "quotes": [{"file": "src/payments/charge.py", "evidence": CANNED_REVIEW["findings"][0]["evidence"]}],
             "note": "It runs the charge command.",
         }
     ]

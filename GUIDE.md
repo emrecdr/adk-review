@@ -685,10 +685,13 @@ most, below the default bar, so alone it never fails a review.
 
 `guideline.intent` checks what the change does of each claim a pull request makes. Code numbers the claims, and a model
 labels each: done, partly done, not seen in the change, or unclear from the code, as a claim about a test run is. A done
-or partly done claim names the diff lines that do it, which code holds to the diff as it holds a finding's quote, and to
-a line the change added or deleted: one the diff does not bear out, one that quotes only lines the change left alone,
-and one that quotes none is unclear, and says why. The model is told the name of each changed file it is not shown, a
-README the scan leaves out among them, and a claim one of them may do is unclear, never not seen. The report and the
+or partly done claim names the diff lines that do it, one quote for each file, which code holds to the diff as it holds
+a finding's quote, and to a line the change added or deleted. A done claim no quote bears out is unclear, and says why:
+the diff does not hold the lines, they are lines the change left alone, or there is no quote. A partly done one stays
+partly done, with the same reason beside its note, since the part not done is still to do. The model is told the name
+of each changed file it is not shown, a README the scan leaves out among them: a claim such a file could itself do is
+unclear, never not seen, and a claim about code stays not seen. Measured live on Copilot, `gpt-4.1`, three runs of two
+labelled pull requests, the model called no claim done that was not. The report and the
 JSON list every claim. The comment and the hand-off list each claim not seen or partly done, and the hand-off asks its
 agent to finish one only where the code does not do it yet. All four say where the checklist could not be made, how
 many claims were past the cap, and which text no model was shown. The checklist never decides the verdict: it is not measured yet, and code the change left alone can

@@ -72,16 +72,25 @@ class Claim:
     text: str
 
 
+class Quote(BaseModel):
+    """The lines of one file that do a claim, or a part of it."""
+
+    file: str = Field(description="The path of one file, as the diff names it.")
+    evidence: str = Field(description="The changed lines of that file that do it, quoted verbatim.")
+
+
 class Label(BaseModel):
-    """A model's word on one claim."""
+    """A model's word on one claim. Measured live on gpt-4.1: a claim done in several files was quoted as one quote, its
+    file named `a.py, b.py`, which no file's diff holds, so each quote names one file."""
 
     claim: int = Field(description="The claim's number, as the list gives it.")
     status: Status = Field(
         description="done: the changed lines do it. partly: they do a part of it. not_seen: the diff holds nothing "
         "that does it. unclear: code cannot show it, such as a test run, a deployment or a person's approval."
     )
-    file: str = Field(default="", description="For done or partly: the path of the file whose lines are quoted.")
-    evidence: str = Field(default="", description="For done or partly: the diff lines that do it, quoted verbatim.")
+    quotes: list[Quote] = Field(
+        default_factory=list, description="For done or partly: one quote for each file whose changed lines do it."
+    )
     note: str = Field(description="One sentence: what the change does for the claim, or what it leaves out.")
 
     @field_validator("note")
@@ -200,10 +209,11 @@ def checked(
     framing: Mapping[str, Sequence[str]],
     changed: Mapping[str, Collection[int]],
 ) -> list[Item]:
-    """Each claim in order with the model's first label for it, a quote of done or partly held to its file's diff as a
-    finding's is (`drop_ungrounded`), and to a line it `changed`, a line the change added by its number or one it
-    deleted: probed by review, an unchanged line beside a hunk bore a claim out. One that fails is unclear, and says
-    why, never done."""
+    """Each claim in order with the model's first label for it, each quote of done or partly held to its file's diff as
+    a finding's is (`drop_ungrounded`), and to a line it `changed`, a line the change added by its number or one it
+    deleted: probed by review, an unchanged line beside a hunk bore a claim out. The first quote that holds stands.
+    A done claim none holds is unclear, and says why. A partly one stays partly, its part undone still to do: measured
+    live, one with no quote read unclear and left the comment and the hand-off, though its email was not sent."""
     first: dict[int, Label] = {}
     for label in checklist.labels:
         first.setdefault(label.claim, label)
@@ -214,28 +224,47 @@ def checked(
             items.append(Item(claim, "unclear", NO_LABEL))
         elif label.status not in QUOTED:
             items.append(Item(claim, label.status, label.note))
-        elif not label.evidence.strip():
-            items.append(Item(claim, "unclear", NO_QUOTE))
-        elif not (kept := _placed(claim, label, quotable, framing)):
-            items.append(Item(claim, "unclear", NOT_IN_THE_DIFF))
-        elif not _touches(kept, changed):
-            items.append(Item(claim, "unclear", UNCHANGED))
+        elif isinstance(held := _held(claim, label, quotable, framing, changed), Finding):
+            items.append(Item(claim, label.status, label.note, held.file, held.line, held.evidence))
+        elif label.status == "partly":
+            items.append(Item(claim, "partly", f"{label.note} {held}"))
         else:
-            placed = kept[0]
-            items.append(Item(claim, label.status, label.note, placed.file, placed.line, placed.evidence))
+            items.append(Item(claim, "unclear", held))
     return items
 
 
-def _placed(
+def _held(
     claim: Claim,
     label: Label,
     quotable: Mapping[str, list[list[tuple[int, str]]]],
     framing: Mapping[str, Sequence[str]],
+    changed: Mapping[str, Collection[int]],
+) -> Finding | str:
+    """The first of the label's quotes that grounding places, as it places a finding's, on a line the change added or
+    deleted: its file the diff's and its evidence the lines as the diff holds them. Else why none holds."""
+    why = NO_QUOTE
+    for quote in label.quotes:
+        if not quote.evidence.strip():
+            continue
+        if not (kept := _placed(claim, quote, quotable, framing)):
+            why = UNCHANGED if why == UNCHANGED else NOT_IN_THE_DIFF
+        elif _touches(kept, changed):
+            return kept[0]
+        else:
+            why = UNCHANGED
+    return why
+
+
+def _placed(
+    claim: Claim,
+    quote: Quote,
+    quotable: Mapping[str, list[list[tuple[int, str]]]],
+    framing: Mapping[str, Sequence[str]],
 ) -> tuple[Finding, Lines, bool, bool] | None:
-    """The label's quote as grounding places a finding's: the finding, its file the diff's and its evidence the lines
-    as the diff holds them, the lines it stands on, and whether it holds a deleted one; None where the diff does not
-    bear it out."""
-    quoted = Finding(file=label.file, severity="minor", title=claim.text, evidence=label.evidence, suggestion="")
+    """One quote as grounding places a finding's: the finding, its file the diff's and its evidence the lines as the
+    diff holds them, the lines it stands on, and whether it holds a deleted one; None where the diff does not bear it
+    out."""
+    quoted = Finding(file=quote.file, severity="minor", title=claim.text, evidence=quote.evidence, suggestion="")
     kept, _dropped = drop_ungrounded(Review(findings=[quoted]), dict(quotable), framing)
     return kept[0] if kept else None
 
