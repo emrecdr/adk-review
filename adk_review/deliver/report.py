@@ -1773,7 +1773,10 @@ def _carry(
     pre = evidence["preflight"]
     same = previous.commits == (pre["head_sha"], None if evidence["whole"] else pre["base_sha"])
     if (none := _carries_none(previous, evidence, same=same)) is not None:
-        return [], {str(found.get("fingerprint")): none for found in gone or []}
+        # Read by review: a rule's finding was given this reason, though no review carries one.
+        return [], {
+            str(found.get("fingerprint")): FOUND_BY_A_RULE if _by_a_rule(found) else none for found in gone or []
+        }
     held = _Held(
         {entry["path"]: entry["quotable"] for entry in evidence["files"]},
         {entry["path"]: entry["framing"] for entry in evidence["files"]},
@@ -1788,6 +1791,11 @@ def _carry(
         elif made is not None:
             why[str(found.get("fingerprint"))] = made
     return carried, why
+
+
+def _by_a_rule(found: dict) -> bool:
+    """Whether an earlier finding is a rule's, which no review carries: a rule answers the same on the same code."""
+    return not str(found.get("check")).startswith(guideline_id(""))
 
 
 def _carries_none(previous: Earlier, evidence: Evidence, *, same: bool) -> str | None:
@@ -1819,7 +1827,7 @@ def _carried_one(found: dict, held: _Held) -> Sourced | str | None:
     """One earlier finding not found again, carried, or why not, as the JSON names it: None where its lines are gone,
     so it is resolved and never unchanged."""
     fingerprint = str(found.get("fingerprint"))
-    if not str(found.get("check")).startswith(guideline_id("")):
+    if _by_a_rule(found):
         return FOUND_BY_A_RULE
     same = fingerprint in held.grounded
     if not same:  # the code check: its lines stand at the head, where it now stands on them
@@ -2137,7 +2145,10 @@ def _next_steps(outcome: Outcome, verdict: str, fail_on: str, *, staged: bool) -
     if outcome.old:
         # Read by review: with these alone, the step read "Nothing to fix" under findings the report expects fixed.
         steps.append("Fix the findings already in the files you touched too. They do not block the merge.")
-    if outcome.kept or outcome.old:
+    # Read by review: under a checklist listing claims to finish, the step read "Nothing to fix", as the hand-off did.
+    if left := len(_unfinished(outcome.intent)):
+        steps.append(f"Finish the {left} claim{'s' * (left != 1)} the checklist lists as partly done or not seen.")
+    if outcome.kept or outcome.old or left:
         steps.append(
             "`adk-review --comment` writes them as a comment to paste by hand, `--handoff` for a coding agent."
         )

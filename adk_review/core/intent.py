@@ -60,7 +60,9 @@ _TICKED = re.compile(r"^\[[xX]\]\s*")
 #: The layout of a description, never a claim, probed by review on a real one: a fence opens or closes a code block,
 #: a setext heading's underline, a table's row, a quote and an HTML tag open a line, a bold line is a heading, a line
 #: that ends in a colon leads in a list, and an image or an address alone holds no word.
-_FENCE = ("```", "~~~")
+#: A fence's run, three or more backticks or tildes, and what follows it: a fence closes only on a run of its own
+#: kind as long, with nothing after it, as CommonMark reads one.
+_FENCE = re.compile(r"(`{3,}|~{3,})(.*)")
 _UNDERLINE = re.compile(r"=+|-+")
 #: The row of dashes under a table's header, each column's split by a bar, its bars at the ends optional.
 _DELIMITER = re.compile(r"\|?\s*:?-+:?(?:\s*\|\s*:?-+:?)+\s*\|?")
@@ -161,10 +163,10 @@ def said(text: str, markdown: bool = True) -> list[str]:
     are claims."""
     raw = _COMMENT.sub("", text).splitlines()
     rows = [row.strip() for row in raw]
-    lines, fenced, indented, tabled, last = [], False, False, False, -1
+    lines, fenced, indented, tabled, last = [], "", False, False, -1
     for at, row in enumerate(rows):
-        if row.startswith(_FENCE):
-            fenced = not fenced
+        if (fence := _fence_after(row, fenced)) is not None:
+            fenced = fence
             continue
         # A table needs no bar first: its header is the row above a row of dashes, and its rows hold a bar up to a
         # blank line. Read by review, one with no bar first gave its header and each row a claim.
@@ -228,6 +230,18 @@ def claims_of(title: str, description: str, criteria: Iterable[tuple[str, str]])
     return Claims(claims[:CLAIMS_MAX], max(len(claims) - CLAIMS_MAX, 0), withheld)
 
 
+def _fence_after(row: str, fenced: str) -> str | None:
+    """The fence left open after `row`: the run that opened it, "" where `row` closes it, or None where `row` is no
+    fence. Read by review: a fence of four backticks holding one of three, as a description quotes Markdown, closed at
+    the inner one, and its code became a claim."""
+    if not (fence := _FENCE.match(row)):
+        return None
+    run, rest = fence.groups()
+    if not fenced:
+        return run
+    return "" if run[0] == fenced[0] and len(run) >= len(fenced) and not rest.strip() else fenced
+
+
 def claims_text(claims: Claims, unseen: Sequence[str] = ()) -> str:
     """The claims as a model reads them, one a line by its number and where it was said, the count past the cap, and
     each changed file it is `unseen`, as the scan leaves out a README: a claim one may do is not seen for that alone."""
@@ -236,7 +250,8 @@ def claims_text(claims: Claims, unseen: Sequence[str] = ()) -> str:
         lines.append(f"{claims.more} more claim{'s are' if claims.more > 1 else ' is'} not shown.")
     if unseen:
         past = len(unseen) - UNSEEN_SHOWN
-        named = ", ".join(cut_at(path, CLAIM_MAX_CHARS) for path in unseen[:UNSEEN_SHOWN])
+        # Read by review: a path holding a newline wrote a forged claim line under the real one.
+        named = ", ".join(cut_at(squash(path), CLAIM_MAX_CHARS) for path in unseen[:UNSEEN_SHOWN])
         lines.append(
             f"Files the change touches that you are not shown: {named}{f', and {past} more' if past > 0 else ''}."
         )

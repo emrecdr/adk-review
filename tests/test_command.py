@@ -1774,6 +1774,24 @@ class TestThePreviousReportAndTheHandoff:
         (left,) = [found for found in data["unchanged"] if found["fingerprint"] == "e" * 16]
         assert left["why_unchanged"] == FOUND_BY_A_RULE, left
 
+    def test_a_rules_unchanged_finding_says_a_rule_found_it_where_no_finding_is_carried(
+        self, cli, demo_repo: Path, tmp_path: Path
+    ) -> None:
+        """Read by review, and reproduced: where the carry took no finding at all, its reason was given to a rule's too,
+        though a rule's is never carried in any review."""
+        first, second = tmp_path / "first.json", tmp_path / "second.json"
+        passed = self._passed_over(cli, demo_repo, first)
+        earlier = json.loads(first.read_text(encoding="utf-8"))
+        reviewed = {key: value for key, value in earlier["reviewed"].items() if key != "head_sha"}  # no commits named
+        found = [{**passed, "check": "rule.lint"}]
+        first.write_text(json.dumps({**earlier, "findings": found, "reviewed": reviewed}), encoding="utf-8")
+        run_review(cli, demo_repo, "--profile", "default-rules", "--previous", str(first), "--json", str(second))
+        data = json.loads(second.read_text(encoding="utf-8"))
+        from adk_review.deliver.report import FOUND_BY_A_RULE
+
+        (left,) = [found for found in data["unchanged"] if found["fingerprint"] == "e" * 16]
+        assert left["why_unchanged"] == FOUND_BY_A_RULE, left
+
     def test_a_comment_against_the_previous_review_says_what_was_fixed_and_what_is_new(
         self, cli, demo_repo: Path, tmp_path: Path, capsys
     ) -> None:

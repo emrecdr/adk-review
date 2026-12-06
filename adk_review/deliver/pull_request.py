@@ -34,7 +34,8 @@ def read_pull_request(path: str) -> PullRequestText:
 
 def _said(answer: object) -> PullRequestText:
     """The title and the description `answer` holds, or a `ValueError` where it holds no text for either."""
-    if not isinstance(answer, dict):
+    # Read by review: the work items' file, or any object with neither field, read as a pull request that said nothing.
+    if not isinstance(answer, dict) or not {"title", "description", "body"} & answer.keys():
         raise ValueError(_NO_TEXT)
     # GitHub names the description `body`, as `gh pr view --json title,body` writes it: read, it lost every claim.
     fields = [answer.get(key) for key in ("title", "description" if "description" in answer else "body")]

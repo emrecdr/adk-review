@@ -1044,8 +1044,11 @@ def _given_claims(chosen: Selection, args: argparse.Namespace) -> Selection:
     given = [f"{flag} {path}" for flag, path in files if path]
     names = "names" if len(given) == 1 else "name"
     why = f"{' and '.join(given)} {names} no claim" if given else "no --pull-request was given"
-    if withheld := args.claims.withheld:  # read by review: said to name no claim, a text withheld for its key
-        why = f"{' and '.join(withheld)} {'holds' if len(withheld) == 1 else 'hold'} a private key"
+    # Read by review: said to name no claim, a text withheld for its key. Several are counted: named, two made the
+    # sentence 22 words, past the 20 every sentence the package prints keeps to.
+    if withheld := args.claims.withheld:
+        why = f"{withheld[0]} holds" if len(withheld) == 1 else f"{len(withheld)} of the texts given hold"
+        why += " a private key"
     give = "Give --pull-request a file that says what the change does"
     does = ("checks what the change does of each claim", "a claim", give)
     return _left_off(chosen, chosen.without_claims(), unread, args, why, does)

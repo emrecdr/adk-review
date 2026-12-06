@@ -128,7 +128,9 @@ def read_checklist(run: Run, check: str, claims: Claims, files: list[Entry]) -> 
     decides the verdict."""
     key = state_key(check)
     answer = read_back(run.state, key, Checklist, run.why(key, "the guideline produced no output"))
-    if not run.state.get(DIFF):  # skipped with no model asked, by `without_claims_evidence`
+    # Skipped with no model asked, by `without_claims_evidence`: the diff seeded, and empty. Read by review, a lost
+    # session's state holds no key at all, and its failure was read as a change no model was shown.
+    if DIFF in run.state and not run.state[DIFF]:
         answer = NOTHING_SHOWN
     if isinstance(answer, str):
         return Intent(check, more=claims.more, failed=answer, withheld=claims.withheld)

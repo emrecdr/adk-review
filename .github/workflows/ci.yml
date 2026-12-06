@@ -4,7 +4,8 @@ name: ci
 
 # Once a release, never a feature: asked by the owner, a run of about 25 minutes was waited on at each push. Before a
 # release, `gh workflow run ci.yml --ref develop` runs it on develop, and main runs it again as it takes the release.
-# A pull request to main runs it too: Dependabot's weekly updates.
+# A pull request to main runs it too. Dependabot's weekly updates go to develop and run none: the release's run on
+# develop checks them before main takes them.
 on:
   push:
     branches: [main]
