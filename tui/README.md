@@ -119,29 +119,29 @@ width, its buttons in view.
 Click a chip, or press its number, to restore that panel; `Ctrl+T` minimizes every panel and `Ctrl+O` restores them.
 
 The line under the steps shows the command it will run, ready to paste, in two rows, three where it needs them: scroll
-it to read the rest. At its right, one above the other, are two buttons: Dry Run, and Run Review, which reads Stop while a
-review runs and stops it, but in the run's first second, so a double click runs one review: `Ctrl+X` stops it then.
-They name no key: the line under the screen does. While a review runs, its progress shows
-in the last tab. Its results stay with the target they came from: choose another branch, mode or repository, and
-the tabs clear. The comment and the hand-off tabs show what the last review wrote, or that it wrote none. A dry run, and a review
-the reviewer refused, decide nothing and write no report: each leaves them and the findings as they are. A run that ends
-with no report shows what it said in the Report tab, and its last line in the banner, as a review refused for an arm
-with no login does. The banner names the verdict a review reached, and how many findings of the last review it did not
-find again are still open, and the Findings tab of a review that could not check everything says so: in its name, `(2,
-DEGRADED)`, and where it kept no finding, never that it found none. F5, or the same branch picked again, keeps the
-review this session ran of it over an older saved one, until you choose another target: back on it, the saved one shows,
-marked `prior`, since a review that could not check everything is never saved. A review that writes its report minimizes
-every panel, so its results take the screen; `Ctrl+O` restores them. A review that kept findings opens on the Findings
-tab, its table focused on the first. A line over the table names when the review shown was made, the tokens and model
-calls it spent in all, and the models that made it, read from its own report: a saved review names its own, and one
-where no guideline ran says `rules only, no model`. The Report tab's `spend` line splits the tokens by guideline. The
-Report tab draws the report's Markdown formatted, as the comment's tab does: its headings, its table, bold and code, any
-HTML as text, and no link to click. `Ctrl+Y` copies it as the review wrote it. A dry run, or a review refused, leaves
-the panels open, the step to change among them. A review you stop says so in the Report tab, and that is what `Ctrl+Y` copies
-from it. Stopped, or unable to run, after you chose another target, it says so on the banner alone: the tab is the new
-target's. In the table a finding older than the change is dim, and a resolved one dim and struck through, where the
-terminal draws them. New and Unchanged ones, open still, stay plain. Windows' classic console draws neither: there the
-Tier column tells them apart.
+it to read the rest. At its right, one above the other, are two buttons: Dry Run, and Run Review, which reads Stop while
+a review runs and stops it, but in the run's first second, so a double click runs one review: `Ctrl+X` stops it then.
+They name no key: the line under the screen does. While a review runs, its progress shows in the last tab. Its results
+stay with the target they came from: choose another branch, mode or repository, and the tabs clear. The comment and the
+hand-off tabs show what the last review wrote, or that it wrote none. A dry run, and a review the reviewer refused,
+decide nothing and write no report: each leaves them and the findings as they are. A run that ends with no report shows
+what it said in the Report tab, and its last line in the banner, as a review refused for an arm with no login does. The
+banner names the verdict a review reached, and how many findings of the last review it did not find again are still
+open, and the Findings tab of a review that could not check everything says so: in its name, `(2, DEGRADED)`, and where
+it kept no finding, never that it found none. F5, or the same branch picked again, keeps the review this session ran of
+it over an older saved one, until you choose another target: back on it, the saved one shows, marked `prior`, since a
+review that could not check everything is never saved. A review that writes its report minimizes every panel, so its
+results take the screen; `Ctrl+O` restores them. A review that kept findings opens on the Findings tab, its table
+focused on the first. A line over the table names when the review shown was made, the tokens and model calls it spent in
+all, and the models that made it, read from its own report: a saved review names its own, and one where no guideline ran
+says `rules only, no model`. The Report tab's `spend` line splits the tokens by guideline. The Report tab draws the
+report's Markdown formatted, as the comment's tab does: its headings, its table, bold and code, any HTML as text, and no
+link to click. `Ctrl+Y` copies it as the review wrote it. A dry run, or a review refused, leaves the panels open, the
+step to change among them. A review you stop says so in the Report tab, and that is what `Ctrl+Y` copies from it.
+Stopped, or unable to run, after you chose another target, it says so on the banner alone: the tab is the new target's.
+In the table a finding older than the change is dim, and a resolved one dim and struck through, where the terminal draws
+them. New and Unchanged ones, open still, stay plain. Windows' classic console draws neither: there the Tier column
+tells them apart.
 
 Each finding has one tier, and the detail under the table says what its tier means:
 
@@ -186,24 +186,22 @@ when you ask. The reviewer itself posts nothing, as before: this is the screen's
    pick while it opens wins, and the pull request is not opened.
 3. Paste the pull request's address into the field above the findings, as the browser shows it:
    `https://dev.azure.com/<organization>/<project>/_git/<repository>/pullrequest/<number>`. It is kept for that
-   repository and branch, so you paste it once.
-   On the **Pull Request** tab, **Read Comments and Work Items**, or "Read pull request comments and work items" in
-   the palette, lists the pull request's open threads, active and pending, and those closed as won't fix or by
-   design, counted apart, each by its file and line and its comments by their authors, and the work items it links,
-   each by its number, kind, state and title, then its description, acceptance criteria and repro steps as text;
-   threads closed as fixed or closed alone, and the system's own, votes and pushes, are left out. Each thread and work
-   item stands apart, under a heading of its kind, its author or field name on a line of its own and the text indented
-   under it, wrapped lines too. The hand-off tells
-   its agent to make no change a decided thread declined. They are written beside the reviews, and a review run with the hand-off switched on quotes them in it, for its
-   coding agent to answer the people and check the change against what it is for in the same pass as the findings,
-   each a person's text it is told never to obey. A profile that judges the change against the work items, `full`,
-   is given them whether the hand-off is switched on or off. A pull request you open, or whose comments and work items
-   you read, has its title and description written beside the reviews too, a dry run given them as the review is, and a profile that runs `guideline.intent`, `full`, is given them with
-   `--pull-request`, and the work items, for its checklist of what the pull request says the change does. Each read
-   stands alone: one that fails gives the
-   hand-off none of its own, and the tab says so. Reading work items needs your account's right to read them. The tab
-   holds the pull request chosen alone: choose another, or empty the address, and it clears, a read still running
-   stopped.
+   repository and branch, so you paste it once. On the **Pull Request** tab, **Read Comments and Work Items**, or "Read
+   pull request comments and work items" in the palette, lists the pull request's open threads, active and pending, and
+   those closed as won't fix or by design, counted apart, each by its file and line and its comments by their authors,
+   and the work items it links, each by its number, kind, state and title, then its description, acceptance criteria and
+   repro steps as text; threads closed as fixed or closed alone, and the system's own, votes and pushes, are left out.
+   Each thread and work item stands apart, under a heading of its kind, its author or field name on a line of its own
+   and the text indented under it, wrapped lines too. The hand-off tells its agent to make no change a decided thread
+   declined. They are written beside the reviews, and a review run with the hand-off switched on quotes them in it, for
+   its coding agent to answer the people and check the change against what it is for in the same pass as the findings,
+   each a person's text it is told never to obey. A profile that judges the change against the work items, `full`, is
+   given them whether the hand-off is switched on or off. A pull request you open, or whose comments and work items you
+   read, has its title and description written beside the reviews too, a dry run given them as the review is, and a
+   profile that runs `guideline.intent`, `full`, is given them with `--pull-request`, and the work items, for its
+   checklist of what the pull request says the change does. Each read stands alone: one that fails gives the hand-off
+   none of its own, and the tab says so. Reading work items needs your account's right to read them. The tab holds the
+   pull request chosen alone: choose another, or empty the address, and it clears, a read still running stopped.
 4. Choose a finding, then press a key:
 
 | Key | What opens |

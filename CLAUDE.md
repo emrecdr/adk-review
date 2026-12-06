@@ -122,25 +122,24 @@ reached by no signal.
 A model call needs a configured arm and spends its quota: `adk web`, `adk run`, a review whose profile names a
 guideline, `--check guideline.<name>` and the three `live:` scripts make one, so run them only when the task says so. A
 review under `default` makes three calls, `simplify` three, `code-review` five and `full` six, seven with
-`--pull-request`, eight with `--work-items`, and the verifier one more for each 12 findings unless `--no-verify`, with `--previous` one more for
-each 12 findings carried from it where `--no-verify` is given, at most three in flight
+`--pull-request`, eight with `--work-items`, and the verifier one more for each 12 findings unless `--no-verify`, with
+`--previous` one more for each 12 findings carried from it where `--no-verify` is given, at most three in flight
 (`CONCURRENCY`): Gemini's free tier allowed `gemini-2.5-flash` five a minute and twenty a day, AI Studio showing each
-model's own, so a live script, three reviews of each
-branch by default, needs `--pause` on it and more than a day, and on Copilot each call is billed to the seat that logged
-in, and GitHub rate-limits each user, unpublished: measured, `gpt-4.1`, which GitHub has deprecated, answered a 429 for
-its utility models after about 175 calls; a run that met a 429 names it under `could_not_look` and measures nothing
-there, and a live script stops at it. Run each side of a before-and-after comparison from its own copy of the tree,
-since a review imports the checkout. The suite, `--profile rules-only`, `demo` or `default-rules`,
-`--check rule.<name>`, `--dry-run`, `--list-checks`, `--explain` and `--try` make none, and `--list-models` asks the arm
-for its list of models with the login or key, sending no code. `[tool.uv]` in `pyproject.toml`
-takes a release only three days after it is published (`exclude-newer`), so a dependency released since does not resolve
-yet; the comment there says why the span stays, and names any exception the owner made, with when it lapses and goes.
-Dependabot (`.github/dependabot.yml`) proposes each week's updates after
-the same three days, and no package skips the wait; it proposes the packages `pyproject.toml` names, and the lock's
-other packages move with `uv lock --upgrade`, by hand. Its `ignore` holds LiteLLM below the releases made after a
-compromised one, and the comment there says when to lift it: bump LiteLLM by hand no further either. `pyproject.toml`
-pins ruff and pyrefly at the lock's versions, as it pins LiteLLM, so every install runs the two the suite ran with: a
-pin and the lock move together.
+model's own, so a live script, three reviews of each branch by default, needs `--pause` on it and more than a day, and
+on Copilot each call is billed to the seat that logged in, and GitHub rate-limits each user, unpublished: measured,
+`gpt-4.1`, which GitHub has deprecated, answered a 429 for its utility models after about 175 calls; a run that met a
+429 names it under `could_not_look` and measures nothing there, and a live script stops at it. Run each side of a
+before-and-after comparison from its own copy of the tree, since a review imports the checkout. The suite,
+`--profile rules-only`, `demo` or `default-rules`, `--check rule.<name>`, `--dry-run`, `--list-checks`, `--explain` and
+`--try` make none, and `--list-models` asks the arm for its list of models with the login or key, sending no code.
+`[tool.uv]` in `pyproject.toml` takes a release only three days after it is published (`exclude-newer`), so a dependency
+released since does not resolve yet; the comment there says why the span stays, and names any exception the owner made,
+with when it lapses and goes. Dependabot (`.github/dependabot.yml`) proposes each week's updates after the same three
+days, and no package skips the wait; it proposes the packages `pyproject.toml` names, and the lock's other packages move
+with `uv lock --upgrade`, by hand. Its `ignore` holds LiteLLM below the releases made after a compromised one, and the
+comment there says when to lift it: bump LiteLLM by hand no further either. `pyproject.toml` pins ruff and pyrefly at
+the lock's versions, as it pins LiteLLM, so every install runs the two the suite ran with: a pin and the lock move
+together.
 
 ## Configuration
 
@@ -193,7 +192,10 @@ parameters, or the change removed a name a module defined or moved or removed a 
 change touched a Python file other than a test. A guideline is a class naming its role, a thinking
 budget and, optionally, its own model per arm, whether it reads the work items `--work-items` gives (`reads_work_items`)
 and the most severe a finding of it is reported (`most_severe`) (`core/guidelines.py`), built into an agent by
-`judge/agents.py`.
+`judge/agents.py`. One guideline alone may set `checklist = True`, as `intent` does, and the catalog refuses a second:
+it answers `core/intent.py`'s `Checklist`, a label for each claim the pull request (`--pull-request`) and the work
+items make, never findings, each quote of a done or partly done label held to the diff as a finding's is; it is never
+verified, never read by the verdict, and `Catalog.finders()` leaves it out of every count of the guidelines that find.
 `judge/catalog.py` finds every check, reads `config.toml` and resolves what runs, for the command and the chat alike. A
 rule imports one door, `judge/rule_helpers/`: the contract, passed on from `core/` (`rules.py`'s kinds, `Hit` and
 `Diagnostic`, `evidence.py`'s `Entry`, `findings.py`'s `Severity` and `RANK`), helpers named after what they read

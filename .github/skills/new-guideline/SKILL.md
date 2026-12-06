@@ -15,7 +15,8 @@ the catalog finds the file, and the fan-out, its state key, the chat verdict's s
    does, as `complexity`'s do, so the hand-off lists them as tidies, and one it rates major or above as a defect; and
    `models = Models(copilot=..., gemini=...)` if it needs a model of its own; `reads_work_items = True` if it judges
    the change against the work items `--work-items` gives, and `most_severe` to cap its findings, as `requirements`
-   does at a major. Its id is never `verifier` or `fallback`, roles of the reviewer's own.
+   does at a major. `checklist = True` makes a checklist, as `intent` is, which labels claims and reports no finding;
+   one guideline alone may set it, so a new guideline that finds defects leaves it unset. Its id is never `verifier` or `fallback`, roles of the reviewer's own.
 2. Profiles in `adk_review/config.toml`: `full` runs it at once, through the group `guidelines`; add
    `guideline.<name>` to `default` to run it in every review, and to `simplify` or `code-review` where it belongs to
    that pass. `rules-only` runs no guideline and stays as it is.

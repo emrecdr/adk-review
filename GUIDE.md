@@ -105,11 +105,11 @@ and how it runs on Windows, in cmd and PowerShell.
 | `--version` | Print the reviewer's version, and the commit a checkout runs from, as `adk-review 1.0.0 (2c862b8)`. An installed copy prints its version alone. |
 | `--help` | Print every flag. |
 
-`--dry-run`, `--list-checks`, `--list-models`, `--try` and `--explain` each stop before a review would start. They exclude one another,
-and each refuses a review's own flags — `--json`, `--junit`, `--handoff`, `--comment`, `--cache`, `--previous`,
-`--threads`, `--work-items`, `--pull-request`, `--record`, `--trace` and `--debug-log` — with exit 2. `--try` reads the files it is given, so it also
-refuses each flag that names what a review reads: `--path`, `--path-exclude`, `--base`, `--head`, `--all` and
-`--staged`.
+`--dry-run`, `--list-checks`, `--list-models`, `--try` and `--explain` each stop before a review would start. They
+exclude one another, and each refuses a review's own flags — `--json`, `--junit`, `--handoff`, `--comment`, `--cache`,
+`--previous`, `--threads`, `--work-items`, `--pull-request`, `--record`, `--trace` and `--debug-log` — with exit 2.
+`--try` reads the files it is given, so it also refuses each flag that names what a review reads: `--path`,
+`--path-exclude`, `--base`, `--head`, `--all` and `--staged`.
 
 ## Exit codes
 
@@ -423,7 +423,8 @@ the tenant's host where the arm goes through one. What a provider keeps, and for
 your plan. Google's terms for the Gemini API's free tier let it use what is sent to improve its products, and let
 people read it, and say to send nothing confidential there; a Cloud project with billing, and any account in the EEA,
 Switzerland or the UK, fall under its paid terms, which use no prompt to improve its products. A new paid Gemini API
-project stores each request unless the request says not to: through `GOOGLE_API_KEY` each review's request says so.
+project stores each request unless the request says not to: through `GOOGLE_API_KEY` each request the reviewer sends
+says so, the chat's too.
 Vertex AI keeps your project's own logging setting.
 
 Nothing else is sent. Git runs locally and never fetches. LiteLLM reads the price list its pinned version ships, never
@@ -441,20 +442,21 @@ its title and each check that found it, counted where one found the lines more t
 repository, the branch and its base with their commits, the merge base, the model where a guideline ran, the profile and
 every check it left off, the scope, the changed files, and each file not read, skipped or untracked; under `--all`, the
 project's health; the blast radius; a section for each check that found something, with its findings, their evidence and
-fix, a guideline's reason beside each of its findings, each other reading of the same lines, by another check or the same one, under the finding it repeats with its own
-place, a count of its own listed under another finding, or that it failed, and why, then one line naming the checks that
-found nothing; then what a previous review found and this one no longer does (with `--previous`), the findings dropped
-for a quote the diff does not bear out, how many it flagged possibly already done, what the verifier refuted, disputed
-or could not judge (with `--verify`), how many duplicates were folded, how many secrets were redacted, and the spend;
-where `guideline.intent` ran, the checklist: each claim the pull request and its work items make, by its label, done,
-partly done, not seen in the change or unclear from the code, where it was said, the lines that bear a done one out and
-the model's note, or why it could not be made, which never decides the verdict; then the next steps, by the verdict and what was kept: that a degraded review needs what it could not check checked by
-hand, what to fix, then to commit and review that commit (to stage and run the same command again, under `--staged`),
-what is worth a look, and the flags that write the findings as a comment or for a coding agent, or that there is
-nothing to fix. Every string the branch wrote is made safe to print: no credential, no control character or other
-character a reader cannot see, no CI runner's command, no HTML comment, and no HTML tag outside a code span. Progress
-goes to stderr, never into the report. Under `--quiet` a review that passes prints nothing, and one that does not prints
-the whole report and names each file it wrote.
+fix, a guideline's reason beside each of its findings, each other reading of the same lines, by another check or the
+same one, under the finding it repeats with its own place, a count of its own listed under another finding, or that it
+failed, and why, then one line naming the checks that found nothing; then what a previous review found and this one no
+longer does (with `--previous`), the findings dropped for a quote the diff does not bear out, how many it flagged
+possibly already done, what the verifier refuted, disputed or could not judge (with `--verify`), how many duplicates
+were folded, how many secrets were redacted, and the spend; where `guideline.intent` ran, the checklist: each claim the
+pull request and its work items make, by its label, done, partly done, not seen in the change or unclear from the code,
+where it was said, the lines that bear a done one out and the model's note, or why it could not be made, which never
+decides the verdict; then the next steps, by the verdict and what was kept: that a degraded review needs what it could
+not check checked by hand, what to fix, then to commit and review that commit (to stage and run the same command again,
+under `--staged`), what is worth a look, and the flags that write the findings as a comment or for a coding agent, or
+that there is nothing to fix. Every string the branch wrote is made safe to print: no credential, no control character
+or other character a reader cannot see, no CI runner's command, no HTML comment, and no HTML tag outside a code span.
+Progress goes to stderr, never into the report. Under `--quiet` a review that passes prints nothing, and one that does
+not prints the whole report and names each file it wrote.
 
 A guideline's quote shows each line as the head holds it, except a line the change deleted, which keeps its `-`, as a
 diff prints it: the code a deleted line shows is gone from the branch. Where a finding quotes a line that starts with
@@ -637,11 +639,13 @@ folder whole where it fits, else its folders and files one level down. `--dry-ru
 this review's guidelines alone, with its repository, branches, globs and a `--diff-cap` it was given, since the plan is
 made at that cap. Then it prints one run of the review's rules over the whole change, in the review's own `--path`, with
 no model call: the rules read files no part reads, a skip-listed lockfile or a README, and each rule's finding is
-reported once. Give each run any other flag the review had, but no `--path`, `--profile`, `--check` or `--pull-request`, since no run there labels the claims, nor `--work-items` where the checklist alone read them and no `--handoff` quotes them, as the plan says, and give each its
-own `--json`, `--junit`, `--comment` or `--handoff` file. A `--max-tokens` ceiling holds for each run alone, so parts
-spend up to that much each. Each part's guidelines are told how many changed files lie outside its folders, so a test
-there is no test missing. A review prints the same before its first model call. At a terminal it asks whether to go on,
-and a stop is exit 2; a pipeline goes on, and the files it cannot read are a hole, exit 3.
+reported once. Give each run any other flag the review had, but no `--path`, `--profile`, `--check` or `--pull-request`,
+since no run there labels the claims, nor `--work-items` where the checklist alone read them and no `--handoff` quotes
+them, as the plan says, and give each its own `--json`, `--junit`, `--comment` or `--handoff` file. A `--max-tokens`
+ceiling holds for each run alone, so parts spend up to that much each. Each part's guidelines are told how many changed
+files lie outside its folders, so a test there is no test missing. A review prints the same before its first model call.
+At a terminal it asks whether to go on, and a stop is exit 2; a pipeline goes on, and the files it cannot read are a
+hole, exit 3.
 
 Or leave a folder's files to the rules, as the skip list does: `--skip "tests/**/testing_tools/**"`. With no guideline
 on, a cut is no hole: the cap is the guidelines' limit, and the rules read every added line.
@@ -693,16 +697,18 @@ labels each: done, partly done, not seen in the change, or unclear from the code
 or partly done claim names the diff lines that do it, one quote for each file, which code holds to the diff as it holds
 a finding's quote, and to a line the change added or deleted. A done claim no quote bears out is unclear, and says why:
 the diff does not hold the lines, they are lines the change left alone, or there is no quote. A partly done one stays
-partly done, with the same reason beside its note, since the part not done is still to do. The model is told the name
-of each changed file it is not shown, a README the scan leaves out and a file the skip list names among them: a claim such a file could itself do is
-unclear, never not seen, and a claim about code stays not seen. Measured live on Copilot, `gpt-4.1`, three runs of two
-labelled pull requests, the model called no claim done that was not. The report and the
+partly done, with the same reason beside its note, since the part not done is still to do. The model is told the name of
+each changed file it is not shown, a README the scan leaves out and a file the skip list names among them: a claim such
+a file could itself do is unclear, never not seen, and a claim about code stays not seen. Measured live on Copilot,
+`gpt-4.1`, three runs of two labelled pull requests, the model called no claim done that was not. The report and the
 JSON list every claim. The comment and the hand-off list each claim not seen or partly done, and the hand-off asks its
-agent to finish one only where the code does not do it yet, then how to check the work. All four say where the checklist could not be made, as where no file of the change was shown to a model, how
-many claims were past the cap, how many the model gave no label, which are not checked, and which text no model was shown. The checklist never decides the verdict: it is not measured yet, and code the change left alone can
-do a claim the change does not show. A review too large for one run runs no checklist in its parts: each part holds
-part of the change. Where the whole review goes on, the checklist reads what the guidelines are shown, and each file
-cut from that is named under "not read", a hole, exit 3. To check a pull request, give its file with the profile `full`, or the checklist alone:
+agent to finish one only where the code does not do it yet, then how to check the work. All four say where the checklist
+could not be made, as where no file of the change was shown to a model, how many claims were past the cap, how many the
+model gave no label, which are not checked, and which text no model was shown. The checklist never decides the verdict:
+it is not measured yet, and code the change left alone can do a claim the change does not show. A review too large for
+one run runs no checklist in its parts: each part holds part of the change. Where the whole review goes on, the
+checklist reads what the guidelines are shown, and each file cut from that is named under "not read", a hole, exit 3. To
+check a pull request, give its file with the profile `full`, or the checklist alone:
 
 ```bash
 az repos pr show --id 12 > pr.json        # Azure DevOps' answer, in the clone; or GitHub's: gh pr view 12 --json title,body > pr.json

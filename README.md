@@ -316,18 +316,18 @@ setting quietly left at another value. It is the one place the review policy liv
 repository under review, and `--dry-run` names the file read.
 
 The arm and the models are set under `[models]` in the same file, each a flag's default for one run: `provider` picks
-the arm, `copilot` or `gemini`, and `model` the model, blank for `gpt-4.1` or `gemini-3.5-flash-lite`; `verifier` and `fallback` give the second opinion, which
-checks each finding and writes its fix, and every role's fallback a model of their own. `[models.guidelines]` gives one
-guideline its own, over the `models` its file may name. The keys come from the shell, or from the `.env` at the root of
-the checkout, which never wins over the shell: `.env` holds the keys and the company's own hosts alone.
-`REVIEW_REGISTRIES` names the operator's own package registries, addresses over TLS or domains, `*.example.com`, which
-`lockfile-sources` takes as known: a company's host is a setting, never a line of this repository. Copilot is the arm
-this reviewer targets and the default; Gemini is first-class too. Readiness is asked before any call: Copilot's cached
-token, from the one-time `uv run adk-review-login`, or Gemini's `GOOGLE_API_KEY` or Vertex AI project, which
-google-genai itself answers, never a copy of its rules; on the Gemini arm a model that is not Gemini's, `gpt-*` or
-`claude-*`, is refused. Every certificate is verified through the operating system's own store, so a company proxy's
-root the machine trusts, the reviewer trusts too. "Configuration" in `GUIDE.md` lists each variable with its default,
-and `.env.example` shows each arm's block.
+the arm, `copilot` or `gemini`, and `model` the model, blank for `gpt-4.1` or `gemini-3.5-flash-lite`; `verifier` and
+`fallback` give the second opinion, which checks each finding and writes its fix, and every role's fallback a model of
+their own. `[models.guidelines]` gives one guideline its own, over the `models` its file may name. The keys come from
+the shell, or from the `.env` at the root of the checkout, which never wins over the shell: `.env` holds the keys and
+the company's own hosts alone. `REVIEW_REGISTRIES` names the operator's own package registries, addresses over TLS or
+domains, `*.example.com`, which `lockfile-sources` takes as known: a company's host is a setting, never a line of this
+repository. Copilot is the arm this reviewer targets and the default; Gemini is first-class too. Readiness is asked
+before any call: Copilot's cached token, from the one-time `uv run adk-review-login`, or Gemini's `GOOGLE_API_KEY` or
+Vertex AI project, which google-genai itself answers, never a copy of its rules; on the Gemini arm a model that is not
+Gemini's, `gpt-*` or `claude-*`, is refused. Every certificate is verified through the operating system's own store, so
+a company proxy's root the machine trusts, the reviewer trusts too. "Configuration" in `GUIDE.md` lists each variable
+with its default, and `.env.example` shows each arm's block.
 
 ## Checks and profiles
 
@@ -405,9 +405,10 @@ alone, judges the change against the work items `--work-items` names, and report
 acceptance criterion, as a major at most: a criterion the change leaves out quotes no line of it, so the hand-off asks
 its agent to finish it instead. `intent`, in `full` alone too, is a checklist and reports no finding: code numbers each
 claim the pull request's title and description, `--pull-request`, and the work items' acceptance criteria make, a model
-labels each done, partly done, not seen in the change or unclear from the code, and code holds a done label's quote to
-a line the diff changed (`core/intent.py`), the model told each changed file it is not shown. A guideline that sets `checklist = True` answers the `Checklist` schema, never findings, and
-the verdict never reads it; one guideline alone may set it, and the catalog refuses a second.
+labels each done, partly done, not seen in the change or unclear from the code, and code holds a done label's quote to a
+line the diff changed (`core/intent.py`), the model told each changed file it is not shown. A guideline that sets
+`checklist = True` answers the `Checklist` schema, never findings, and the verdict never reads it; one guideline alone
+may set it, and the catalog refuses a second.
 
 A profile is a list in `config.toml`, and a check runs only where a profile names it, or alone with `--check ID`:
 
@@ -1162,12 +1163,12 @@ runs from.
   live script stops at the first run that met one.
 - **A ceiling reserves first.** The guidelines call at once, so a ceiling that counted only tokens already spent would
   let them all through and be passed by all of them. Each call reserves its cost before it is sent — its request's
-  characters over four, room for an answer, a verifier's and the checklist's larger than a guideline's findings, and the thinking its budget allows — and the call that would pass the ceiling
-  is refused, through the same plugin hook the redaction uses. A reservation is released when its answer or an error
-  comes back. A call cut short, cancelled or ended by an exception that escaped its agent, never comes back, but it
-  ends its run, so each run starts with nothing reserved: the verifiers' calls are checked only against tokens still
-  in flight. The refused guideline is named, everything found is reported, exit 3: the ceiling ends the spending,
-  never the report.
+  characters over four, room for an answer, a verifier's and the checklist's larger than a guideline's findings, and the
+  thinking its budget allows — and the call that would pass the ceiling is refused, through the same plugin hook the
+  redaction uses. A reservation is released when its answer or an error comes back. A call cut short, cancelled or ended
+  by an exception that escaped its agent, never comes back, but it ends its run, so each run starts with nothing
+  reserved: the verifiers' calls are checked only against tokens still in flight. The refused guideline is named,
+  everything found is reported, exit 3: the ceiling ends the spending, never the report.
 - **The second opinion never removes silently.** `--verify` is the one place a model can remove a finding, so the reason
   is in the report, and a verifier that fails, answers `unsure` or names no judgement for a finding leaves the finding
   in place, named with why. It runs before the fold, on every rule's finding of the change, since a rule matches a
