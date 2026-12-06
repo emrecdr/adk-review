@@ -132,17 +132,17 @@ def test_every_workflow_checkout_keeps_no_credential_on_disk() -> None:
                     assert kept is False, f"{path.name}: a checkout keeps the job's token on disk"
 
 
-def test_the_release_check_fetches_the_tags_with_the_jobs_token_for_that_fetch_alone() -> None:
-    """Measured on main at 2.1.0: the repository went private, and the fetch of the tags, with no credential since
-    checkout keeps none, failed at its user name, so main's run was red with every test green. The job's own read-only
-    token goes to that one git call as checkout sends it, masked, and is never written into `.git/config`."""
+def test_the_release_check_reads_the_tags_checkout_fetched_under_its_own_credential() -> None:
+    """Measured on main at 2.1.0: the repository went private, and the step's own fetch of the tags, with no
+    credential since checkout keeps none, failed at its user name. Read by review in the pinned checkout's source:
+    `fetch-tags` adds every tag's refspec to checkout's own fetch at any depth, under the credential it removes after,
+    so the step fetches nothing itself and is handed no token."""
     ci = yaml.safe_load((GITHUB / "workflows" / "ci.yml").read_text(encoding="utf-8"))
-    (step,) = [s for job in ci["jobs"].values() for s in job["steps"] if "release_check.py" in str(s.get("run", ""))]
-    assert step.get("env", {}).get("TOKEN") == "${{ github.token }}", step
-    run = step["run"]
-    assert "::add-mask::" in run, "the encoded token is masked, as checkout masks it"
-    assert 'git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic' in run, run
-    assert "git config" not in run, "nothing is written to disk"
+    steps = [step for job in ci["jobs"].values() for step in job["steps"]]
+    (checkout,) = [step for step in steps if str(step.get("uses", "")).startswith("actions/checkout@")]
+    assert (checkout.get("with") or {}).get("fetch-tags") is True, checkout
+    (step,) = [step for step in steps if "release_check.py" in str(step.get("run", ""))]
+    assert "fetch" not in step["run"] and "env" not in step, step
 
 
 def test_dependabot_proposes_a_release_only_after_the_locks_cooldown_and_no_package_skips_it() -> None:

@@ -36,6 +36,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # Every release's tag, one commit deep, for the release check below: read by review in this commit's source,
+          # `fetch-tags` adds every tag's refspec to checkout's own fetch at any depth (before v6.0.2, the tip's alone).
+          fetch-tags: true
       # No newer uv than this commit of the action holds a checksum for (`known-checksums.json`): read by review, it
       # checked 0.13.7 only against a checksum fetched at run time from the host that serves the download.
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
@@ -48,17 +51,7 @@ jobs:
       - run: uv run pyrefly check
       - run: uv run pytest -q
       # A release to main carries a version no earlier commit was released as: its tag, `vX.Y.Z`, is made after this.
-      # The tags are fetched first: read by review, and reproduced, checkout's fetch, one commit deep, brings only a
-      # tag of that commit, even with `fetch-tags`, and an older release's tag never came. `--tags`, never a pattern:
-      # measured on main, a pattern no tag matched, before the first release, ended the step with exit 1 and no word.
-      # A private repository answers no fetch without a credential, and checkout keeps none: measured at 2.1.0, main's
-      # run was red with every test green. The job's own read-only token goes to this one git call as checkout sends
-      # its own, masked, and is never written into `.git/config`.
+      # Checkout fetched the tags under its own credential, which it removes after: measured at 2.1.0, a fetch of the
+      # step's own, with none, failed at its user name once the repository went private.
       - if: matrix.os == 'ubuntu-latest' && github.ref == 'refs/heads/main'
-        env:
-          TOKEN: ${{ github.token }}
-        run: |
-          basic=$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)
-          echo "::add-mask::$basic"
-          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $basic" fetch --depth=1 --tags origin
-          uv run python scripts/release_check.py
+        run: uv run python scripts/release_check.py
