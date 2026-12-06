@@ -7,16 +7,18 @@
 # `--dry-run` names the model each role runs on.
 [models]
 provider = "copilot"  # copilot or gemini (--provider)
-model = "claude-sonnet-5.5"  # every role's model; blank is the arm's default: gpt-4.1, or gemini-3.5-flash-lite.
-                             # On gemini, name a Gemini model here or leave it blank (--model)
-verifier = "claude-opus-5.5"  # the model that checks each finding and writes its fix; blank is the model above
-                              # (--verifier-model). On gemini, name a Gemini model here or leave it blank
+model = ""            # every role's model; blank is the arm's default: gpt-4.1, or gemini-3.5-flash-lite (--model)
+# model = "claude-sonnet-5.5"
+verifier = ""         # the model that checks each finding and writes its fix; blank is the model above (--verifier-model)
+# verifier = "claude-opus-5.5"
 fallback = ""         # a model that answers where a role's model fails on a 429 or a 5xx; blank is none (--fallback-model)
+# The Claude models, for a Copilot seat that serves them (`adk-review --list-models` says): move the `# ` from each
+# blank line above to the line under it, and remove it before `correctness` below. TOML refuses a key twice.
 
 # One guideline's own model, by its id, as `--list-checks` names it. A guideline left out runs on its file's own model
 # for the arm, else on the model above (--guideline-model ID=MODEL). On gemini, name a Gemini model or none.
 [models.guidelines]
-correctness = "claude-opus-5.5"
+# correctness = "claude-opus-5.5"
 
 [review]
 fail_on = "blocker"  # exit 1 at or above this severity: minor, major or blocker (--fail-on)

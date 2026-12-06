@@ -180,12 +180,29 @@ class TestTheConfig:
         args = parser.parse_args(["--head", "x", *flags])
         assert (args.fail_on, args.max_tokens, args.verify, args.diff_cap) == ("blocker", 0, False, 100)
 
-    def test_the_shipped_config_names_the_arm_and_the_owners_models(self, cli) -> None:
+    def test_the_shipped_config_names_the_arm_and_leaves_each_model_to_the_arms_default(self, cli) -> None:
         """Asked by the owner: every setting but a secret lives in config.toml, the arm and the models among them, each
-        a flag's default for one run. Shipped: Sonnet 5.5 for every role, Opus 5.5 for the verifier and correctness."""
+        a flag's default for one run. Shipped blank, `gpt-4.1` on Copilot: measured, a seat may not serve the Claude
+        models, and every guideline's call then failed as `model_not_supported`."""
         shipped = cli.load_config(ROOT / "adk_review" / "config.toml")["models"]
+        blank = {"model": "", "verifier": "", "fallback": "", "guidelines": {}}
+        assert shipped == {"provider": "copilot", **blank}, shipped
+
+    def test_the_owners_claude_models_load_once_each_hash_moves_to_its_blank_twin(self, cli, tmp_path: Path) -> None:
+        """Asked by the owner: the Claude models stay in the file, each commented under its blank twin, so a seat that
+        serves them uses them by moving each line's `# `. TOML refuses a key twice: the twin goes out as it comes in."""
+        text = (ROOT / "adk_review" / "config.toml").read_text(encoding="utf-8")
+        for key, name in (("model", "claude-sonnet-5.5"), ("verifier", "claude-opus-5.5")):
+            twin = re.search(rf'(?m)^{key} = ""', text)
+            assert twin and f'\n# {key} = "{name}"' in text, f"no commented {key} line under its blank one"
+            text = text[: twin.start()] + "# " + text[twin.start() :]
+            text = text.replace(f'\n# {key} = "{name}"', f'\n{key} = "{name}"', 1)
+        text = text.replace('\n# correctness = "claude-opus-5.5"', '\ncorrectness = "claude-opus-5.5"', 1)
+        swapped = tmp_path / "config.toml"
+        swapped.write_text(text, encoding="utf-8", newline="\n")
+        models = cli.load_config(swapped)["models"]
         owners = {"model": "claude-sonnet-5.5", "verifier": "claude-opus-5.5", "fallback": ""}
-        assert shipped == {"provider": "copilot", **owners, "guidelines": {"correctness": "claude-opus-5.5"}}, shipped
+        assert models == {"provider": "copilot", **owners, "guidelines": {"correctness": "claude-opus-5.5"}}, models
 
     def test_a_config_with_no_default_profile_is_refused_before_anything(
         self, cli, demo_repo: Path, tmp_path: Path, monkeypatch, capsys

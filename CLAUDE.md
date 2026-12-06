@@ -146,8 +146,8 @@ pin and the lock move together.
 
 The owner's rule: one home per setting. `.env` at the root (copy `.env.example`) holds the keys and the company's own
 hosts alone; every other setting is `adk_review/config.toml`'s. Its `[models]` names the arm and the models, each a
-flag's default for one run: `provider` (`copilot|gemini`, `--provider`), `model` (shipped `claude-sonnet-5.5`, the
-verifier and `correctness` on `claude-opus-5.5`; blank means `gpt-4.1` / `gemini-3.5-flash-lite`, `--model`), `verifier`
+flag's default for one run: `provider` (`copilot|gemini`, `--provider`), `model` (blank means `gpt-4.1` /
+`gemini-3.5-flash-lite`, `--model`), `verifier`
 (which checks each finding and writes its fix) and `fallback` (`--verifier-model`, `--fallback-model`), and
 `[models.guidelines]` one guideline's own by its id (`--guideline-model ID=MODEL`), over the `models` its file may name
 per arm, an id no guideline has being exit 2. The command and chat each choose once (`settings.choose`);
