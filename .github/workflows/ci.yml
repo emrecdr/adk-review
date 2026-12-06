@@ -51,7 +51,14 @@ jobs:
       # The tags are fetched first: read by review, and reproduced, checkout's fetch, one commit deep, brings only a
       # tag of that commit, even with `fetch-tags`, and an older release's tag never came. `--tags`, never a pattern:
       # measured on main, a pattern no tag matched, before the first release, ended the step with exit 1 and no word.
+      # A private repository answers no fetch without a credential, and checkout keeps none: measured at 2.1.0, main's
+      # run was red with every test green. The job's own read-only token goes to this one git call as checkout sends
+      # its own, masked, and is never written into `.git/config`.
       - if: matrix.os == 'ubuntu-latest' && github.ref == 'refs/heads/main'
+        env:
+          TOKEN: ${{ github.token }}
         run: |
-          git fetch --depth=1 --tags origin
+          basic=$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)
+          echo "::add-mask::$basic"
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $basic" fetch --depth=1 --tags origin
           uv run python scripts/release_check.py

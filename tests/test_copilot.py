@@ -132,6 +132,19 @@ def test_every_workflow_checkout_keeps_no_credential_on_disk() -> None:
                     assert kept is False, f"{path.name}: a checkout keeps the job's token on disk"
 
 
+def test_the_release_check_fetches_the_tags_with_the_jobs_token_for_that_fetch_alone() -> None:
+    """Measured on main at 2.1.0: the repository went private, and the fetch of the tags, with no credential since
+    checkout keeps none, failed at its user name, so main's run was red with every test green. The job's own read-only
+    token goes to that one git call as checkout sends it, masked, and is never written into `.git/config`."""
+    ci = yaml.safe_load((GITHUB / "workflows" / "ci.yml").read_text(encoding="utf-8"))
+    (step,) = [s for job in ci["jobs"].values() for s in job["steps"] if "release_check.py" in str(s.get("run", ""))]
+    assert step.get("env", {}).get("TOKEN") == "${{ github.token }}", step
+    run = step["run"]
+    assert "::add-mask::" in run, "the encoded token is masked, as checkout masks it"
+    assert 'git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic' in run, run
+    assert "git config" not in run, "nothing is written to disk"
+
+
 def test_dependabot_proposes_a_release_only_after_the_locks_cooldown_and_no_package_skips_it() -> None:
     """A package three days old or less is the window LiteLLM 1.82.7 and 1.82.8 shipped a credential stealer in.
     Dependabot waits the span `[tool.uv]` gives the lock, for each ecosystem, with no package excluded from it."""
