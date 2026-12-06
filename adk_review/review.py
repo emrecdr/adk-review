@@ -1177,8 +1177,10 @@ def _reviewed(args: argparse.Namespace, chosen: Selection, scope: tuple[str, ...
     shown = {"model": model, "profile": chosen.name, "off": chosen.off, "checks": chosen.ids(), "reviewer": reviewer}
     # The runs that read a change the guidelines cannot read in one, which the dry run prints and a review asks about.
     given, parted = (*args.added, *args.capped), _parted(chosen, args)
-    told = told_in_parts(evidence, parted, given, args.rules_alone, pull_request=bool(args.pull_request))
-    told = told if parted else []
+    # What no run reads: the checklist's own input, where no part's guideline or hand-off reads the work items too.
+    items = args.work_items and not args.handoff and not chosen.work_item_readers()
+    unread = [flag for flag, read in (("--pull-request", args.pull_request), ("--work-items", items)) if read]
+    told = told_in_parts(evidence, parted, given, args.rules_alone, unread=unread) if parted else []
     if args.dry_run:
         unread = not_read(evidence["files"], guidelines)
         print(

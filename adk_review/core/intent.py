@@ -61,6 +61,10 @@ _TICKED = re.compile(r"^\[[xX]\]\s*")
 #: that ends in a colon leads in a list, and an image or an address alone holds no word.
 _FENCE = ("```", "~~~")
 _UNDERLINE = re.compile(r"=+|-+")
+#: The row of dashes under a table's header, each column's split by a bar, its bars at the ends optional.
+_DELIMITER = re.compile(r"\|?\s*:?-+:?(?:\s*\|\s*:?-+:?)+\s*\|?")
+#: How a whole sentence ends: a line that ends otherwise and is followed by one in lower case is wrapped.
+_ENDS = (".", "!", "?", ";")
 _LAYOUT = re.compile(r"[|>]|</?[A-Za-z]")
 _BOLD = re.compile(r"(\*\*|__)[^*_]+\1")
 _NO_WORDS = re.compile(r"!\[[^\]]*\]\([^)]*\)|https?://\S+")
@@ -104,8 +108,8 @@ class Label(BaseModel):
 
 
 class Checklist(BaseModel):
-    """A checklist guideline's answer: a label for each claim. The list is required, so an answer that names none is
-    refused as a reply that does not fit."""
+    """A checklist guideline's answer: a label for each claim. The list is required, so an answer with no list is
+    refused as a reply that does not fit; a claim the list leaves out is named as one not checked."""
 
     labels: list[Label]
 
@@ -151,10 +155,16 @@ def said(text: str) -> list[str]:
     no word, and no list marker."""
     raw = _COMMENT.sub("", text).splitlines()
     rows = [row.strip() for row in raw]
-    lines, fenced, indented = [], False, False
+    lines, fenced, indented, tabled, last = [], False, False, False, -1
     for at, row in enumerate(rows):
         if row.startswith(_FENCE):
             fenced = not fenced
+            continue
+        # A table needs no bar first: its header is the row above a row of dashes, and its rows hold a bar up to a
+        # blank line. Read by review, one with no bar first gave its header and each row a claim.
+        header = at + 1 < len(rows) and "|" in row and _DELIMITER.fullmatch(rows[at + 1])
+        tabled = bool(row) and (header or (tabled and "|" in row))
+        if tabled:
             continue
         # Code indented four spaces after a blank line, as Markdown reads it, up to a line that is not: read by review,
         # each row was stripped first, and a line of code became a claim. A nested list item stays its list's.
@@ -168,8 +178,19 @@ def said(text: str) -> list[str]:
         line = _MARKER.sub("", row, count=1)
         if _HEADING.match(line) or _UNTICKED.match(line) or line.endswith(":") or _BOLD.fullmatch(line):
             continue
-        if any(ch.isalpha() for ch in _NO_WORDS.sub("", line)):
+        # A line wrapped mid-sentence goes on the claim above it: read by review, a description wrapped at 72 columns
+        # gave half a sentence a claim. A line that is whole, or opens a list item, stays a claim of its own.
+        if (
+            lines
+            and last == at - 1
+            and line == row
+            and not lines[-1].endswith(_ENDS)
+            and (row[:1].islower() or raw[at][:1] == " ")
+        ):
+            lines[-1], last = squash(f"{lines[-1]} {line}"), at
+        elif any(ch.isalpha() for ch in _NO_WORDS.sub("", line)):
             lines.append(squash(_TICKED.sub("", line, count=1)))
+            last = at
     return lines
 
 

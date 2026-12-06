@@ -26,6 +26,7 @@ from conftest import (
     ROOT,
     SPACES,
     WHOLE_CONFIG,
+    Terminal,
     _branch_off_empty,
     _committed,
     _copilot_login_at,
@@ -52,13 +53,6 @@ from adk_review.core.profiles import rule_id, state_key
 PROFILES_TOML = (
     '[profiles]\ndefault = ["rules", "guidelines"]\nrules-only = ["rules"]\nfull = ["rules", "guidelines"]\n'
 )
-
-
-class _Terminal(io.StringIO):
-    """Standard input as a person at a terminal gives it: one answer a line."""
-
-    def isatty(self) -> bool:
-        return True
 
 
 class TestWhatAReviewCovers:
@@ -423,20 +417,20 @@ class TestWhatAReviewCovers:
         monkeypatch.setattr(sys, "stdin", io.StringIO(""))
         assert cli.main(rules_only) == 1
         assert capsys.readouterr().out.startswith("# Review: feature/payments against main\n")
-        monkeypatch.setattr(sys, "stdin", _Terminal("2\n"))  # a person types, but stderr goes to no terminal
+        monkeypatch.setattr(sys, "stdin", Terminal("2\n"))  # a person types, but stderr goes to no terminal
         assert cli.main(rules_only) == 1
         said = capsys.readouterr()
         assert said.out.startswith("# Review: feature/payments against main\n") and "choose" not in said.err, said
         monkeypatch.setattr(sys.stderr, "isatty", lambda: True)
-        monkeypatch.setattr(sys, "stdin", _Terminal("3\n2\n"))  # an answer not offered is asked again
+        monkeypatch.setattr(sys, "stdin", Terminal("3\n2\n"))  # an answer not offered is asked again
         assert cli.main(rules_only) == 1
         said = capsys.readouterr()
         assert said.out.startswith("# Review: every file at feature/payments\n"), said.out
         assert "1  what it changes against 'main' (--base main)" in said.err and "2  every file" in said.err
-        monkeypatch.setattr(sys, "stdin", _Terminal("1\n"))
+        monkeypatch.setattr(sys, "stdin", Terminal("1\n"))
         assert cli.main(rules_only) == 1
         assert capsys.readouterr().out.startswith("# Review: feature/payments against main\n")
-        monkeypatch.setattr(sys, "stdin", _Terminal(""))
+        monkeypatch.setattr(sys, "stdin", Terminal(""))
         assert cli.main(rules_only) == 2
         assert "no choice was made: name --base or --all" in capsys.readouterr().err
 
@@ -451,11 +445,11 @@ class TestWhatAReviewCovers:
         assert cli.main(rules_only) == 2
         assert "no repository named: give its path as the first argument" in capsys.readouterr().err
         monkeypatch.setattr(sys.stderr, "isatty", lambda: True)
-        monkeypatch.setattr(sys, "stdin", _Terminal(f'"{demo_repo}"\n'))
+        monkeypatch.setattr(sys, "stdin", Terminal(f'"{demo_repo}"\n'))
         assert cli.main(rules_only) == 1
         said = capsys.readouterr()
         assert "which repository" in said.err and said.out.startswith("# Review: feature/payments against main\n")
-        monkeypatch.setattr(sys, "stdin", _Terminal("\n"))
+        monkeypatch.setattr(sys, "stdin", Terminal("\n"))
         assert cli.main(rules_only) == 2
         assert "no repository named" in capsys.readouterr().err
 
@@ -635,13 +629,13 @@ class TestWhatAReviewCovers:
         capped = [line.strip() for line in capsys.readouterr().out.splitlines() if "adk-review " in line]
         assert capped and all("--diff-cap=5000" in run for run in capped), capped
         monkeypatch.setattr(sys.stderr, "isatty", lambda: True)
-        monkeypatch.setattr(sys, "stdin", _Terminal("n\n"))
+        monkeypatch.setattr(sys, "stdin", Terminal("n\n"))
         assert run_review(cli, demo_repo) == 2
         said = capsys.readouterr().err
         assert "Review it in 4 parts" in said and "stopped before any model call" in said, said
         # Read by review: a bare Enter, stripped, read as the end of the input and stopped the review; and `--quiet`,
         # which silences a review that passes, skipped the question, though a review with files unread never passes.
-        monkeypatch.setattr(sys, "stdin", _Terminal("\nn\n"))
+        monkeypatch.setattr(sys, "stdin", Terminal("\nn\n"))
         assert run_review(cli, demo_repo, "--quiet") == 2
         said = capsys.readouterr().err
         assert said.count("go on anyway") == 2 and "stopped before any model call" in said, said
@@ -1667,6 +1661,13 @@ class TestThePreviousReportAndTheHandoff:
         (left,) = [found for found in data["unchanged"] if found["fingerprint"] == "e" * 16]
         # Asked by the owner: an unchanged finding says why no check looked at it again.
         assert left["why_unchanged"] == LINES_LEFT_THE_CHANGE, left
+        # Read by review, and reproduced: a third review of the same commits read the second's unchanged finding as
+        # its own, grounded in this diff, and carried it at the bar on lines the change does not hold.
+        third = tmp_path / "third.json"
+        argv = ("--check", "guideline.security", "--previous", str(second), "--no-verify", "--json", str(third))
+        assert cli.main([str(repo), *names, *argv]) == 0
+        again = json.loads(third.read_text(encoding="utf-8"))
+        assert "e" * 16 not in [found["fingerprint"] for found in again["findings"]], again["findings"]
 
     def test_a_head_named_by_head_carries_its_earlier_findings_by_its_commits_alone(self, cli, tmp_path: Path) -> None:
         """Read by review, and reproduced: the names were compared as typed, so `HEAD` matched itself from one commit
@@ -3990,7 +3991,7 @@ class TestTheRequirementsGuideline:
         planned = parts(capsys.readouterr().out)
         items = self._items(tmp_path / "items.json")
         monkeypatch.setattr(sys.stderr, "isatty", lambda: True)
-        monkeypatch.setattr(sys, "stdin", _Terminal("n\n"))
+        monkeypatch.setattr(sys, "stdin", Terminal("n\n"))
         assert run_review(cli, demo_repo, "--profile", "full", "--work-items", str(items)) == 2
         told = capsys.readouterr().err
         given = parts(told)

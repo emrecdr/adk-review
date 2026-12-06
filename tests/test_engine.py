@@ -800,6 +800,19 @@ class TestTheTokenCeiling:
         # for 12 was reserved the room of a judgement alone.
         assert UsageLedger._estimate(request, "verifier_0") == 100 + JUDGEMENTS_ALLOWANCE > 100 + FINDINGS_ALLOWANCE
 
+    def test_a_checklists_call_reserves_room_for_a_label_each_claim(self) -> None:
+        """Read by review: the checklist answers a label, a note and quotes for up to 40 claims, and was reserved the
+        room of 10 findings, so three calls in flight could pass the ceiling by thousands of tokens."""
+        from google.adk.models.llm_request import LlmRequest
+        from google.genai import types
+
+        from adk_review.core.intent import Checklist
+        from adk_review.judge.plugins import FINDINGS_ALLOWANCE, LABELS_ALLOWANCE, UsageLedger
+
+        config = types.GenerateContentConfig(system_instruction="x" * 400, response_schema=Checklist)
+        assert UsageLedger._estimate(LlmRequest(config=config), "guideline_intent") == 100 + LABELS_ALLOWANCE
+        assert LABELS_ALLOWANCE > FINDINGS_ALLOWANCE
+
     @pytest.mark.asyncio
     async def test_a_call_reserves_the_thinking_its_request_allows(self) -> None:
         """Measured by review: a call reserved its text and an answer's worth, while Gemini bills the thinking a

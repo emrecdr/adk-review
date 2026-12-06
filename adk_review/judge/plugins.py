@@ -33,6 +33,7 @@ from google.genai import types
 from pydantic import BaseModel, ValidationError
 
 from ..core.guidelines import Models
+from ..core.intent import Checklist
 from ..core.profiles import guideline_id, state_key
 from ..core.secrets import scrub, scrub_value
 from ..core.text import REASON_MAX_CHARS, cut_at, squash
@@ -49,6 +50,9 @@ FINDINGS_ALLOWANCE = 2_000
 #: The room a verifier's answer has: a judgement and a fix for up to 12 findings, a few lines each, about 250 tokens.
 #: Read by review: reserved an answer's room, three such calls in flight could pass the ceiling by thousands of tokens.
 JUDGEMENTS_ALLOWANCE = 3_000
+#: The room a checklist's answer has: a label, a note and a quote for each of up to 40 claims, about 75 tokens each.
+#: Read by review: reserved the room of 10 findings, three calls in flight could pass the ceiling by thousands.
+LABELS_ALLOWANCE = 3_000
 
 
 def _text_parts(llm_request: Any) -> Iterator[Any]:
@@ -505,7 +509,9 @@ class UsageLedger(BasePlugin):
         chars += sum(len(part.text) for part in _text_parts(llm_request))
         thinking = getattr(llm_request.config.thinking_config, "thinking_budget", None) or 0
         answer = ANSWER_ALLOWANCE
-        if agent.startswith(state_key(guideline_id(""))):
+        if llm_request.config.response_schema is Checklist:  # ADK sets the agent's output schema here
+            answer = LABELS_ALLOWANCE
+        elif agent.startswith(state_key(guideline_id(""))):
             answer = FINDINGS_ALLOWANCE
         elif agent.startswith(f"{VERIFIER}_"):  # each verifier, named after its role and number
             answer = JUDGEMENTS_ALLOWANCE

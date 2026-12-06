@@ -20,6 +20,7 @@ import functools
 import hashlib
 import http.server
 import importlib
+import io
 import json
 import os
 import re
@@ -1258,3 +1259,10 @@ def _ready_to_comment(fake: FakeAdo, latest: str, *, status: str = "active") -> 
     )
     fake.answer("GET", "/threads", {"value": []})
     fake.answer("POST", "/threads", {"id": 148})
+
+
+class Terminal(io.StringIO):
+    """Standard input as a person at a terminal gives it: one answer a line."""
+
+    def isatty(self) -> bool:
+        return True

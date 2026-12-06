@@ -1162,7 +1162,7 @@ runs from.
   live script stops at the first run that met one.
 - **A ceiling reserves first.** The guidelines call at once, so a ceiling that counted only tokens already spent would
   let them all through and be passed by all of them. Each call reserves its cost before it is sent — its request's
-  characters over four, room for an answer and the thinking its budget allows — and the call that would pass the ceiling
+  characters over four, room for an answer, a verifier's and the checklist's larger than a guideline's findings, and the thinking its budget allows — and the call that would pass the ceiling
   is refused, through the same plugin hook the redaction uses. A reservation is released when its answer or an error
   comes back. A call cut short, cancelled or ended by an exception that escaped its agent, never comes back, but it
   ends its run, so each run starts with nothing reserved: the verifiers' calls are checked only against tokens still

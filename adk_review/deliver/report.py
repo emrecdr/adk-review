@@ -20,7 +20,7 @@ from ..core.blast import Blast, describe, is_test, parse
 from ..core.evidence import Evidence
 from ..core.findings import RANK, Checked, Finding, Review, at_or_above
 from ..core.health import Health, found_by_rule, grade
-from ..core.intent import Claims, Intent, Item
+from ..core.intent import NO_LABEL, Claims, Intent, Item
 from ..core.paths import in_scope, no_such_path
 from ..core.profiles import guideline_id, rule_id
 from ..core.rules import is_python_text
@@ -1469,7 +1469,7 @@ def told_in_parts(
     added: Sequence[str] = (),
     rules: Sequence[tuple[str, str]] = (),
     *,
-    pull_request: bool = False,
+    unread: Sequence[str] = (),
 ) -> list[str]:
     """Where the guidelines cannot read the change in one run: how many files they would leave unread, and each run
     that reads them all as a command to copy, the review's `guidelines` alone, built from this review's repository,
@@ -1478,7 +1478,8 @@ def told_in_parts(
     `--profile NAME` or `--check ID`, or the one flag `--work-items=FILE`. Asked by the owner: a branch of 58 files
     spent a whole review's calls, and left nine unread. Read by review: the count and the checks were read back from
     a sentence's wording; one name no shell keeps as one word left each run its paths alone; and parts that ran the
-    rules too reported each rule's finding twice."""
+    rules too reported each rule's finding twice. `unread` names the flags this review took that no run there reads,
+    `--pull-request` and `--work-items` for the checklist alone, which no part runs."""
     if not (left := evidence.get("left_out", 0)):
         return []
     if not (parts := evidence.get("parts") or ()):  # one file's diff past the block alone, under a raised --diff-cap
@@ -1525,7 +1526,11 @@ def told_in_parts(
             else []
         ),
         # Read by review: no run here runs the checklist, and each given --pull-request was exit 2.
-        *(["Give no run --pull-request: no run here labels the claims."] if pull_request else []),
+        *(
+            [f"Give no run {' or '.join(unread)}: no run here reads {'them' if len(unread) > 1 else 'it'}."]
+            if unread
+            else []
+        ),
         "Give each its own --json, --comment or --handoff file.",
         "A --max-tokens ceiling holds for each run alone.",
     ]
@@ -1774,7 +1779,7 @@ def _carry(
         {entry["path"]: entry["framing"] for entry in evidence["files"]},
         _standing(previous, evidence),
         frozenset(previous.active),
-        same,
+        frozenset(previous.grounded) if same else frozenset(),
     )
     carried, why = [], {}
     for found in gone or []:
@@ -1801,14 +1806,14 @@ def _carries_none(previous: Earlier, evidence: Evidence, *, same: bool) -> str |
 @dataclass(frozen=True)
 class _Held:
     """What an earlier finding is held to before it is carried: each file's quotable lines and framing in this change's
-    diff, where its quoted lines stand at the head, the earlier review's own findings, and whether both reviews read
-    the same commits."""
+    diff, where its quoted lines stand at the head, the earlier review's own findings, and those it kept where both
+    reviews read the same commits, grounded in this very diff. Its unchanged ones are held as after a new commit."""
 
     quotable: dict
     framing: dict
     places: dict[str, tuple[int, int]]
     active: frozenset[str]
-    same: bool
+    grounded: frozenset[str]
 
 
 def _carried_one(found: dict, held: _Held) -> Sourced | str | None:
@@ -1819,7 +1824,8 @@ def _carried_one(found: dict, held: _Held) -> Sourced | str | None:
         return FOUND_BY_A_RULE
     if fingerprint not in held.active:
         return None
-    if not held.same:  # the code check: its lines stand at the head, where it now stands on them
+    same = fingerprint in held.grounded
+    if not same:  # the code check: its lines stand at the head, where it now stands on them
         if (now := held.places.get(fingerprint)) is None:
             return None
         found = {**found, "line": now[0], "lines": list(now)}
@@ -1830,7 +1836,7 @@ def _carried_one(found: dict, held: _Held) -> Sourced | str | None:
     except ValueError:
         return NOT_GIVEN_BACK
     done, deleted = found.get("already_held") is True, found.get("deleted") is True
-    if not held.same:  # held to this change's diff, and read in it, as this run's own findings are
+    if not same:  # held to this change's diff, and read in it, as this run's own findings are
         grounded, _ = drop_ungrounded(Review(findings=[finding]), held.quotable, held.framing)
         if not grounded:
             return LINES_LEFT_THE_CHANGE
@@ -2044,6 +2050,11 @@ def _intent_notes(intent: Intent | None) -> list[str]:
     if intent is None:
         return []
     failed = [f"- The checklist could not be made: {_reason(intent.failed)}"] if intent.failed else []
+    # Read by review: a claim the model gave no label read as unclear, which neither lists, as if it were done.
+    if unlabelled := sum(item.note == NO_LABEL for item in intent.items):
+        failed.append(
+            f"- {unlabelled} claim{'s are' if unlabelled > 1 else ' is'} not checked: the model gave no label"
+        )
     return [*failed, *_claim_notes(intent.more, intent.withheld)]
 
 
@@ -2344,6 +2355,9 @@ class Earlier:
     commits: tuple[str, str | None] | None = None
     active: tuple[str, ...] = ()
     branches: tuple[str, str | None] | None = None
+    #: The fingerprints of its kept findings alone, grounded in its own diff: read by review, a review of the same
+    #: commits carried its unchanged ones too as grounded there, though each stood on a review before it.
+    grounded: tuple[str, ...] = ()
 
     @functools.cached_property
     def _sets(self) -> tuple[frozenset[str], frozenset[str], frozenset[str]]:
@@ -2375,7 +2389,7 @@ class Earlier:
         served from the cache stays one. Read by review: kept while its findings' fingerprints held, a saved report's
         other parts went stale, its checks among them."""
         kept = tuple(sorted(self.findings))
-        marked = (self.unread, self.unshown, self.commits, self.active)
+        marked = (self.unread, self.unshown, self.commits, self.active, self.grounded)
         return (kept, self.seen, self.ran, self.unlooked, self.scope, self.exclude, *marked)
 
     @classmethod
@@ -2411,14 +2425,14 @@ class Earlier:
         read = isinstance(head, str) and head != "staged" and (base is None or isinstance(base, str))
         name, against = reviewed.get("head"), reviewed.get("base")
         branched = read and isinstance(name, str) and (against is None or isinstance(against, str))
+
         # A fingerprint that is no string is none: read by review, a list in a report a person edited raised here. Its
         # unchanged ones are its own too: asked by the owner, an earlier finding not found again is checked again, and
         # one it listed as unchanged was never checked again, Unchanged in every later review while its lines stood.
-        own = {
-            found["fingerprint"]
-            for found in (*listed("findings"), *listed("unchanged"))
-            if isinstance(found, dict) and isinstance(found.get("fingerprint"), str)
-        }
+        def fingerprints(*found: object) -> set[str]:
+            return {f["fingerprint"] for f in found if isinstance(f, dict) and isinstance(f.get("fingerprint"), str)}
+
+        own, grounded = fingerprints(*listed("findings"), *listed("unchanged")), fingerprints(*listed("findings"))
         return cls(
             kept,
             safe(seen),
@@ -2431,6 +2445,7 @@ class Earlier:
             (head, base) if read else None,
             tuple(sorted(key for key in kept if key in own)),
             (safe_line(name), None if against is None else safe_line(against)) if branched else None,
+            tuple(sorted(key for key in kept if key in grounded)),
         )
 
 

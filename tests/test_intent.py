@@ -47,10 +47,10 @@ def test_the_claims_are_the_title_and_each_line_a_person_wrote() -> None:
 
 
 def test_each_line_of_a_work_items_criteria_is_a_claim() -> None:
-    claims = claims_of("", "", (("work item 7", "A charge is retried\nat most three times"), ("work item 8", "")))
+    claims = claims_of("", "", (("work item 7", "A charge is retried\nEach retry is logged"), ("work item 8", "")))
     assert [(c.source, c.text) for c in claims.listed] == [
         ("work item 7", "A charge is retried"),
-        ("work item 7", "at most three times"),
+        ("work item 7", "Each retry is logged"),
     ]
 
 
@@ -572,7 +572,7 @@ class TestWhatTheFirstCodeReviewFound:
             "parts": [["a"], ["b"]],
         }
         guideline = [("--check", "guideline.security")]
-        said = " ".join(told_in_parts(evidence, guideline, pull_request=True))
+        said = " ".join(told_in_parts(evidence, guideline, unread=["--pull-request"]))
         assert "Give no run --pull-request" in said, said
         assert "--pull-request" not in " ".join(told_in_parts(evidence, guideline))
 
@@ -666,3 +666,86 @@ class TestWhatTheFirstCodeReviewFound:
         err = capsys.readouterr().err
         assert "the pull request's description holds a private key" in err, err
         assert "MIIEowIBAAKCAQEA" not in err
+
+
+class TestWhatTheSecondCodeReviewFound:
+    """The second code review over develop: each finding reproduced by a test that failed first."""
+
+    def test_a_line_wrapped_mid_sentence_is_one_claim(self) -> None:
+        """Reproduced: each line was a claim, so a description wrapped at 72 columns, as a commit body is, gave half a
+        sentence a claim, each read not seen, and each sent to the hand-off to do."""
+        from adk_review.core.intent import said
+
+        assert said(
+            "- Adds retries to the HTTP client so a\n  timeout no longer fails the sync\n- Logs each retry"
+        ) == [
+            "Adds retries to the HTTP client so a timeout no longer fails the sync",
+            "Logs each retry",
+        ]
+        wrapped = "Retry each failed charge three times before giving\nup, and log each retry.\nKeep the timeout."
+        assert said(wrapped) == [
+            "Retry each failed charge three times before giving up, and log each retry.",
+            "Keep the timeout.",
+        ]
+        assert said("Retry a failed charge\nLog each retry") == ["Retry a failed charge", "Log each retry"], "two lines"
+
+    def test_a_table_with_no_bar_first_makes_no_claim(self) -> None:
+        """Reproduced: a table's rows read as layout only where a bar opened them, and Markdown needs none."""
+        from adk_review.core.intent import said
+
+        assert said("Name | Value\n--- | ---\nretries | 3\n\nAdds retries") == ["Adds retries"]
+
+    def test_claims_the_model_gave_no_label_are_named_in_the_comment_and_the_handoff(
+        self, cli, demo_repo, tmp_path, fake_provider
+    ) -> None:
+        """Reproduced: an answer that labels no claim read each as unclear, which the comment and the hand-off leave
+        off, so both were silent, as if the change did every claim. A claim no model labelled is one not checked."""
+        from conftest import run_review
+
+        fake_provider.answers_when(TestTheIntentChecklist.ROLE, {"labels": []})
+        pr, comment, handoff = (
+            TestTheIntentChecklist._pull_request(tmp_path / "pr.json"),
+            tmp_path / "c.md",
+            tmp_path / "h.md",
+        )
+        argv = (
+            "--check",
+            "guideline.intent",
+            "--pull-request",
+            pr,
+            "--comment",
+            str(comment),
+            "--handoff",
+            str(handoff),
+        )
+        run_review(cli, demo_repo, *argv)
+        for written in (comment, handoff):
+            text = written.read_text(encoding="utf-8")
+            assert "not checked: the model gave no label" in text, text
+
+    def test_the_parts_take_no_work_items_where_only_the_checklist_reads_them(
+        self, cli, demo_repo, tmp_path, monkeypatch, capsys
+    ) -> None:
+        """Read by review: the work items were read for the checklist alone, which no part runs, and each part told to
+        take every other flag was given --work-items with no hand-off, exit 2."""
+        import json
+        import sys
+
+        from conftest import Terminal, run_review
+
+        from adk_review.collect import change, git
+
+        first = git.collect_evidence(str(demo_repo), "main", "feature/payments")["diff"].split("\n\n### ")[0]
+        monkeypatch.setattr(change, "BLOCK_CAP_CHARS", len(first))  # room for one file alone
+        items = tmp_path / "items.json"
+        fields = {"System.Title": "Charges run no shell"}
+        items.write_text(json.dumps({"count": 1, "value": [{"id": 7, "fields": fields}]}), encoding="utf-8")
+        argv = ("--check", "guideline.security", "--check", "guideline.intent", "--work-items", str(items))
+        assert run_review(cli, demo_repo, *argv, "--dry-run") == 0
+        out = capsys.readouterr().out
+        assert "Give no run --work-items" in out, out
+        monkeypatch.setattr(sys.stderr, "isatty", lambda: True)
+        monkeypatch.setattr(sys, "stdin", Terminal("n\n"))  # asked whether to go on, the parts printed first
+        assert run_review(cli, demo_repo, *argv, "--handoff", str(tmp_path / "h.md")) == 2
+        told = capsys.readouterr().err
+        assert "one run each" in told and "Give no run --work-items" not in told, "a hand-off quotes them in each run"
