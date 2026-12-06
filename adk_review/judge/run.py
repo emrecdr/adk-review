@@ -132,10 +132,7 @@ def read_checklist(run: Run, check: str, claims: Claims, files: list[Entry]) -> 
         answer = NOTHING_SHOWN
     if isinstance(answer, str):
         return Intent(check, more=claims.more, failed=answer, withheld=claims.withheld)
-    quotable = {f["path"]: f["quotable"] for f in files}
-    framing = {f["path"]: f["framing"] for f in files}
-    changed = {f["path"]: f["added_at"] for f in files}
-    items = tuple(checked(claims, answer, quotable, framing, changed))
+    items = tuple(checked(claims, answer, files))
     return Intent(check, items, claims.more, withheld=claims.withheld)
 
 

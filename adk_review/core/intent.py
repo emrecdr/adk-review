@@ -16,10 +16,11 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator
 
+from .evidence import Entry
 from .findings import Finding, Review
 from .secrets import holds_private_key
 from .text import WHY_MAX_CHARS, cut_at, squash
-from .verdict import Lines, drop_ungrounded
+from .verdict import drop_ungrounded
 
 #: The most claims a model is shown and the checklist lists, in the order they are read, the rest counted.
 CLAIMS_MAX = 40
@@ -242,18 +243,15 @@ def claims_text(claims: Claims, unseen: Sequence[str] = ()) -> str:
     return "\n".join(lines)
 
 
-def checked(
-    claims: Claims,
-    checklist: Checklist,
-    quotable: Mapping[str, list[list[tuple[int, str]]]],
-    framing: Mapping[str, Sequence[str]],
-    changed: Mapping[str, Collection[int]],
-) -> list[Item]:
+def checked(claims: Claims, checklist: Checklist, files: Sequence[Entry]) -> list[Item]:
     """Each claim in order with the model's first label for it, each quote of done or partly held to its file's diff as
-    a finding's is (`drop_ungrounded`), and to a line it `changed`, a line the change added by its number or one it
-    deleted: probed by review, an unchanged line beside a hunk bore a claim out. The first quote that holds stands.
-    A done claim none holds is unclear, and says why. A partly one stays partly, its part undone still to do: measured
-    live, one with no quote read unclear and left the comment and the hand-off, though its email was not sent."""
+    a finding's is (`drop_ungrounded`), and to a line the change made, one it added by its number or one it deleted:
+    probed by review, an unchanged line beside a hunk bore a claim out. The first quote that holds stands. A done claim
+    none holds is unclear, and says why. A partly one stays partly, its part undone still to do: measured live, one
+    with no quote read unclear and left the comment and the hand-off, though its email was not sent."""
+    quotable = {f["path"]: f["quotable"] for f in files}
+    framing = {f["path"]: f["framing"] for f in files}
+    changed = {f["path"]: f["added_at"] for f in files}
     first: dict[int, Label] = {}
     for label in checklist.labels:
         first.setdefault(label.claim, label)
@@ -276,7 +274,7 @@ def checked(
 def _held(
     claim: Claim,
     label: Label,
-    quotable: Mapping[str, list[list[tuple[int, str]]]],
+    quotable: dict[str, list[list[tuple[int, str]]]],
     framing: Mapping[str, Sequence[str]],
     changed: Mapping[str, Collection[int]],
 ) -> Finding | str:
@@ -286,31 +284,14 @@ def _held(
     for quote in label.quotes:
         if not quote.evidence.strip():
             continue
-        if not (kept := _placed(claim, quote, quotable, framing)):
+        quoted = Finding(file=quote.file, severity="minor", title=claim.text, evidence=quote.evidence, suggestion="")
+        kept, _dropped = drop_ungrounded(Review(findings=[quoted]), quotable, framing)
+        if not kept:
             why = UNCHANGED if why == UNCHANGED else NOT_IN_THE_DIFF
-        elif _touches(kept, changed):
-            return kept[0]
-        else:
-            why = UNCHANGED
+            continue
+        finding, lines, deleted, _done = kept[0]
+        added = changed.get(finding.file, ())
+        if deleted or (lines is not None and any(number in added for number in range(lines[0], lines[1] + 1))):
+            return finding
+        why = UNCHANGED
     return why
-
-
-def _placed(
-    claim: Claim,
-    quote: Quote,
-    quotable: Mapping[str, list[list[tuple[int, str]]]],
-    framing: Mapping[str, Sequence[str]],
-) -> tuple[Finding, Lines, bool, bool] | None:
-    """One quote as grounding places a finding's: the finding, its file the diff's and its evidence the lines as the
-    diff holds them, the lines it stands on, and whether it holds a deleted one; None where the diff does not bear it
-    out."""
-    quoted = Finding(file=quote.file, severity="minor", title=claim.text, evidence=quote.evidence, suggestion="")
-    kept, _dropped = drop_ungrounded(Review(findings=[quoted]), dict(quotable), framing)
-    return kept[0] if kept else None
-
-
-def _touches(kept: tuple[Finding, Lines, bool, bool], changed: Mapping[str, Collection[int]]) -> bool:
-    """Whether a placed quote holds a line the change deleted or one it added, by its number in the new file."""
-    finding, lines, deleted, _done = kept
-    added = changed.get(finding.file, ())
-    return deleted or (lines is not None and any(number in added for number in range(lines[0], lines[1] + 1)))

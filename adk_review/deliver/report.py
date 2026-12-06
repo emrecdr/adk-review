@@ -1778,7 +1778,6 @@ def _carry(
         {entry["path"]: entry["quotable"] for entry in evidence["files"]},
         {entry["path"]: entry["framing"] for entry in evidence["files"]},
         _standing(previous, evidence),
-        frozenset(previous.active),
         frozenset(previous.grounded) if same else frozenset(),
     )
     carried, why = [], {}
@@ -1806,24 +1805,22 @@ def _carries_none(previous: Earlier, evidence: Evidence, *, same: bool) -> str |
 @dataclass(frozen=True)
 class _Held:
     """What an earlier finding is held to before it is carried: each file's quotable lines and framing in this change's
-    diff, where its quoted lines stand at the head, the earlier review's own findings, and those it kept where both
-    reviews read the same commits, grounded in this very diff. Its unchanged ones are held as after a new commit."""
+    diff, where its quoted lines stand at the head, and those it kept where both reviews read the same commits,
+    grounded in this very diff. Its unchanged ones are held as after a new commit: asked by the owner, one it listed as
+    unchanged is checked again, where it was Unchanged in every later review while its lines stood."""
 
     quotable: dict
     framing: dict
     places: dict[str, tuple[int, int]]
-    active: frozenset[str]
     grounded: frozenset[str]
 
 
 def _carried_one(found: dict, held: _Held) -> Sourced | str | None:
-    """One earlier finding not found again, carried, or why not, as the JSON names it: None where it is not the
-    earlier review's own, or its lines are gone, so it is resolved and never unchanged."""
+    """One earlier finding not found again, carried, or why not, as the JSON names it: None where its lines are gone,
+    so it is resolved and never unchanged."""
     fingerprint = str(found.get("fingerprint"))
     if not str(found.get("check")).startswith(guideline_id("")):
         return FOUND_BY_A_RULE
-    if fingerprint not in held.active:
-        return None
     same = fingerprint in held.grounded
     if not same:  # the code check: its lines stand at the head, where it now stands on them
         if (now := held.places.get(fingerprint)) is None:
@@ -2077,12 +2074,7 @@ def _claim_lines(item: Item) -> list[str]:
     """One claim as every report lists it: its label, its text and where it was said, the lines that bear it out where
     a quote does, and the model's note."""
     lines = [f"- **{STATUS_SAID[item.status]}**: {prose(item.claim.text)} ({item.claim.source})"]
-    return [*lines, *([f"  - {_bearing(item)}"] if item.evidence else []), f"  - {_reason(item.note)}"]
-
-
-def _bearing(item: Item) -> str:
-    """The lines that bear a claim out, after their place, each a code span on one line, as a finding's are."""
-    return f"{_spot(item)}: {_quoted(item)}"
+    return [*lines, *([f"  - {_spot(item)}: {_quoted(item)}"] if item.evidence else []), f"  - {_reason(item.note)}"]
 
 
 def _intent_data(intent: Intent | None) -> dict | None:
@@ -2349,11 +2341,8 @@ class Earlier:
     unread: tuple[str, ...] = ()
     unshown: tuple[str, ...] = ()
     #: The head's and the base's commits it read, None under `--staged`, whose index changes with no commit, or where
-    #: its report names none; the fingerprints of its own kept and unchanged findings, which a review of the same
-    #: branches keeps;
-    #: and the head's and the base's names, as its report writes them, None where it names none.
+    #: its report names none; and the head's and the base's names, as its report writes them, None where it names none.
     commits: tuple[str, str | None] | None = None
-    active: tuple[str, ...] = ()
     branches: tuple[str, str | None] | None = None
     #: The fingerprints of its kept findings alone, grounded in its own diff: read by review, a review of the same
     #: commits carried its unchanged ones too as grounded there, though each stood on a review before it.
@@ -2389,7 +2378,7 @@ class Earlier:
         served from the cache stays one. Read by review: kept while its findings' fingerprints held, a saved report's
         other parts went stale, its checks among them."""
         kept = tuple(sorted(self.findings))
-        marked = (self.unread, self.unshown, self.commits, self.active, self.grounded)
+        marked = (self.unread, self.unshown, self.commits, self.grounded)
         return (kept, self.seen, self.ran, self.unlooked, self.scope, self.exclude, *marked)
 
     @classmethod
@@ -2426,13 +2415,11 @@ class Earlier:
         name, against = reviewed.get("head"), reviewed.get("base")
         branched = read and isinstance(name, str) and (against is None or isinstance(against, str))
 
-        # A fingerprint that is no string is none: read by review, a list in a report a person edited raised here. Its
-        # unchanged ones are its own too: asked by the owner, an earlier finding not found again is checked again, and
-        # one it listed as unchanged was never checked again, Unchanged in every later review while its lines stood.
+        # A fingerprint that is no string is none: read by review, a list in a report a person edited raised here.
         def fingerprints(*found: object) -> set[str]:
             return {f["fingerprint"] for f in found if isinstance(f, dict) and isinstance(f.get("fingerprint"), str)}
 
-        own, grounded = fingerprints(*listed("findings"), *listed("unchanged")), fingerprints(*listed("findings"))
+        grounded = fingerprints(*listed("findings"))
         return cls(
             kept,
             safe(seen),
@@ -2443,7 +2430,6 @@ class Earlier:
             safe([*keys(reviewed.get("skipped")), *keys(reviewed.get("ignored"))]),
             safe(keys(data.get("not_read"))),
             (head, base) if read else None,
-            tuple(sorted(key for key in kept if key in own)),
             (safe_line(name), None if against is None else safe_line(against)) if branched else None,
             tuple(sorted(key for key in kept if key in grounded)),
         )

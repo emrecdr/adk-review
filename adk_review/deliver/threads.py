@@ -6,10 +6,10 @@ through `read_threads`."""
 
 from __future__ import annotations
 
-import json
 from collections.abc import Sequence
 from dataclasses import dataclass
-from pathlib import Path
+
+from .answer import read_answer
 
 #: The file's schema: a number the reader holds the file to.
 SCHEMA = 1
@@ -62,19 +62,14 @@ def as_data(threads: Sequence[OpenThread], pull_request: str) -> dict:
 def read_threads(path: str) -> tuple[OpenThread, ...]:
     """The threads the file at `path` holds, as `as_data` wrote them, or a sentence for anything else, before the
     review runs."""
-    try:
-        data = json.loads(Path(path).expanduser().read_text(encoding="utf-8"))
-        if not isinstance(data, dict) or data.get("schema") != SCHEMA or not isinstance(data.get("threads"), list):
-            raise ValueError(f"no schema {SCHEMA} list of threads")
-        return tuple(_thread(raw) for raw in data["threads"])
-    except RecursionError:
-        raise ValueError(f"--threads {path}: nested deeper than the front end writes. {_NAME_IT}") from None
-    except (OSError, ValueError) as exc:
-        raise ValueError(f"--threads {path}: {getattr(exc, 'strerror', None) or exc}. {_NAME_IT}") from None
+    return read_answer("--threads", path, "the front end writes", _threads)
 
 
-#: What a refusal of the file asks for.
-_NAME_IT = "Name the file the front end wrote, or leave the flag out"
+def _threads(data: object) -> tuple[OpenThread, ...]:
+    """Each thread `data` holds, or a `ValueError` saying what is wrong with it."""
+    if not isinstance(data, dict) or data.get("schema") != SCHEMA or not isinstance(data.get("threads"), list):
+        raise ValueError(f"no schema {SCHEMA} list of threads")
+    return tuple(_thread(raw) for raw in data["threads"])
 
 
 def _thread(raw: object) -> OpenThread:

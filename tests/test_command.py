@@ -45,6 +45,7 @@ from conftest import (
     run_review,
     run_turn,
     sourced,
+    work_items_file,
 )
 
 from adk_review.core.profiles import rule_id, state_key
@@ -1511,7 +1512,7 @@ class TestThePreviousReportAndTheHandoff:
         findings = [{"fingerprint": ["x"], "check": "guideline.security"}]
         edited.write_text(json.dumps({"schema": 2, "findings": findings, "reviewed": {}}), encoding="utf-8")
         earlier, _health, _scope = read_previous(str(edited))
-        assert earlier is None or not earlier.active, earlier
+        assert earlier is None or not earlier.findings, earlier
 
     def test_a_guidelines_unchanged_finding_is_found_by_its_quote_however_the_report_wrote_it(
         self, cli, demo_repo: Path, tmp_path: Path, capsys
@@ -2012,7 +2013,10 @@ class TestThePreviousReportAndTheHandoff:
         said = render_comment(whole, Outcome(), verdict="APPROVED", fail_on="blocker")
         assert "- Scope: every changed file\n" in said, said
         two = render_comment(
-            {**whole, "exclude": ["tests", "docs"], "outside": 34}, Outcome(), verdict="APPROVED", fail_on="blocker"
+            {**whole, "exclude": ["tests", "docs"], "outside": 34},
+            Outcome(),
+            verdict="APPROVED",
+            fail_on="blocker",
         )
         assert "- Scope: every changed file, except `tests` and `docs`. The review left out 34 changed files." in two, (
             two
@@ -3802,11 +3806,6 @@ class TestTheWorkItems:
     finish. The reviewer reads the file alone and makes no call: the front end, or a pipeline's own step, fetches."""
 
     @staticmethod
-    def _items(path: Path, value: list) -> Path:
-        path.write_text(json.dumps({"count": len(value), "value": value}), encoding="utf-8")
-        return path
-
-    @staticmethod
     def _item(number: int, **fields: str) -> dict:
         return {"id": number, "rev": 1, "fields": {"System.Id": number, **fields}, "url": f"https://x/{number}"}
 
@@ -3842,7 +3841,7 @@ class TestTheWorkItems:
             "--handoff",
             str(handoff),
             "--work-items",
-            str(self._items(tmp_path / "w.json", [story, None, *rest])),
+            str(work_items_file(tmp_path / "w.json", [story, None, *rest])),
         )
         said = handoff.read_text(encoding="utf-8")
         assert "## Work items the change is for" in said
@@ -3928,13 +3927,13 @@ class TestTheWorkItems:
         broken.write_text("{not json", encoding="utf-8")
         listless = tmp_path / "listless.json"
         listless.write_text(json.dumps({"count": 1}), encoding="utf-8")
-        nameless = self._items(tmp_path / "nameless.json", [{"fields": {}}])
-        fieldless = self._items(tmp_path / "fieldless.json", [{"id": 3, "fields": "x"}])
+        nameless = work_items_file(tmp_path / "nameless.json", [{"fields": {}}])
+        fieldless = work_items_file(tmp_path / "fieldless.json", [{"id": 3, "fields": "x"}])
         handoff = ("--handoff", str(tmp_path / "h.md"))
         for given in (broken, listless, nameless, fieldless, tmp_path / "missing.json"):
             assert run_review(cli, demo_repo, "--profile", "rules-only", *handoff, "--work-items", str(given)) == 2
             assert "--work-items" in capsys.readouterr().err, given
-        alone = self._items(tmp_path / "alone.json", [])
+        alone = work_items_file(tmp_path / "alone.json", [])
         assert run_review(cli, demo_repo, "--profile", "rules-only", "--work-items", str(alone)) == 2, "no hand-off"
         assert "--handoff" in capsys.readouterr().err, "what to give"
 
@@ -3943,11 +3942,11 @@ class TestTheWorkItems:
         cache, path = tmp_path / "cache", tmp_path / "w.json"
         handoff = ("--handoff", str(tmp_path / "h.md"))
         args = ("--profile", "rules-only", "--cache", str(cache), *handoff, "--work-items", str(path))
-        self._items(path, [self._item(1, **{"System.Title": "first"})])
+        work_items_file(path, [self._item(1, **{"System.Title": "first"})])
         run_review(cli, demo_repo, *args)
         run_review(cli, demo_repo, *args)
         assert "served from the cache" in capsys.readouterr().err, "the same work items: served"
-        self._items(path, [self._item(1, **{"System.Title": "second"})])
+        work_items_file(path, [self._item(1, **{"System.Title": "second"})])
         run_review(cli, demo_repo, *args)
         assert "served from the cache" not in capsys.readouterr().err, "another work item: reviewed again"
 

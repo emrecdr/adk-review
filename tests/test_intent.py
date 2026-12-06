@@ -79,9 +79,22 @@ def test_the_model_is_shown_each_claim_by_its_number_and_source_and_the_count_pa
 HUNK = [(1, " def charge(card):"), (2, "+    for _ in range(3):"), (3, "+        pay(card)"), (4, "-    pay(card)")]
 
 
+def _pull_request(path, description: str = "<!-- template -->\n- Retry a failed charge") -> str:
+    """A pull request's answer at `path`, its title the demo's and its `description`, for `--pull-request`."""
+    import json
+
+    path.write_text(json.dumps({"title": "Run the charge command", "description": description}), "utf-8")
+    return str(path)
+
+
+def _file(added: frozenset[int]) -> dict:
+    """pay.py as a review's evidence holds it: the hunk a guideline may quote, no framing, and the lines it added."""
+    return {"path": "pay.py", "quotable": [HUNK], "framing": [], "added_at": added}
+
+
 def _checked(*labels: Label):
     claims = claims_of("Retry failed charges", "Log each retry\nKeep the timeout", ())
-    return checked(claims, Checklist(labels=list(labels)), {"pay.py": [HUNK]}, {"pay.py": []}, {"pay.py": {2, 3}})
+    return checked(claims, Checklist(labels=list(labels)), [_file(frozenset({2, 3}))])
 
 
 def test_a_done_claim_stands_on_the_diff_lines_it_quotes() -> None:
@@ -179,13 +192,6 @@ class TestTheIntentChecklist:
         ]
     }
 
-    @staticmethod
-    def _pull_request(path, description: str = "<!-- template -->\n- Retry a failed charge") -> str:
-        import json
-
-        path.write_text(json.dumps({"title": "Run the charge command", "description": description}), "utf-8")
-        return str(path)
-
     def test_it_labels_each_numbered_claim_and_the_json_lists_them_and_the_verdict_ignores_them(
         self, cli, demo_repo, tmp_path, asked, fake_provider
     ) -> None:
@@ -194,7 +200,7 @@ class TestTheIntentChecklist:
         from conftest import run_review
 
         fake_provider.answers_when(self.ROLE, self.DONE)
-        pr, report = self._pull_request(tmp_path / "pr.json"), tmp_path / "r.json"
+        pr, report = _pull_request(tmp_path / "pr.json"), tmp_path / "r.json"
         code = run_review(cli, demo_repo, "--check", "guideline.intent", "--pull-request", pr, "--json", str(report))
         shown = [instruction for instruction, _ in asked if self.ROLE in instruction]
         assert len(shown) == 1, [i[:80] for i, _ in asked]
@@ -229,7 +235,7 @@ class TestTheIntentChecklist:
         from conftest import quota, run_review
 
         fake_provider.raises_when(self.ROLE, quota())
-        pr, report = self._pull_request(tmp_path / "pr.json"), tmp_path / "r.json"
+        pr, report = _pull_request(tmp_path / "pr.json"), tmp_path / "r.json"
         code = run_review(cli, demo_repo, "--check", "guideline.intent", "--pull-request", pr, "--json", str(report))
         data = json.loads(report.read_text(encoding="utf-8"))
         assert code == 0 and data["intent"]["could_not_check"] and not data["intent"]["claims"], data["intent"]
@@ -238,7 +244,7 @@ class TestTheIntentChecklist:
     def test_a_pull_request_no_check_of_the_run_reads_is_refused(self, cli, demo_repo, tmp_path, asked, capsys) -> None:
         from conftest import run_review
 
-        pr = self._pull_request(tmp_path / "pr.json")
+        pr = _pull_request(tmp_path / "pr.json")
         assert run_review(cli, demo_repo, "--profile", "simplify", "--pull-request", pr) == 2 and not asked
         assert "guideline.intent" in capsys.readouterr().err
 
@@ -250,7 +256,7 @@ class TestTheIntentChecklist:
         from conftest import run_review
 
         fake_provider.answers_when(self.ROLE, self.DONE)
-        pr, comment, handoff = self._pull_request(tmp_path / "pr.json"), tmp_path / "c.md", tmp_path / "h.md"
+        pr, comment, handoff = _pull_request(tmp_path / "pr.json"), tmp_path / "c.md", tmp_path / "h.md"
         argv = (
             "--check",
             "guideline.intent",
@@ -290,7 +296,7 @@ def test_a_file_cut_from_the_checklists_block_is_named_not_read(cli, demo_repo, 
 
     first = git.collect_evidence(str(demo_repo), BASE, HEAD)["diff"].split("\n\n### ")[0]
     monkeypatch.setattr(change, "BLOCK_CAP_CHARS", len(first))  # room for one file alone
-    pr, report = TestTheIntentChecklist._pull_request(tmp_path / "pr.json"), tmp_path / "r.json"
+    pr, report = _pull_request(tmp_path / "pr.json"), tmp_path / "r.json"
     code = run_review(cli, demo_repo, "--check", "guideline.intent", "--pull-request", pr, "--json", str(report))
     unread = json.loads(report.read_text(encoding="utf-8"))["not_read"]
     assert code == 3 and unread, (code, unread)
@@ -298,12 +304,11 @@ def test_a_file_cut_from_the_checklists_block_is_named_not_read(cli, demo_repo, 
 
 def test_a_work_items_criteria_are_checked_without_a_pull_request(cli, demo_repo, tmp_path, asked) -> None:
     """The checklist given work items alone, and no hand-off, checks their criteria: the flag is read."""
-    import json
 
-    from conftest import run_review
+    from conftest import run_review, work_items_file
 
     item = {"id": 12, "fields": {"System.Title": "Charge", "Microsoft.VSTS.Common.AcceptanceCriteria": "No shell"}}
-    (items := tmp_path / "w.json").write_text(json.dumps({"count": 1, "value": [item]}), encoding="utf-8")
+    items = work_items_file(tmp_path / "w.json", [item])
     assert run_review(cli, demo_repo, "--check", "guideline.intent", "--work-items", str(items)) == 0
     shown = [i for i, _ in asked if TestTheIntentChecklist.ROLE in i]
     assert shown and "1. (work item 12) No shell" in shown[0], [i[:80] for i, _ in asked]
@@ -312,14 +317,6 @@ def test_a_work_items_criteria_are_checked_without_a_pull_request(cli, demo_repo
 class TestWhatTheReviewOfTheChecklistFound:
     """Found by a fresh review of the checklist, each probed first, and fixed as the owner chose: every finding, a
     file `gh` writes, and the claims a dry run would check."""
-
-    HUNK_CHANGED: ClassVar[dict] = {"pay.py": frozenset({2, 3})}
-
-    @staticmethod
-    def _checked(*labels: Label):
-        claims = claims_of("Retry failed charges", "Log each retry\nKeep the timeout", ())
-        changed = TestWhatTheReviewOfTheChecklistFound.HUNK_CHANGED
-        return checked(claims, Checklist(labels=list(labels)), {"pay.py": [HUNK]}, {"pay.py": []}, changed)
 
     def test_a_list_marker_or_a_tick_is_stripped_only_where_the_line_starts(self) -> None:
         """Probed: each was removed wherever it first stood, so "limit to 5. Then" lost its number and "matrix[x]"
@@ -367,19 +364,19 @@ class TestWhatTheReviewOfTheChecklistFound:
         context = Label(
             claim=1, status="done", quotes=[Quote(file="pay.py", evidence=" def charge(card):")], note="It charges."
         )
-        first, *_ = self._checked(context)
+        first, *_ = _checked(context)
         assert (first.status, first.note, first.evidence) == ("unclear", UNCHANGED, "")
         removed = Label(
             claim=1, status="done", quotes=[Quote(file="pay.py", evidence="-    pay(card)")], note="It drops a call."
         )
-        first, *_ = self._checked(removed)
+        first, *_ = _checked(removed)
         assert first.status == "done", "a line the change deleted is a changed line: a claim to remove one stands"
 
     def test_a_done_claim_with_no_quote_says_it_quoted_none(self) -> None:
         """Probed: such a claim said the model named lines the diff does not hold, though it named none."""
         from adk_review.core.intent import NO_QUOTE
 
-        first, *_ = self._checked(Label(claim=1, status="done", note="All of it."))
+        first, *_ = _checked(Label(claim=1, status="done", note="All of it."))
         assert (first.status, first.note) == ("unclear", NO_QUOTE)
 
     def test_a_text_that_holds_a_private_key_is_named_as_withheld(self) -> None:
@@ -404,7 +401,7 @@ class TestWhatTheReviewOfTheChecklistFound:
             {"app.py": "x = 1\n", "README.md": "# App\n"},
             {"app.py": "x = 2\n", "README.md": "# App\n\nInstall it.\n"},
         )
-        pr = TestTheIntentChecklist._pull_request(tmp_path / "pr.json", "- Document the install in the README")
+        pr = _pull_request(tmp_path / "pr.json", "- Document the install in the README")
         run_review(cli, repo, "--head", "change", "--base", "main", "--check", "guideline.intent", "--pull-request", pr)
         shown = [i for i, _ in asked if TestTheIntentChecklist.ROLE in i]
         assert shown and "you are not shown: README.md." in shown[0], [i[-400:] for i in shown]
@@ -415,7 +412,7 @@ class TestWhatTheReviewOfTheChecklistFound:
         from conftest import quota, run_review
 
         fake_provider.raises_when(TestTheIntentChecklist.ROLE, quota())
-        pr, cache = TestTheIntentChecklist._pull_request(tmp_path / "pr.json"), tmp_path / "cache"
+        pr, cache = _pull_request(tmp_path / "pr.json"), tmp_path / "cache"
         argv = ("--check", "guideline.intent", "--pull-request", pr, "--cache", str(cache))
         run_review(cli, demo_repo, *argv)
         before = len(asked)
@@ -433,17 +430,17 @@ class TestWhatTheReviewOfTheChecklistFound:
         comment, handoff = tmp_path / "c.md", tmp_path / "h.md"
         outputs = ("--comment", str(comment), "--handoff", str(handoff))
         fake_provider.raises_when(TestTheIntentChecklist.ROLE, quota())
-        pr = TestTheIntentChecklist._pull_request(tmp_path / "pr.json")
+        pr = _pull_request(tmp_path / "pr.json")
         run_review(cli, demo_repo, "--check", "guideline.intent", "--pull-request", pr, *outputs)
         for path in (comment, handoff):
             assert "The checklist could not be made" in path.read_text(encoding="utf-8"), path
         fake_provider.answers_when(TestTheIntentChecklist.ROLE, TestTheIntentChecklist.DONE)
         many = "\n".join(f"- Claim number {n}" for n in range(CLAIMS_MAX + 2))
-        pr = TestTheIntentChecklist._pull_request(tmp_path / "many.json", many)
+        pr = _pull_request(tmp_path / "many.json", many)
         run_review(cli, demo_repo, "--check", "guideline.intent", "--pull-request", pr, *outputs)
         for path in (comment, handoff):
             assert "3 more claims are not checked" in path.read_text(encoding="utf-8"), path
-        pr = TestTheIntentChecklist._pull_request(tmp_path / "key.json", f"Use this key:\n{key}")
+        pr = _pull_request(tmp_path / "key.json", f"Use this key:\n{key}")
         run_review(cli, demo_repo, "--check", "guideline.intent", "--pull-request", pr, *outputs)
         for path in (comment, handoff):
             text = path.read_text(encoding="utf-8")
@@ -455,7 +452,7 @@ class TestWhatTheReviewOfTheChecklistFound:
         named, though no verifier runs for a checklist."""
         from conftest import run_review
 
-        pr = TestTheIntentChecklist._pull_request(tmp_path / "pr.json")
+        pr = _pull_request(tmp_path / "pr.json")
         argv = ("--check", "guideline.intent", "--pull-request", pr, "--verify", "--verifier-model", "fake.verifier")
         run_review(cli, demo_repo, *argv)  # a verifier of its own model, which the report names beside everyone's
         named = [line for line in capsys.readouterr().out.splitlines() if line.startswith("- model")]
@@ -464,7 +461,7 @@ class TestWhatTheReviewOfTheChecklistFound:
     def test_the_refusal_names_the_check_to_give(self, cli, demo_repo, tmp_path, capsys) -> None:
         from conftest import run_review
 
-        pr = TestTheIntentChecklist._pull_request(tmp_path / "pr.json")
+        pr = _pull_request(tmp_path / "pr.json")
         assert run_review(cli, demo_repo, "--profile", "simplify", "--pull-request", pr) == 2
         # Read by review: --check alone dropped every other check the profile ran. A profile that runs it is named.
         assert "Give --profile full, or drop the flag" in capsys.readouterr().err
@@ -483,7 +480,7 @@ class TestWhatTheReviewOfTheChecklistFound:
     ) -> None:
         from conftest import run_review
 
-        pr = TestTheIntentChecklist._pull_request(tmp_path / "pr.json")
+        pr = _pull_request(tmp_path / "pr.json")
         assert run_review(cli, demo_repo, "--check", "guideline.intent", "--pull-request", pr, "--dry-run") == 0
         out = capsys.readouterr().out
         assert "1. (the pull request's title) Run the charge command" in out and not asked, out[-600:]
@@ -502,9 +499,7 @@ class TestWhatTheLiveCheckFound:
             Quote(file="other.py", evidence="+    other()"),
             Quote(file="pay.py", evidence="+    for _ in range(3):"),
         ]
-        first, *_ = TestWhatTheReviewOfTheChecklistFound._checked(
-            Label(claim=1, status="done", quotes=quotes, note="It loops.")
-        )
+        first, *_ = _checked(Label(claim=1, status="done", quotes=quotes, note="It loops."))
         assert (first.status, first.file, first.line) == ("done", "pay.py", 2)
 
     def test_a_partly_claim_that_shows_no_changed_line_stays_partly_and_says_so(self) -> None:
@@ -513,7 +508,7 @@ class TestWhatTheLiveCheckFound:
         from adk_review.core.intent import NO_QUOTE
 
         label = Label(claim=1, status="partly", note="It prints but sends no mail.")
-        first, *_ = TestWhatTheReviewOfTheChecklistFound._checked(label)
+        first, *_ = _checked(label)
         assert (first.status, first.note, first.evidence) == ("partly", f"It prints but sends no mail. {NO_QUOTE}", "")
 
     def test_the_model_is_told_a_claim_about_code_stays_not_seen(self, monkeypatch) -> None:
@@ -583,7 +578,7 @@ class TestWhatTheFirstCodeReviewFound:
         repo = branched(
             tmp_path, {"app.py": "x = 1\n", "gen.py": "y = 1\n"}, {"app.py": "x = 2\n", "gen.py": "y = 2\n"}
         )
-        pr = TestTheIntentChecklist._pull_request(tmp_path / "pr.json", "- Regenerate the stubs")
+        pr = _pull_request(tmp_path / "pr.json", "- Regenerate the stubs")
         argv = ("--check", "guideline.intent", "--pull-request", pr, "--skip", "gen.py")
         run_review(cli, repo, "--head", "change", "--base", "main", *argv)
         shown = [i for i, _ in asked if TestTheIntentChecklist.ROLE in i]
@@ -597,7 +592,7 @@ class TestWhatTheFirstCodeReviewFound:
         from conftest import run_review
 
         fake_provider.answers_when(TestTheIntentChecklist.ROLE, TestTheIntentChecklist.DONE)
-        pr, handoff = TestTheIntentChecklist._pull_request(tmp_path / "pr.json"), tmp_path / "h.md"
+        pr, handoff = _pull_request(tmp_path / "pr.json"), tmp_path / "h.md"
         run_review(cli, demo_repo, "--check", "guideline.intent", "--pull-request", pr, "--handoff", str(handoff))
         text = handoff.read_text(encoding="utf-8")
         assert "Nothing to fix" not in text, text
@@ -611,7 +606,7 @@ class TestWhatTheFirstCodeReviewFound:
         from conftest import branched, run_review
 
         repo = branched(tmp_path, {"README.md": "# App\n"}, {"README.md": "# App\n\nInstall it.\n"})
-        pr, out = TestTheIntentChecklist._pull_request(tmp_path / "pr.json", "- Document it"), tmp_path / "r.json"
+        pr, out = _pull_request(tmp_path / "pr.json", "- Document it"), tmp_path / "r.json"
         argv = ("--check", "guideline.intent", "--pull-request", pr, "--json", str(out))
         run_review(cli, repo, "--head", "change", "--base", "main", *argv)
         intent = json.loads(out.read_text(encoding="utf-8"))["intent"]
@@ -624,7 +619,7 @@ class TestWhatTheFirstCodeReviewFound:
         from conftest import quota, run_review
 
         fake_provider.raises_when(TestTheIntentChecklist.ROLE, quota())
-        pr, junit = TestTheIntentChecklist._pull_request(tmp_path / "pr.json"), tmp_path / "j.xml"
+        pr, junit = _pull_request(tmp_path / "pr.json"), tmp_path / "j.xml"
         run_review(cli, demo_repo, "--check", "guideline.intent", "--pull-request", pr, "--junit", str(junit))
         assert 'name="guideline.intent"' not in junit.read_text(encoding="utf-8")
 
@@ -705,7 +700,7 @@ class TestWhatTheSecondCodeReviewFound:
 
         fake_provider.answers_when(TestTheIntentChecklist.ROLE, {"labels": []})
         pr, comment, handoff = (
-            TestTheIntentChecklist._pull_request(tmp_path / "pr.json"),
+            _pull_request(tmp_path / "pr.json"),
             tmp_path / "c.md",
             tmp_path / "h.md",
         )
@@ -729,18 +724,16 @@ class TestWhatTheSecondCodeReviewFound:
     ) -> None:
         """Read by review: the work items were read for the checklist alone, which no part runs, and each part told to
         take every other flag was given --work-items with no hand-off, exit 2."""
-        import json
         import sys
 
-        from conftest import Terminal, run_review
+        from conftest import Terminal, run_review, work_items_file
 
         from adk_review.collect import change, git
 
         first = git.collect_evidence(str(demo_repo), "main", "feature/payments")["diff"].split("\n\n### ")[0]
         monkeypatch.setattr(change, "BLOCK_CAP_CHARS", len(first))  # room for one file alone
-        items = tmp_path / "items.json"
         fields = {"System.Title": "Charges run no shell"}
-        items.write_text(json.dumps({"count": 1, "value": [{"id": 7, "fields": fields}]}), encoding="utf-8")
+        items = work_items_file(tmp_path / "items.json", [{"id": 7, "fields": fields}])
         argv = ("--check", "guideline.security", "--check", "guideline.intent", "--work-items", str(items))
         assert run_review(cli, demo_repo, *argv, "--dry-run") == 0
         out = capsys.readouterr().out

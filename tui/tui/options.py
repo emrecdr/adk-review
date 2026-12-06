@@ -284,7 +284,7 @@ def _read_flags(sel: ReviewSelection, *, handoff: bool) -> list[str]:
     chosen = _selection(sel)
     claims = bool(chosen and chosen.claim_readers())
     flags = []
-    if sel.work_items and (handoff or (chosen and chosen.work_item_readers()) or claims):
+    if sel.work_items and (handoff or (chosen is not None and chosen.reads_work_items())):
         flags += ["--work-items", sel.work_items]
     if sel.pull_request and claims:
         flags += ["--pull-request", sel.pull_request]

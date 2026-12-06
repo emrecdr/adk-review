@@ -791,6 +791,13 @@ def model_key(name: str) -> str:
     return importlib.import_module("adk_review.core.profiles").state_key(model_check(name))
 
 
+def work_items_file(path: Path, value: list) -> Path:
+    """`value` as Azure DevOps answers its work items call, written to `path` as the front end keeps it for
+    `--work-items`."""
+    path.write_text(json.dumps({"count": len(value), "value": value}), encoding="utf-8")
+    return path
+
+
 def run_review(module, repo: Path, *extra: str) -> int:
     """The command on the planted branch of `repo`, in process: the exit code; the report is on stdout."""
     return module.main([str(repo), *PLANTED, *extra])

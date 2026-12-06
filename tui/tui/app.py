@@ -1552,13 +1552,20 @@ class AdkReviewTuiApp(App[int]):
         except (AzureError, ValueError) as exc:
             self.notify(f"The {what} could not be read: {exc}", severity="warning", timeout=8, markup=False)
             return None
+        await self._keep(pr, kind, data(got))
+        return got
+
+    async def _keep(self, pr: PullRequest, kind: str, data: dict) -> None:
+        """`data` read from `pr` written where the next review reads it, as its `kind`; one that cannot be written is
+        said, and the next review reads none of this `kind`. Read by a simplify pass: written twice, the copies' words
+        had drifted, and one named the hand-off for the checklist's own file."""
         try:
-            path = await asyncio.to_thread(_kept_for_handoff, self.tui_config.output_dir, pr, kind, data(got))
+            path = await asyncio.to_thread(_kept_for_handoff, self.tui_config.output_dir, pr, kind, data)
         except OSError as exc:
-            self.notify(f"The {what} could not be kept for the hand-off: {exc}", severity="warning", markup=False)
+            self.notify(f"The {HANDED_OFF[kind]} could not be kept: {exc}", severity="warning", markup=False)
+            self._for_handoff.pop((kind, pr.web), None)
         else:
             self._for_handoff[(kind, pr.web)] = path
-        return got
 
     def _list_pull_request(self, pr: PullRequest, threads: Sequence[OpenThread] | None, work: WorkItems | None) -> None:
         """What was read drawn on its tab, each comment and each work item's field as one line made safe: a person's
@@ -1657,7 +1664,7 @@ class AdkReviewTuiApp(App[int]):
             return
         chosen = self.selected_project
         # Written before the check for a pick meanwhile: read by review, written after it, a pick then was undone.
-        await self._keep_said(pr, head)
+        await self._keep(pr, SAID, _said(head))
         projects = sorted(self.projects, key=lambda project: project is not chosen)  # the one chosen asked first
         found = await asyncio.to_thread(_clone_of, projects, pr.names())
         if self.selected_project is not chosen:  # read by review: a pick meanwhile was undone, its lists left empty
@@ -1678,19 +1685,6 @@ class AdkReviewTuiApp(App[int]):
         else:
             self._on_project_chosen(project)
         self._opening = _Opening(project.path, remote, head, pr)  # the listing just started, which runs after this
-
-    async def _keep_said(self, pr: PullRequest, head: PullRequestHead) -> None:
-        """`pr`'s title and description written where the next review reads them, `--pull-request`, for
-        guideline.intent to check what the change does of each claim; one that cannot be written is said."""
-        try:
-            path = await asyncio.to_thread(_kept_for_handoff, self.tui_config.output_dir, pr, SAID, _said(head))
-        except OSError as exc:
-            self.notify(
-                f"The pull request's title and description could not be kept: {exc}", severity="warning", markup=False
-            )
-            self._for_handoff.pop((SAID, pr.web), None)
-        else:
-            self._for_handoff[(SAID, pr.web)] = path
 
     def _opened_branches(self, project: ProjectInfo, branches: Sequence[BranchInfo]) -> tuple[str, str] | str | None:
         """The head and the base a pull request being opened chooses in `project`, or what to say where its remote

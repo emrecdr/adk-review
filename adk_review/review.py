@@ -889,7 +889,7 @@ def _review(argv: list[str] | None = None) -> int:
         _mode_alone(args)
         # Read by review: with no hand-off to quote them in, each flag did nothing. A guideline the run names may read
         # work items, even a file of none, which it then says left the guideline off. A dry run writes no hand-off.
-        read = {"work_items"} if selected.work_item_readers() or selected.claim_readers() else set()
+        read = {"work_items"} if selected.reads_work_items() else set()
         unread = [named for dest, named in HANDED_OFF.items() if getattr(args, dest) and dest not in read]
         if unread and not args.handoff and not args.dry_run:
             flag, why = unread[0]
@@ -1024,8 +1024,9 @@ def _pull_request_read(
         runs = expanded(profiles, found.ids(), found.groups())
         holding = [name for name, ids in runs.items() if readers[0] in ids]
         give = f"--profile {holding[0]}" if holding and not args.check else f"--check {readers[0]} too"
-        named = " or ".join(readers)
-        raise ValueError(f"--pull-request is read by {named}, which this run leaves off. Give {give}, or drop the flag")
+        raise ValueError(
+            f"--pull-request is read by {readers[0]}, which this run leaves off. Give {give}, or drop the flag"
+        )
     return read_pull_request(args.pull_request)
 
 
@@ -1179,8 +1180,8 @@ def _reviewed(args: argparse.Namespace, chosen: Selection, scope: tuple[str, ...
     given, parted = (*args.added, *args.capped), _parted(chosen, args)
     # What no run reads: the checklist's own input, where no part's guideline or hand-off reads the work items too.
     items = args.work_items and not args.handoff and not chosen.work_item_readers()
-    unread = [flag for flag, read in (("--pull-request", args.pull_request), ("--work-items", items)) if read]
-    told = told_in_parts(evidence, parted, given, args.rules_alone, unread=unread) if parted else []
+    idle = [flag for flag, read in (("--pull-request", args.pull_request), ("--work-items", items)) if read]
+    told = told_in_parts(evidence, parted, given, args.rules_alone, unread=idle) if parted else []
     if args.dry_run:
         unread = not_read(evidence["files"], guidelines)
         print(
@@ -1343,9 +1344,10 @@ def _judged(
     # A checklist reports no finding: read apart, and never asked of a verifier.
     guidelines = chosen.finders()
     checklists = chosen.claim_readers()
-    # Probed by review: a README the scan leaves out reached no model, and a claim it did read as not seen.
-    unseen = [*evidence.get("ignored", []), *evidence.get("skipped", {})]
-    unseen += [f["path"] for f in evidence["files"] if f["unread"]]
+    # Probed by review: a README the scan leaves out reached no model, and a claim it did read as not seen. Shown the
+    # guidelines' block, alone the checklist named no file cut from it, and a claim there read not seen.
+    unread = not_read(evidence["files"], checklists)
+    unseen = [*evidence.get("ignored", []), *evidence.get("skipped", {}), *unread]
     claims = {CLAIMS: claims_text(args.claims, unseen)} if checklists else {}
     # The work items as a guideline that reads them is shown them: a review given none never runs one.
     reads = bool(chosen.work_item_readers())
@@ -1388,8 +1390,7 @@ def _judged(
         outcome = read_guidelines(run, evidence["files"], guidelines, holes, chosen.caps())
         if checklists:  # one, guideline.intent: `Outcome.intent` holds one checklist
             outcome.intent = read_checklist(run, checklists[0], args.claims, evidence["files"])
-            # Probed: shown the guidelines' block, alone it named no file cut from it, and a claim there read not seen.
-            outcome.unread = not_read(evidence["files"], checklists)
+            outcome.unread = unread
         # Before the verifier and the fold: read by review, carried after them, one was judged by no verifier, and one
         # this run found again in other words, under another fingerprint, was counted twice at the bar.
         outcome.kept += carried_over(earlier, outcome, chosen.ids(), evidence)

@@ -352,6 +352,12 @@ class Selection(Catalog):
         times."""
         return tuple(g.check_id for g in self.guidelines if g.reads_work_items)
 
+    def reads_work_items(self) -> bool:
+        """Whether a guideline here reads the work items: one that judges the change against them, or the checklist,
+        which reads their acceptance criteria as claims. Read by a simplify pass: the command and the front end each
+        spelled it."""
+        return bool(self.work_item_readers() or self.claim_readers())
+
     def without_work_items(self) -> Selection:
         """This selection with each guideline that judges the change against its work items left off, as a review
         given none, and chat, which is given none, run: its silence would read as a change that meets them."""

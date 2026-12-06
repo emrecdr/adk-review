@@ -5,13 +5,12 @@ fetches, or a pipeline's own step, with the fields `FIELDS` names. Their rich te
 
 from __future__ import annotations
 
-import json
 import re
 from dataclasses import dataclass
 from html.parser import HTMLParser
-from pathlib import Path
 
 from ..core.intent import said
+from .answer import read_answer
 
 #: The most work items the hand-off quotes, in the file's order, the rest counted.
 WORK_ITEMS_SHOWN = 10
@@ -55,16 +54,7 @@ NO_WORK_ITEMS = WorkItems()
 def read_work_items(path: str) -> WorkItems:
     """The work items the file at `path` holds, as Azure DevOps answered, or a sentence for anything else, before the
     review runs."""
-    try:
-        return work_items_of(json.loads(Path(path).expanduser().read_text(encoding="utf-8")))
-    except RecursionError:
-        raise ValueError(f"--work-items {path}: nested deeper than Azure DevOps answers. {_NAME_IT}") from None
-    except (OSError, ValueError) as exc:
-        raise ValueError(f"--work-items {path}: {getattr(exc, 'strerror', None) or exc}. {_NAME_IT}") from None
-
-
-#: What a refusal of the file asks for.
-_NAME_IT = "Name the file the front end wrote, or leave the flag out"
+    return read_answer("--work-items", path, "Azure DevOps answers", work_items_of)
 
 
 def criteria(work: WorkItems) -> tuple[tuple[str, str], ...]:

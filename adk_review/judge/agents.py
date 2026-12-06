@@ -12,7 +12,7 @@ the chat's verdict, capped, as the blast radius is rendered for the guidelines.
 from __future__ import annotations
 
 import secrets
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from typing import Any
 
 from google.adk.agents import LlmAgent
@@ -266,12 +266,10 @@ CHECKLIST_REMINDER = (
 def build_checklist(guideline: Guideline) -> LlmAgent:
     """A checklist guideline's agent: its role, the numbered claims and the diff from state, a label for each claim
     as its schema, its own budget. A label of done or partly quotes the diff, which code holds to it."""
-    key = state_key(guideline.check_id)
-    return LlmAgent(
-        model=build_model(role=guideline.id, preset=guideline.models),
-        name=key,
-        description=f"Checks the change for {guideline.title}.",
-        instruction=(
+    return _judging_agent(
+        guideline,
+        "Checks",
+        (
             f"{guideline.role} Give each claim one label, as the schema requires. done: the changed lines do it. "
             "partly: they do a part of it. not_seen: the diff holds nothing that does it. unclear: code cannot show "
             "it, such as a test run, a deployment or a person's approval. The claims may end by naming files the "
@@ -287,12 +285,8 @@ def build_checklist(guideline: Guideline) -> LlmAgent:
             f"## The claims\n{fenced('claims', placeholder(CLAIMS))}\n\n{placeholder(BLAST, optional=True)}"
             f"## The change\n{fenced('change', placeholder(DIFF))}\n\n{CHECKLIST_REMINDER}"
         ),
-        before_agent_callback=without_claims_evidence,
-        # Only the instruction, which carries `{diff}`: the conversation would repeat it.
-        include_contents="none",
-        generate_content_config=request_config(guideline.thinking_budget),
-        output_schema=Checklist,
-        output_key=key,
+        without_claims_evidence,
+        Checklist,
     )
 
 
@@ -301,12 +295,10 @@ def build_guideline(guideline: Guideline) -> LlmAgent:
     as `build_checklist` builds it."""
     if guideline.checklist:
         return build_checklist(guideline)
-    key = state_key(guideline.check_id)
-    return LlmAgent(
-        model=build_model(role=guideline.id, preset=guideline.models),
-        name=key,
-        description=f"Judges the change for {guideline.title}.",
-        instruction=(
+    return _judging_agent(
+        guideline,
+        "Judges",
+        (
             f"{guideline.role} Review the change below and report findings as the schema requires, only in your "
             "dimension. Severity is a scale, not a mood: blocker means the change must not merge (an exploitable "
             "vulnerability, data loss); major means a real bug or vulnerability to fix before merge; minor means "
@@ -334,11 +326,32 @@ def build_guideline(guideline: Guideline) -> LlmAgent:
             f"{_work_items_section(guideline)}{placeholder(BLAST, optional=True)}## The change\n"
             f"{fenced('change', placeholder(DIFF))}\n\n{REMINDER}"
         ),
-        before_agent_callback=without_evidence,
+        without_evidence,
+        Review,
+    )
+
+
+def _judging_agent(
+    guideline: Guideline,
+    judges: str,
+    instruction: str,
+    skip: Callable[[CallbackContext], types.Content | None],
+    schema: type[BaseModel],
+) -> LlmAgent:
+    """A judging agent for `guideline`, as a finding guideline's and a checklist's are both built: its own model and
+    budget, its id as its name and its state key, the `instruction` alone as its turn, `skip` before it runs, and
+    `schema` its answer's. Read by a simplify pass: the two builders spelled these out twice."""
+    key = state_key(guideline.check_id)
+    return LlmAgent(
+        model=build_model(role=guideline.id, preset=guideline.models),
+        name=key,
+        description=f"{judges} the change for {guideline.title}.",
+        instruction=instruction,
+        before_agent_callback=skip,
         # Only the instruction, which carries `{diff}`: the conversation would repeat it.
         include_contents="none",
         generate_content_config=request_config(guideline.thinking_budget),
-        output_schema=Review,
+        output_schema=schema,
         output_key=key,
     )
 
