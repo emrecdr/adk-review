@@ -2000,7 +2000,7 @@ class TestThePreviousReportAndTheHandoff:
 
         pre = {"repo": "/home/someone/work/acme-batch", "head": "feature/x", "base": "develop", "head_sha": "8" * 40}
         pre["merge_base"] = "1" * 40
-        evidence = {"preflight": pre, "whole": False, "scope": ["src"], "exclude": ["tests"], "outside": 40}
+        evidence = {"preflight": pre, "whole": False, "scope": ["src"], "exclude": ["tests"], "outside": _paths(40)}
         for said in (
             render_comment(evidence, Outcome(), verdict="APPROVED", fail_on="blocker"),
             render_handoff(evidence, Outcome(), verdict="APPROVED", fail_on="blocker"),
@@ -2008,12 +2008,12 @@ class TestThePreviousReportAndTheHandoff:
             assert "- Repository: `acme-batch`" in said and "/home/someone" not in said, said
             assert "- Against: `develop`, merge base `111111111111`" in said, said
             assert "- Scope: only `src`, except `tests`. The review left out 40 changed files." in said, said
-        whole = {**evidence, "scope": [], "exclude": [], "outside": 0}
+        whole = {**evidence, "scope": [], "exclude": [], "outside": []}
         # Asked by the owner: "the whole change, less tests, docs: 34 changed file(s) outside it" read badly.
         said = render_comment(whole, Outcome(), verdict="APPROVED", fail_on="blocker")
         assert "- Scope: every changed file\n" in said, said
         two = render_comment(
-            {**whole, "exclude": ["tests", "docs"], "outside": 34},
+            {**whole, "exclude": ["tests", "docs"], "outside": _paths(34)},
             Outcome(),
             verdict="APPROVED",
             fail_on="blocker",
@@ -2026,7 +2026,7 @@ class TestThePreviousReportAndTheHandoff:
         assert "- Against: nothing: every file at the head" in said, said
         # Read by review: under `--all` every file at the head is counted, not the changed ones, as the report says.
         some = render_comment(
-            {**everything, "scope": ["src"], "outside": 12}, Outcome(), verdict="APPROVED", fail_on="blocker"
+            {**everything, "scope": ["src"], "outside": _paths(12)}, Outcome(), verdict="APPROVED", fail_on="blocker"
         )
         assert "- Scope: only `src`. The review left out 12 files." in some, some
         # And under `--staged` the merge base is HEAD itself, or git's empty tree in a repository with no commit.
@@ -5945,3 +5945,8 @@ class TestTheModelsAReviewCalls:
         capsys.readouterr()
         assert run_review(cli, demo_repo, *alone, "--previous", str(first)) == 2
         assert "--verifier-model" in capsys.readouterr().err
+
+
+def _paths(count: int) -> list[str]:
+    """`count` changed files outside a review's scope, as the evidence lists them."""
+    return [f"docs/{n}.md" for n in range(count)]

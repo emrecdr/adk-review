@@ -1368,7 +1368,7 @@ def _covered(evidence: Evidence, name: Callable[[str], str]) -> tuple[str, str]:
     covered = f"only {_and([said(folder) for folder in scope])}" if scope else f"every {noun}"
     if exclude:
         covered += ", except " + _and([said(path) for path in exclude])
-    count = evidence.get("outside", 0)
+    count = len(evidence.get("outside", ()))
     left = f"no {noun}" if not count else f"1 {noun}" if count == 1 else f"{count:,} {noun}s"
     return covered, f"The review left out {left}."
 

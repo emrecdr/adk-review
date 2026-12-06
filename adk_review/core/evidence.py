@@ -143,7 +143,7 @@ class Evidence(Change):
     #: the project's own among them, and nothing reads another project's code.
     ignored: NotRequired[list[str]]
     untracked: list[str] | None  # under --staged, what git neither tracks nor ignores; None otherwise
-    outside: int  # how many changed files lay outside the scope, for the report to count
+    outside: list[str]  # the changed files that lay outside the scope, for the report to count and the checklist
     # The previous review's findings whose quoted lines stood in the head's text as the change was read, by
     # fingerprint, with the lines each stood on, first and last: the command asks it before the rules let the texts
     # go, and the report reads it.

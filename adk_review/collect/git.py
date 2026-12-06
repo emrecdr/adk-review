@@ -1290,8 +1290,8 @@ def collect_evidence(
     ambiguously and a type change prints two headers for one file; under `--all`, where every file is added,
     `whole_diffs` splits one safely. A branch's diffs run `GIT_WORKERS` at a time, which a profile with no guideline,
     and so no model to wait on, made worth it. With no `base`, every file at the head is the change, and `whole` says
-    so; with a `scope`, only what lies under its folders is, and `outside` counts what was left out, for the report to
-    name.
+    so; with a `scope`, only what lies under its folders is, and `outside` lists what was left out, for the report to
+    count and the checklist to name.
     """
     resolved = preflight_staged(repo) if staged else preflight(repo, base, head)
     if resolved["status"] != "success":
@@ -1323,6 +1323,10 @@ def gather(
     try:
         listed = list_changed(resolved)
         entries = [entry for entry in listed if in_scope(entry["path"], scope, exclude)]
+        # Named to the checklist, as a file the scan leaves out is: read by a simplify pass, a claim one did read as not
+        # seen, the model told how many lay outside and never which.
+        inside = {entry["path"] for entry in entries}
+        outside = [entry["path"] for entry in listed if entry["path"] not in inside]
         own, others, ignored = _split(entries, scan, third_party, lambda path: in_scope(path, scope, exclude))
         files, block, excluded, left_out, parts = _read_change(
             resolved, own, scope, guidelines=guidelines, diff_cap=diff_cap, skip=skip
@@ -1357,11 +1361,11 @@ def gather(
             return {"status": "error", "error_message": str(exc)}
         read_texts(resolved, files, listing, excluded)
     # Only beside a file shown: read by review, the note alone made a block of no file, and each guideline ran, billed.
-    if guidelines and block and (outside := len(listed) - len(entries)):
+    if guidelines and block and outside:
         # Named to the guidelines, as a file past the cap is: a test outside is no test missing. Read by review, the
         # parts of a change split its source from its tests, and `tests` could only call the source untested.
         what = "file(s) of the project" if base is None else "changed file(s)"  # under --all, every file is listed
-        note = f"[… {outside} more {what} outside the folders reviewed: not shown here]"
+        note = f"[… {len(outside)} more {what} outside the folders reviewed: not shown here]"
         block = f"{block}\n\n{note}" if block else note
     # Each modified Python file's text at the base, read here once as the head's is, for a tool's finding to be set
     # against: asked by the owner, what a change causes is kept apart from what was already in the files it touched.
@@ -1396,7 +1400,7 @@ def gather(
         "unscanned": unscanned,
         "ignored": ignored,
         "untracked": away,
-        "outside": len(listed) - len(entries),
+        "outside": outside,
     }
 
 

@@ -407,6 +407,19 @@ class TestWhatTheReviewOfTheChecklistFound:
         assert shown and "you are not shown: README.md." in shown[0], [i[-400:] for i in shown]
         assert "unclear, never not_seen" in shown[0]
 
+    def test_a_file_outside_the_folders_reviewed_is_named_to_the_model(self, cli, tmp_path, asked) -> None:
+        """Read by a simplify pass, and reproduced: a file `--path` or `--path-exclude` left out reached the model as a
+        count alone, where one the scan leaves out is named, and a claim it did read as not seen."""
+        from conftest import branched, run_review
+
+        files = ("src/app.py", "src/gen.py", "docs/conf.py")
+        repo = branched(tmp_path, dict.fromkeys(files, "x = 1\n"), dict.fromkeys(files, "x = 2\n"))
+        pr = _pull_request(tmp_path / "pr.json", "- Regenerate the stubs")
+        argv = ("--check", "guideline.intent", "--pull-request", pr, "--path", "src", "--path-exclude", "src/gen.py")
+        run_review(cli, repo, "--head", "change", "--base", "main", *argv)
+        shown = [i for i, _ in asked if TestTheIntentChecklist.ROLE in i]
+        assert shown and "you are not shown: docs/conf.py, src/gen.py." in shown[0], [i[-400:] for i in shown]
+
     def test_a_failed_checklist_is_never_kept(self, cli, demo_repo, tmp_path, fake_provider, asked) -> None:
         """Probed: a checklist that met a 429 was kept, and the next run served it without a call."""
         from conftest import quota, run_review
@@ -612,6 +625,19 @@ class TestWhatTheFirstCodeReviewFound:
         intent = json.loads(out.read_text(encoding="utf-8"))["intent"]
         assert "No file of the change was shown to a model" in intent["could_not_check"], intent
         assert not [i for i, _ in asked if TestTheIntentChecklist.ROLE in i], "no model was asked"
+
+    def test_a_change_no_model_was_shown_is_kept(self, cli, tmp_path, capsys) -> None:
+        """Read by a simplify pass, and reproduced: such a checklist was read as one that failed, and a review that
+        holds one is never kept, though the next run, shown the same change, decides the same and asks no model."""
+        from conftest import branched, run_review
+
+        repo = branched(tmp_path, {"README.md": "# App\n"}, {"README.md": "# App\n\nInstall it.\n"})
+        pr, cache = _pull_request(tmp_path / "pr.json", "- Document it"), tmp_path / "cache"
+        argv = ("--head", "change", "--base", "main", "--check", "guideline.intent", "--pull-request", pr)
+        run_review(cli, repo, *argv, "--cache", str(cache))
+        capsys.readouterr()
+        run_review(cli, repo, *argv, "--cache", str(cache))
+        assert "served from the cache" in capsys.readouterr().err
 
     def test_junit_lists_no_checklist_as_a_check_that_passed(self, cli, demo_repo, tmp_path, fake_provider) -> None:
         """Read by review: a checklist that failed, or labelled claims not seen, was a test that passed, "no finding",

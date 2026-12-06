@@ -100,7 +100,7 @@ try:
     from .core.findings import RANK, Severity
     from .core.guidelines import Guideline
     from .core.health import Health, measured
-    from .core.intent import claims_of, claims_text
+    from .core.intent import NOTHING_SHOWN, claims_of, claims_text
     from .core.paths import matches
     from .core.profiles import DEFAULT, expanded
     from .core.rules import is_python_text
@@ -1347,7 +1347,7 @@ def _judged(
     # Probed by review: a README the scan leaves out reached no model, and a claim it did read as not seen. Shown the
     # guidelines' block, alone the checklist named no file cut from it, and a claim there read not seen.
     unread = not_read(evidence["files"], checklists)
-    unseen = [*evidence.get("ignored", []), *evidence.get("skipped", {}), *unread]
+    unseen = [*evidence.get("ignored", []), *evidence.get("skipped", {}), *unread, *evidence.get("outside", [])]
     claims = {CLAIMS: claims_text(args.claims, unseen)} if checklists else {}
     # The work items as a guideline that reads them is shown them: a review given none never runs one.
     reads = bool(chosen.work_item_readers())
@@ -1455,7 +1455,9 @@ def _reported(
     # A review with a hole is never kept, nor one with a finding no verifier could judge: seen live, a verifier met
     # Copilot's 429 and the review approved a major no verifier judged, which the cache would have served again
     # without asking, nor one a verifier gave no fix because its call failed. The next run looks again.
-    failed = outcome.intent is not None and bool(outcome.intent.failed)  # probed by review: kept, then served
+    # Probed by review: a checklist that met a 429 was kept, then served. One no file was shown to is decided by the
+    # change alone, and kept: read by a simplify pass, the next run asked no model and decided the same.
+    failed = outcome.intent is not None and outcome.intent.failed not in ("", NOTHING_SHOWN)
     keep = cached is not None and code in (EXIT_CLEAN, EXIT_FINDINGS) and not outcome.unverified and not failed
     # The hand-off and the JSON only where asked for, or kept: measured by review in-process, each costs about the
     # report's own time, 0.9 and 0.2 times it on the demo and 1.6 and 1.1 times over this repository whole.
@@ -1599,7 +1601,7 @@ def _tell_started(say: Callable[[str], None] | None, evidence: Evidence) -> None
     if not (whole or pre.get("staged")):  # the index's base is HEAD itself, and the empty tree has no merge base
         say(f"{pre['commits_ahead']} commit(s) since the merge base {pre['merge_base'][:9]}")
     kinds = kinds_of(entry["status"] for entry in files)
-    outside = evidence.get("outside")
+    outside = len(evidence.get("outside", ()))
     say(
         f"read {len(files)} file(s)"
         + (f" ({kinds})" if kinds else "")

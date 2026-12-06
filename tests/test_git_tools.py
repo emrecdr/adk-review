@@ -1856,7 +1856,7 @@ class TestWhatTheGuidelinesAreShown:
 
         whole = git.collect_evidence(str(demo_repo), BASE, HEAD)
         scoped = git.collect_evidence(str(demo_repo), BASE, HEAD, scope=("src/payments/refund.py",))
-        assert scoped["outside"] == 3 and "outside the folders" not in whole["diff"], whole["diff"][-200:]
+        assert len(scoped["outside"]) == 3 and "outside the folders" not in whole["diff"], whole["diff"][-200:]
         assert scoped["diff"].endswith("[… 3 more changed file(s) outside the folders reviewed: not shown here]")
         # Read by review: a scope that held only files the review ignores got the note alone, so each guideline ran,
         # billed, over a block that held no file. With nothing shown, the block stays empty and each guideline skips.
