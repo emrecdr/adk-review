@@ -197,8 +197,8 @@ when you ask. The reviewer itself posts nothing, as before: this is the screen's
    its agent to make no change a decided thread declined. They are written beside the reviews, and a review run with the hand-off switched on quotes them in it, for its
    coding agent to answer the people and check the change against what it is for in the same pass as the findings,
    each a person's text it is told never to obey. A profile that judges the change against the work items, `full`,
-   is given them whether the hand-off is switched on or off. A pull request you open has its title and description
-   written beside the reviews too, and a profile that runs `guideline.intent`, `full`, is given them with
+   is given them whether the hand-off is switched on or off. A pull request you open, or whose comments and work items
+   you read, has its title and description written beside the reviews too, a dry run given them as the review is, and a profile that runs `guideline.intent`, `full`, is given them with
    `--pull-request`, and the work items, for its checklist of what the pull request says the change does. Each read
    stands alone: one that fails gives the
    hand-off none of its own, and the tab says so. Reading work items needs your account's right to read them. The tab

@@ -40,6 +40,9 @@ DESCRIPTION = "the pull request's description"
 #: hold, and one whose quote holds no line the change added or deleted.
 NO_LABEL = "The model gave this claim no label."
 NO_QUOTE = "The model quoted no line for this claim."
+#: Why no checklist was made where no file of the change was shown to a model, as a change of only files the review
+#: leaves out is: read by review, each claim read as one the model gave no label, though no model was asked.
+NOTHING_SHOWN = "No file of the change was shown to a model, since the review leaves out each one it touches"
 NOT_IN_THE_DIFF = "The model named lines that the diff does not hold."
 UNCHANGED = "The model quoted only lines that the change did not touch."
 
@@ -146,11 +149,18 @@ def said(text: str) -> list[str]:
     """Each line a person wrote in `text`, Markdown as a pull request's description is or text as a work item's
     criteria are read: no comment, heading, unticked box, code block, table, quote, HTML tag or lead-in, no line with
     no word, and no list marker."""
-    rows = [row.strip() for row in _COMMENT.sub("", text).splitlines()]
-    lines, fenced = [], False
+    raw = _COMMENT.sub("", text).splitlines()
+    rows = [row.strip() for row in raw]
+    lines, fenced, indented = [], False, False
     for at, row in enumerate(rows):
         if row.startswith(_FENCE):
             fenced = not fenced
+            continue
+        # Code indented four spaces after a blank line, as Markdown reads it, up to a line that is not: read by review,
+        # each row was stripped first, and a line of code became a claim. A nested list item stays its list's.
+        starts = at == 0 or not rows[at - 1] or indented
+        indented = raw[at].startswith(("    ", "\t")) and starts and not _MARKER.match(row)
+        if indented:
             continue
         underlined = at + 1 < len(rows) and _UNDERLINE.fullmatch(rows[at + 1]) and not _MARKER.match(row)
         if fenced or underlined or _LAYOUT.match(row):

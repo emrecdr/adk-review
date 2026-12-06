@@ -261,10 +261,20 @@ THREAD_LINE_CHARS = 500
 RULE = "\u2500" * 44
 
 
-#: What each kind of file kept for the hand-off holds, as the screen names it.
-HANDED_OFF = {"threads": "pull request's comments", "work-items": "pull request's work items"}
-#: The kind of the file that keeps a pull request's title and description, read as it opens, for guideline.intent.
+#: The kind of the file that keeps a pull request's title and description, for guideline.intent: read as it opens,
+#: and with its comments and work items.
 SAID = "pull-request"
+#: What each kind of file kept for the next review holds, as the screen names it.
+HANDED_OFF = {
+    "threads": "pull request's comments",
+    "work-items": "pull request's work items",
+    SAID: "pull request's title and description",
+}
+
+
+def _said(head: PullRequestHead) -> dict:
+    """What `--pull-request` reads of a pull request: its title and its description."""
+    return {"title": head.title, "description": head.description}
 
 
 def _kept_for_handoff(folder: str, pr: PullRequest, kind: str, data: dict) -> Path:
@@ -1506,11 +1516,13 @@ class AdkReviewTuiApp(App[int]):
         hand-off quotes it, `--threads` and `--work-items`, for its coding agent to answer the people and check the
         change against what it is for in the same pass. Each read stands alone, and one that fails gives the next
         hand-off none of its own: read by review, the last read's file was given, and the tab said so."""
-        for kind in HANDED_OFF:  # both first: read by review, a read cut short left the last read's other file given
+        for kind in HANDED_OFF:  # each first: read by review, a read cut short left the last read's other file given
             self._for_handoff.pop((kind, pr.web), None)
         client = self._client(pr)
         threads = await self._fetched(pr, "threads", client.open_threads, lambda read: threads_data(read, pr.web))
         items = await self._fetched(pr, "work-items", lambda: _work_items_read(client.work_items()), lambda got: got[0])
+        # Read by review: only a pull request opened through the dialog kept these, a pasted address none.
+        await self._fetched(pr, SAID, client.pull_request, _said)
         work = None if items is None else items[1]
         if pr != self._pull_request:  # another chosen meanwhile: its files kept, the screen left to the one chosen
             return
@@ -1644,6 +1656,8 @@ class AdkReviewTuiApp(App[int]):
             )
             return
         chosen = self.selected_project
+        # Written before the check for a pick meanwhile: read by review, written after it, a pick then was undone.
+        await self._keep_said(pr, head)
         projects = sorted(self.projects, key=lambda project: project is not chosen)  # the one chosen asked first
         found = await asyncio.to_thread(_clone_of, projects, pr.names())
         if self.selected_project is not chosen:  # read by review: a pick meanwhile was undone, its lists left empty
@@ -1657,7 +1671,6 @@ class AdkReviewTuiApp(App[int]):
             )
             return
         project, remote = found
-        await self._keep_said(pr, head)
         if self._has_dom("#mode-select") and self.selected_mode != "branch":
             self.query_one("#mode-select", Select).value = "branch"
         if chosen is not None and os.path.normcase(chosen.path) == os.path.normcase(project.path):
@@ -1669,9 +1682,8 @@ class AdkReviewTuiApp(App[int]):
     async def _keep_said(self, pr: PullRequest, head: PullRequestHead) -> None:
         """`pr`'s title and description written where the next review reads them, `--pull-request`, for
         guideline.intent to check what the change does of each claim; one that cannot be written is said."""
-        said = {"title": head.title, "description": head.description}
         try:
-            path = await asyncio.to_thread(_kept_for_handoff, self.tui_config.output_dir, pr, SAID, said)
+            path = await asyncio.to_thread(_kept_for_handoff, self.tui_config.output_dir, pr, SAID, _said(head))
         except OSError as exc:
             self.notify(
                 f"The pull request's title and description could not be kept: {exc}", severity="warning", markup=False

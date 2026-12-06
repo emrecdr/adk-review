@@ -23,11 +23,11 @@ from google.genai import types
 
 from ..core.evidence import Entry, entry
 from ..core.findings import RANK, Checked, Review, Severity
-from ..core.intent import Checklist, Claims, Intent, checked
+from ..core.intent import NOTHING_SHOWN, Checklist, Claims, Intent, checked
 from ..core.profiles import state_key
 from ..core.rules import AnyRule
 from ..core.verdict import Outcome, Sourced, decide, drop_ungrounded, fold, from_rules, not_read
-from .agents import FINDINGS, IGNORED, QUOTABLE, for_the_verdict, read_back, unjudged
+from .agents import DIFF, FINDINGS, IGNORED, QUOTABLE, for_the_verdict, read_back, unjudged
 from .checks import NAME as CHECKS
 from .config import RUN_DEADLINE_S
 
@@ -128,6 +128,8 @@ def read_checklist(run: Run, check: str, claims: Claims, files: list[Entry]) -> 
     decides the verdict."""
     key = state_key(check)
     answer = read_back(run.state, key, Checklist, run.why(key, "the guideline produced no output"))
+    if not run.state.get(DIFF):  # skipped with no model asked, by `without_claims_evidence`
+        answer = NOTHING_SHOWN
     if isinstance(answer, str):
         return Intent(check, more=claims.more, failed=answer, withheld=claims.withheld)
     quotable = {f["path"]: f["quotable"] for f in files}

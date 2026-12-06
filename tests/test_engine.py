@@ -127,6 +127,16 @@ class TestRetriesOnBothArms:
         monkeypatch.setenv("GOOGLE_GENAI_USE_ENTERPRISE", "TRUE" if vertex else "FALSE")
         assert request_config().store is stored
 
+    def test_chats_intake_asks_the_gemini_api_to_store_nothing_too(self, monkeypatch) -> None:
+        """Read by review: chat's intake carried no config, so the person's words, the path and the branches went to a
+        new paid project with no `store=false`, where every judging call carried one."""
+        from adk_review.judge.graph import _intake
+
+        chose(monkeypatch, "gemini")
+        monkeypatch.setenv("GOOGLE_GENAI_USE_ENTERPRISE", "FALSE")
+        config = _intake().generate_content_config
+        assert config is not None and config.store is False, config
+
     def test_copilot_is_sent_the_instruction_as_its_system_turn(self, monkeypatch) -> None:
         """Measured by review: LiteLLM sends Copilot each system message as an assistant turn unless told not to, so
         the fences around the branch's text, and the reminder after them, reached Copilot as words the model had said

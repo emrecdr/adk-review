@@ -3090,6 +3090,66 @@ class TestAzureDevOpsOnTheScreen:
     """The pull request's address, pasted once a branch, and the keys that open a finding's place in Azure DevOps."""
 
     @pytest.mark.asyncio
+    async def test_reading_a_pasted_pull_request_keeps_its_title_and_description(
+        self, tmp_path: Path, fake_ado
+    ) -> None:
+        """Read by review: only a pull request opened through the dialog kept its title and description, so a pasted
+        or restored address gave guideline.intent nothing. Reading its comments and work items keeps them too."""
+        import json
+
+        from conftest import FakeToken
+
+        import tui.app as screen
+
+        app = _payments_screen(tmp_path)
+        async with app.run_test(size=(140, 45)) as pilot:
+            await _wait_for_branches(app, pilot)
+            app._credential = FakeToken()
+            app._pull_request = fake_ado.pr
+            fake_ado.answer("GET", "/threads", {"value": []})
+            fake_ado.answer("GET", "/workitems", {"value": []})
+            _opened(fake_ado, "0" * 40, title="Tax", description="- Adds tax")
+            app._read_from_pull_request()
+            await app.workers.wait_for_complete()
+            await pilot.pause()
+            kept = app._for_handoff.get((screen.SAID, fake_ado.pr.web))
+        assert kept, "the title and description were kept"
+        written = json.loads(Path(kept).read_text(encoding="utf-8"))  # noqa: ASYNC240 -- the screen has stopped
+        assert written == {"title": "Tax", "description": "- Adds tax"}, written
+
+    @pytest.mark.asyncio
+    async def test_a_pick_while_the_title_is_kept_is_never_undone(self, tmp_path: Path, fake_ado, monkeypatch) -> None:
+        """Read by review: the title and description were written after the check for a pick meanwhile, so a
+        repository picked while the file was written was undone by the pull request's own."""
+        import dataclasses
+
+        from conftest import FakeToken
+
+        import tui.app as screen
+        from tui.app import AdkReviewTuiApp
+
+        app = AdkReviewTuiApp(config_path=_two_clones(tmp_path))
+        in_a_thread = screen.asyncio.to_thread
+
+        async def picked_while_kept(call: object, /, *args: object, **kwargs: object) -> object:
+            if call is screen._kept_for_handoff and app.selected_project is not None:
+                app.selected_project = dataclasses.replace(app.selected_project, name="another-repo")
+            return await in_a_thread(call, *args, **kwargs)
+
+        async with app.run_test(size=(140, 45)) as pilot:
+            await _wait_for_branches(app, pilot)
+            await app.workers.wait_for_complete()
+            app._credential = FakeToken()
+            clone = tmp_path / "workspace" / "payments"
+            _opened(fake_ado, _git(clone, "rev-parse", "feature/tax").strip(), title="Tax", description="- Adds tax")
+            monkeypatch.setattr(screen.asyncio, "to_thread", picked_while_kept)
+            app._open_pull_request(fake_ado.pr)
+            await app.workers.wait_for_complete()
+            await pilot.pause()
+            picked = app.selected_project.name if app.selected_project else None
+        assert picked == "another-repo", picked
+
+    @pytest.mark.asyncio
     async def test_a_pull_request_opened_chooses_its_repository_and_both_its_branches(
         self, tmp_path: Path, fake_ado
     ) -> None:
@@ -3728,6 +3788,21 @@ class TestAzureDevOpsOnTheScreen:
         full, _ = build_review_argv(ReviewSelection(**base, profile="full", pull_request=said))
         default, _ = build_review_argv(ReviewSelection(**base, profile="default", pull_request=said, handoff=True))
         assert full[full.index("--pull-request") + 1] == said and "--pull-request" not in default
+
+    def test_a_dry_run_is_given_the_pull_request_and_work_items_the_review_would_read(self, tmp_path: Path) -> None:
+        """Read by review: a dry run returned before the files were added, so it planned the review without its claims,
+        and with `--check guideline.intent` was exit 2 where the review ran."""
+        from tui.options import ReviewSelection, build_review_argv
+
+        base = {"repo": str(tmp_path), "head": "feature", "base": "main", "output_dir": str(tmp_path)}
+        sel = ReviewSelection(
+            **base, checks=["guideline.intent"], pull_request="pr.json", work_items="w.json", dry_run=True
+        )
+        argv, _ = build_review_argv(sel)
+        assert argv[argv.index("--pull-request") + 1] == "pr.json", argv
+        assert argv[argv.index("--work-items") + 1] == "w.json", argv
+        quoted, _ = build_review_argv(ReviewSelection(**base, work_items="w.json", handoff=True, dry_run=True))
+        assert "--work-items" not in quoted, "a dry run writes no hand-off to quote them"
 
     def test_whether_a_run_reads_work_items_reads_the_catalog_once_whatever_is_typed(
         self, tmp_path: Path, monkeypatch

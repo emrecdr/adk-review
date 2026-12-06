@@ -39,7 +39,7 @@ from ..core.profiles import state_key
 from .agents import FINDINGS, JUDGED_BOUNDARY, REPOSITORY, SCOPE, build_guideline, fenced, placeholder
 from .catalog import Catalog
 from .checks import Gatherer, build_checks
-from .config import CONCURRENCY, build_model, request_config
+from .config import CONCURRENCY, build_model, request_config, unstored_config
 from .plugins import (
     OneTurn,
     Progress,
@@ -87,6 +87,7 @@ def _intake() -> LlmAgent:
         ),
         tools=[inspect_repository, changed_files],
         before_tool_callback=[one_repository],
+        generate_content_config=unstored_config(),
     )
 
 

@@ -271,7 +271,11 @@ def catalog(own_registries: Sequence[str] = ()) -> Catalog:
     rules = _found(RULES, KINDS, _rule_problem, _rule_disproved)
     for rule in rules:
         rule.own_registries = tuple(own_registries)
-    return Catalog(rules, _found(GUIDELINES, Guideline, _guideline_problem))
+    guidelines = _found(GUIDELINES, Guideline, _guideline_problem)
+    # A report holds one checklist: read by review, a second ran, was billed and was never read.
+    if len(checklists := [g.check_id for g in guidelines if g.checklist]) > 1:
+        raise ValueError(f"{checklists[0]} and {checklists[1]} each set checklist = True. Set it on one guideline")
+    return Catalog(rules, guidelines)
 
 
 def running(found: Catalog, profiles: dict) -> dict[str, str]:

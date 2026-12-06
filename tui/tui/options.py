@@ -220,8 +220,8 @@ def build_review_argv(sel: ReviewSelection) -> tuple[list[str], dict[str, Path]]
     if sel.fail_on in RANK:
         argv.extend(["--fail-on", sel.fail_on])
     argv.append("--verify" if sel.verify else "--no-verify")
-    if sel.dry_run:
-        argv.append("--dry-run")
+    if sel.dry_run:  # planned with the files the review reads: read by review, without them it planned another
+        argv.extend([*_read_flags(sel, handoff=False), "--dry-run"])
         return argv, {}
     # A review tells its progress only at a terminal or when asked, and the screen reads it through a pipe. Read by
     # review: the progress tab stayed empty however long a review ran.
@@ -274,13 +274,21 @@ def _output_flags(sel: ReviewSelection, argv: list[str]) -> dict[str, Path]:
     # The work items, for the hand-off's agent to check the change against, or a guideline that judges it against
     # them: read by review, those read with the hand-off off never reached `full`'s guideline.
     # Its title and description, and its work items' criteria, are the claims guideline.intent checks.
+    argv.extend(_read_flags(sel, handoff=sel.handoff))
+    return outputs
+
+
+def _read_flags(sel: ReviewSelection, *, handoff: bool) -> list[str]:
+    """`--work-items` and `--pull-request` where the review `sel` runs reads them: the work items for a `handoff` to
+    quote, or a guideline that judges the change against them, and both for the checklist's claims."""
     chosen = _selection(sel)
     claims = bool(chosen and chosen.claim_readers())
-    if sel.work_items and (sel.handoff or (chosen and chosen.work_item_readers()) or claims):
-        argv.extend(["--work-items", sel.work_items])
+    flags = []
+    if sel.work_items and (handoff or (chosen and chosen.work_item_readers()) or claims):
+        flags += ["--work-items", sel.work_items]
     if sel.pull_request and claims:
-        argv.extend(["--pull-request", sel.pull_request])
-    return outputs
+        flags += ["--pull-request", sel.pull_request]
+    return flags
 
 
 @functools.cache

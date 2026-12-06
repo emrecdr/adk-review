@@ -368,8 +368,8 @@ def render_handoff(
         hole = [f"{UNCHECKED}. What it did not check may hold more to fix."]
         if listed := _unchecked(outcome, fail_on):
             hole += ["", *listed]
-    if not outcome.kept and not outcome.old:
-        lines += hole or [NOTHING_TO_FIX]
+    if not outcome.kept and not outcome.old:  # read by review: "nothing to fix" opened one with claims to finish
+        lines += hole or ([] if unfinished else [NOTHING_TO_FIX])
     else:
         lines += [*([""] if hole else []), *hole]
     lines += _work_items(work_items)
@@ -378,7 +378,7 @@ def render_handoff(
         lines += [line for item in unfinished for line in _claim_lines(item)]
         lines += notes
     lines += _open_comments(threads)
-    to_commit = bool(outcome.kept or outcome.old)  # by the Boy Scout rule, what was already there is fixed too
+    to_commit = bool(outcome.kept or outcome.old or unfinished)  # by the Boy Scout rule, what was there is fixed too
     lines += _check_again(evidence, outcome, fail_on, added, degraded=degraded, fixes=to_commit)
     return inert("\n".join(lines)) + "\n"
 
@@ -1024,6 +1024,8 @@ def _check_again(
     found = {item.source for item in [*outcome.kept, *(f for f, _ in outcome.folded), *outcome.unproven(fail_on)]}
     found |= {item.source for item in outcome.old}  # fixed too, by the Boy Scout rule: the rerun shows what is left
     found |= set(outcome.errors)
+    if (intent := outcome.intent) and _unfinished(intent):  # read by review: claims to finish gave no step to check
+        found.add(intent.check)
     if not found:  # nothing kept and no hole a check left: nothing to run again, but a file no check read
         # Read by review: a hole of unread files alone ended at its list, with no step and no meaning for exit 3.
         return [*_paragraph(_EXIT_3, _BY_HAND)] if degraded else []
@@ -1466,6 +1468,8 @@ def told_in_parts(
     guidelines: Sequence[tuple[str, ...]],
     added: Sequence[str] = (),
     rules: Sequence[tuple[str, str]] = (),
+    *,
+    pull_request: bool = False,
 ) -> list[str]:
     """Where the guidelines cannot read the change in one run: how many files they would leave unread, and each run
     that reads them all as a command to copy, the review's `guidelines` alone, built from this review's repository,
@@ -1520,6 +1524,8 @@ def told_in_parts(
             if any(unit[0].startswith("--work-items=") for unit in guidelines)
             else []
         ),
+        # Read by review: no run here runs the checklist, and each given --pull-request was exit 2.
+        *(["Give no run --pull-request: no run here labels the claims."] if pull_request else []),
         "Give each its own --json, --comment or --handoff file.",
         "A --max-tokens ceiling holds for each run alone.",
     ]

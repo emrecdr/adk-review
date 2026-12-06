@@ -11,6 +11,8 @@ from dataclasses import dataclass
 from html.parser import HTMLParser
 from pathlib import Path
 
+from ..core.intent import said
+
 #: The most work items the hand-off quotes, in the file's order, the rest counted.
 WORK_ITEMS_SHOWN = 10
 #: The longest work item the hand-off quotes, its title and its text together, the rest cut and the cut named.
@@ -67,10 +69,18 @@ _NAME_IT = "Name the file the front end wrote, or leave the flag out"
 
 def criteria(work: WorkItems) -> tuple[tuple[str, str], ...]:
     """What each work item asks of the change, for `guideline.intent`'s claims: its acceptance criteria, or its title
-    where it holds none, as a bug's repro steps say what went wrong and never what the change must do."""
-    return tuple(
-        (f"work item {item.number}", dict(item.texts).get("Acceptance criteria") or item.title) for item in work.items
-    )
+    where they make no claim, as a bug's repro steps say what went wrong and never what the change must do. A table's
+    row is a line of cells, `| a | b`, read without its first bar: read by review, the bar read as Markdown's layout,
+    and criteria written as a table made no claim."""
+    asked = []
+    for item in work.items:
+        text = _TABLE_ROW.sub("", dict(item.texts).get("Acceptance criteria", ""))
+        asked.append((f"work item {item.number}", text if said(text) else item.title))
+    return tuple(asked)
+
+
+#: The bar that opens a table's row, as `as_text` writes each one.
+_TABLE_ROW = re.compile(r"(?m)^\| ")
 
 
 def work_items_of(data: object) -> WorkItems:

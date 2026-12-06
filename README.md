@@ -407,7 +407,7 @@ its agent to finish it instead. `intent`, in `full` alone too, is a checklist an
 claim the pull request's title and description, `--pull-request`, and the work items' acceptance criteria make, a model
 labels each done, partly done, not seen in the change or unclear from the code, and code holds a done label's quote to
 a line the diff changed (`core/intent.py`), the model told each changed file it is not shown. A guideline that sets `checklist = True` answers the `Checklist` schema, never findings, and
-the verdict never reads it.
+the verdict never reads it; one guideline alone may set it, and the catalog refuses a second.
 
 A profile is a list in `config.toml`, and a check runs only where a profile names it, or alone with `--check ID`:
 

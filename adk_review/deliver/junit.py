@@ -55,7 +55,11 @@ def render_junit(data: Mapping) -> str:
         for found in data.get(key) or []
     }
     holes: Mapping[str, str] = data.get("could_not_look") or {}
+    # A checklist reports no finding and never decides the verdict: read by review, one that failed passed here.
+    checklist = (data.get("intent") or {}).get("check")
     for check in data.get("checks") or []:
+        if check == checklist:
+            continue
         cases = [
             _finding(found, fail_on, judged.get(found.get("fingerprint")))
             for found in data.get("findings") or []

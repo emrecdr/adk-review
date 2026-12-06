@@ -284,6 +284,19 @@ def _gemini_retried() -> list[int]:
     return [408, *([429] if is_enterprise_mode_enabled() else []), 500, 502, 503, 504]
 
 
+def _stored() -> bool | None:
+    """`store` for every request: a new paid Gemini API project stores each request unless it says not to, since
+    2026-10-26. Vertex AI keeps its project's own setting: genai refuses the field there before sending. Copilot is sent
+    none."""
+    return False if provider() == "gemini" and not is_enterprise_mode_enabled() else None
+
+
+def unstored_config() -> types.GenerateContentConfig:
+    """What an agent that judges nothing carries, chat's intake: the request to store nothing alone, as every judging
+    call asks it. Read by review: the intake sent the person's words, the path and the branches without it."""
+    return types.GenerateContentConfig(store=_stored())
+
+
 def request_config(thinking_budget: int | None = None) -> types.GenerateContentConfig:
     """What every judging call carries, on both arms: temperature zero and a deadline; on Gemini its retries, which
     Copilot's OpenAI SDK makes itself (`build_model`), and on its API key path a request to store nothing; and a
@@ -316,9 +329,7 @@ def request_config(thinking_budget: int | None = None) -> types.GenerateContentC
     return types.GenerateContentConfig(
         temperature=0.0,
         thinking_config=types.ThinkingConfig(thinking_budget=thinking_budget) if thinking_budget and gemini else None,
-        # A new paid Gemini API project stores each request unless it says not to, since 2026-10-26. Vertex AI keeps
-        # its project's own setting: genai refuses the field there before sending. Copilot is sent none.
-        store=False if gemini and not is_enterprise_mode_enabled() else None,
+        store=_stored(),
         http_options=types.HttpOptions(
             timeout=int(REQUEST_TIMEOUT_S * 1000),
             retry_options=types.HttpRetryOptions(

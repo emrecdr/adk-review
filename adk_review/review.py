@@ -897,7 +897,7 @@ def _review(argv: list[str] | None = None) -> int:
         # As the hand-off quotes them, so the cache key reads them too, through `vars(args)`, with the file's name.
         args.threads_read = read_threads(args.threads) if args.threads else ()
         args.work_items_read = read_work_items(args.work_items) if args.work_items else NO_WORK_ITEMS
-        args.pull_request_read = _pull_request_read(args, found, selected)
+        args.pull_request_read = _pull_request_read(args, found, config["profiles"], selected)
         chosen = _given_claims(_given_work_items(selected, args), args)
         args.rules_alone = _rules_alone(found, config["profiles"], chosen)
         # A part of a change too large for one run holds a part of it: a claim another part does reads as not seen.
@@ -1010,18 +1010,22 @@ def _left_off(
     return left
 
 
-def _pull_request_read(args: argparse.Namespace, found: Catalog, selected: Selection) -> PullRequestText:
+def _pull_request_read(
+    args: argparse.Namespace, found: Catalog, profiles: dict, selected: Selection
+) -> PullRequestText:
     """What `--pull-request` names, read, or none where it names nothing; refused before it is read where no check of
-    the run reads it: given there, the flag did nothing."""
+    the run reads it: given there, the flag did nothing. The refusal names a profile that runs the checklist, or under
+    `--check` the check to add: read by review, `--check` alone dropped every other check the profile ran."""
     if not args.pull_request:
         return NO_PULL_REQUEST
     if not selected.claim_readers():
         if not (readers := found.claim_readers()):
             raise ValueError("--pull-request is read by no guideline of this reviewer. Drop the flag")
+        runs = expanded(profiles, found.ids(), found.groups())
+        holding = [name for name, ids in runs.items() if readers[0] in ids]
+        give = f"--profile {holding[0]}" if holding and not args.check else f"--check {readers[0]} too"
         named = " or ".join(readers)
-        raise ValueError(
-            f"--pull-request is read by {named}, which this run leaves off. Give --check {readers[0]}, or drop the flag"
-        )
+        raise ValueError(f"--pull-request is read by {named}, which this run leaves off. Give {give}, or drop the flag")
     return read_pull_request(args.pull_request)
 
 
@@ -1039,6 +1043,8 @@ def _given_claims(chosen: Selection, args: argparse.Namespace) -> Selection:
     given = [f"{flag} {path}" for flag, path in files if path]
     names = "names" if len(given) == 1 else "name"
     why = f"{' and '.join(given)} {names} no claim" if given else "no --pull-request was given"
+    if withheld := args.claims.withheld:  # read by review: said to name no claim, a text withheld for its key
+        why = f"{' and '.join(withheld)} {'holds' if len(withheld) == 1 else 'hold'} a private key"
     give = "Give --pull-request a file that says what the change does"
     does = ("checks what the change does of each claim", "a claim", give)
     return _left_off(chosen, chosen.without_claims(), unread, args, why, does)
@@ -1171,7 +1177,8 @@ def _reviewed(args: argparse.Namespace, chosen: Selection, scope: tuple[str, ...
     shown = {"model": model, "profile": chosen.name, "off": chosen.off, "checks": chosen.ids(), "reviewer": reviewer}
     # The runs that read a change the guidelines cannot read in one, which the dry run prints and a review asks about.
     given, parted = (*args.added, *args.capped), _parted(chosen, args)
-    told = told_in_parts(evidence, parted, given, args.rules_alone) if parted else []
+    told = told_in_parts(evidence, parted, given, args.rules_alone, pull_request=bool(args.pull_request))
+    told = told if parted else []
     if args.dry_run:
         unread = not_read(evidence["files"], guidelines)
         print(
@@ -1335,7 +1342,8 @@ def _judged(
     guidelines = chosen.finders()
     checklists = chosen.claim_readers()
     # Probed by review: a README the scan leaves out reached no model, and a claim it did read as not seen.
-    unseen = [*evidence.get("ignored", []), *(f["path"] for f in evidence["files"] if f["unread"])]
+    unseen = [*evidence.get("ignored", []), *evidence.get("skipped", {})]
+    unseen += [f["path"] for f in evidence["files"] if f["unread"]]
     claims = {CLAIMS: claims_text(args.claims, unseen)} if checklists else {}
     # The work items as a guideline that reads them is shown them: a review given none never runs one.
     reads = bool(chosen.work_item_readers())

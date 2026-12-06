@@ -466,7 +466,10 @@ class TestWhatTheReviewOfTheChecklistFound:
 
         pr = TestTheIntentChecklist._pull_request(tmp_path / "pr.json")
         assert run_review(cli, demo_repo, "--profile", "simplify", "--pull-request", pr) == 2
-        assert "Give --check guideline.intent, or drop the flag" in capsys.readouterr().err
+        # Read by review: --check alone dropped every other check the profile ran. A profile that runs it is named.
+        assert "Give --profile full, or drop the flag" in capsys.readouterr().err
+        assert run_review(cli, demo_repo, "--check", "guideline.security", "--pull-request", pr) == 2
+        assert "Give --check guideline.intent too, or drop the flag" in capsys.readouterr().err
 
     def test_a_file_gh_writes_gives_its_body_as_the_description(self, tmp_path) -> None:
         """`gh pr view --json title,body` names the description `body`: read, it lost every claim but the title."""
@@ -525,3 +528,141 @@ class TestWhatTheLiveCheckFound:
         instruction = build_guideline(Intent()).instruction
         assert "A claim about code stays not_seen." in instruction, instruction[:900]
         assert "one quote for each file" in instruction
+
+
+class TestWhatTheFirstCodeReviewFound:
+    """The first code review over develop: each finding reproduced by a test that failed first."""
+
+    def test_a_work_items_criteria_written_as_a_table_give_a_claim_each_row(self) -> None:
+        """Reproduced: Azure DevOps keeps a table as rows of cells, read as `| cell | cell`, which the layout rule
+        dropped, so the criteria made no claim, and the title, which stands in for none, was not read either."""
+        from adk_review.deliver.work_items import criteria, work_items_of
+
+        criterion = "Microsoft.VSTS.Common.AcceptanceCriteria"
+        table = "<table><tr><td>a charge that fails once</td><td>it is retried three times</td></tr></table>"
+        work = work_items_of({"value": [{"id": 7, "fields": {"System.Title": "Retry charges", criterion: table}}]})
+        assert [c.text for c in claims_of("", "", criteria(work)).listed] == [
+            "a charge that fails once | it is retried three times"
+        ]
+        lead_in = work_items_of({"value": [{"id": 8, "fields": {"System.Title": "Retry", criterion: "Done when:"}}]})
+        assert [c.text for c in claims_of("", "", criteria(lead_in)).listed] == ["Retry"]
+
+    def test_code_indented_four_spaces_makes_no_claim(self) -> None:
+        """Reproduced: each row was stripped first, so a line of indented code became a claim to do."""
+        from adk_review.core.intent import said
+
+        assert said("Adds retries\n\n    pip install foo\n    run_it()\n\nLogs each retry\n") == [
+            "Adds retries",
+            "Logs each retry",
+        ]
+        assert said("- A list\n    - its item\n") == ["A list", "its item"], "a nested item is a list's"
+
+    def test_the_parts_of_a_change_too_large_are_told_to_take_no_pull_request(self) -> None:
+        """Reproduced: told to give each run any other flag, a part given --pull-request runs no checklist and is exit
+        2, and so is the rules' run."""
+        from adk_review.deliver.report import told_in_parts
+
+        evidence = {
+            "preflight": {"repo": "/repo", "head": "change", "base": "main"},
+            "whole": False,
+            "scope": [],
+            "exclude": [],
+            "files": [{"path": "a/x.py"}, {"path": "b/y.py"}],
+            "left_out": 1,
+            "parts": [["a"], ["b"]],
+        }
+        guideline = [("--check", "guideline.security")]
+        said = " ".join(told_in_parts(evidence, guideline, pull_request=True))
+        assert "Give no run --pull-request" in said, said
+        assert "--pull-request" not in " ".join(told_in_parts(evidence, guideline))
+
+    def test_a_file_the_skip_list_leaves_out_is_named_to_the_model(self, cli, tmp_path, asked) -> None:
+        """Read by review: a file the skip list names was only counted, and a claim done there read not seen."""
+        from conftest import branched, run_review
+
+        repo = branched(
+            tmp_path, {"app.py": "x = 1\n", "gen.py": "y = 1\n"}, {"app.py": "x = 2\n", "gen.py": "y = 2\n"}
+        )
+        pr = TestTheIntentChecklist._pull_request(tmp_path / "pr.json", "- Regenerate the stubs")
+        argv = ("--check", "guideline.intent", "--pull-request", pr, "--skip", "gen.py")
+        run_review(cli, repo, "--head", "change", "--base", "main", *argv)
+        shown = [i for i, _ in asked if TestTheIntentChecklist.ROLE in i]
+        assert shown and "you are not shown: gen.py." in shown[0], [i[-400:] for i in shown]
+
+    def test_a_handoff_with_claims_to_finish_and_no_finding_says_how_to_check_them(
+        self, cli, demo_repo, tmp_path, fake_provider
+    ) -> None:
+        """Read by review: it opened with "Nothing to fix", asked its agent to finish a claim, and gave no step to
+        commit or check the work."""
+        from conftest import run_review
+
+        fake_provider.answers_when(TestTheIntentChecklist.ROLE, TestTheIntentChecklist.DONE)
+        pr, handoff = TestTheIntentChecklist._pull_request(tmp_path / "pr.json"), tmp_path / "h.md"
+        run_review(cli, demo_repo, "--check", "guideline.intent", "--pull-request", pr, "--handoff", str(handoff))
+        text = handoff.read_text(encoding="utf-8")
+        assert "Nothing to fix" not in text, text
+        assert "## Check your work" in text and "--check guideline.intent" in text, text
+
+    def test_a_change_no_model_was_shown_says_so_for_each_claim(self, cli, tmp_path, asked) -> None:
+        """Read by review: a change of only files the review leaves out asked no model, and each claim read "The model
+        gave this claim no label"."""
+        import json
+
+        from conftest import branched, run_review
+
+        repo = branched(tmp_path, {"README.md": "# App\n"}, {"README.md": "# App\n\nInstall it.\n"})
+        pr, out = TestTheIntentChecklist._pull_request(tmp_path / "pr.json", "- Document it"), tmp_path / "r.json"
+        argv = ("--check", "guideline.intent", "--pull-request", pr, "--json", str(out))
+        run_review(cli, repo, "--head", "change", "--base", "main", *argv)
+        intent = json.loads(out.read_text(encoding="utf-8"))["intent"]
+        assert "No file of the change was shown to a model" in intent["could_not_check"], intent
+        assert not [i for i, _ in asked if TestTheIntentChecklist.ROLE in i], "no model was asked"
+
+    def test_junit_lists_no_checklist_as_a_check_that_passed(self, cli, demo_repo, tmp_path, fake_provider) -> None:
+        """Read by review: a checklist that failed, or labelled claims not seen, was a test that passed, "no finding",
+        in a pipeline's test tab. It never decides the verdict, so it is no test there."""
+        from conftest import quota, run_review
+
+        fake_provider.raises_when(TestTheIntentChecklist.ROLE, quota())
+        pr, junit = TestTheIntentChecklist._pull_request(tmp_path / "pr.json"), tmp_path / "j.xml"
+        run_review(cli, demo_repo, "--check", "guideline.intent", "--pull-request", pr, "--junit", str(junit))
+        assert 'name="guideline.intent"' not in junit.read_text(encoding="utf-8")
+
+    def test_a_second_checklist_guideline_is_refused(self, monkeypatch) -> None:
+        """Read by review: a report holds one checklist, and a second ran, was billed and was never read."""
+        import pytest
+
+        import adk_review.judge.catalog as catalog_module
+        from adk_review.core.guidelines import Guideline
+
+        class Second(Guideline):
+            id = "second"
+            title = "a second checklist"
+            role = "You label the claims again."
+            thinking_budget = 0
+            checklist = True
+
+        real = catalog_module._found
+
+        def found(folder, *rest):
+            got = real(folder, *rest)
+            return [*got, Second()] if folder == catalog_module.GUIDELINES else got
+
+        monkeypatch.setattr(catalog_module, "_found", found)
+        with pytest.raises(ValueError, match="checklist = True"):
+            catalog_module.catalog()
+
+    def test_a_text_withheld_for_a_key_is_named_where_no_claim_is_left(self, cli, demo_repo, tmp_path, capsys):
+        """Read by review: a description that holds a private key gave no claim, and the refusal said the file named
+        none, though it was withheld."""
+        import json
+
+        from conftest import run_review
+
+        key = "-----BEGIN RSA " + "PRIVATE KEY-----\nMIIEowIBAAKCAQEA\n-----END RSA " + "PRIVATE KEY-----"
+        pr = tmp_path / "pr.json"
+        pr.write_text(json.dumps({"title": "", "description": f"Use this key:\n{key}"}), "utf-8")
+        assert run_review(cli, demo_repo, "--check", "guideline.intent", "--pull-request", str(pr)) == 2
+        err = capsys.readouterr().err
+        assert "the pull request's description holds a private key" in err, err
+        assert "MIIEowIBAAKCAQEA" not in err
