@@ -1,6 +1,6 @@
 [project]
 name = "adk-review-tui"
-version = "2.1.3"
+version = "2.1.4"
 description = "A terminal front end for adk-review: an application of its own, on top of the reviewer."
 # As the reviewer's own: the two install into one environment.
 requires-python = ">=3.14,<3.15"
