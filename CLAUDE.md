@@ -352,7 +352,9 @@ Load-bearing rules the tests enforce:
   quotes. Its login is the
   person's own `az` login: a token asked of `az` by its full path with fixed arguments alone, since `az.cmd` runs
   through cmd.exe, kept in memory and written nowhere. The token goes to `dev.azure.com` or a `visualstudio.com`
-  organization alone, and no redirect is followed: `urllib` sends `Authorization` again to a redirect's target. A
+  organization alone, and no redirect is followed: `urllib` sends `Authorization` again to a redirect's target. It
+  opens the comment's and the hand-off's file on the person's click or Enter, through the system's opener
+  (`opener.py`): `open` or `xdg-open` by its full path, or Windows' own association, with no shell. A
   comment's prose passes through `prose`, and its corrected code is never changed, since "Apply changes" writes it into
   the file. Whether that code is drafted as a `suggestion` block is the report's word, the JSON's `suggestable`, never a
   guess from the code's look: only the report knows whether the change added each line, whether the quote holds a
