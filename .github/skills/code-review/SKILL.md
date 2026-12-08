@@ -16,7 +16,10 @@ simplify pass or review of its own: they run once, over `develop`. Every approve
 together. A task approved while `develop` is open joins it, and a release in flight waits for it. The release waits for
 each approved task still in progress or unable to join yet (it conflicts, or waits on another repository), unless the
 owner explicitly approves releasing the rest apart: the agent asks, and says why. A task not approved yet stays on its
-branch. When the work in `develop` is done, before `develop` merges into `main` and before calling the work finished:
+branch. Steps 1–5 never start while any feature or request the owner asked for is still in progress: the owner sees no
+simplify pass and no code review until every one is implemented, in `develop` and ready to deploy, unless the owner
+clearly approves or asks to deploy what `develop` holds now. Then, before `develop` merges into `main` and before
+calling the work finished:
 
 1. **Simplify, once.** Run `/simplify --fix` on the branch's diff. Apply what holds up. One pass only.
 2. **Review round 1.** Run `/code-review xhigh` on the branch. Only round 1 runs at `xhigh`.
