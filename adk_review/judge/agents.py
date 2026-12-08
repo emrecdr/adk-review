@@ -28,7 +28,7 @@ from ..core.intent import Checklist
 from ..core.profiles import state_key
 from ..core.text import EVIDENCE_MAX_CHARS, cut_at, squash
 from ..core.verdict import Outcome
-from .config import build_model, request_config
+from .config import build_model, request_config, schema_refusal
 
 #: The state keys more than one module spells: the scope the intake's first tool confirms and the checks node gathers
 #: from, `temp:` so it lasts only the turn that confirmed it; the repository a conversation confirmed first, its only
@@ -247,15 +247,6 @@ def _where(f: Finding) -> str:
 def mismatch(why: str) -> str:
     """The sentence for a reply that does not fit its schema, whichever step caught it."""
     return f"the reply did not match the schema: {why}"
-
-
-def schema_refusal(exc: ValidationError) -> str:
-    """What a schema refused first in a reply, and where: `Field required at findings.0.severity`. Read by an outside
-    audit, "Field required" alone named no field a model left out. The place holds the schema's own names and list
-    places alone, since no schema here takes a key a model names."""
-    error = exc.errors()[0]
-    where = ".".join(map(str, error["loc"]))
-    return f"{error['msg']} at {where}" if where else error["msg"]
 
 
 def _work_items_section(guideline: Guideline) -> str:

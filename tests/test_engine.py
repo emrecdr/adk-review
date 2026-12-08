@@ -29,6 +29,7 @@ from conftest import (
     branched,
     catalog,
     chose,
+    copilot_replies,
     judged,
     load_agent,
     load_command,
@@ -159,6 +160,7 @@ class TestRetriesOnBothArms:
         import asyncio
 
         from google.adk.models.lite_llm import LiteLlm
+        from google.adk.models.llm_request import LlmRequest
 
         config = importlib.import_module("adk_review.judge.config")
         monkeypatch.setattr(config, "REQUEST_TIMEOUT_S", 0.2)
@@ -171,7 +173,7 @@ class TestRetriesOnBothArms:
 
         async def consumed() -> list:
             got = []
-            async for response in model.generate_content_async(None):
+            async for response in model.generate_content_async(LlmRequest()):
                 got.append(response)
                 await asyncio.sleep(0.4)  # ADK's own work with the answer, past the deadline
             return got
@@ -403,9 +405,9 @@ class TestRetriesOnBothArms:
         assert read["claude-sonnet-5.5"] == read["gpt-4.1"] == Review.model_validate(answer)
 
     def test_every_schema_a_claude_model_answers_is_sent_whole_with_no_reference(self) -> None:
-        """A guideline's, the checklist's and the verifier's schemas each keep their parts under `$defs`, which Copilot
-        drops on the way to Claude: each is sent with every part inline, and one that holds itself is refused by name,
-        never followed without end."""
+        """A guideline's, the checklist's and the verifier's schemas each keep their parts under `$defs`, and a part a
+        translation loses on the way to Claude leaves each `$ref` pointing nowhere: each is sent with every part
+        inline, and one that holds itself is refused by name, never followed without end."""
         from pydantic import BaseModel
 
         from adk_review.core.findings import Review
@@ -422,6 +424,93 @@ class TestRetriesOnBothArms:
 
         with pytest.raises(ValueError, match="Node"):
             inlined(Node.model_json_schema())
+
+    def test_every_schema_a_model_answers_uses_only_the_keywords_each_arm_took_live(self) -> None:
+        """A guideline's, the checklist's and the verifier's schemas use only the keywords GPT, Claude and Gemini each
+        took live, so a field a new constraint would add, a length or a pattern one provider refuses, fails here
+        before it fails a review. A keyword added on purpose is measured live on each arm first, then named here."""
+        from adk_review.core.findings import Review
+        from adk_review.core.intent import Checklist
+        from adk_review.judge.verify import Judgements
+
+        took = {"type", "properties", "required", "items", "description", "title", "enum", "anyOf", "default", "$ref"}
+
+        def keywords(node: object) -> set[str]:
+            if isinstance(node, list):
+                return set().union(*map(keywords, node))
+            if not isinstance(node, dict):
+                return set()
+            named = {key: value for key, value in node.items() if key not in ("properties", "$defs")}
+            nested = [*node.get("properties", {}).values(), *node.get("$defs", {}).values()]
+            return set(named) | set().union(*map(keywords, [*named.values(), *nested]))
+
+        for schema in (Review, Checklist, Judgements):
+            assert keywords(schema.model_json_schema()) <= took, (
+                schema.__name__,
+                keywords(schema.model_json_schema()) - took,
+            )
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("model", "replies", "calls", "fits"),
+        [
+            # A finding in a shape of its own, as the owner's Sonnet wrote it on 2.1.3: asked once more, with the error.
+            ("claude-sonnet-5.5", [("call", "misfit", "tool_calls"), ("call", "fit", "tool_calls")], 2, True),
+            # Words around the answer, as Opus wrote them: read out of the reply, no second call.
+            ("claude-opus-5.5", [("text", "I found one defect. {fit} That is all.", "stop")], 1, True),
+            ("gpt-4.1", [("text", "Here is my review:\n```json\n{fit}\n```", "stop")], 1, True),
+            # Misfit twice: the second reply is left for the schema's check, which names it.
+            ("claude-sonnet-5.5", [("call", "misfit", "tool_calls"), ("call", "misfit", "tool_calls")], 2, False),
+            # Cut short: asked again, it would be cut again, and the check names the cut.
+            ("gpt-4.1", [("text", "{misfit}", "length")], 1, False),
+        ],
+    )
+    async def test_a_copilot_reply_is_read_whatever_its_form_and_asked_again_once_where_it_misfits(
+        self, monkeypatch, tmp_path: Path, model: str, replies: list, calls: int, fits: bool
+    ) -> None:
+        """Asked by the owner: one layer reads every Copilot model's reply into the one answer its schema takes, so a
+        model's own habits, a tool call, a fence, words around the JSON, break no review. It extracts and never renames
+        a field. A reply that still misfits is asked for once more, with the schema's exact refusal, and both calls are
+        counted for the ledger."""
+        from google.adk.models.llm_request import LlmRequest
+        from google.genai import types
+        from pydantic import ValidationError
+
+        from adk_review.core.findings import Review
+        from adk_review.judge.config import build_model, request_config
+
+        fit = {"findings": [{**CANNED_REVIEW["findings"][0], "line": 24}]}
+        finding = {key: value for key, value in fit["findings"][0].items() if key != "file"}
+        misfit = {"findings": [{"path": "a.py", **finding}]}
+        answers = {"fit": json.dumps(fit), "misfit": json.dumps(misfit)}
+
+        def message(form: str, said: str) -> dict:
+            if form == "call":
+                call = {"id": "c1", "type": "function", "function": {"name": "structured_output"}}
+                return {
+                    "content": None,
+                    "tool_calls": [{**call, "function": {**call["function"], "arguments": answers[said]}}],
+                }
+            return {"content": said.format(**answers)}
+
+        sent = copilot_replies(monkeypatch, tmp_path, *((message(form, said), why) for form, said, why in replies))
+        chose(monkeypatch, "copilot", model)
+        config = request_config()
+        config.response_schema, config.response_mime_type = Review, "application/json"
+        built = build_model()
+        request = LlmRequest(model=built.model, contents=[types.UserContent("review")], config=config)
+        answered = [response async for response in built.generate_content_async(request)]
+        text = "".join(part.text or "" for part in answered[-1].content.parts if not part.thought)
+        assert len(sent) == calls, sent
+        if fits:
+            assert Review.model_validate_json(text) == Review.model_validate(fit), text
+        else:
+            with pytest.raises(ValidationError):
+                Review.model_validate_json(text)
+        if calls == 2:
+            asked_again = sent[1]["messages"][-1]
+            assert asked_again["role"] == "user" and "findings.0.file" in str(asked_again["content"]), asked_again
+            assert answered[-1].usage_metadata.total_token_count == 30, answered[-1].usage_metadata
 
     @pytest.mark.asyncio
     async def test_a_copilot_rate_limit_says_when_to_try_again_where_copilot_names_it(

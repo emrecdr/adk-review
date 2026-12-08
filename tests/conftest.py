@@ -867,6 +867,35 @@ def _copilot_login_at(monkeypatch: pytest.MonkeyPatch, folder: Path, api: str) -
     (folder / "api-key.json").write_text(json.dumps(key), encoding="utf-8")
 
 
+def copilot_replies(monkeypatch: pytest.MonkeyPatch, folder: Path, *replies: tuple[dict, str]) -> list[dict]:
+    """A fake Copilot below LiteLLM, logged in from `folder`, that answers each request with the next of `replies`, an
+    assistant message and its finish reason, each billed 10 tokens asked and 5 answered: the body of every request it
+    was sent is kept in the list returned. No network: only the HTTP client's send is replaced."""
+    import httpx
+
+    _copilot_login_at(monkeypatch, folder, "https://copilot.invalid")
+    sent: list[dict] = []
+    waiting = list(replies)
+
+    async def send(_client: object, request: httpx.Request, *_args: object, **_kwargs: object) -> httpx.Response:
+        sent.append(json.loads(request.content))
+        message, reason = waiting.pop(0)
+        choice = {"index": 0, "finish_reason": reason, "message": {"role": "assistant", **message}}
+        usage = {"prompt_tokens": 10, "completion_tokens": 5, "total_tokens": 15}
+        reply = {
+            "id": "1",
+            "object": "chat.completion",
+            "created": 1,
+            "model": "m",
+            "choices": [choice],
+            "usage": usage,
+        }
+        return httpx.Response(200, json=reply, request=request)
+
+    monkeypatch.setattr(httpx.AsyncClient, "send", send)
+    return sent
+
+
 def _held_on_windows(monkeypatch: pytest.MonkeyPatch, folder: Path, suffix: str) -> None:
     """Every file whose name ends in `suffix` refuses to go, as Windows refuses one another process holds open, a virus
     scan say; and each temporary folder is made under `folder`, where what cannot go stays."""

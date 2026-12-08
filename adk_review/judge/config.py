@@ -26,10 +26,12 @@ from google.adk.models import FallbackModel
 from google.adk.models.base_llm import BaseLlm
 from google.adk.models.google_llm import Gemini
 from google.adk.models.registry import LLMRegistry
+from google.adk.utils._schema_utils import validate_schema
+from google.adk.utils.content_utils import extract_text_from_content
 from google.adk.utils.env_utils import is_enterprise_mode_enabled
 from google.auth.exceptions import GoogleAuthError
 from google.genai import types
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 
 from ..core.guidelines import Models
 from .settings import (
@@ -185,6 +187,25 @@ def _bounded() -> type[BaseLlm]:
 
     class Bounded(LiteLlm):
         async def generate_content_async(self, llm_request: Any, stream: bool = False) -> AsyncGenerator[Any]:
+            # The answer layer, asked by the owner after three releases each failed on one model's habit: whatever form
+            # a model answers in, a review reads one answer, and a reply that misfits is asked for once more.
+            answered = await self._answered(llm_request, stream)
+            config = llm_request.config
+            schema = config.response_schema if config is not None else None
+            if isinstance(schema, type) and issubclass(schema, BaseModel) and answered:
+                first = answered[-1]
+                if why := _read(first, schema):
+                    said = extract_text_from_content(first.content) or "(no answer)"
+                    again = [*llm_request.contents, types.ModelContent(said), types.UserContent(_asked_again(why))]
+                    if second := await self._answered(llm_request.model_copy(update={"contents": again}), stream):
+                        # Both calls are counted where the ledger reads one: it reserved the first alone.
+                        second[-1].usage_metadata = _summed(first.usage_metadata, second[-1].usage_metadata)
+                        _read(second[-1], schema)
+                        answered = second
+            for response in answered:
+                yield response
+
+        async def _answered(self, llm_request: Any, stream: bool) -> list[Any]:
             claude = self.model.startswith(f"{COPILOT}/claude-")
             # The answer is gathered under the deadline and handed on after it: read by review, a deadline held across
             # the yield counted ADK's own time with an answer that came in time, and running out there cancelled
@@ -195,10 +216,90 @@ def _bounded() -> type[BaseLlm]:
                     answered = [response async for response in asked]
             except TimeoutError as exc:
                 raise CallTimeoutError(f"no answer within {REQUEST_TIMEOUT_S:g} s, the retries included") from exc
-            for response in answered:
-                yield _answer_of(response) if claude else response
+            return [_answer_of(response) if claude else response for response in answered]
 
     return Bounded
+
+
+def fitted(schema: type[BaseModel], text: str) -> tuple[str | None, str]:
+    """The answer `text` holds that `schema` takes, or None and why not: the text whole, as ADK reads it, a fence
+    around it stripped, else the first JSON object in it that fits, words before or after it dropped. A field is never
+    renamed: a misfit is asked for again, never guessed. Why names the first object the text holds, else the text."""
+    try:
+        validate_schema(schema, text)
+        return text, ""
+    except ValidationError as exc:
+        why = schema_refusal(exc)
+    named = False
+    decoder = json.JSONDecoder()
+    start = text.find("{")
+    while start != -1:
+        try:
+            found, end = decoder.raw_decode(text, start)
+        except ValueError:
+            end = start + 1
+        else:
+            candidate = json.dumps(found, ensure_ascii=False)
+            try:
+                validate_schema(schema, candidate)
+                return candidate, ""
+            except ValidationError as exc:
+                if not named:
+                    why, named = schema_refusal(exc), True
+        start = text.find("{", end)
+    return None, why
+
+
+def _read(response: Any, schema: type[BaseModel]) -> str:
+    """Puts the answer `response` holds into the one form `schema` takes, and answers why it misfits, or nothing. A
+    streamed piece, an error, a reply cut short and a call of an agent's own tool are left as they came: asked again, a
+    cut reply is cut again, and the schema's check names it."""
+    parts = response.content.parts if response.content is not None else None
+    reason = response.finish_reason
+    if response.partial or response.error_code or reason not in (None, types.FinishReason.STOP):
+        return ""
+    if any(part.function_call for part in parts or ()):
+        return ""
+    text = extract_text_from_content(response.content)
+    found, why = fitted(schema, text)
+    if found is not None and found != text:  # a reply that fits as it came is handed on as it came
+        _with_text(response, found)
+    return why
+
+
+def _asked_again(why: str) -> str:
+    """The turn that asks a model for its answer once more, with the schema's own refusal."""
+    return (
+        f"Your answer did not fit the schema: {why}. Give your whole answer again, in the form you were asked for. "
+        "Use the field names the schema gives."
+    )
+
+
+def _with_text(response: Any, text: str) -> Any:
+    """`response` with `text` as its answer, a thought kept and every other part dropped."""
+    parts = response.content.parts if response.content is not None else None
+    response.content = types.ModelContent(
+        [*(part for part in parts or () if part.thought), types.Part.from_text(text=text)]
+    )
+    return response
+
+
+def _summed(first: Any, second: Any) -> Any:
+    """`second`'s usage with `first`'s added, each count the ledger reads, so a call asked twice is counted twice."""
+    if first is None or second is None:
+        return second or first
+    counts = ("prompt_token_count", "candidates_token_count", "total_token_count", "thoughts_token_count")
+    added = {name: (getattr(first, name) or 0) + (getattr(second, name) or 0) for name in counts}
+    return second.model_copy(update=added)
+
+
+def schema_refusal(exc: ValidationError) -> str:
+    """What a schema refused first in a reply, and where: `Field required at findings.0.severity`. Read by an outside
+    audit, "Field required" alone named no field a model left out. The place holds the schema's own names and list
+    places alone, since no schema here takes a key a model names."""
+    error = exc.errors()[0]
+    where = ".".join(map(str, error["loc"]))
+    return f"{error['msg']} at {where}" if where else error["msg"]
 
 
 #: The one tool a Claude model on Copilot gives its answer through, named as ADK's own Anthropic model names it.
@@ -209,9 +310,9 @@ ANSWER_TOLD = f"Give your whole answer as one call of the {ANSWER_TOOL} tool."
 
 def inlined(schema: dict) -> dict:
     """`schema` with each `$ref` into its `$defs` replaced by the part it names, and `$defs` dropped. Reported by the
-    owner on 2.1.3: each finding came back without `file`, since Copilot drops a tool schema's `$defs` on the way to
-    Claude, as FastMCP measured, and the `$ref` each finding was led nowhere. A part that holds itself has no whole
-    form, and is refused by name."""
+    owner on 2.1.3: each finding came back without `file`. The request left here with its `$defs`; whether Copilot's
+    translation to Claude keeps them is not known, VS Code's own client having once dropped them. Written out whole, no
+    `$ref` can point nowhere. A part that holds itself has no whole form, and is refused by name."""
     parts = schema.get("$defs", {})
 
     def whole(node: Any, within: tuple[str, ...]) -> Any:

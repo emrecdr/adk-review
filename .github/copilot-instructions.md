@@ -75,13 +75,13 @@ miss: a new flag, check, JSON field or limit the guide does not say.
   so.
 - A review under `default` makes three calls, `simplify` three, `code-review` five and `full` six, seven with
   `--pull-request`, eight with `--work-items`, and the verifier one more for each 12 findings unless `--no-verify`, with
-  `--previous` one more for each 12 findings carried from it where `--no-verify` is given, at most three in flight
-  (`CONCURRENCY`). On Copilot each call is billed to the seat that logged in, and GitHub rate-limits each user,
-  unpublished; Gemini's free tier allowed `gemini-2.5-flash` five a minute and twenty a day, AI Studio showing each
-  model's own: a run that met a 429 names it under `could_not_look` and measures nothing there, and a live script stops
-  at it. The cloud agent's setup logs in to nothing, so there a review naming a guideline stops at readiness, exit 2:
-  run the model-free profiles. Run each side of a before-and-after comparison from its own copy of the tree, since a
-  review imports the checkout.
+  `--previous` one more for each 12 findings carried from it where `--no-verify` is given, on Copilot one more for each
+  reply that does not fit its schema, at most three in flight (`CONCURRENCY`). On Copilot each call is billed to the
+  seat that logged in, and GitHub rate-limits each user, unpublished; Gemini's free tier allowed `gemini-2.5-flash` five
+  a minute and twenty a day, AI Studio showing each model's own: a run that met a 429 names it under `could_not_look`
+  and measures nothing there, and a live script stops at it. The cloud agent's setup logs in to nothing, so there a
+  review naming a guideline stops at readiness, exit 2: run the model-free profiles. Run each side of a before-and-after
+  comparison from its own copy of the tree, since a review imports the checkout.
 - `[tool.uv]` in `pyproject.toml` takes a release only three days after it is published (`exclude-newer`), so a
   dependency released since does not resolve yet; the comment there says why the span stays, and names any exception
   the owner made, with when it lapses and goes. Dependabot
@@ -110,7 +110,8 @@ miss: a new flag, check, JSON field or limit the guide does not say.
 - `root_agent.name` equals the folder name, `adk_review`. Never name a sub-package module `agent.py`: ADK's nested
   loader would take it for an agent. `adk_review/judge/config.py` is the only file that builds a provider's model
   (Gemini a plain model string, Copilot `LiteLlm("github_copilot/…")`, where a Claude model is offered its schema as one
-  tool, never forced, since Claude takes no `response_format` and refuses a forced tool while it thinks);
+  tool, never forced, since Claude takes no `response_format` and refuses a forced tool while it thinks, and every
+  Copilot reply is read whatever its form and asked for once more where it misfits its schema);
   `adk_review/judge/settings.py` only reads the environment. Both arms are first-class, Copilot the one this reviewer
   targets and the default: every change works, is tested and is measured live on each, on Copilot first; and judging
   agents run at temperature zero, a model that cannot being refused before any call.

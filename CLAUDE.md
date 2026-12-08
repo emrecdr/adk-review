@@ -125,23 +125,23 @@ A model call needs a configured arm and spends its quota: `adk web`, `adk run`, 
 guideline, `--check guideline.<name>` and the three `live:` scripts make one, so run them only when the task says so. A
 review under `default` makes three calls, `simplify` three, `code-review` five and `full` six, seven with
 `--pull-request`, eight with `--work-items`, and the verifier one more for each 12 findings unless `--no-verify`, with
-`--previous` one more for each 12 findings carried from it where `--no-verify` is given, at most three in flight
-(`CONCURRENCY`): Gemini's free tier allowed `gemini-2.5-flash` five a minute and twenty a day, AI Studio showing each
-model's own, so a live script, three reviews of each branch by default, needs `--pause` on it and more than a day, and
-on Copilot each call is billed to the seat that logged in, and GitHub rate-limits each user, unpublished: measured,
-`gpt-4.1`, which GitHub has deprecated, answered a 429 for its utility models after about 175 calls; a run that met a
-429 names it under `could_not_look` and measures nothing there, and a live script stops at it. Run each side of a
-before-and-after comparison from its own copy of the tree, since a review imports the checkout. The suite,
-`--profile rules-only`, `demo` or `default-rules`, `--check rule.<name>`, `--dry-run`, `--list-checks`, `--explain` and
-`--try` make none, and `--list-models` asks the arm for its list of models with the login or key, sending no code.
-`[tool.uv]` in `pyproject.toml` takes a release only three days after it is published (`exclude-newer`), so a dependency
-released since does not resolve yet; the comment there says why the span stays, and names any exception the owner made,
-with when it lapses and goes. Dependabot (`.github/dependabot.yml`) proposes each week's updates after the same three
-days, and no package skips the wait; it proposes the packages `pyproject.toml` names, and the lock's other packages move
-with `uv lock --upgrade`, by hand. Its `ignore` holds LiteLLM below the releases made after a compromised one, and the
-comment there says when to lift it: bump LiteLLM by hand no further either. `pyproject.toml` pins ruff and pyrefly at
-the lock's versions, as it pins LiteLLM, so every install runs the two the suite ran with: a pin and the lock move
-together.
+`--previous` one more for each 12 findings carried from it where `--no-verify` is given, on Copilot one more for each
+reply that does not fit its schema, at most three in flight (`CONCURRENCY`): Gemini's free tier allowed
+`gemini-2.5-flash` five a minute and twenty a day, AI Studio showing each model's own, so a live script, three reviews
+of each branch by default, needs `--pause` on it and more than a day, and on Copilot each call is billed to the seat
+that logged in, and GitHub rate-limits each user, unpublished: measured, `gpt-4.1`, which GitHub has deprecated,
+answered a 429 for its utility models after about 175 calls; a run that met a 429 names it under `could_not_look` and
+measures nothing there, and a live script stops at it. Run each side of a before-and-after comparison from its own copy
+of the tree, since a review imports the checkout. The suite, `--profile rules-only`, `demo` or `default-rules`, `--check
+rule.<name>`, `--dry-run`, `--list-checks`, `--explain` and `--try` make none, and `--list-models` asks the arm for its
+list of models with the login or key, sending no code. `[tool.uv]` in `pyproject.toml` takes a release only three days
+after it is published (`exclude-newer`), so a dependency released since does not resolve yet; the comment there says why
+the span stays, and names any exception the owner made, with when it lapses and goes. Dependabot
+(`.github/dependabot.yml`) proposes each week's updates after the same three days, and no package skips the wait; it
+proposes the packages `pyproject.toml` names, and the lock's other packages move with `uv lock --upgrade`, by hand. Its
+`ignore` holds LiteLLM below the releases made after a compromised one, and the comment there says when to lift it: bump
+LiteLLM by hand no further either. `pyproject.toml` pins ruff and pyrefly at the lock's versions, as it pins LiteLLM, so
+every install runs the two the suite ran with: a pin and the lock move together.
 
 ## Configuration
 
@@ -294,8 +294,12 @@ Load-bearing rules the tests enforce:
   Copilot is `LiteLlm("github_copilot/…")`, where a Claude model is offered one tool to answer through (`ANSWER_TOOL`),
   never forced, as ADK's own Anthropic model offers it to a thinking Claude: Claude takes no `response_format`,
   OpenAI's, and Copilot passed it on unenforced, so every guideline on Claude failed its schema, and Copilot's Claude
-  models think, so a forced tool failed every call with a 400. Its schema goes with every part inline (`inlined`), since
-  Copilot drops `$defs` on the way to Claude, and its instruction ends with `ANSWER_TOLD`. `judge/settings.py` only
+  models think, so a forced tool failed every call with a 400. Its schema goes with every part inline (`inlined`), so no
+  translation on the way leaves a `$ref` pointing nowhere, and its instruction ends with `ANSWER_TOLD`. Every Copilot
+  reply then passes one answer layer, `Bounded`'s: its answer read whatever its form (`fitted`: a tool call, JSON, a
+  fence or words around it), a field never renamed, and a reply that still misfits asked for once more with the
+  schema's own refusal (`schema_refusal`), both calls' tokens in the second's usage; Gemini holds its answer to the
+  schema as it writes. `judge/settings.py` only
   reads which arm and which names `[models]` and the flags chose. Every change must work on both arms. Judging agents
   run at temperature zero; a model that cannot, as LiteLLM
   says offline, is refused by `require_ready`, exit 2: Copilot's GPT models after `gpt-4.1`, `gpt-6-luna` among them,
@@ -365,11 +369,11 @@ Load-bearing rules the tests enforce:
   `httpx`, `asyncio`, `os`, `socket`, `urllib`, `http` or `ssl`, and must import with ADK absent; each check folder
   holds one check a file, named after it, and nothing else — no `__init__.py`, no guide, no template.
 - **Errors.** `on_model_error_callback` turns a provider error into the agent's answer and leaves `temp:failure` in
-  state, and `ReportProviderErrors` also answers a reply that does not fit its schema, a cut one included, as that
-  agent's own error (`SCHEMA_MISMATCH`), where ADK would raise and end the run; guidelines carry a
-  `before_agent_callback` that skips them when there is no evidence. "Did not look" must never read as "found nothing".
-  ADK runs each after-model hook on every streamed piece too, under `adk web`'s Token Streaming, so a hook that reads
-  the answer passes a `partial` one by and reads the whole answer that follows it.
+  state, and `ReportProviderErrors` also answers a reply that does not fit its schema, a cut one included, or on Copilot
+  one that misfit when asked again, as that agent's own error (`SCHEMA_MISMATCH`), where ADK would raise and end the
+  run; guidelines carry a `before_agent_callback` that skips them when there is no evidence. "Did not look" must never
+  read as "found nothing". ADK runs each after-model hook on every streamed piece too, under `adk web`'s Token
+  Streaming, so a hook that reads the answer passes a `partial` one by and reads the whole answer that follows it.
 
 Conventions:
 

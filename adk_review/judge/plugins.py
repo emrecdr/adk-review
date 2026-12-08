@@ -37,8 +37,8 @@ from ..core.intent import Checklist
 from ..core.profiles import guideline_id, state_key
 from ..core.secrets import scrub, scrub_value
 from ..core.text import REASON_MAX_CHARS, cut_at, squash
-from .agents import BOUNDARY, FAILURE, JUDGED_BOUNDARY, VERIFIER, mismatch, schema_refusal, without_evidence
-from .config import REQUEST_TIMEOUT_S, require_ready, said
+from .agents import BOUNDARY, FAILURE, JUDGED_BOUNDARY, VERIFIER, mismatch, without_evidence
+from .config import REQUEST_TIMEOUT_S, require_ready, said, schema_refusal
 
 #: Room reserved for an answer on top of a request's own size, in tokens: chat's intake and its verdict are well under
 #: it.

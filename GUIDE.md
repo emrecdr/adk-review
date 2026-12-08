@@ -331,9 +331,16 @@ On Copilot, a Claude model is offered one tool to give its answer through, as AD
 takes no `response_format`, the way OpenAI's models are asked for a shape, and Copilot passes it on unenforced: asked
 that way, each guideline on Claude failed its schema, "Field required", or "Invalid JSON" where prose came first. The
 tool is never forced: Copilot's Claude models think, and Claude refuses a forced tool while it thinks, a 400 that names
-`tool_choice`. The tool's schema is sent with every part written out, and no `$ref`: Copilot drops a schema's `$defs` on
-the way to Claude, and each finding then came back without `file`. Claude's instruction ends with one sentence that
-names the tool. A GPT model is still asked through `response_format`, which Copilot enforces.
+`tool_choice`. The tool's schema is sent with every part written out, and no `$ref`, so no translation on the way can
+leave a reference pointing nowhere: sent with one, each finding came back without `file`. Claude's instruction ends
+with one sentence that names the tool. A GPT model is still asked through `response_format`, which Copilot enforces.
+
+Every Copilot model's reply is then read the same way, whatever its form: a tool call, a JSON answer, or JSON in a
+fence or after words of the model's own. A field is never renamed or guessed. A reply that still does not fit its
+schema is asked for once more, with the schema's own words, such as `Field required at findings.0.file`. That is one
+more call, billed as any other. Its tokens count toward `--max-tokens` once it answers, so that one call can pass the
+ceiling. A second misfit is that check's `SCHEMA_MISMATCH`, named in the report. A reply cut short is not asked again,
+since it would be cut again. Gemini holds its answer to the schema as it writes, so its replies need none of this.
 
 For example, a stronger model for `correctness` alone, the rest on Copilot's default:
 
