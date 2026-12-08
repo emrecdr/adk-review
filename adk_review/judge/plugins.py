@@ -235,6 +235,8 @@ class ReportProviderErrors(BasePlugin):
             # Named as the layer told the model: the largest object's refusal, or two answers, where words came around.
             why = f"the reply was cut short ({getattr(reason, 'name', reason)})" if cut else fitted(schema, text)[1]
             why = why or schema_refusal(exc)
+            if failed := ((llm_response.custom_metadata or {}).get(ASKED_AGAIN) or {}).get("failed"):
+                why = f"{why}. Asked again, the call failed: {failed}"  # read by review: named nowhere but a recording
             return LlmResponse(
                 error_code="SCHEMA_MISMATCH",
                 error_message=mismatch(why),

@@ -266,39 +266,43 @@ async def _fit(
 
 def fitted(schema: type[BaseModel], text: str) -> tuple[str | None, str]:
     """The answer `text` holds that `schema` takes, or None and why not: the text whole, as ADK reads it, a fence
-    around it stripped, else the one JSON object in it that fits, words before or after it dropped. A field is never
-    renamed: a misfit is asked for again, never guessed. Two different objects that fit are no answer: read by review,
-    the first was taken, an example `{"findings": []}` before the answer read as "found nothing". Why names the
-    largest object the text holds, the answer rather than an example before it, else the text."""
+    around it stripped, else the largest JSON object in it, where it fits, words before or after it dropped. A field is
+    never renamed: a misfit is asked for again, never guessed. Read by review, three ways a smaller object stood for
+    the answer: an example `{"findings": []}` before it, or beside an answer that misfit or broke, read as "found
+    nothing", and two different objects that fit are no answer either. Why names the largest object, read or broken,
+    else the text."""
     try:
         validate_schema(schema, text)
         return text, ""
     except ValidationError as exc:
         whole = schema_refusal(exc)
     fits: dict[str, str] = {}  # each different answer, as data, -> the model's own words for it
-    largest = broken = (0, "")  # the largest object that misfits, and the longest that breaks, each with why
+    largest: tuple[int, str | None, str] = (0, None, "")  # the largest object, read or broken: its words where it fits
+    spent, budget = 0, 10 * len(text)
     decoder = json.JSONDecoder()
     start = text.find("{")
     while start != -1:
         try:
             value, end = decoder.raw_decode(text, start)
         except json.JSONDecodeError as exc:
-            # Read on past the break: each start before it lies in the same broken text. Read by review, starting at
-            # each one again took 8.5 s at 100 KB, the event loop held.
-            end = max(exc.pos, start + 1)
-            said = f"Invalid JSON: {exc.msg} at line {exc.lineno} column {exc.colno}"
-            broken = max(broken, (exc.pos - start, said), key=lambda size_why: size_why[0])
+            # Each start is tried, so a stray brace before the answer leaves it whole. Past the budget, read on from
+            # the break: read by review, each start of nested text read again took 8.5 s at 100 KB, the loop held.
+            spent += exc.pos - start
+            end = start + 1 if spent <= budget else max(exc.pos, start + 1)
+            seen = (exc.pos - start, None, f"Invalid JSON: {exc.msg} at line {exc.lineno} column {exc.colno}")
         else:
             candidate = text[start:end]  # the model's own words, never written again
             try:
                 validate_schema(schema, candidate)
                 fits.setdefault(json.dumps(value, sort_keys=True), candidate)
+                seen = (end - start, candidate, "")
             except ValidationError as exc:
-                largest = max(largest, (end - start, schema_refusal(exc)), key=lambda size_why: size_why[0])
+                seen = (end - start, None, schema_refusal(exc))
+        largest = max(largest, seen, key=lambda one: one[0])
         start = text.find("{", end)
-    if len(fits) == 1:
-        return next(iter(fits.values())), ""
-    return None, "the reply held more than one answer" if fits else largest[1] or broken[1] or whole
+    if len(fits) > 1:
+        return None, "the reply held more than one answer"
+    return (largest[1], "") if largest[1] is not None else (None, largest[2] or whole)
 
 
 def rate_limited(error: BaseException) -> bool:

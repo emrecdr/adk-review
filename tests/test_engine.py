@@ -581,6 +581,18 @@ class TestRetriesOnBothArms:
         assert fitted(Review, 'The shape is {"findings":\n{"findings": []}')[1] == (
             "Invalid JSON: Expecting ',' delimiter at line 2 column 17"
         )
+        # Read by review: a smaller object that fits never stands for a larger answer that misfits or breaks, and the
+        # refusal names the larger: an example `{"findings": []}` beside a misfit read as "found nothing".
+        broken = answer.replace('"evidence": "', '"evidence": "print("x") ', 1)
+        assert fitted(Review, misfit + '\nIf nothing were found I would answer {"findings": []}.') == (
+            None,
+            "Field required at findings.0.file",
+        )
+        assert fitted(Review, f'Each finding has a {{"file": "x"}} field. {broken}')[1].startswith("Invalid JSON: "), (
+            broken
+        )
+        # A stray brace and quote before the answer leave the answer whole.
+        assert fitted(Review, f'Each finding is {{"file: path}} and so on. {answer}') == (answer, "")
 
     @pytest.mark.asyncio
     async def test_a_second_call_that_fails_hands_on_the_first_reply_and_its_tokens(

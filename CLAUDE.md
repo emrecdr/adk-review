@@ -297,17 +297,16 @@ Load-bearing rules the tests enforce:
   models think, so a forced tool failed every call with a 400. Its schema goes with every part inline (`inlined`), so no
   translation on the way leaves a `$ref` pointing nowhere, and its instruction ends with `ANSWER_TOLD`. Every Copilot
   reply then passes one answer layer, `Bounded`'s: its answer read whatever its form (`fitted`: a tool call, JSON, a
-  fence or words around it, two different answers none), a field never renamed, and a reply that still misfits asked
-  for once more (`_fit`) with the schema's own refusal (`schema_refusal`) within the first call's deadline, both
-  calls' tokens in the second's usage and the first reply under `ASKED_AGAIN`, which the ledger counts as a second
-  call and `--record` keeps; a second call that fails hands the first reply on, counted as attempted, but a 429,
-  which reaches `StopAtRateLimit` (`rate_limited`). Gemini holds its answer to the
-  schema as it writes. `judge/settings.py` only
-  reads which arm and which names `[models]` and the flags chose. Every change must work on both arms. Judging agents
-  run at temperature zero; a model that cannot, as LiteLLM
-  says offline, is refused by `require_ready`, exit 2: Copilot's GPT models after `gpt-4.1`, `gpt-6-luna` among them,
-  which reason by default and are sent no reasoning setting, and the o-series. Copilot is sent the instruction as its
-  system turn (`litellm.disable_copilot_system_to_assistant`), as Gemini reads it, and LiteLLM's MCP gateway is skipped
+  fence or words around it, the largest object the answer and two different answers none), a field never renamed, and a
+  reply that still misfits asked for once more (`_fit`) with the schema's own refusal (`schema_refusal`) within the
+  first call's deadline, both calls' tokens in the second's usage and the first reply under `ASKED_AGAIN`, which the
+  ledger counts as a second call and `--record` keeps; a second call that fails hands the first reply on, counted as
+  attempted, but a 429, which reaches `StopAtRateLimit` (`rate_limited`). Gemini holds its answer to the schema as it
+  writes. `judge/settings.py` only reads which arm and which names `[models]` and the flags chose. Every change must
+  work on both arms. Judging agents run at temperature zero; a model that cannot, as LiteLLM says offline, is refused by
+  `require_ready`, exit 2: Copilot's GPT models after `gpt-4.1`, `gpt-6-luna` among them, which reason by default and
+  are sent no reasoning setting, and the o-series. Copilot is sent the instruction as its system turn
+  (`litellm.disable_copilot_system_to_assistant`), as Gemini reads it, and LiteLLM's MCP gateway is skipped
   (`_skip_mcp_handler`): from LiteLLM 1.106.0 a call carrying a tool, as chat's intake makes, imported it, and it needs
   `mcp`, a package of LiteLLM's proxy the reviewer does not install.
 - **Shape.** `agent.py` exports both `app` and `root_agent` (the loader prefers `app`, and a bare `root_agent` would

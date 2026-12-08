@@ -335,17 +335,18 @@ tool is never forced: Copilot's Claude models think, and Claude refuses a forced
 leave a reference pointing nowhere: sent with one, each finding came back without `file`. Claude's instruction ends
 with one sentence that names the tool. A GPT model is still asked through `response_format`, which Copilot enforces.
 
-Every Copilot model's reply is then read the same way, whatever its form: a tool call, a JSON answer, or JSON in a
-fence or after words of the model's own. A field is never renamed or guessed, and a reply that holds two different
-answers, an example and the answer, is no answer. A reply that still does not fit its schema is asked for once more,
-with the schema's own words, such as `Field required at findings.0.file`, and the reply itself, cut at 20,000
-characters. That is one more call, billed as any other, and the JSON's `usage` counts both. Its tokens count toward
-`--max-tokens` once it answers, so that one call can pass the ceiling. The second call runs within the first call's
-180 seconds, and is sent only where the time left is at least what the first took. A second misfit, or a second call
-that fails, is that check's `SCHEMA_MISMATCH`, named in the report; a call that fails is counted as attempted. A rate
-limit on the second call stops the review as any 429 does. A reply cut short is not asked again, since it would be cut
-again. `--record` keeps the first reply beside the answer, under `asked_again`; `--debug-log` shows the
-answer alone. Gemini holds its answer to the schema as it writes, so its replies need none of this.
+Every Copilot model's reply is then read the same way, whatever its form: a tool call, a JSON answer, or JSON in a fence
+or after words of the model's own. A field is never renamed or guessed. The answer is the largest object the reply
+holds, and a reply that holds two different answers, an example and the answer, is no answer. A reply that still does
+not fit its schema is asked for once more, with the schema's own words, such as `Field required at findings.0.file`, and
+the reply itself, cut at 20,000 characters. That is one more call, billed as any other, and the JSON's `usage` counts
+both. Its tokens count toward `--max-tokens` once it answers, so that one call can pass the ceiling. The second call
+runs within the first call's 180 seconds, and is sent only where the time left is at least what the first took. A second
+misfit, or a second call that fails, is that check's `SCHEMA_MISMATCH`, named in the report with the kind of error a
+failed call met; a call that fails is counted as attempted. A rate limit on the second call stops the review as any 429
+does, and that check's first call is then not counted. A reply cut short is not asked again, since it would be cut
+again. `--record` keeps the first reply beside the answer, under `asked_again`; `--debug-log` shows the answer alone.
+Gemini holds its answer to the schema as it writes, so its replies need none of this.
 
 For example, a stronger model for `correctness` alone, the rest on Copilot's default:
 

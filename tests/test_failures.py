@@ -329,6 +329,11 @@ async def test_a_reply_that_leaves_out_a_field_names_where() -> None:
     worded = LlmResponse(content=types.ModelContent('I found one. {"findings": [{"file": "a.py"}]} That is all.'))
     refused = await plugin.after_model_callback(callback_context=judging, llm_response=worded)
     assert refused.error_message == said, "words around the answer: the field is named, as the model was told it"
+    # Read by review: a second call that failed, an expired login or a 5xx, was named nowhere but in a recording.
+    failed = {"asked_again": {"answer": "", "why": "", "failed": "InternalServerError"}}
+    unanswered = LlmResponse(content=types.ModelContent('{"findings": [{"file": "a.py"}]}'), custom_metadata=failed)
+    refused = await plugin.after_model_callback(callback_context=judging, llm_response=unanswered)
+    assert refused.error_message == f"{said}. Asked again, the call failed: InternalServerError", refused
     assert agents.read_back({"k": {"findings": [{"file": "a.py"}]}}, "k", Review, "none") == said
 
 
