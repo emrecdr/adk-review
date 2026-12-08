@@ -903,3 +903,41 @@ def test_a_fence_closes_only_on_a_run_of_its_own_kind_as_long() -> None:
 
     assert said("````\n```\ncode\n```\n````\nAdd a retry") == ["Add a retry"]
     assert said("~~~\n```\ncode\n~~~\nAdd a retry") == ["Add a retry"]
+
+
+def test_a_line_that_opens_with_inline_code_opens_no_fence() -> None:
+    """Read by review, and reproduced: a line opening with code in three backticks, as a description names a command,
+    was read as a fence that never closed, and every claim after it was lost. A backtick fence's info string holds no
+    backtick, as CommonMark reads it."""
+    from adk_review.core.intent import said
+
+    text = "```make test``` now passes on Windows.\nAdd the --verbose flag.\nRemove the old parser."
+    assert said(text) == ["```make test``` now passes on Windows.", "Add the --verbose flag.", "Remove the old parser."]
+
+
+def test_the_title_is_always_a_claim() -> None:
+    """Read by review, and reproduced: a title that opened with a tag's look, ended in a colon or was bold whole was
+    read as a description's layout and made no claim, though the guide says the title is one."""
+    for title in ("<Select> keeps its focus", "Fix: the parser:", "**Retry each charge**"):
+        assert [c.text for c in claims_of(title, "", ()).listed] == [title], title
+
+
+def test_the_handoffs_opening_sentences_keep_to_20_words_with_each_kind_asked() -> None:
+    """Read by review, and reproduced: given work items and a claim to finish, the opening sentence ran to 21 words,
+    and with open comments too, to 25."""
+    import re
+
+    from adk_review.core.intent import Claim, Intent, Item
+    from adk_review.core.verdict import Outcome
+    from adk_review.deliver.report import render_handoff
+    from adk_review.deliver.work_items import work_items_of
+
+    pre = {"repo": "/r/app", "head": "feature/x", "base": "main", "head_sha": "8" * 40, "merge_base": "1" * 40}
+    evidence = {"preflight": pre, "whole": False, "scope": [], "exclude": [], "outside": []}
+    item = Item(Claim(1, "the pull request's title", "Retry each charge"), "not_seen", "No retry.")
+    outcome = Outcome(intent=Intent("guideline.intent", (item,)))
+    work = work_items_of({"value": [{"id": 7, "fields": {"System.Title": "Sign in"}}]})
+    said = render_handoff(evidence, outcome, verdict="APPROVED", fail_on="blocker", work_items=work)
+    opening = " ".join(next(p for p in said.split("\n\n") if "where it stands" in p).split())
+    longest = max(re.split(r"(?<=\.) ", opening), key=lambda s: len(s.split()))
+    assert len(longest.split()) <= 20, longest

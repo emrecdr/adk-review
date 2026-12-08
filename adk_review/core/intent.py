@@ -206,18 +206,22 @@ def said(text: str, markdown: bool = True) -> list[str]:
     return lines
 
 
+def _claimed(source: str, text: str) -> list[str]:
+    """The lines one text makes claims of: the title one whole, where it holds a word, as a person writes it on one
+    line, and a description or a work item's criteria as `said` reads each. Read by review: a title that opened with a
+    tag's look, ended in a colon or was bold whole was read as layout, and made no claim."""
+    if source == TITLE:
+        return [squash(text)] if any(ch.isalpha() for ch in text) else []
+    return said(text, markdown=source == DESCRIPTION)
+
+
 def claims_of(title: str, description: str, criteria: Iterable[tuple[str, str]]) -> Claims:
     """The claims the pull request's `title` and `description` and each work item's `criteria`, by where each was said,
     make, in that order, each once, and how many past `CLAIMS_MAX` are not listed. A text that holds a private key
     gives none, and is named: no model is shown a line of one, as no model is shown a file that holds one."""
     texts = [(TITLE, title), (DESCRIPTION, description), *criteria]
     withheld = tuple(source for source, text in texts if holds_private_key(text))
-    found = [
-        (source, line)
-        for source, text in texts
-        if source not in withheld
-        for line in said(text, markdown=source in (TITLE, DESCRIPTION))[: 1 if source == TITLE else None]
-    ]
+    found = [(source, line) for source, text in texts if source not in withheld for line in _claimed(source, text)]
     seen: set[str] = set()
     unique = []
     for source, text in found:
@@ -237,8 +241,8 @@ def _fence_after(row: str, fenced: str) -> str | None:
     if not (fence := _FENCE.match(row)):
         return None
     run, rest = fence.groups()
-    if not fenced:
-        return run
+    if not fenced:  # read by review: a line opening with code in three backticks lost every claim after it
+        return None if run[0] == "`" and "`" in rest else run  # a backtick fence's info string holds no backtick
     return "" if run[0] == fenced[0] and len(run) >= len(fenced) and not rest.strip() else fenced
 
 

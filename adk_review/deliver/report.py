@@ -328,8 +328,8 @@ def render_handoff(
         # What the pull request asks besides is the one other change: read by review, "change nothing else" came
         # before the comments' own section asked for changes.
         *textwrap.wrap(
-            f"The review of `{pre['head_sha'][:12]}` ended {verdict}. Fix each finding below where it stands, and "
-            f"change nothing else{f' but what {asks} below needs' if asks else ''}. Each one holds when a "
+            f"The review of `{pre['head_sha'][:12]}` ended {verdict}. Fix each finding below where it stands. "
+            f"Change nothing else{f' but what {asks} below needs' if asks else ''}. Each one holds when a "
             "review of the fixed commit no longer reports its fingerprint. A review's `--json` lists each finding's "
             "fingerprint.",
             112,

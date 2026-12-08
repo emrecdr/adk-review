@@ -1516,7 +1516,9 @@ class AdkReviewTuiApp(App[int]):
         hand-off quotes it, `--threads` and `--work-items`, for its coding agent to answer the people and check the
         change against what it is for in the same pass. Each read stands alone, and one that fails gives the next
         hand-off none of its own: read by review, the last read's file was given, and the tab said so."""
-        for kind in HANDED_OFF:  # each first: read by review, a read cut short left the last read's other file given
+        # Each first: read by review, a read cut short left the last read's other file given. The title and description
+        # kept as the pull request opened stay till a read replaces them: read by review, one that failed dropped them.
+        for kind in HANDED_OFF.keys() - {SAID}:
             self._for_handoff.pop((kind, pr.web), None)
         client = self._client(pr)
         threads = await self._fetched(pr, "threads", client.open_threads, lambda read: threads_data(read, pr.web))

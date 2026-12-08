@@ -3322,6 +3322,33 @@ class TestAzureDevOpsOnTheScreen:
         assert f"      {long}" in copied and "    Jane" in copied, "the copy holds the same lines, unwrapped"
 
     @pytest.mark.asyncio
+    async def test_a_failed_second_read_keeps_the_title_and_description_kept_as_it_opened(
+        self, tmp_path: Path, fake_ado
+    ) -> None:
+        """Read by a simplify pass and by review, and reproduced: reading the comments reads the pull request again,
+        and where that read failed, the title and description kept as it opened were dropped, and the next review was
+        given no --pull-request."""
+        from conftest import FakeToken
+
+        import tui.app as screen
+
+        app = _payments_screen(tmp_path)
+        async with app.run_test(size=(140, 45)) as pilot:
+            await _wait_for_branches(app, pilot)
+            app.notify = _plainly([])
+            app._credential = FakeToken()
+            app._pull_request = fake_ado.pr
+            kept = tmp_path / "said.json"
+            kept.write_text('{"title": "Retry", "description": ""}', encoding="utf-8")
+            app._for_handoff[(screen.SAID, fake_ado.pr.web)] = kept
+            fake_ado.answer("GET", "/threads", {"value": []})
+            fake_ado.answer("GET", "/workitems", {"value": []})
+            app._read_from_pull_request()  # the pull request's own route is answered by none: its read fails
+            await app.workers.wait_for_complete()
+            await pilot.pause()
+        assert app._for_handoff.get((screen.SAID, fake_ado.pr.web)) == kept
+
+    @pytest.mark.asyncio
     async def test_the_comments_and_work_items_are_read_listed_and_given_to_the_next_hand_off(
         self, tmp_path: Path, fake_ado, monkeypatch
     ) -> None:

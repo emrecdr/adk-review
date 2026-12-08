@@ -3739,7 +3739,7 @@ class TestTheOpenComments:
         assert token not in said and "##vso[" not in said
         assert CUT_MARK in said and "y" * (THREAD_MAX_CHARS + 1) not in said
         assert "2 more open threads are not quoted" in said, "past the most it quotes, the rest counted"
-        assert "change nothing else but what an open comment below needs" in " ".join(said.split()), "no contradiction"
+        assert "Change nothing else but what an open comment below needs" in " ".join(said.split()), "no contradiction"
 
     def test_a_thread_people_closed_as_decided_is_quoted_so_the_agent_leaves_what_it_declined(
         self, cli, demo_repo: Path, tmp_path: Path
@@ -3870,7 +3870,7 @@ class TestTheWorkItems:
         assert token not in said and "````" in said
         assert "1 linked work item could not be read" in said
         assert "1 more work item is not quoted" in said
-        assert "change nothing else but what a work item below needs" in " ".join(said.split())
+        assert "Change nothing else but what a work item below needs" in " ".join(said.split())
         assert "Add a test for each criterion you finish." in " ".join(said.split()), "what it builds, it proves"
 
     def test_rich_text_reads_as_a_person_reads_it(self) -> None:
