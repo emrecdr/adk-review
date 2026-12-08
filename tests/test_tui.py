@@ -7323,3 +7323,96 @@ class TestWhatTheFinalCodeReviewFound:
             await pilot.pause()
             on_top = type(app.screen).__name__
         assert on_top == "SyncBranchModal", on_top
+
+
+class _Started:
+    """A fake `subprocess.Popen`: records each command and answers `wait` as `waited` says, an exit code, or still
+    running where it is None."""
+
+    def __init__(self, waited: int | None) -> None:
+        self.waited, self.commands, self.options = waited, [], []
+
+    def __call__(self, argv: list[str], **options: object) -> _Started:
+        self.commands.append(argv)
+        self.options.append(options)
+        return self
+
+    def wait(self, timeout: float) -> int:
+        if self.waited is None:
+            raise subprocess.TimeoutExpired("opener", timeout)
+        return self.waited
+
+
+class TestOpener:
+    """Asked by the owner: the comment and the hand-off open as files, in the app the system opens `.md` files with."""
+
+    @staticmethod
+    def _on(monkeypatch, platform: str, found: str, waited: int | None = None) -> _Started:
+        import tui.opener
+
+        started = _Started(waited)
+        monkeypatch.setattr(sys, "platform", platform)
+        monkeypatch.setattr(tui.opener, "on_path", lambda _name: found)
+        monkeypatch.setattr(subprocess, "Popen", started)
+        return started
+
+    @staticmethod
+    def _file(tmp_path: Path) -> Path:
+        written = tmp_path / "comment-x.md"
+        written.write_text("# A comment\n", encoding="utf-8", newline="\n")
+        return written
+
+    def test_a_file_opens_with_macos_open_by_its_full_path(self, monkeypatch, tmp_path: Path) -> None:
+        from tui.opener import open_file
+
+        started, written = self._on(monkeypatch, "darwin", "/usr/bin/open"), self._file(tmp_path)
+        assert open_file(written) == ""
+        assert started.commands == [["/usr/bin/open", str(written)]]
+        quiet = dict.fromkeys(("stdin", "stdout", "stderr"), subprocess.DEVNULL)
+        assert started.options[0].items() >= quiet.items() and "shell" not in started.options[0], started.options
+
+    def test_a_file_opens_with_xdg_open_on_linux(self, monkeypatch, tmp_path: Path) -> None:
+        from tui.opener import open_file
+
+        started, written = self._on(monkeypatch, "linux", "/usr/bin/xdg-open", waited=0), self._file(tmp_path)
+        assert open_file(written) == ""
+        assert started.commands == [["/usr/bin/xdg-open", str(written)]]
+
+    def test_a_file_opens_with_its_windows_association(self, monkeypatch, tmp_path: Path) -> None:
+        from tui.opener import open_file
+
+        started, written, opened = self._on(monkeypatch, "win32", "C:/x/never.exe"), self._file(tmp_path), []
+        monkeypatch.setattr(os, "startfile", opened.append, raising=False)
+        assert open_file(written) == ""
+        assert opened == [str(written)] and started.commands == [], "Windows opens it by its association alone"
+
+    def test_no_opener_names_the_file_to_open_by_hand(self, monkeypatch, tmp_path: Path) -> None:
+        from tui.opener import open_file
+
+        started, written = self._on(monkeypatch, "linux", "xdg-open"), self._file(tmp_path)
+        said = open_file(written)
+        assert str(written) in said and "by hand" in said, said
+        assert started.commands == [], "a bare name is never launched: Windows looks for it in the current folder"
+
+    def test_an_opener_that_fails_names_the_file(self, monkeypatch, tmp_path: Path) -> None:
+        from tui.opener import open_file
+
+        written = self._file(tmp_path)
+        self._on(monkeypatch, "darwin", "/usr/bin/open", waited=1)
+        assert str(written) in open_file(written)
+
+        def refused(_path: str) -> None:
+            raise OSError(1155, "No application is associated with the file")
+
+        self._on(monkeypatch, "win32", "C:/x/never.exe")
+        monkeypatch.setattr(os, "startfile", refused, raising=False)
+        said = open_file(written)
+        assert str(written) in said and "No application" in said, said
+
+    def test_a_file_no_longer_there_is_named_and_never_opened(self, monkeypatch, tmp_path: Path) -> None:
+        from tui.opener import open_file
+
+        started, gone = self._on(monkeypatch, "darwin", "/usr/bin/open"), tmp_path / "comment-gone.md"
+        said = open_file(gone)
+        assert str(gone) in said and "Run the review again" in said, said
+        assert started.commands == []
