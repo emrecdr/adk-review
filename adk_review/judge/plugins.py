@@ -38,7 +38,7 @@ from ..core.profiles import guideline_id, state_key
 from ..core.secrets import scrub, scrub_value
 from ..core.text import REASON_MAX_CHARS, cut_at, squash
 from .agents import BOUNDARY, FAILURE, JUDGED_BOUNDARY, VERIFIER, mismatch, without_evidence
-from .config import REQUEST_TIMEOUT_S, require_ready, said, schema_refusal
+from .config import REQUEST_TIMEOUT_S, fitted, require_ready, said, schema_refusal
 
 #: Room reserved for an answer on top of a request's own size, in tokens: chat's intake and its verdict are well under
 #: it.
@@ -225,14 +225,16 @@ class ReportProviderErrors(BasePlugin):
             return None
         schema = self.schemas.get(callback_context.agent_name)
         text = extract_text_from_content(llm_response.content) if schema is not None else ""
-        if not text.strip():
+        if schema is None or not text.strip():
             return None  # nothing ADK would validate
         try:
             validate_schema(schema, text)
         except ValidationError as exc:
             reason = llm_response.finish_reason
             cut = reason not in (None, types.FinishReason.STOP)
-            why = f"the reply was cut short ({getattr(reason, 'name', reason)})" if cut else schema_refusal(exc)
+            # Named as the layer told the model: the first object's own refusal, where words came around it.
+            why = f"the reply was cut short ({getattr(reason, 'name', reason)})" if cut else fitted(schema, text)[1]
+            why = why or schema_refusal(exc)
             return LlmResponse(
                 error_code="SCHEMA_MISMATCH",
                 error_message=mismatch(why),

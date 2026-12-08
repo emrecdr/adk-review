@@ -190,18 +190,15 @@ def _bounded() -> type[BaseLlm]:
             # The answer layer, asked by the owner after three releases each failed on one model's habit: whatever form
             # a model answers in, a review reads one answer, and a reply that misfits is asked for once more.
             answered = await self._answered(llm_request, stream)
-            config = llm_request.config
-            schema = config.response_schema if config is not None else None
-            if isinstance(schema, type) and issubclass(schema, BaseModel) and answered:
-                first = answered[-1]
-                if why := _read(first, schema):
-                    said = extract_text_from_content(first.content) or "(no answer)"
-                    again = [*llm_request.contents, types.ModelContent(said), types.UserContent(_asked_again(why))]
-                    if second := await self._answered(llm_request.model_copy(update={"contents": again}), stream):
-                        # Both calls are counted where the ledger reads one: it reserved the first alone.
-                        second[-1].usage_metadata = _summed(first.usage_metadata, second[-1].usage_metadata)
-                        _read(second[-1], schema)
-                        answered = second
+            schema, first = _schema_of(llm_request), answered[-1] if answered else None
+            if schema is not None and first is not None and (why := _read(first, schema)):
+                said = extract_text_from_content(first.content) or "(no answer)"
+                again = [*llm_request.contents, types.ModelContent(said), types.UserContent(_asked_again(why))]
+                if second := await self._answered(llm_request.model_copy(update={"contents": again}), stream):
+                    # Both calls are counted where the ledger reads one: it reserved the first alone.
+                    second[-1].usage_metadata = _summed(first.usage_metadata, second[-1].usage_metadata)
+                    _read(second[-1], schema)
+                    answered = second
             for response in answered:
                 yield response
 
@@ -229,36 +226,45 @@ def fitted(schema: type[BaseModel], text: str) -> tuple[str | None, str]:
         validate_schema(schema, text)
         return text, ""
     except ValidationError as exc:
-        why = schema_refusal(exc)
-    named = False
+        whole = schema_refusal(exc)
+    first = ""
     decoder = json.JSONDecoder()
     start = text.find("{")
     while start != -1:
         try:
-            found, end = decoder.raw_decode(text, start)
+            _, end = decoder.raw_decode(text, start)
         except ValueError:
             end = start + 1
         else:
-            candidate = json.dumps(found, ensure_ascii=False)
+            candidate = text[start:end]  # the model's own words, never written again
             try:
                 validate_schema(schema, candidate)
                 return candidate, ""
             except ValidationError as exc:
-                if not named:
-                    why, named = schema_refusal(exc), True
+                first = first or schema_refusal(exc)
         start = text.find("{", end)
-    return None, why
+    return None, first or whole
+
+
+def _schema_of(llm_request: Any) -> type[BaseModel] | None:
+    """The pydantic model `llm_request` asks its answer in, or None."""
+    config = llm_request.config
+    schema = config.response_schema if config is not None else None
+    return schema if isinstance(schema, type) and issubclass(schema, BaseModel) else None
+
+
+def _parts(response: Any) -> list[Any]:
+    """The parts of `response`'s answer, none where it has no content."""
+    return (response.content.parts if response.content is not None else None) or []
 
 
 def _read(response: Any, schema: type[BaseModel]) -> str:
     """Puts the answer `response` holds into the one form `schema` takes, and answers why it misfits, or nothing. A
     streamed piece, an error, a reply cut short and a call of an agent's own tool are left as they came: asked again, a
     cut reply is cut again, and the schema's check names it."""
-    parts = response.content.parts if response.content is not None else None
     reason = response.finish_reason
-    if response.partial or response.error_code or reason not in (None, types.FinishReason.STOP):
-        return ""
-    if any(part.function_call for part in parts or ()):
+    cut = response.partial or response.error_code or reason not in (None, types.FinishReason.STOP)
+    if cut or any(part.function_call for part in _parts(response)):
         return ""
     text = extract_text_from_content(response.content)
     found, why = fitted(schema, text)
@@ -277,10 +283,8 @@ def _asked_again(why: str) -> str:
 
 def _with_text(response: Any, text: str) -> Any:
     """`response` with `text` as its answer, a thought kept and every other part dropped."""
-    parts = response.content.parts if response.content is not None else None
-    response.content = types.ModelContent(
-        [*(part for part in parts or () if part.thought), types.Part.from_text(text=text)]
-    )
+    kept = [part for part in _parts(response) if part.thought]
+    response.content = types.ModelContent([*kept, types.Part.from_text(text=text)])
     return response
 
 
@@ -288,7 +292,13 @@ def _summed(first: Any, second: Any) -> Any:
     """`second`'s usage with `first`'s added, each count the ledger reads, so a call asked twice is counted twice."""
     if first is None or second is None:
         return second or first
-    counts = ("prompt_token_count", "candidates_token_count", "total_token_count", "thoughts_token_count")
+    counts = (
+        "prompt_token_count",
+        "candidates_token_count",
+        "total_token_count",
+        "thoughts_token_count",
+        "cached_content_token_count",
+    )
     added = {name: (getattr(first, name) or 0) + (getattr(second, name) or 0) for name in counts}
     return second.model_copy(update=added)
 
@@ -339,9 +349,8 @@ def _as_one_tool_call(llm_request: Any) -> Any:
     think, and Claude refuses a forced tool while it thinks. ADK's own Anthropic model offers it so to a thinking
     Claude. Its schema is sent `inlined`, and its instruction ends with `ANSWER_TOLD`. A request with no schema, or with
     tools of its own as chat's intake has, is left as it is; the agent's own request is never changed."""
-    config = llm_request.config
-    schema = config.response_schema if config is not None else None
-    if not (isinstance(schema, type) and issubclass(schema, BaseModel)) or config.tools:
+    config, schema = llm_request.config, _schema_of(llm_request)
+    if schema is None or config.tools:
         return llm_request
     tool = types.FunctionDeclaration(
         name=ANSWER_TOOL,
@@ -365,14 +374,9 @@ def _answer_of(response: Any) -> Any:
     """`response` with its call of `ANSWER_TOOL` read back as the answer's text, the JSON its schema checks, any prose
     beside it dropped and a thought kept. A response with no such call, an error or a reply in prose, is left as it
     is, and the schema's check refuses it as before."""
-    content = response.content
-    parts = (content.parts if content is not None else None) or []
+    parts = _parts(response)
     calls = [part.function_call for part in parts if part.function_call and part.function_call.name == ANSWER_TOOL]
-    if content is None or not calls:
-        return response
-    answer = types.Part.from_text(text=json.dumps(calls[0].args or {}, ensure_ascii=False))
-    content.parts = [*(part for part in parts if part.thought), answer]
-    return response
+    return _with_text(response, json.dumps(calls[0].args or {}, ensure_ascii=False)) if calls else response
 
 
 def _litellm():  # unannotated: a checker then knows the module and its typed flags, where `ModuleType` names none

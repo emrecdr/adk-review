@@ -326,6 +326,9 @@ async def test_a_reply_that_leaves_out_a_field_names_where() -> None:
     refused = await plugin.after_model_callback(callback_context=judging, llm_response=reply)
     said = "the reply did not match the schema: Field required at findings.0.severity"
     assert refused.error_message == said, refused
+    worded = LlmResponse(content=types.ModelContent('I found one. {"findings": [{"file": "a.py"}]} That is all.'))
+    refused = await plugin.after_model_callback(callback_context=judging, llm_response=worded)
+    assert refused.error_message == said, "words around the answer: the field is named, as the model was told it"
     assert agents.read_back({"k": {"findings": [{"file": "a.py"}]}}, "k", Review, "none") == said
 
 

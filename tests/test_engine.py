@@ -433,7 +433,7 @@ class TestRetriesOnBothArms:
         from adk_review.core.intent import Checklist
         from adk_review.judge.verify import Judgements
 
-        took = {"type", "properties", "required", "items", "description", "title", "enum", "anyOf", "default", "$ref"}
+        took = {"type", "required", "items", "description", "title", "enum", "anyOf", "default", "$ref"}
 
         def keywords(node: object) -> set[str]:
             if isinstance(node, list):
@@ -445,34 +445,32 @@ class TestRetriesOnBothArms:
             return set(named) | set().union(*map(keywords, [*named.values(), *nested]))
 
         for schema in (Review, Checklist, Judgements):
-            assert keywords(schema.model_json_schema()) <= took, (
-                schema.__name__,
-                keywords(schema.model_json_schema()) - took,
-            )
+            assert not (new := keywords(schema.model_json_schema()) - took), (schema.__name__, new)
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize(
-        ("model", "replies", "calls", "fits"),
+        ("model", "replies", "fits"),
         [
             # A finding in a shape of its own, as the owner's Sonnet wrote it on 2.1.3: asked once more, with the error.
-            ("claude-sonnet-5.5", [("call", "misfit", "tool_calls"), ("call", "fit", "tool_calls")], 2, True),
+            ("claude-sonnet-5.5", [("call", "misfit", "tool_calls"), ("call", "fit", "tool_calls")], True),
             # Words around the answer, as Opus wrote them: read out of the reply, no second call.
-            ("claude-opus-5.5", [("text", "I found one defect. {fit} That is all.", "stop")], 1, True),
-            ("gpt-4.1", [("text", "Here is my review:\n```json\n{fit}\n```", "stop")], 1, True),
+            ("claude-opus-5.5", [("text", "I found one defect. {fit} That is all.", "stop")], True),
+            ("gpt-4.1", [("text", "Here is my review:\n```json\n{fit}\n```", "stop")], True),
             # Misfit twice: the second reply is left for the schema's check, which names it.
-            ("claude-sonnet-5.5", [("call", "misfit", "tool_calls"), ("call", "misfit", "tool_calls")], 2, False),
+            ("claude-sonnet-5.5", [("call", "misfit", "tool_calls"), ("call", "misfit", "tool_calls")], False),
             # Cut short: asked again, it would be cut again, and the check names the cut.
-            ("gpt-4.1", [("text", "{misfit}", "length")], 1, False),
+            ("gpt-4.1", [("text", "{misfit}", "length")], False),
         ],
     )
     async def test_a_copilot_reply_is_read_whatever_its_form_and_asked_again_once_where_it_misfits(
-        self, monkeypatch, tmp_path: Path, model: str, replies: list, calls: int, fits: bool
+        self, monkeypatch, tmp_path: Path, model: str, replies: list, fits: bool
     ) -> None:
         """Asked by the owner: one layer reads every Copilot model's reply into the one answer its schema takes, so a
         model's own habits, a tool call, a fence, words around the JSON, break no review. It extracts and never renames
         a field. A reply that still misfits is asked for once more, with the schema's exact refusal, and both calls are
         counted for the ledger."""
         from google.adk.models.llm_request import LlmRequest
+        from google.adk.utils.content_utils import extract_text_from_content
         from google.genai import types
         from pydantic import ValidationError
 
@@ -486,11 +484,12 @@ class TestRetriesOnBothArms:
 
         def message(form: str, said: str) -> dict:
             if form == "call":
-                call = {"id": "c1", "type": "function", "function": {"name": "structured_output"}}
-                return {
-                    "content": None,
-                    "tool_calls": [{**call, "function": {**call["function"], "arguments": answers[said]}}],
+                call = {
+                    "id": "c1",
+                    "type": "function",
+                    "function": {"name": "structured_output", "arguments": answers[said]},
                 }
+                return {"content": None, "tool_calls": [call]}
             return {"content": said.format(**answers)}
 
         sent = copilot_replies(monkeypatch, tmp_path, *((message(form, said), why) for form, said, why in replies))
@@ -500,14 +499,14 @@ class TestRetriesOnBothArms:
         built = build_model()
         request = LlmRequest(model=built.model, contents=[types.UserContent("review")], config=config)
         answered = [response async for response in built.generate_content_async(request)]
-        text = "".join(part.text or "" for part in answered[-1].content.parts if not part.thought)
-        assert len(sent) == calls, sent
+        text = extract_text_from_content(answered[-1].content)
+        assert len(sent) == len(replies), sent
         if fits:
             assert Review.model_validate_json(text) == Review.model_validate(fit), text
         else:
             with pytest.raises(ValidationError):
                 Review.model_validate_json(text)
-        if calls == 2:
+        if len(replies) == 2:
             asked_again = sent[1]["messages"][-1]
             assert asked_again["role"] == "user" and "findings.0.file" in str(asked_again["content"]), asked_again
             assert answered[-1].usage_metadata.total_token_count == 30, answered[-1].usage_metadata
