@@ -79,6 +79,32 @@ def _said_done(said: str) -> bool:
     return any(f"{model_check(name)} done in" in said for name in GUIDELINE_NAMES)
 
 
+#: A reply whose finding names its file `path`, a field the schema does not take.
+_MISFIT = json.dumps(
+    {"findings": [{"path": "a.py", **{k: v for k, v in CANNED_REVIEW["findings"][0].items() if k != "file"}}]}
+)
+
+
+async def _asked_of(monkeypatch, tmp_path: Path, model: str, *replies, wait: float = 0) -> SimpleNamespace:
+    """A Copilot model asked for a `Review` once through the answer layer, the fake answering with `replies`: what it
+    was sent, every response it handed on, and the last one's text."""
+    from google.adk.models.llm_request import LlmRequest
+    from google.adk.utils.content_utils import extract_text_from_content
+    from google.genai import types
+
+    from adk_review.core.findings import Review
+    from adk_review.judge.config import build_model, request_config
+
+    sent = copilot_replies(monkeypatch, tmp_path, *replies, wait=wait)
+    chose(monkeypatch, "copilot", model)
+    config = request_config()
+    config.response_schema, config.response_mime_type = Review, "application/json"
+    built = build_model()
+    request = LlmRequest(model=built.model, contents=[types.UserContent("review")], config=config)
+    answered = [response async for response in built.generate_content_async(request)]
+    return SimpleNamespace(sent=sent, answered=answered, text=extract_text_from_content(answered[-1].content))
+
+
 class TestRetriesOnBothArms:
     """Retries ride on the request on Gemini and in the OpenAI SDK on Copilot, one constant for both; the live proof
     is a 429."""
@@ -507,9 +533,85 @@ class TestRetriesOnBothArms:
             with pytest.raises(ValidationError):
                 Review.model_validate_json(text)
         if len(replies) == 2:
+            from types import SimpleNamespace
+
+            from adk_review.judge.config import ASKED_AGAIN
+            from adk_review.judge.plugins import Recorder, UsageLedger
+
             asked_again = sent[1]["messages"][-1]
             assert asked_again["role"] == "user" and "findings.0.file" in str(asked_again["content"]), asked_again
             assert answered[-1].usage_metadata.total_token_count == 30, answered[-1].usage_metadata
+            # Both calls are counted as calls, and a recording keeps the first reply beside the answer handed on.
+            again = answered[-1].custom_metadata[ASKED_AGAIN]
+            assert again["why"] == "Field required at findings.0.file" and '"path"' in again["answer"], again
+            ledger, recorder = UsageLedger(), Recorder(tmp_path / "recorded")
+            context = SimpleNamespace(agent_name="guideline_a", state={})
+            await recorder.before_model_callback(callback_context=context, llm_request=request)
+            for plugin in (ledger, recorder):
+                await plugin.after_model_callback(callback_context=context, llm_response=answered[-1])
+            assert ledger.summary()["calls"] == 2, ledger.summary()
+            kept = json.loads(next((tmp_path / "recorded").iterdir()).read_text(encoding="utf-8"))
+            assert kept["asked_again"] == again, kept
+
+    def test_a_reply_holding_two_answers_or_an_example_is_never_read_as_its_answer(self) -> None:
+        """Read by review: the first object in a reply that fitted was taken, so an example the model wrote before its
+        answer, `{"findings": []}`, read as "found nothing". Two different answers are a misfit, asked again; the same
+        answer twice is one. A refusal names the largest object, the answer, not an example before it. And a reply
+        of braces that never close is read in one pass: it took 8.5 s at 100 KB, the event loop held."""
+        import time
+
+        from adk_review.core.findings import Review
+        from adk_review.judge.config import fitted
+
+        finding = {**CANNED_REVIEW["findings"][0], "line": 24}
+        answer = json.dumps({"findings": [finding]})
+        two = f'Had I found nothing, I would answer {{"findings": []}}. My answer:\n```json\n{answer}\n```'
+        assert fitted(Review, two) == (None, "the reply held more than one answer")
+        assert fitted(Review, f"{answer}\nOnce more: {answer}") == (answer, "")
+        misfit = json.dumps({"findings": [{key: value for key, value in finding.items() if key != "file"}]})
+        assert fitted(Review, f'Each finding looks like {{"file": "x"}}. {misfit}') == (
+            None,
+            "Field required at findings.0.file",
+        )
+        began = time.perf_counter()
+        assert fitted(Review, '{"a":' * 20_000)[0] is None
+        assert time.perf_counter() - began < 1, time.perf_counter() - began
+
+    @pytest.mark.asyncio
+    async def test_a_second_call_that_fails_hands_on_the_first_reply_and_its_tokens(
+        self, monkeypatch, tmp_path: Path
+    ) -> None:
+        """Read by review: a second call that failed took the first call's tokens with it, so the ledger never counted
+        a call that was billed. Now the first reply is handed on, its misfit for the schema's check to name, and its
+        tokens with it."""
+        reply = await _asked_of(monkeypatch, tmp_path, "gpt-4.1", ({"content": _MISFIT}, "stop"), 400)
+        assert len(reply.sent) == 2 and reply.text == _MISFIT, reply
+        assert reply.answered[-1].usage_metadata.total_token_count == 15, reply.answered[-1].usage_metadata
+
+    @pytest.mark.asyncio
+    async def test_a_second_call_is_sent_only_where_it_can_answer_within_the_first_calls_deadline(
+        self, monkeypatch, tmp_path: Path
+    ) -> None:
+        """Read by review: each call had a deadline of its own, so asked again, one model call could take twice
+        `REQUEST_TIMEOUT_S` and a run pass its own. The second call runs in the time the first left, and is sent only
+        where that time is at least what the first took."""
+        config = importlib.import_module("adk_review.judge.config")
+        monkeypatch.setattr(config, "REQUEST_TIMEOUT_S", 1.0)
+        slow = ({"content": _MISFIT}, "stop"), ({"content": _MISFIT}, "stop")
+        reply = await _asked_of(monkeypatch, tmp_path, "gpt-4.1", *slow, wait=0.6)
+        assert len(reply.sent) == 1 and reply.text == _MISFIT, reply
+
+    @pytest.mark.asyncio
+    async def test_the_reply_a_model_is_shown_again_is_capped_with_the_cut_named(
+        self, monkeypatch, tmp_path: Path
+    ) -> None:
+        """Every string a model reads is capped, the cut named: a long reply sent back with the schema's refusal too."""
+        from adk_review.judge.config import AGAIN_MAX_CHARS
+
+        long = ({"content": "Words. " * 20_000 + _MISFIT}, "stop"), ({"content": _MISFIT}, "stop")
+        reply = await _asked_of(monkeypatch, tmp_path, "gpt-4.1", *long)
+        shown = str(reply.sent[1]["messages"][-2]["content"])
+        assert "[… cut at" in shown and len(shown) < AGAIN_MAX_CHARS + 200, len(shown)
 
     @pytest.mark.asyncio
     async def test_a_copilot_rate_limit_says_when_to_try_again_where_copilot_names_it(

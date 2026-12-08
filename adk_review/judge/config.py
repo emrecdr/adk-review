@@ -16,7 +16,7 @@ import json
 import logging
 import os
 import re
-from collections.abc import AsyncGenerator, Mapping
+from collections.abc import AsyncGenerator, Awaitable, Callable, Mapping
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -34,6 +34,7 @@ from google.genai import types
 from pydantic import BaseModel, ValidationError
 
 from ..core.guidelines import Models
+from ..core.text import cut_at
 from .settings import (
     DEFAULTS,
     copilot_key,
@@ -189,27 +190,24 @@ def _bounded() -> type[BaseLlm]:
         async def generate_content_async(self, llm_request: Any, stream: bool = False) -> AsyncGenerator[Any]:
             # The answer layer, asked by the owner after three releases each failed on one model's habit: whatever form
             # a model answers in, a review reads one answer, and a reply that misfits is asked for once more.
-            answered = await self._answered(llm_request, stream)
-            schema, first = _schema_of(llm_request), answered[-1] if answered else None
-            if schema is not None and first is not None and (why := _read(first, schema)):
-                said = extract_text_from_content(first.content) or "(no answer)"
-                again = [*llm_request.contents, types.ModelContent(said), types.UserContent(_asked_again(why))]
-                if second := await self._answered(llm_request.model_copy(update={"contents": again}), stream):
-                    # Both calls are counted where the ledger reads one: it reserved the first alone.
-                    second[-1].usage_metadata = _summed(first.usage_metadata, second[-1].usage_metadata)
-                    _read(second[-1], schema)
-                    answered = second
+            clock = asyncio.get_running_loop().time
+            began = clock()
+            answered = await self._answered(llm_request, stream, REQUEST_TIMEOUT_S)
+            schema = _schema_of(llm_request)
+            if schema is not None and answered:
+                ask = functools.partial(self._answered, stream=stream)
+                answered = await _fit(ask, llm_request, schema, answered, took=clock() - began)
             for response in answered:
                 yield response
 
-        async def _answered(self, llm_request: Any, stream: bool) -> list[Any]:
+        async def _answered(self, llm_request: Any, stream: bool, within: float) -> list[Any]:
             claude = self.model.startswith(f"{COPILOT}/claude-")
             # The answer is gathered under the deadline and handed on after it: read by review, a deadline held across
             # the yield counted ADK's own time with an answer that came in time, and running out there cancelled
             # ADK's await, the answer lost and no timeout raised for a fallback to move on from.
             asked = super().generate_content_async(_as_one_tool_call(llm_request) if claude else llm_request, stream)
             try:
-                async with asyncio.timeout(REQUEST_TIMEOUT_S):
+                async with asyncio.timeout(within):
                     answered = [response async for response in asked]
             except TimeoutError as exc:
                 raise CallTimeoutError(f"no answer within {REQUEST_TIMEOUT_S:g} s, the retries included") from exc
@@ -218,32 +216,79 @@ def _bounded() -> type[BaseLlm]:
     return Bounded
 
 
+#: The key of `custom_metadata` on an answer the model was asked for again: its first reply, as it was shown again,
+#: and why it misfit. The ledger counts the second call by it, and a recording keeps it beside the answer.
+ASKED_AGAIN = "asked_again"
+
+#: The most of a model's own reply it is shown again, with the schema's refusal, in characters, the cut named.
+AGAIN_MAX_CHARS = 20_000
+
+
+async def _fit(
+    ask: Callable[..., Awaitable[list[Any]]],
+    llm_request: Any,
+    schema: type[BaseModel],
+    answered: list[Any],
+    took: float,
+) -> list[Any]:
+    """`answered` with its answer read into the one form `schema` takes, or the model asked once more, with the
+    schema's own refusal, by `ask`. The second call runs in the time the first left of `REQUEST_TIMEOUT_S`, and is
+    sent only where that time is at least what the first took: read by review, a deadline of its own let one call take
+    twice its time. A second call that fails hands the first reply on, its misfit for the schema's check to name and
+    its tokens with it."""
+    first = answered[-1]
+    why, left = _read(first, schema), REQUEST_TIMEOUT_S - took
+    if not why or left < took:
+        return answered
+    said = cut_at(extract_text_from_content(first.content) or "(no answer)", AGAIN_MAX_CHARS)
+    again = [*llm_request.contents, types.ModelContent(said), types.UserContent(_asked_again(why))]
+    try:
+        second = await ask(llm_request.model_copy(update={"contents": again}), within=left)
+    except Exception:  # noqa: BLE001 -- the first reply is still an answer to name, and a call to count
+        return answered
+    if not second:
+        return answered
+    last = second[-1]
+    # Both calls are counted where the ledger reads one: it reserved the first alone.
+    last.usage_metadata = _summed(first.usage_metadata, last.usage_metadata)
+    last.custom_metadata = {**(last.custom_metadata or {}), ASKED_AGAIN: {"answer": said, "why": why}}
+    _read(last, schema)
+    return second
+
+
 def fitted(schema: type[BaseModel], text: str) -> tuple[str | None, str]:
     """The answer `text` holds that `schema` takes, or None and why not: the text whole, as ADK reads it, a fence
-    around it stripped, else the first JSON object in it that fits, words before or after it dropped. A field is never
-    renamed: a misfit is asked for again, never guessed. Why names the first object the text holds, else the text."""
+    around it stripped, else the one JSON object in it that fits, words before or after it dropped. A field is never
+    renamed: a misfit is asked for again, never guessed. Two different objects that fit are no answer: read by review,
+    the first was taken, an example `{"findings": []}` before the answer read as "found nothing". Why names the
+    largest object the text holds, the answer rather than an example before it, else the text."""
     try:
         validate_schema(schema, text)
         return text, ""
     except ValidationError as exc:
         whole = schema_refusal(exc)
-    first = ""
+    fits: dict[str, str] = {}  # each different answer, as data, -> the model's own words for it
+    largest = (0, "")  # the largest object that misfits, and its refusal
     decoder = json.JSONDecoder()
     start = text.find("{")
     while start != -1:
         try:
-            _, end = decoder.raw_decode(text, start)
-        except ValueError:
+            value, end = decoder.raw_decode(text, start)
+        except json.JSONDecodeError as exc:
+            if exc.pos >= len(text):  # open to the end: each later start lies within it, and is read to the end too
+                break
             end = start + 1
         else:
             candidate = text[start:end]  # the model's own words, never written again
             try:
                 validate_schema(schema, candidate)
-                return candidate, ""
+                fits.setdefault(json.dumps(value, sort_keys=True), candidate)
             except ValidationError as exc:
-                first = first or schema_refusal(exc)
+                largest = max(largest, (end - start, schema_refusal(exc)), key=lambda size_why: size_why[0])
         start = text.find("{", end)
-    return None, first or whole
+    if len(fits) == 1:
+        return next(iter(fits.values())), ""
+    return None, "the reply held more than one answer" if fits else largest[1] or whole
 
 
 def _schema_of(llm_request: Any) -> type[BaseModel] | None:

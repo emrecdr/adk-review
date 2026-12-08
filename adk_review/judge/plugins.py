@@ -38,7 +38,7 @@ from ..core.profiles import guideline_id, state_key
 from ..core.secrets import scrub, scrub_value
 from ..core.text import REASON_MAX_CHARS, cut_at, squash
 from .agents import BOUNDARY, FAILURE, JUDGED_BOUNDARY, VERIFIER, mismatch, without_evidence
-from .config import REQUEST_TIMEOUT_S, fitted, require_ready, said, schema_refusal
+from .config import ASKED_AGAIN, REQUEST_TIMEOUT_S, fitted, require_ready, said, schema_refusal
 
 #: Room reserved for an answer on top of a request's own size, in tokens: chat's intake and its verdict are well under
 #: it.
@@ -398,6 +398,8 @@ class Recorder(BasePlugin):
             return None
         answer = extract_text_from_content(content)  # what ADK reads of the reply, so a replay serves it
         kept = {"request": asked[0], "model": asked[1], "agent": callback_context.agent_name, "answer": answer}
+        if (again := (llm_response.custom_metadata or {}).get(ASKED_AGAIN)) is not None:
+            kept[ASKED_AGAIN] = again  # the first reply, which misfit, and why: the answer is the second call's
         self.folder.mkdir(mode=0o700, parents=True, exist_ok=True)  # the operator's alone: answers quote the code
         (self.folder / f"{asked[0][:24]}.json").write_text(json.dumps(kept, ensure_ascii=False), encoding="utf-8")
         return None
@@ -546,7 +548,7 @@ class UsageLedger(BasePlugin):
         if usage is None:  # substituted for an exception, or refused before the call: over, never billed
             return None
         row = self._row(callback_context)
-        row["calls"] += 1
+        row["calls"] += 2 if ASKED_AGAIN in (llm_response.custom_metadata or {}) else 1  # a reply asked for again: two
         # The provider's own total when it reports one; the parts this code knows to read otherwise.
         prompt, candidates = usage.prompt_token_count or 0, usage.candidates_token_count or 0
         row["tokens"] += usage.total_token_count or (prompt + candidates)

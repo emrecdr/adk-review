@@ -336,11 +336,15 @@ leave a reference pointing nowhere: sent with one, each finding came back withou
 with one sentence that names the tool. A GPT model is still asked through `response_format`, which Copilot enforces.
 
 Every Copilot model's reply is then read the same way, whatever its form: a tool call, a JSON answer, or JSON in a
-fence or after words of the model's own. A field is never renamed or guessed. A reply that still does not fit its
-schema is asked for once more, with the schema's own words, such as `Field required at findings.0.file`. That is one
-more call, billed as any other. Its tokens count toward `--max-tokens` once it answers, so that one call can pass the
-ceiling. A second misfit is that check's `SCHEMA_MISMATCH`, named in the report. A reply cut short is not asked again,
-since it would be cut again. Gemini holds its answer to the schema as it writes, so its replies need none of this.
+fence or after words of the model's own. A field is never renamed or guessed, and a reply that holds two different
+answers, an example and the answer, is no answer. A reply that still does not fit its schema is asked for once more,
+with the schema's own words, such as `Field required at findings.0.file`, and the reply itself, cut at 20,000
+characters. That is one more call, billed as any other, and the JSON's `usage` counts both. Its tokens count toward
+`--max-tokens` once it answers, so that one call can pass the ceiling. The second call runs within the first call's
+180 seconds, and is sent only where the time left is at least what the first took. A second misfit, or a second call
+that fails, is that check's `SCHEMA_MISMATCH`, named in the report. A reply cut short is not asked again, since it
+would be cut again. `--record` keeps the first reply beside the answer, under `asked_again`; `--debug-log` shows the
+answer alone. Gemini holds its answer to the schema as it writes, so its replies need none of this.
 
 For example, a stronger model for `correctness` alone, the rest on Copilot's default:
 
@@ -587,7 +591,8 @@ or unchanged, and one found again is `seen`.
 | One pyrefly run | 60 seconds | `collect/pyrefly.py`, `PYREFLY_TIMEOUT_S` |
 | Pyrefly's answer the rules read: past it, none of it is read, a hole | 64,000,000 bytes | `collect/pyrefly.py`, `PYREFLY_ANSWER_MAX_BYTES` |
 | The findings one ruff run names that the rules read: past them, a hole | 500,000 findings | `collect/ruff.py`, `RUFF_FINDINGS_MAX` |
-| One model call, every retry Copilot's client makes of it included | 180 seconds | `judge/config.py`, `REQUEST_TIMEOUT_S` |
+| One model call, every retry Copilot's client makes of it included, and a reply asked for again | 180 seconds | `judge/config.py`, `REQUEST_TIMEOUT_S` |
+| A model's own reply it is shown again, where it did not fit its schema | 20,000 characters | `judge/config.py`, `AGAIN_MAX_CHARS` |
 | Copilot's model list, `--list-models` | 30 seconds | `judge/config.py`, `MODELS_TIMEOUT_S` |
 | The longest wait a rate limit's header is read as naming, past which the report names none | 604,800 seconds | `judge/plugins.py`, `WAIT_MAX_S` |
 | One run of the guidelines, or of the verifiers | 600 seconds | `judge/config.py`, `RUN_DEADLINE_S` |

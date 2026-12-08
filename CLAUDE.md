@@ -297,8 +297,10 @@ Load-bearing rules the tests enforce:
   models think, so a forced tool failed every call with a 400. Its schema goes with every part inline (`inlined`), so no
   translation on the way leaves a `$ref` pointing nowhere, and its instruction ends with `ANSWER_TOLD`. Every Copilot
   reply then passes one answer layer, `Bounded`'s: its answer read whatever its form (`fitted`: a tool call, JSON, a
-  fence or words around it), a field never renamed, and a reply that still misfits asked for once more with the
-  schema's own refusal (`schema_refusal`), both calls' tokens in the second's usage; Gemini holds its answer to the
+  fence or words around it, two different answers none), a field never renamed, and a reply that still misfits asked
+  for once more (`_fit`) with the schema's own refusal (`schema_refusal`) within the first call's deadline, both
+  calls' tokens in the second's usage and the first reply under `ASKED_AGAIN`, which the ledger counts as a second
+  call and `--record` keeps; a second call that fails hands the first reply on. Gemini holds its answer to the
   schema as it writes. `judge/settings.py` only
   reads which arm and which names `[models]` and the flags chose. Every change must work on both arms. Judging agents
   run at temperature zero; a model that cannot, as LiteLLM

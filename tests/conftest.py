@@ -867,10 +867,15 @@ def _copilot_login_at(monkeypatch: pytest.MonkeyPatch, folder: Path, api: str) -
     (folder / "api-key.json").write_text(json.dumps(key), encoding="utf-8")
 
 
-def copilot_replies(monkeypatch: pytest.MonkeyPatch, folder: Path, *replies: tuple[dict, str]) -> list[dict]:
+def copilot_replies(
+    monkeypatch: pytest.MonkeyPatch, folder: Path, *replies: tuple[dict, str] | int, wait: float = 0
+) -> list[dict]:
     """A fake Copilot below LiteLLM, logged in from `folder`, that answers each request with the next of `replies`, an
-    assistant message and its finish reason, each billed 10 tokens asked and 5 answered: the body of every request it
-    was sent is kept in the list returned. No network: only the HTTP client's send is replaced."""
+    assistant message and its finish reason, each billed 10 tokens asked and 5 answered, or an HTTP status it fails
+    with, after `wait` seconds: the body of every request it was sent is kept in the list returned. No network: only
+    the HTTP client's send is replaced."""
+    import asyncio
+
     import httpx
 
     _copilot_login_at(monkeypatch, folder, "https://copilot.invalid")
@@ -879,7 +884,11 @@ def copilot_replies(monkeypatch: pytest.MonkeyPatch, folder: Path, *replies: tup
 
     async def send(_client: object, request: httpx.Request, *_args: object, **_kwargs: object) -> httpx.Response:
         sent.append(json.loads(request.content))
-        message, reason = waiting.pop(0)
+        await asyncio.sleep(wait)
+        answer = waiting.pop(0)
+        if isinstance(answer, int):
+            return httpx.Response(answer, json={"error": {"message": "the fake refuses it"}}, request=request)
+        message, reason = answer
         choice = {"index": 0, "finish_reason": reason, "message": {"role": "assistant", **message}}
         usage = {"prompt_tokens": 10, "completion_tokens": 5, "total_tokens": 15}
         reply = {
