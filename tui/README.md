@@ -123,25 +123,25 @@ it to read the rest. At its right, one above the other, are two buttons: Dry Run
 a review runs and stops it, but in the run's first second, so a double click runs one review: `Ctrl+X` stops it then.
 They name no key: the line under the screen does. While a review runs, its progress shows in the last tab. Its results
 stay with the target they came from: choose another branch, mode or repository, and the tabs clear. The comment and the
-hand-off tabs show what the last review wrote, or that it wrote none. A dry run, and a review the reviewer refused,
-decide nothing and write no report: each leaves them and the findings as they are. A run that ends with no report shows
-what it said in the Report tab, and its last line in the banner, as a review refused for an arm with no login does. The
-banner names the verdict a review reached, and how many findings of the last review it did not find again are still
-open, and the Findings tab of a review that could not check everything says so: in its name, `(2, DEGRADED)`, and where
-it kept no finding, never that it found none. F5, or the same branch picked again, keeps the review this session ran of
-it over an older saved one, until you choose another target: back on it, the saved one shows, marked `prior`, since a
-review that could not check everything is never saved. A review that writes its report minimizes every panel, so its
-results take the screen; `Ctrl+O` restores them. A review that kept findings opens on the Findings tab, its table
-focused on the first. A line over the table names when the review shown was made, the tokens and model calls it spent in
-all, and the models that made it, read from its own report: a saved review names its own, and one where no guideline ran
-says `rules only, no model`. The Report tab's `spend` line splits the tokens by guideline. The Report tab draws the
-report's Markdown formatted, as the comment's tab does: its headings, its table, bold and code, any HTML as text, and no
-link to click. `Ctrl+Y` copies it as the review wrote it. A dry run, or a review refused, leaves the panels open, the
-step to change among them. A review you stop says so in the Report tab, and that is what `Ctrl+Y` copies from it.
-Stopped, or unable to run, after you chose another target, it says so on the banner alone: the tab is the new target's.
-In the table a finding older than the change is dim, and a resolved one dim and struck through, where the terminal draws
-them. New and Unchanged ones, open still, stay plain. Windows' classic console draws neither: there the Tier column
-tells them apart.
+hand-off tabs show what the last review wrote, or that it wrote none. Each names its file at the top: click it, or press
+Enter on it, and the system opens the file. A dry run, and a review the reviewer refused, decide nothing and write no
+report: each leaves them and the findings as they are. A run that ends with no report shows what it said in the Report
+tab, and its last line in the banner, as a review refused for an arm with no login does. The banner names the verdict a
+review reached, and how many findings of the last review it did not find again are still open, and the Findings tab of a
+review that could not check everything says so: in its name, `(2, DEGRADED)`, and where it kept no finding, never that
+it found none. F5, or the same branch picked again, keeps the review this session ran of it over an older saved one,
+until you choose another target: back on it, the saved one shows, marked `prior`, since a review that could not check
+everything is never saved. A review that writes its report minimizes every panel, so its results take the screen;
+`Ctrl+O` restores them. A review that kept findings opens on the Findings tab, its table focused on the first. A line
+over the table names when the review shown was made, the tokens and model calls it spent in all, and the models that
+made it, read from its own report: a saved review names its own, and one where no guideline ran says `rules only, no
+model`. The Report tab's `spend` line splits the tokens by guideline. The Report tab draws the report's Markdown
+formatted, as the comment's tab does: its headings, its table, bold and code, any HTML as text, and no link to click.
+`Ctrl+Y` copies it as the review wrote it. A dry run, or a review refused, leaves the panels open, the step to change
+among them. A review you stop says so in the Report tab, and that is what `Ctrl+Y` copies from it. Stopped, or unable to
+run, after you chose another target, it says so on the banner alone: the tab is the new target's. In the table a finding
+older than the change is dim, and a resolved one dim and struck through, where the terminal draws them. New and
+Unchanged ones, open still, stay plain. Windows' classic console draws neither: there the Tier column tells them apart.
 
 Each finding has one tier, and the detail under the table says what its tier means:
 

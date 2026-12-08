@@ -179,6 +179,11 @@ Screen {
 #output-tabs {
     height: 1fr;
 }
+.file-line {
+    width: 1fr;
+    text-align: left;
+    content-align: left middle;
+}
 #findings-toolbar {
     height: 1;
     padding: 0 1;

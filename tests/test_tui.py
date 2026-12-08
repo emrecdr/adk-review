@@ -5848,6 +5848,79 @@ class TestWhatAnAuditFound:
             assert len([hit async for hit in palette.discover()]) == 12
 
     @pytest.mark.asyncio
+    async def test_the_comment_and_hand_off_tabs_open_their_own_file(self, tmp_path: Path, monkeypatch) -> None:
+        """Asked by the owner: each tab names the file a review wrote, and a click or Enter opens it in the system's
+        app for `.md` files. The path is drawn as written: a folder or a branch may hold `[b]`, which Textual reads
+        as markup; and a tab whose review wrote no file names none."""
+        from textual.widgets import Button, Switch
+
+        import tui.app
+        from tui.app import AdkReviewTuiApp
+
+        _init_repo_with_remote(tmp_path)
+        out = (tmp_path / "out[b]x[/b]").as_posix()
+        app = AdkReviewTuiApp(config_path=_screen_config(tmp_path, f'output_dir = "{out}"'))
+        ran: list[list[str]] = []
+        opened: list[Path] = []
+        answer = [""]
+
+        def opening(path: Path) -> str:
+            opened.append(path)
+            return answer[0]
+
+        def written(cmd: list[str]) -> None:  # the files a decided review writes where its flags name them
+            Path(cmd[cmd.index("--json") + 1]).write_text('{"schema": 2, "findings": []}', encoding="utf-8")
+            for flag in ("--comment", "--handoff"):
+                if flag in cmd:
+                    Path(cmd[cmd.index(flag) + 1]).write_text(f"{flag} text\n", encoding="utf-8", newline="\n")
+
+        async def review(cmd: list[str]) -> tuple[int, str]:
+            written(cmd)
+            ran.append(cmd)
+            return 0, "## Verdict: APPROVED\n"
+
+        async def settle() -> None:
+            await pilot.pause()
+            await app.workers.wait_for_complete()
+            await pilot.pause()
+
+        async with app.run_test(size=(140, 45)) as pilot:
+            await _wait_for_branches(app, pilot)
+            monkeypatch.setattr(app, "_stream_subprocess", review)
+            monkeypatch.setattr(tui.app, "open_file", opening)
+            app.selected_base = "origin/main"
+            app.query_one("#sw-comment", Switch).value = True
+            app.query_one("#sw-handoff", Switch).value = True
+            await pilot.press("ctrl+r")
+            await settle()
+            comment_file = Path(ran[-1][ran[-1].index("--comment") + 1])
+            handoff_file = Path(ran[-1][ran[-1].index("--handoff") + 1])
+            for flag, kept in (("comment", comment_file), ("handoff", handoff_file)):
+                line = app.query_one(f"#{flag}-file", Button)
+                assert line.display and line.label.plain == f"File: {kept}", line.label.plain
+                assert "[b]x[/b]" in line.label.plain, "a path is drawn as written, never read as markup"
+            app.query_one("#output-tabs").active = "tab-comment"
+            await pilot.pause()
+            await pilot.click("#comment-file")
+            await settle()
+            assert opened == [comment_file], opened
+            app.query_one("#output-tabs").active = "tab-handoff"
+            await pilot.pause()
+            app.query_one("#handoff-file", Button).focus()
+            await pilot.press("enter")
+            await settle()
+            assert opened == [comment_file, handoff_file], opened
+            answer[0] = f"Nothing here opens files. Open {handoff_file} by hand."
+            await pilot.press("enter")
+            await settle()
+            assert answer[0] in [notice.message for notice in app._notifications], "why it did not open, named"
+            app.query_one("#sw-comment", Switch).value = False
+            await pilot.press("ctrl+r")
+            await settle()
+            assert not app.query_one("#comment-file", Button).display, "a review that wrote no comment names none"
+            assert app.query_one("#handoff-file", Button).display, "the hand-off it did write is still named"
+
+    @pytest.mark.asyncio
     async def test_a_review_that_writes_no_comment_shows_none_and_a_dry_run_keeps_the_last(
         self, tmp_path: Path, monkeypatch
     ) -> None:

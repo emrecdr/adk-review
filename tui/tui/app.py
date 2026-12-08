@@ -117,6 +117,7 @@ from .modals import (
     OpenPullRequestModal,
     SyncBranchModal,
 )
+from .opener import open_file
 from .options import (
     OPTION_DESCRIPTIONS,
     ProfileOption,
@@ -523,6 +524,7 @@ class AdkReviewTuiApp(App[int]):
         self.last_report_md: str = ""
         self.last_comment_md: str = ""
         self.last_handoff_md: str = ""
+        self._written_files: dict[str, Path] = {}  # the comment's and the hand-off's files the tabs name, by flag
         self._progress: list[str] = []  # the progress tab's lines as written, for a copy: the log holds them wrapped
         self._suppress_branch_events: bool = False
         self._repo_loaded_path: str = ""
@@ -710,8 +712,13 @@ class AdkReviewTuiApp(App[int]):
                     yield Static(RUN_FIRST, id="finding-detail", markup=False)
             # No link opens on a click: Markdown makes one of an address in a finding's words, which are a model's.
             for flag, title in WRITTEN.items():
-                with TabPane(f"{title} (--{flag})", id=f"tab-{flag}"), VerticalScroll():
-                    yield Markdown(_NONE_WRITTEN.format(flag=flag), id=f"{flag}-md", open_links=False)
+                with TabPane(f"{title} (--{flag})", id=f"tab-{flag}"):
+                    # Asked by the owner: the file itself, a click away, which the system opens. Named once written.
+                    named = Button(Content(""), id=f"{flag}-file", compact=True, classes="file-line")
+                    named.display = False
+                    yield named
+                    with VerticalScroll():
+                        yield Markdown(_NONE_WRITTEN.format(flag=flag), id=f"{flag}-md", open_links=False)
             with TabPane("5. Live Progress & Git Log", id="tab-log"):
                 yield RichLog(id="progress-log", wrap=True, highlight=True, markup=False)
             with TabPane("6. Pull Request", id="tab-pr"):
@@ -2384,7 +2391,8 @@ class AdkReviewTuiApp(App[int]):
         if (target is not None and self._target() != target) or not self._has_dom("#output-tabs"):
             return None
         self._hold(rows, reviewed, verdict, made, target)
-        self.last_comment_md, self.last_handoff_md = self._shown(comment, "comment"), self._shown(handoff, "handoff")
+        self.last_comment_md = self._shown(comment, "comment", outputs.get("comment"))
+        self.last_handoff_md = self._shown(handoff, "handoff", outputs.get("handoff"))
         return verdict  # "": a report read whose verdict this screen does not know; None: none read
 
     async def _written(self, path: Path | None) -> str | None:
@@ -2398,15 +2406,38 @@ class AdkReviewTuiApp(App[int]):
             self._log_progress(f"{path.name} could not be read: {exc}")
             return None
 
-    def _shown(self, text: str | None, flag: str) -> str:
-        """`text` drawn on the tab `flag` names, or the tab saying the review wrote none; the text, or "". Never
-        awaited: read by a code review, a target picked while one drew was given it; a later draw wins over one still
-        running, measured on Textual 8.2.8, so nothing is drawn once the target is checked."""
+    def _shown(self, text: str | None, flag: str, path: Path | None = None) -> str:
+        """`text` drawn on the tab `flag` names, read from `path`, which the tab names for a click to open, or the tab
+        saying the review wrote none; the text, or "". Never awaited: read by a code review, a target picked while one
+        drew was given it; a later draw wins over one still running, measured on Textual 8.2.8, so nothing is drawn
+        once the target is checked."""
         tab = self.query_one("#output-tabs", TabbedContent).get_tab(f"tab-{flag}")
         state = f"--{flag}" if text is None else "ready"
         tab.label = f"{WRITTEN[flag]} ({state})"
         self.query_one(f"#{flag}-md", Markdown).update(text or _NONE_WRITTEN.format(flag=flag))
+        named = self.query_one(f"#{flag}-file", Button)
+        if text is not None and path is not None:
+            self._written_files[flag] = path
+            named.label = Content(f"File: {path}")  # as written: a folder or a branch may hold `[b]`
+        else:
+            self._written_files.pop(flag, None)
+        named.display = flag in self._written_files
         return text or ""
+
+    @on(Button.Pressed, ".file-line")
+    def _open_written(self, event: Button.Pressed) -> None:
+        """The comment's or the hand-off's file opened as the system opens it, on the person's click or Enter: asked
+        by the owner, the file itself beside its formatted view."""
+        path = self._written_files.get((event.button.id or "").removesuffix("-file"))
+        if path is not None:
+            self._open_file(path)
+
+    @work(group="open_file")
+    async def _open_file(self, path: Path) -> None:
+        """`path` opened off the screen's loop, since an opener is given seconds to fail; why not, as a notice."""
+        said = await asyncio.to_thread(open_file, path)
+        if said:
+            self.notify(said, timeout=8, markup=False)
 
     def _render_findings_table(self, *, keep: FindingRow | None = None) -> None:
         if not self._has_dom("#finding-sev-filter", "#finding-tier-filter", "#finding-search", "#findings-table"):
