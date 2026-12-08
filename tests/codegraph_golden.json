@@ -1,5 +1,5 @@
 {
-  "about": "Resolution cases shared by codegraph and adk-review's own resolver (adk_review/core/blast.py). They are binding semantics, adk-review's `_Tree.one`, not its blast radius `absolute`: an import resolves to the one file it names, and to none where several could be meant. Each tree gives a file's direct importers, tests included, and the definitions each file's imports reach, in the order of the file's imports. Both tools run this file; a difference is a finding for both. Each may also give `members`: for a class by its id, where each member named is defined, as codegraph's `lookup` reads it, every nearest definition up the class's bases, several where a diamond gives several, checked against CPython (adk-review's cases, amb #764). Known differences, each measured by adk-review and agreed: in members, its single pick in a diamond, which is always one of codegraph's nearest definitions, so the runner holds it as agreeing (amb #764); the base's method where a method sets an attribute of that name on its object, as adk-review shows contracts and every such attribute it measured wrapped the method (amb #801), where lookup answers the attribute as CPython does; a nested class's base, which adk-review reads at module level (amb #791); a star import between a base and its class, where adk-review keeps the module's own base, as it follows no star (amb #744, #830); a star import between a base's import and its class, where adk-review keeps the import's, for the same reason (amb #744, #879); and a base the module defines after its class, where adk-review reads a base by the module's last binding of its name, and Python takes the binding in place when the class statement runs (amb #879). In symbols, a name passed on through a file not read, unknown to both, written '' here and none there; a variable a test's one-file fallback reaches, as adk-review follows functions and classes alone; the import-then-star shape of two imports passing a name on differently (amb #744); and a name a module both defines and imports, where the definition is an except handler's fallback, whose import adk-review follows (amb #778, #827). In importers and symbols, a name only a star import may pass on, where adk-review follows no star: before a submodule, the submodule stands; after a definition, the module's own definition stands (amb #744, #825). In importers, a path git never lists, which adk-review never indexes (amb #762).",
+  "about": "Resolution cases shared by codegraph and adk-review's own resolver (adk_review/core/blast.py). They are binding semantics, adk-review's `_Tree.one`, not its blast radius `absolute`: an import resolves to the one file it names, and to none where several could be meant. Each tree gives a file's direct importers, tests included, and the definitions each file's imports reach, in the order of the file's imports. Both tools run this file; a difference is a finding for both. Each may also give `members`: for a class by its id, where each member named is defined, as codegraph's `lookup` reads it, every nearest definition up the class's bases, several where a diamond gives several, checked against CPython (adk-review's cases, amb #764). Known differences, each measured by adk-review and agreed: in members, its single pick in a diamond, which is always one of codegraph's nearest definitions, so the runner holds it as agreeing (amb #764); the base's method where a method sets an attribute of that name on its object, as adk-review shows contracts and every such attribute it measured wrapped the method (amb #801), where lookup answers the attribute as CPython does; a nested class's base, which adk-review reads at module level (amb #791); a star import between a base and its class, where adk-review keeps the module's own base, as it follows no star (amb #744, #830); a star import between a base's import and its class, where adk-review keeps the import's, for the same reason, an import of the base made again after the class and a star chain four deep among them (amb #744, #879, #985); and a base the module defines after its class, where adk-review reads a base by the module's last binding of its name, and Python takes the binding in place when the class statement runs (amb #879). In symbols, a name passed on through a file not read, unknown to both, written '' here and none there; a variable a test's one-file fallback reaches, as adk-review follows functions and classes alone; the import-then-star shape of two imports passing a name on differently (amb #744); and a name a module both defines and imports, where the definition is an except handler's fallback, whose import adk-review follows (amb #778, #827). In importers and symbols, a name only a star import may pass on, where adk-review follows no star: before a submodule, the submodule stands; after a definition, the module's own definition stands (amb #744, #825). In importers, a path git never lists, which adk-review never indexes (amb #762); an import Python cannot run, through a module that is no package (`import a.b` beside `a.py`, however it is written) or past a first part the root it runs from holds as a module or a package, where adk-review binds the file the name's last parts reach; and an import from a package below a folder of no `__init__.py`, where adk-review also reaches another package's `__init__.py` on the way (amb #985).",
   "cases": [
     {
       "name": "a relative import and a src layout both reach the file",
@@ -1019,6 +1019,30 @@
           "src/company/product/m.py"
         ],
         "src/company/foo/__init__.py": []
+      }
+    },
+    {
+      "name": "library code takes its own package's copy over another copy in the tree",
+      "from": "a limit of codegraph's, re-measured on the owner's workspace on 2026-12-08 (283 imports read ambiguous), against CPython 3.14: proj1's tables.py runs as app.database.tables only with proj1's app imported, and takes proj1's engine; with proj2 first it never runs (No module named 'app.database.tables')",
+      "files": {
+        "proj1/app/__init__.py": "",
+        "proj1/app/database/__init__.py": "",
+        "proj1/app/database/engine.py": "engine = 1\n",
+        "proj1/app/database/tables.py": "from app.database.engine import engine\n",
+        "proj2/app/__init__.py": "",
+        "proj2/app/database/__init__.py": "",
+        "proj2/app/database/engine.py": "engine = 2\n"
+      },
+      "importers": {
+        "proj1/app/database/engine.py": [
+          "proj1/app/database/tables.py"
+        ],
+        "proj2/app/database/engine.py": []
+      },
+      "symbols": {
+        "proj1/app/database/tables.py": [
+          "proj1/app/database/engine.py::engine"
+        ]
       }
     }
   ]
