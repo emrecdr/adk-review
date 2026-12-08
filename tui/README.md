@@ -368,6 +368,7 @@ It runs in cmd, in PowerShell and in Windows Terminal alike.
 | `modals.py` | The dialogs: a branch behind or apart from its remote, a pull request's address to open, a check's explanation, and a comment's editor and the question before its post |
 | `commands.py` | The command palette |
 | `clipboard.py` | Copying, through the terminal and through the system's own clipboard on Windows and on a Mac |
+| `opener.py` | Opening the comment's and the hand-off's file, as the system opens it |
 | `styles.py` | The screen's styles, and `literal`, which draws a `[` as written |
 
 The rules for changing this folder are in [CLAUDE.md](../CLAUDE.md), under "Front end".
