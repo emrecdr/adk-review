@@ -14,7 +14,7 @@ members = [
 
 [[package]]
 name = "adk-review"
-version = "2.1.2"
+version = "2.1.3"
 source = { editable = "." }
 dependencies = [
     { name = "google-adk" },
@@ -49,7 +49,7 @@ dev = [
 
 [[package]]
 name = "adk-review-tui"
-version = "2.1.2"
+version = "2.1.3"
 source = { editable = "tui" }
 dependencies = [
     { name = "adk-review" },
