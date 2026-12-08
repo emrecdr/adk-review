@@ -5848,6 +5848,23 @@ class TestWhatAnAuditFound:
             assert len([hit async for hit in palette.discover()]) == 12
 
     @pytest.mark.asyncio
+    async def test_the_report_fills_the_width_of_its_tab(self, tmp_path: Path) -> None:
+        """Asked by the owner: the report was drawn 80 columns wide at any width, measured 80 of 198 at 200 columns."""
+        from textual.widgets import RichLog
+
+        from tui.app import AdkReviewTuiApp
+
+        _init_repo_with_remote(tmp_path)
+        app = AdkReviewTuiApp(config_path=_screen_config(tmp_path))
+        async with app.run_test(size=(200, 50)) as pilot:
+            await _wait_for_branches(app, pilot)
+            app._report_says("# Report\n\n" + "word " * 400, markdown=True)
+            await pilot.pause()
+            log = app.query_one("#report-log", RichLog)
+            widest = max(line.cell_length for line in log.lines)
+            assert widest == log.scrollable_content_region.width > 80, (widest, log.scrollable_content_region.width)
+
+    @pytest.mark.asyncio
     async def test_the_comment_and_hand_off_tabs_open_their_own_file(self, tmp_path: Path, monkeypatch) -> None:
         """Asked by the owner: each tab names the file a review wrote, and a click or Enter opens it in the system's
         app for `.md` files. The path is drawn as written: a folder or a branch may hold `[b]`, which Textual reads

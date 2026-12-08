@@ -2221,7 +2221,10 @@ class AdkReviewTuiApp(App[int]):
             report_log = self.query_one("#report-log", RichLog)
             report_log.clear()
             if text:
-                report_log.write(_Report(text) if markdown else text.rstrip("\n"))
+                if markdown:  # it fills the tab: asked by the owner, it was drawn 80 columns wide at any width
+                    report_log.write(_Report(text), expand=True)
+                else:
+                    report_log.write(text.rstrip("\n"))
 
     def _set_reviewing(self, on: bool) -> None:
         """Whether a review runs, and the line under the screen redrawn for it: it shows the keys that act now, Stop
