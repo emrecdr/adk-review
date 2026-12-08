@@ -5907,7 +5907,7 @@ class TestWhatAnAuditFound:
         from tui.app import AdkReviewTuiApp
 
         _init_repo_with_remote(tmp_path)
-        out = (tmp_path / "out[b]x[/b]").as_posix()
+        out = (tmp_path / "out[b]x").as_posix()  # no `/` in it: Windows reads one as a folder, as CI found
         app = AdkReviewTuiApp(config_path=_screen_config(tmp_path, f'output_dir = "{out}"'))
         ran: list[list[str]] = []
         opened: list[Path] = []
@@ -5947,7 +5947,7 @@ class TestWhatAnAuditFound:
             for flag, kept in (("comment", comment_file), ("handoff", handoff_file)):
                 line = app.query_one(f"#{flag}-file", Button)
                 assert line.display and line.label.plain == f"File: {kept}", line.label.plain
-                assert "[b]x[/b]" in line.label.plain, "a path is drawn as written, never read as markup"
+                assert "[b]x" in line.label.plain, "a path is drawn as written, never read as markup"
             app.query_one("#output-tabs").active = "tab-comment"
             await pilot.pause()
             await pilot.click("#comment-file")
