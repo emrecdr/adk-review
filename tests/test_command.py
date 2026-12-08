@@ -1175,6 +1175,16 @@ class TestThePreviousReportAndTheHandoff:
             else:
                 assert read, schema
 
+    def test_a_previous_report_saved_with_its_mark_or_as_utf_16_is_read(self, tmp_path: Path) -> None:
+        """Read by an outside audit, and reproduced: `--threads` reads a file Windows PowerShell 5.1 wrote, UTF-16 or
+        UTF-8 with its mark, and `--previous` refused the same file as no JSON."""
+        from adk_review.deliver.report import SCHEMA, read_previous
+
+        report = tmp_path / "previous.json"
+        for encoding in ("utf-8-sig", "utf-16"):
+            report.write_text(json.dumps({"schema": SCHEMA, "findings": []}), encoding=encoding)
+            read_previous(str(report))  # a ValueError here is the refusal
+
     def test_a_finding_in_a_file_this_review_skipped_is_never_fixed(self, tmp_path: Path) -> None:
         """Read by the second review: a previous finding in a file this review skipped or set aside as third-party,
         which no check read, was named fixed, since a skipped file is no hole."""
@@ -4252,6 +4262,20 @@ class TestTheVerifiersFix:
             drafted(item, f"def f(x):\n{elided}\n    return x + 1", {})
             marks[elided.strip()] = item.sample
         assert marks == {"# ... unchanged ...": True, "...  # the rest as before": True, "return x  # wait...": False}
+
+    def test_a_guidelines_own_code_that_elides_lines_is_an_outline_too(
+        self, cli, demo_repo: Path, tmp_path: Path, fake_provider
+    ) -> None:
+        """Read by an outside audit: only a verifier's code was read for `...`, and a guideline writes a blocker's or a
+        major's code itself, so its `# ... unchanged ...` parsed, was offered as a suggestion, and deleted the lines."""
+        from conftest import CANNED_REVIEW
+
+        (canned,) = CANNED_REVIEW["findings"]
+        elided = f"    # ... unchanged ...\n{self.DRAFT}"
+        fake_provider.answers_when("You judge the change for security", {"findings": [{**canned, "code": elided}]})
+        _code, data = self._found(cli, demo_repo, tmp_path, "--no-verify")
+        (found,) = data["findings"]
+        assert (found["code"], found["sample"], found["suggestable"]) == (elided, True, False), found
 
     def test_drafted_code_that_replaced_the_quoted_lines_is_flagged_possibly_done(self) -> None:
         """Read by review: grounding flags a finding that asks for what the branch already does from its guideline's

@@ -164,6 +164,7 @@ def said(text: str, markdown: bool = True) -> list[str]:
     raw = _COMMENT.sub("", text).splitlines()
     rows = [row.strip() for row in raw]
     lines, fenced, indented, tabled, last = [], "", False, False, -1
+    unticked: int | None = None  # the row of the last box left unticked, or of the line it wrapped onto
     for at, row in enumerate(rows):
         if (fence := _fence_after(row, fenced)) is not None:
             fenced = fence
@@ -184,12 +185,16 @@ def said(text: str, markdown: bool = True) -> list[str]:
         if fenced or underlined or _LAYOUT.match(row):
             continue
         line = _MARKER.sub("", row, count=1)
-        if _HEADING.match(line) or _UNTICKED.match(line) or line.endswith(":") or _BOLD.fullmatch(line):
-            continue
         # A line wrapped mid-sentence goes on the claim above it: read by review, a description wrapped at 72 columns
         # gave half a sentence a claim. One in lower case is wrapped only under a line as long as a wrapped one is,
         # and none joins past the cap: read by review, short lines and a long paragraph became one claim, cut there.
         wrapped = raw[at][:1] == " " or (row[:1].islower() and len(rows[at - 1]) >= WRAP_WIDTH)
+        # A box left unticked is no claim, nor is the line it wraps onto: read by an outside audit, the second was one.
+        if _UNTICKED.match(line) or (markdown and unticked == at - 1 and line == row and wrapped):
+            unticked = at
+            continue
+        if _HEADING.match(line) or line.endswith(":") or _BOLD.fullmatch(line):
+            continue
         if (
             markdown
             and lines

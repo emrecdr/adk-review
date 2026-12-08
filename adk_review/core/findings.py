@@ -25,6 +25,15 @@ def at_or_above(severity: str, bar: str) -> bool:
     return RANK[severity] >= RANK[bar]
 
 
+def outline(code: str) -> bool:
+    """Whether code stands for lines left out, an outline a person fills in, never a fix to apply: a line of it opens
+    with `...`, or is a comment that holds it, as in `# ... unchanged ...`, which a model writes as often as `...`
+    alone. A code line whose comment holds it is code. A verifier's code and a guideline's own are read alike: read by
+    an outside audit, a guideline's `# ... unchanged ...` parsed, was offered as a suggestion, and deleted the lines."""
+    said = [line.strip() for line in code.splitlines()]
+    return any(line.startswith("...") or (line.startswith("#") and "..." in line) for line in said)
+
+
 class Finding(BaseModel):
     file: str = Field(description="Repository-relative path of the file the finding is about.")
     line: int | None = Field(default=None, description="Line number in the new file, if it can be named.")

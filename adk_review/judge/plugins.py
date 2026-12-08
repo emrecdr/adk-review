@@ -37,7 +37,7 @@ from ..core.intent import Checklist
 from ..core.profiles import guideline_id, state_key
 from ..core.secrets import scrub, scrub_value
 from ..core.text import REASON_MAX_CHARS, cut_at, squash
-from .agents import BOUNDARY, FAILURE, JUDGED_BOUNDARY, VERIFIER, mismatch, without_evidence
+from .agents import BOUNDARY, FAILURE, JUDGED_BOUNDARY, VERIFIER, mismatch, schema_refusal, without_evidence
 from .config import REQUEST_TIMEOUT_S, require_ready, said
 
 #: Room reserved for an answer on top of a request's own size, in tokens: chat's intake and its verdict are well under
@@ -232,7 +232,7 @@ class ReportProviderErrors(BasePlugin):
         except ValidationError as exc:
             reason = llm_response.finish_reason
             cut = reason not in (None, types.FinishReason.STOP)
-            why = f"the reply was cut short ({getattr(reason, 'name', reason)})" if cut else exc.errors()[0]["msg"]
+            why = f"the reply was cut short ({getattr(reason, 'name', reason)})" if cut else schema_refusal(exc)
             return LlmResponse(
                 error_code="SCHEMA_MISMATCH",
                 error_message=mismatch(why),

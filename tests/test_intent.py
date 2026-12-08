@@ -915,6 +915,21 @@ def test_a_line_that_opens_with_inline_code_opens_no_fence() -> None:
     assert said(text) == ["```make test``` now passes on Windows.", "Add the --verbose flag.", "Remove the old parser."]
 
 
+def test_the_wrapped_rest_of_an_unticked_box_is_no_claim() -> None:
+    """Read by an outside audit, and reproduced: a box left unticked made no claim, but the line it wrapped onto did,
+    half a sentence a model was asked to find done. A ticked box's wrapped line still joins it."""
+    from adk_review.core.intent import said
+
+    indented = "- [ ] Add a migration script\n  and a rollback plan\n- [x] Update the API endpoint"
+    long = "- [ ] Add the migration script for the orders table and run it on staging\nbefore the release goes out"
+    ticked = "- [x] Add a migration script\n  and a rollback plan"
+    assert [said(indented), said(long), said(ticked)] == [
+        ["Update the API endpoint"],
+        [],
+        ["Add a migration script and a rollback plan"],
+    ]
+
+
 def test_the_title_is_always_a_claim() -> None:
     """Read by review, and reproduced: a title that opened with a tag's look, ended in a colon or was bold whole was
     read as a description's layout and made no claim, though the guide says the title is one."""

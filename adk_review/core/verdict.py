@@ -65,7 +65,8 @@ class Sourced:
     carried: str = ""
     #: Whether its code is a fix the verifier wrote, a model's draft, where a rule's own code is its tool's fix.
     drafted: bool = False
-    #: Whether that fix is an outline of a larger change, `...` for each body: never applied as a suggestion.
+    #: Whether its code, the verifier's or a guideline's own, is an outline, `...` for each body: never applied as a
+    #: suggestion.
     sample: bool = False
 
     @property

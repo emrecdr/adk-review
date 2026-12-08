@@ -2454,7 +2454,7 @@ def read_previous(path: str) -> Previous:
     has none, and what it reviewed, as `reviewed_scope` names it, None where it names none; a sentence for anything
     else, before the review runs."""
     try:
-        data = json.loads(Path(path).expanduser().read_text(encoding="utf-8"))
+        data = json.loads(Path(path).expanduser().read_bytes())  # read as `read_answer` reads, UTF-16 or marked too
         if (
             not isinstance(data, dict)
             or data.get("schema") not in READS_SCHEMAS

@@ -22,7 +22,7 @@ from google.adk.runners import InMemoryRunner
 from google.genai import types
 
 from ..core.evidence import Entry, entry
-from ..core.findings import RANK, Checked, Review, Severity
+from ..core.findings import RANK, Checked, Review, Severity, outline
 from ..core.intent import NOTHING_SHOWN, Checklist, Claims, Intent, checked
 from ..core.profiles import state_key
 from ..core.rules import AnyRule
@@ -117,7 +117,10 @@ def read_guidelines(
             ]
             answer = answer.model_copy(update={"findings": lowered})
         kept, dropped = drop_ungrounded(answer, quotable, framing)
-        outcome.kept += [Sourced(check, f, lines, deleted, done=done) for f, lines, deleted, done in kept]
+        # A guideline's own code that leaves lines out is an outline too, as a verifier's is: read by an outside audit.
+        outcome.kept += [
+            Sourced(check, f, lines, deleted, done=done, sample=outline(f.code)) for f, lines, deleted, done in kept
+        ]
         outcome.dropped += [Sourced(check, f) for f in dropped]
     return outcome
 

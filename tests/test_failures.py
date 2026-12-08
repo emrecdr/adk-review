@@ -311,6 +311,24 @@ async def test_a_reply_the_schema_refuses_is_that_agents_own_error() -> None:
     assert await answer("Hello.", context=prose) is None, "an agent that answers in prose has no schema to fit"
 
 
+@pytest.mark.asyncio
+async def test_a_reply_that_leaves_out_a_field_names_where() -> None:
+    """Read by an outside audit: "Field required" alone named no field, so a guideline failed on Copilot with no word
+    of what its model left out. Both places that hold a reply to its schema name where."""
+    from adk_review.core.findings import Review
+
+    plugin = importlib.import_module(judge_module("plugins")).ReportProviderErrors()
+    agents = importlib.import_module(judge_module("agents"))
+    judging = SimpleNamespace(agent_name="judging")
+    asked = SimpleNamespace(config=SimpleNamespace(response_schema=Review))
+    assert await plugin.before_model_callback(callback_context=judging, llm_request=asked) is None
+    reply = LlmResponse(content=types.ModelContent('{"findings": [{"file": "a.py"}]}'))
+    refused = await plugin.after_model_callback(callback_context=judging, llm_response=reply)
+    said = "the reply did not match the schema: Field required at findings.0.severity"
+    assert refused.error_message == said, refused
+    assert agents.read_back({"k": {"findings": [{"file": "a.py"}]}}, "k", Review, "none") == said
+
+
 def test_a_reply_the_schema_refuses_fails_that_lane_alone(demo_repo, fake_provider, cli, capsys) -> None:
     """Measured on ADK 2.9.2 before: one guideline that answered prose ended the whole run, and every guideline
     still in flight was named with its error. Now that guideline fails under its own name and the others answer."""

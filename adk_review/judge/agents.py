@@ -249,6 +249,15 @@ def mismatch(why: str) -> str:
     return f"the reply did not match the schema: {why}"
 
 
+def schema_refusal(exc: ValidationError) -> str:
+    """What a schema refused first in a reply, and where: `Field required at findings.0.severity`. Read by an outside
+    audit, "Field required" alone named no field a model left out. The place holds the schema's own names and list
+    places alone, since no schema here takes a key a model names."""
+    error = exc.errors()[0]
+    where = ".".join(map(str, error["loc"]))
+    return f"{error['msg']} at {where}" if where else error["msg"]
+
+
 def _work_items_section(guideline: Guideline) -> str:
     """The work items' section of the instruction of a guideline that reads them, fenced as the change is, or none."""
     if not guideline.reads_work_items:
@@ -368,4 +377,4 @@ def read_back[T: BaseModel](state: dict, key: str, schema: type[T], missing: str
     try:
         return schema.model_validate(raw)
     except ValidationError as exc:
-        return mismatch(exc.errors()[0]["msg"])
+        return mismatch(schema_refusal(exc))
