@@ -236,14 +236,13 @@ def _answer_of(response: Any) -> Any:
     """`response` with its call of `ANSWER_TOOL` read back as the answer's text, the JSON its schema checks, any prose
     beside it dropped and a thought kept. A response with no such call, an error or a reply in prose, is left as it
     is, and the schema's check refuses it as before."""
-    parts = response.content.parts if response.content is not None else None
-    calls = [
-        part.function_call for part in parts or () if part.function_call and part.function_call.name == ANSWER_TOOL
-    ]
-    if not calls:
+    content = response.content
+    parts = (content.parts if content is not None else None) or []
+    calls = [part.function_call for part in parts if part.function_call and part.function_call.name == ANSWER_TOOL]
+    if content is None or not calls:
         return response
     answer = types.Part.from_text(text=json.dumps(calls[0].args or {}, ensure_ascii=False))
-    response.content.parts = [*(part for part in parts or () if part.thought), answer]
+    content.parts = [*(part for part in parts if part.thought), answer]
     return response
 
 
