@@ -38,7 +38,7 @@ from ..core.profiles import guideline_id, state_key
 from ..core.secrets import scrub, scrub_value
 from ..core.text import REASON_MAX_CHARS, cut_at, squash
 from .agents import BOUNDARY, FAILURE, JUDGED_BOUNDARY, VERIFIER, mismatch, without_evidence
-from .config import ASKED_AGAIN, REQUEST_TIMEOUT_S, fitted, require_ready, said, schema_refusal
+from .config import ASKED_AGAIN, REQUEST_TIMEOUT_S, fitted, rate_limited, require_ready, said, schema_refusal
 
 #: Room reserved for an answer on top of a request's own size, in tokens: chat's intake and its verdict are well under
 #: it.
@@ -232,7 +232,7 @@ class ReportProviderErrors(BasePlugin):
         except ValidationError as exc:
             reason = llm_response.finish_reason
             cut = reason not in (None, types.FinishReason.STOP)
-            # Named as the layer told the model: the first object's own refusal, where words came around it.
+            # Named as the layer told the model: the largest object's refusal, or two answers, where words came around.
             why = f"the reply was cut short ({getattr(reason, 'name', reason)})" if cut else fitted(schema, text)[1]
             why = why or schema_refusal(exc)
             return LlmResponse(
@@ -300,7 +300,7 @@ class StopAtRateLimit(BasePlugin):
     async def on_model_error_callback(
         self, *, callback_context: Any, llm_request: Any, error: Exception
     ) -> LlmResponse | None:
-        if 429 in (getattr(error, "code", None), getattr(error, "status_code", None)):
+        if rate_limited(error):
             self.limited = self.limited or describe(error)
         return None  # the call that met it is `ReportProviderErrors`' to answer, in the provider's own words
 
@@ -544,11 +544,16 @@ class UsageLedger(BasePlugin):
         if llm_response.partial:  # a streamed piece: its call is still in flight, and the whole answer bills it once
             return None
         self.reserved.pop(callback_context.agent_name, None)
+        if (again := (llm_response.custom_metadata or {}).get(ASKED_AGAIN)) is not None:
+            # A second call the answer layer made, below the plugins: attempted, and completed unless it failed.
+            row = self._row(callback_context)
+            row["attempted"] += 1
+            row["calls"] += "failed" not in again
         usage = llm_response.usage_metadata
         if usage is None:  # substituted for an exception, or refused before the call: over, never billed
             return None
         row = self._row(callback_context)
-        row["calls"] += 2 if ASKED_AGAIN in (llm_response.custom_metadata or {}) else 1  # a reply asked for again: two
+        row["calls"] += 1
         # The provider's own total when it reports one; the parts this code knows to read otherwise.
         prompt, candidates = usage.prompt_token_count or 0, usage.candidates_token_count or 0
         row["tokens"] += usage.total_token_count or (prompt + candidates)

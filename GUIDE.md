@@ -342,8 +342,9 @@ with the schema's own words, such as `Field required at findings.0.file`, and th
 characters. That is one more call, billed as any other, and the JSON's `usage` counts both. Its tokens count toward
 `--max-tokens` once it answers, so that one call can pass the ceiling. The second call runs within the first call's
 180 seconds, and is sent only where the time left is at least what the first took. A second misfit, or a second call
-that fails, is that check's `SCHEMA_MISMATCH`, named in the report. A reply cut short is not asked again, since it
-would be cut again. `--record` keeps the first reply beside the answer, under `asked_again`; `--debug-log` shows the
+that fails, is that check's `SCHEMA_MISMATCH`, named in the report; a call that fails is counted as attempted. A rate
+limit on the second call stops the review as any 429 does. A reply cut short is not asked again, since it would be cut
+again. `--record` keeps the first reply beside the answer, under `asked_again`; `--debug-log` shows the
 answer alone. Gemini holds its answer to the schema as it writes, so its replies need none of this.
 
 For example, a stronger model for `correctness` alone, the rest on Copilot's default:

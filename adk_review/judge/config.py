@@ -244,9 +244,17 @@ async def _fit(
     again = [*llm_request.contents, types.ModelContent(said), types.UserContent(_asked_again(why))]
     try:
         second = await ask(llm_request.model_copy(update={"contents": again}), within=left)
-    except Exception:  # noqa: BLE001 -- the first reply is still an answer to name, and a call to count
-        return answered
-    if not second:
+    except Exception as exc:  # the first reply is still an answer to name, and a call to count
+        if rate_limited(exc):  # read by review: handed on, the 429 reached no plugin, and later calls went into it
+            raise
+        second, failed = [], type(exc).__name__
+    else:
+        failed = "no answer"
+    if not second:  # the second request was sent, and may be billed: the ledger counts it as attempted
+        first.custom_metadata = {
+            **(first.custom_metadata or {}),
+            ASKED_AGAIN: {"answer": said, "why": why, "failed": failed},
+        }
         return answered
     last = second[-1]
     # Both calls are counted where the ledger reads one: it reserved the first alone.
@@ -268,16 +276,18 @@ def fitted(schema: type[BaseModel], text: str) -> tuple[str | None, str]:
     except ValidationError as exc:
         whole = schema_refusal(exc)
     fits: dict[str, str] = {}  # each different answer, as data, -> the model's own words for it
-    largest = (0, "")  # the largest object that misfits, and its refusal
+    largest = broken = (0, "")  # the largest object that misfits, and the longest that breaks, each with why
     decoder = json.JSONDecoder()
     start = text.find("{")
     while start != -1:
         try:
             value, end = decoder.raw_decode(text, start)
         except json.JSONDecodeError as exc:
-            if exc.pos >= len(text):  # open to the end: each later start lies within it, and is read to the end too
-                break
-            end = start + 1
+            # Read on past the break: each start before it lies in the same broken text. Read by review, starting at
+            # each one again took 8.5 s at 100 KB, the event loop held.
+            end = max(exc.pos, start + 1)
+            said = f"Invalid JSON: {exc.msg} at line {exc.lineno} column {exc.colno}"
+            broken = max(broken, (exc.pos - start, said), key=lambda size_why: size_why[0])
         else:
             candidate = text[start:end]  # the model's own words, never written again
             try:
@@ -288,7 +298,12 @@ def fitted(schema: type[BaseModel], text: str) -> tuple[str | None, str]:
         start = text.find("{", end)
     if len(fits) == 1:
         return next(iter(fits.values())), ""
-    return None, "the reply held more than one answer" if fits else largest[1] or whole
+    return None, "the reply held more than one answer" if fits else largest[1] or broken[1] or whole
+
+
+def rate_limited(error: BaseException) -> bool:
+    """Whether `error` is a provider's refusal for its rate, a 429, as LiteLLM and ADK name it."""
+    return 429 in (getattr(error, "code", None), getattr(error, "status_code", None))
 
 
 def _schema_of(llm_request: Any) -> type[BaseModel] | None:

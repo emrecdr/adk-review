@@ -300,7 +300,8 @@ Load-bearing rules the tests enforce:
   fence or words around it, two different answers none), a field never renamed, and a reply that still misfits asked
   for once more (`_fit`) with the schema's own refusal (`schema_refusal`) within the first call's deadline, both
   calls' tokens in the second's usage and the first reply under `ASKED_AGAIN`, which the ledger counts as a second
-  call and `--record` keeps; a second call that fails hands the first reply on. Gemini holds its answer to the
+  call and `--record` keeps; a second call that fails hands the first reply on, counted as attempted, but a 429,
+  which reaches `StopAtRateLimit` (`rate_limited`). Gemini holds its answer to the
   schema as it writes. `judge/settings.py` only
   reads which arm and which names `[models]` and the flags chose. Every change must work on both arms. Judging agents
   run at temperature zero; a model that cannot, as LiteLLM

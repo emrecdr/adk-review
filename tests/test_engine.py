@@ -546,10 +546,10 @@ class TestRetriesOnBothArms:
             assert again["why"] == "Field required at findings.0.file" and '"path"' in again["answer"], again
             ledger, recorder = UsageLedger(), Recorder(tmp_path / "recorded")
             context = SimpleNamespace(agent_name="guideline_a", state={})
-            await recorder.before_model_callback(callback_context=context, llm_request=request)
             for plugin in (ledger, recorder):
+                await plugin.before_model_callback(callback_context=context, llm_request=request)
                 await plugin.after_model_callback(callback_context=context, llm_response=answered[-1])
-            assert ledger.summary()["calls"] == 2, ledger.summary()
+            assert ledger.summary()["calls"] == ledger.summary()["attempted"] == 2, ledger.summary()
             kept = json.loads(next((tmp_path / "recorded").iterdir()).read_text(encoding="utf-8"))
             assert kept["asked_again"] == again, kept
 
@@ -573,9 +573,14 @@ class TestRetriesOnBothArms:
             None,
             "Field required at findings.0.file",
         )
-        began = time.perf_counter()
-        assert fitted(Review, '{"a":' * 20_000)[0] is None
-        assert time.perf_counter() - began < 1, time.perf_counter() - began
+        for broken in ('{"a":' * 20_000, '{"a":[' * 900 + "1," * 125_000 + "x tail"):  # 8.5 s and 2.6 s before
+            began = time.perf_counter()
+            assert fitted(Review, broken)[0] is None
+            assert time.perf_counter() - began < 1, (len(broken), time.perf_counter() - began)
+        # A brace left open: the JSON error where it broke is named, not the reply's first character.
+        assert fitted(Review, 'The shape is {"findings":\n{"findings": []}')[1] == (
+            "Invalid JSON: Expecting ',' delimiter at line 2 column 17"
+        )
 
     @pytest.mark.asyncio
     async def test_a_second_call_that_fails_hands_on_the_first_reply_and_its_tokens(
@@ -584,9 +589,33 @@ class TestRetriesOnBothArms:
         """Read by review: a second call that failed took the first call's tokens with it, so the ledger never counted
         a call that was billed. Now the first reply is handed on, its misfit for the schema's check to name, and its
         tokens with it."""
+        from adk_review.judge.config import ASKED_AGAIN
+        from adk_review.judge.plugins import UsageLedger
+
         reply = await _asked_of(monkeypatch, tmp_path, "gpt-4.1", ({"content": _MISFIT}, "stop"), 400)
         assert len(reply.sent) == 2 and reply.text == _MISFIT, reply
         assert reply.answered[-1].usage_metadata.total_token_count == 15, reply.answered[-1].usage_metadata
+        # Read by review: the second request was sent, and may be billed, so it is counted as attempted.
+        assert reply.answered[-1].custom_metadata[ASKED_AGAIN]["failed"] == "BadRequestError", reply.answered[-1]
+        ledger, context = UsageLedger(), SimpleNamespace(agent_name="guideline_a", state={})
+        await ledger.before_model_callback(callback_context=context, llm_request=None)
+        await ledger.after_model_callback(callback_context=context, llm_response=reply.answered[-1])
+        assert (ledger.summary()["attempted"], ledger.summary()["calls"]) == (2, 1), ledger.summary()
+
+    @pytest.mark.asyncio
+    async def test_a_rate_limit_on_the_second_call_stops_the_review_as_any_rate_limit_does(
+        self, monkeypatch, tmp_path: Path
+    ) -> None:
+        """Read by review: a 429 on the second call was handed on as the first reply's misfit, so `StopAtRateLimit`
+        never learnt of it and every later call was sent into the limit. It reaches the plugins as any 429 does."""
+        import litellm
+
+        from adk_review.judge.config import rate_limited
+
+        monkeypatch.setattr(importlib.import_module("adk_review.judge.config"), "RETRY_ATTEMPTS", 1)
+        with pytest.raises(litellm.RateLimitError) as caught:
+            await _asked_of(monkeypatch, tmp_path, "gpt-4.1", ({"content": _MISFIT}, "stop"), 429)
+        assert rate_limited(caught.value), caught.value
 
     @pytest.mark.asyncio
     async def test_a_second_call_is_sent_only_where_it_can_answer_within_the_first_calls_deadline(
