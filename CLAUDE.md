@@ -291,8 +291,10 @@ Load-bearing rules the tests enforce:
   `--trace`, `--debug-log` or `--record`, the engine's own flags, asks for its run; a test runs those modes and such a
   review with `google` unimportable.
 - **Providers.** `judge/config.py` is the only file that builds a provider's model: Gemini is a plain model string,
-  Copilot is `LiteLlm("github_copilot/…")`; `judge/settings.py` only reads which arm and which names `[models]` and
-  the flags chose. Every change must work on both arms. Judging agents run at temperature zero; a model that cannot, as LiteLLM
+  Copilot is `LiteLlm("github_copilot/…")`, where a Claude model gives its answer as the one tool it must call
+  (`ANSWER_TOOL`), as ADK's own Anthropic model asks Claude: Claude takes no `response_format`, OpenAI's, and Copilot
+  passed it on unenforced, so every guideline on Claude failed its schema. `judge/settings.py` only reads which arm and
+  which names `[models]` and the flags chose. Every change must work on both arms. Judging agents run at temperature zero; a model that cannot, as LiteLLM
   says offline, is refused by `require_ready`, exit 2: Copilot's GPT models after `gpt-4.1`, `gpt-6-luna` among them,
   which reason by default and are sent no reasoning setting, and the o-series. Copilot is sent the instruction as its
   system turn (`litellm.disable_copilot_system_to_assistant`), as Gemini reads it, and LiteLLM's MCP gateway is skipped

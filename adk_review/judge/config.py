@@ -29,6 +29,7 @@ from google.adk.models.registry import LLMRegistry
 from google.adk.utils.env_utils import is_enterprise_mode_enabled
 from google.auth.exceptions import GoogleAuthError
 from google.genai import types
+from pydantic import BaseModel
 
 from ..core.guidelines import Models
 from .settings import (
@@ -184,19 +185,66 @@ def _bounded() -> type[BaseLlm]:
 
     class Bounded(LiteLlm):
         async def generate_content_async(self, llm_request: Any, stream: bool = False) -> AsyncGenerator[Any]:
+            claude = self.model.startswith(f"{COPILOT}/claude-")
             # The answer is gathered under the deadline and handed on after it: read by review, a deadline held across
             # the yield counted ADK's own time with an answer that came in time, and running out there cancelled
             # ADK's await, the answer lost and no timeout raised for a fallback to move on from.
-            asked = super().generate_content_async(llm_request, stream)
+            asked = super().generate_content_async(_as_one_tool_call(llm_request) if claude else llm_request, stream)
             try:
                 async with asyncio.timeout(REQUEST_TIMEOUT_S):
                     answered = [response async for response in asked]
             except TimeoutError as exc:
                 raise CallTimeoutError(f"no answer within {REQUEST_TIMEOUT_S:g} s, the retries included") from exc
             for response in answered:
-                yield response
+                yield _answer_of(response) if claude else response
 
     return Bounded
+
+
+#: The one tool a Claude model on Copilot gives its answer through, named as ADK's own Anthropic model names it.
+ANSWER_TOOL = "structured_output"
+
+
+def _as_one_tool_call(llm_request: Any) -> Any:
+    """`llm_request` asking for its schema as the one tool the model must call, where it asked through OpenAI's
+    `response_format`. Reported by the owner: on Copilot, every guideline on Claude failed its schema, since Claude
+    takes no `response_format` and Copilot passed it on unenforced, so Claude wrote a shape of its own. ADK's own
+    Anthropic model asks Claude so. A request with no schema, or with tools of its own as chat's intake has, is left
+    as it is; the agent's own request is never changed."""
+    config = llm_request.config
+    schema = config.response_schema if config is not None else None
+    if not (isinstance(schema, type) and issubclass(schema, BaseModel)) or config.tools:
+        return llm_request
+    tool = types.FunctionDeclaration(
+        name=ANSWER_TOOL,
+        description="Give your answer. Call this tool once, with your whole answer in the structure it describes.",
+        parameters_json_schema=schema.model_json_schema(),
+    )
+    forced = types.FunctionCallingConfig(mode=types.FunctionCallingConfigMode.ANY)  # ADK sends it as "required"
+    asked = config.model_copy(
+        update={
+            "response_schema": None,
+            "response_mime_type": None,
+            "tools": [types.Tool(function_declarations=[tool])],
+            "tool_config": types.ToolConfig(function_calling_config=forced),
+        }
+    )
+    return llm_request.model_copy(update={"config": asked})
+
+
+def _answer_of(response: Any) -> Any:
+    """`response` with its call of `ANSWER_TOOL` read back as the answer's text, the JSON its schema checks, any prose
+    beside it dropped and a thought kept. A response with no such call, an error or a reply in prose, is left as it
+    is, and the schema's check refuses it as before."""
+    parts = response.content.parts if response.content is not None else None
+    calls = [
+        part.function_call for part in parts or () if part.function_call and part.function_call.name == ANSWER_TOOL
+    ]
+    if not calls:
+        return response
+    answer = types.Part.from_text(text=json.dumps(calls[0].args or {}, ensure_ascii=False))
+    response.content.parts = [*(part for part in parts or () if part.thought), answer]
+    return response
 
 
 def _litellm():  # unannotated: a checker then knows the module and its typed flags, where `ModuleType` names none

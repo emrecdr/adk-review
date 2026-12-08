@@ -332,6 +332,59 @@ class TestRetriesOnBothArms:
         assert answered[-1].content.parts[0].text == "ok", answered
 
     @pytest.mark.asyncio
+    async def test_a_claude_model_on_copilot_answers_its_schema_as_one_tool_call(
+        self, monkeypatch, tmp_path: Path
+    ) -> None:
+        """Reported by the owner: on Copilot, every guideline on Claude failed its schema, "Field required" or "Invalid
+        JSON". Claude takes no `response_format`, OpenAI's, and Copilot passed it on unenforced, so Claude wrote its
+        own shape. Claude is asked for the schema as the one tool it must call, as ADK's own Anthropic adapter asks,
+        and the call is read back as the answer's text. A GPT model's request keeps `response_format` and no tool."""
+        import httpx
+        from google.adk.models.llm_request import LlmRequest
+        from google.genai import types
+
+        from adk_review.core.findings import Review
+        from adk_review.judge.config import build_model, request_config
+
+        key = {"token": "a key", "expires_at": time.time() + 3600, "endpoints": {"api": "https://copilot.invalid"}}
+        (tmp_path / "api-key.json").write_text(json.dumps(key), encoding="utf-8")
+        _cached_copilot_token(monkeypatch, tmp_path)
+        answer = {"findings": [{**CANNED_REVIEW["findings"][0], "line": 24}]}
+        sent: list[dict] = []
+
+        async def send(_client, request, *_args, **_kwargs):
+            sent.append(body := json.loads(request.content))
+            if body.get("tools"):
+                call = {"id": "c1", "type": "function", "function": {"name": "structured_output"}}
+                call["function"]["arguments"] = json.dumps(answer)
+                message = {"role": "assistant", "content": None, "tool_calls": [call]}
+                reason = "tool_calls"
+            else:
+                message, reason = {"role": "assistant", "content": json.dumps(answer)}, "stop"
+            choice = {"index": 0, "finish_reason": reason, "message": message}
+            reply = {"id": "1", "object": "chat.completion", "created": 1, "model": "m", "choices": [choice]}
+            return httpx.Response(200, json=reply, request=request)
+
+        monkeypatch.setattr(httpx.AsyncClient, "send", send)
+        read = {}
+        for name in ("claude-sonnet-5.5", "gpt-4.1"):
+            chose(monkeypatch, "copilot", name)
+            config = request_config()
+            config.response_schema, config.response_mime_type = Review, "application/json"
+            model = build_model()
+            request = LlmRequest(model=model.model, contents=[types.UserContent("review")], config=config)
+            answered = [response async for response in model.generate_content_async(request)]
+            read[name] = Review.model_validate_json(answered[-1].content.parts[-1].text)
+            assert config.response_schema is Review and not config.tools, "the agent's own request is left as it was"
+        claude, gpt = sent
+        assert "response_format" not in claude and claude["tool_choice"] == "required", claude
+        (tool,) = claude["tools"]
+        assert tool["function"]["name"] == "structured_output", tool
+        assert tool["function"]["parameters"]["required"] == ["findings"], tool
+        assert gpt["response_format"]["type"] == "json_schema" and "tools" not in gpt, gpt
+        assert read["claude-sonnet-5.5"] == read["gpt-4.1"] == Review.model_validate(answer)
+
+    @pytest.mark.asyncio
     async def test_a_copilot_rate_limit_says_when_to_try_again_where_copilot_names_it(
         self, monkeypatch, tmp_path: Path
     ) -> None:
