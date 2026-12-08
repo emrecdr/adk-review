@@ -22,14 +22,22 @@ def open_file(path: Path) -> str:
     the reviewer finds git: Windows looks for a bare name in the current folder first."""
     if not path.is_file():
         return f"The file is gone: {path}. Run the review again."
-    name = "open" if sys.platform == "darwin" else "xdg-open"
-    try:
-        if sys.platform == "win32":
+    if sys.platform == "win32":
+        try:
             os.startfile(str(path))  # the file's own association, as a double click in Explorer opens it
-            return ""
-        if (program := on_path(name)) == name:
-            return f"Nothing here opens files. Open {path} by hand."
-        quiet = subprocess.DEVNULL
+        except OSError as exc:
+            return _not_opened(path, exc.strerror or type(exc).__name__)
+        return ""
+    return _launched(path, "open" if sys.platform == "darwin" else "xdg-open")
+
+
+def _launched(path: Path, name: str) -> str:
+    """`path` handed to the opener `name` names, as `open_file` says. A function apart: the type check reads all
+    after a platform's own `return` as code that never runs, and checked as Windows, it named `opener` unset here."""
+    if (program := on_path(name)) == name:
+        return f"Nothing here opens files. Open {path} by hand."
+    quiet = subprocess.DEVNULL
+    try:
         opener = subprocess.Popen([program, str(path)], stdin=quiet, stdout=quiet, stderr=quiet, start_new_session=True)
     except OSError as exc:
         why = exc.strerror or type(exc).__name__
