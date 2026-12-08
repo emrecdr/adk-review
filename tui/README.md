@@ -136,12 +136,13 @@ everything is never saved. A review that writes its report minimizes every panel
 over the table names when the review shown was made, the tokens and model calls it spent in all, and the models that
 made it, read from its own report: a saved review names its own, and one where no guideline ran says `rules only, no
 model`. The Report tab's `spend` line splits the tokens by guideline. The Report tab draws the report's Markdown
-formatted, as the comment's tab does: its headings, its table, bold and code, any HTML as text, and no link to click.
-`Ctrl+Y` copies it as the review wrote it. A dry run, or a review refused, leaves the panels open, the step to change
-among them. A review you stop says so in the Report tab, and that is what `Ctrl+Y` copies from it. Stopped, or unable to
-run, after you chose another target, it says so on the banner alone: the tab is the new target's. In the table a finding
-older than the change is dim, and a resolved one dim and struck through, where the terminal draws them. New and
-Unchanged ones, open still, stay plain. Windows' classic console draws neither: there the Tier column tells them apart.
+formatted, across the tab's width and again when that width changes, as the comment's tab does: its headings, its table,
+bold and code, any HTML as text, and no link to click. `Ctrl+Y` copies it as the review wrote it. A dry run, or a review
+refused, leaves the panels open, the step to change among them. A review you stop says so in the Report tab, and that is
+what `Ctrl+Y` copies from it. Stopped, or unable to run, after you chose another target, it says so on the banner alone:
+the tab is the new target's. In the table a finding older than the change is dim, and a resolved one dim and struck
+through, where the terminal draws them. New and Unchanged ones, open still, stay plain. Windows' classic console draws
+neither: there the Tier column tells them apart.
 
 Each finding has one tier, and the detail under the table says what its tier means:
 

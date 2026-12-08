@@ -245,6 +245,26 @@ class _Report(RichMarkdown):
         self.parsed = MarkdownIt("commonmark", {"html": False}).enable("strikethrough").enable("table").parse(text)
 
 
+class _ReportLog(RichLog):
+    """The Report tab's log, which fills its width and draws what it says again when that width changes: a RichLog
+    draws each line once, at the width it has then. Asked by the owner, the report was drawn 80 columns wide at any
+    width; read by the release's simplify pass, one written while the Findings tab showed was drawn 78 wide in 198."""
+
+    _said: _Report | str = ""
+    _drawn_at = 0
+
+    def say(self, said: _Report | str) -> None:
+        """`said` drawn across the log, and kept for its next width; "" clears it."""
+        self._said, self._drawn_at = said, self.size.width
+        self.clear()
+        if said:
+            self.write(said, expand=True)
+
+    def on_resize(self, event: events.Resize) -> None:
+        if self._said and event.size.width != self._drawn_at:
+            self.say(self._said)
+
+
 @dataclass(frozen=True)
 class _Opening:
     """A pull request being opened: the clone of its repository, the remote that names it, and what it merges. Applied
@@ -685,7 +705,7 @@ class AdkReviewTuiApp(App[int]):
         ]
         with TabbedContent(id="output-tabs"):
             with TabPane("1. Review Report", id="tab-report"):
-                yield RichLog(id="report-log", wrap=True, highlight=True, markup=False)
+                yield _ReportLog(id="report-log", wrap=True, highlight=True, markup=False)
             with TabPane("2. Findings Explorer", id="tab-findings"):
                 # A row each, compact: read by an audit, at 80 columns by 24 rows their fixed heights of three left
                 # the chosen finding's words under the footer.
@@ -2218,13 +2238,7 @@ class AdkReviewTuiApp(App[int]):
         has closed."""
         if self._has_dom("#report-log"):
             self.last_report_md = text
-            report_log = self.query_one("#report-log", RichLog)
-            report_log.clear()
-            if text:
-                if markdown:  # it fills the tab: asked by the owner, it was drawn 80 columns wide at any width
-                    report_log.write(_Report(text), expand=True)
-                else:
-                    report_log.write(text.rstrip("\n"))
+            self.query_one("#report-log", _ReportLog).say(_Report(text) if markdown and text else text.rstrip("\n"))
 
     def _set_reviewing(self, on: bool) -> None:
         """Whether a review runs, and the line under the screen redrawn for it: it shows the keys that act now, Stop
@@ -2440,7 +2454,7 @@ class AdkReviewTuiApp(App[int]):
         """`path` opened off the screen's loop, since an opener is given seconds to fail; why not, as a notice."""
         said = await asyncio.to_thread(open_file, path)
         if said:
-            self.notify(said, timeout=8, markup=False)
+            self.notify(said, severity="warning", timeout=8, markup=False)
 
     def _render_findings_table(self, *, keep: FindingRow | None = None) -> None:
         if not self._has_dom("#finding-sev-filter", "#finding-tier-filter", "#finding-search", "#findings-table"):

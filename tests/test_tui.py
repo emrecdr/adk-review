@@ -5849,8 +5849,11 @@ class TestWhatAnAuditFound:
 
     @pytest.mark.asyncio
     async def test_the_report_fills_the_width_of_its_tab(self, tmp_path: Path) -> None:
-        """Asked by the owner: the report was drawn 80 columns wide at any width, measured 80 of 198 at 200 columns."""
-        from textual.widgets import RichLog
+        """Asked by the owner: the report was drawn 80 columns wide at any width, measured 80 of 198 at 200 columns.
+        Read by the release's simplify pass: one written while the Findings tab showed, as after a review that kept
+        findings, was drawn 78 wide in 198, and one drawn before the terminal narrowed stayed wider than its tab."""
+        pytest.importorskip("textual")
+        from textual.widgets import RichLog, TabbedContent
 
         from tui.app import AdkReviewTuiApp
 
@@ -5858,17 +5861,31 @@ class TestWhatAnAuditFound:
         app = AdkReviewTuiApp(config_path=_screen_config(tmp_path))
         async with app.run_test(size=(200, 50)) as pilot:
             await _wait_for_branches(app, pilot)
+            log, tabs = app.query_one("#report-log", RichLog), app.query_one("#output-tabs", TabbedContent)
+
+            def fits() -> None:
+                widest, width = max(line.cell_length for line in log.lines), log.scrollable_content_region.width
+                assert widest == width > 80, (widest, width)
+
             app._report_says("# Report\n\n" + "word " * 400, markdown=True)
             await pilot.pause()
-            log = app.query_one("#report-log", RichLog)
-            widest = max(line.cell_length for line in log.lines)
-            assert widest == log.scrollable_content_region.width > 80, (widest, log.scrollable_content_region.width)
+            fits()
+            tabs.active = "tab-findings"
+            await pilot.pause()
+            app._report_says("# Report\n\n" + "word " * 401, markdown=True)
+            tabs.active = "tab-report"
+            await pilot.pause()
+            fits()
+            await pilot.resize_terminal(140, 50)
+            await pilot.pause()
+            fits()
 
     @pytest.mark.asyncio
     async def test_the_comment_and_hand_off_tabs_open_their_own_file(self, tmp_path: Path, monkeypatch) -> None:
         """Asked by the owner: each tab names the file a review wrote, and a click or Enter opens it in the system's
         app for `.md` files. The path is drawn as written: a folder or a branch may hold `[b]`, which Textual reads
         as markup; and a tab whose review wrote no file names none."""
+        pytest.importorskip("textual")
         from textual.widgets import Button, Switch
 
         import tui.app
@@ -5879,7 +5896,7 @@ class TestWhatAnAuditFound:
         app = AdkReviewTuiApp(config_path=_screen_config(tmp_path, f'output_dir = "{out}"'))
         ran: list[list[str]] = []
         opened: list[Path] = []
-        answer = [""]
+        answer, said = [""], []
 
         def opening(path: Path) -> str:
             opened.append(path)
@@ -5905,11 +5922,11 @@ class TestWhatAnAuditFound:
             await _wait_for_branches(app, pilot)
             monkeypatch.setattr(app, "_stream_subprocess", review)
             monkeypatch.setattr(tui.app, "open_file", opening)
+            monkeypatch.setattr(app, "notify", _plainly(said))
             app.selected_base = "origin/main"
             app.query_one("#sw-comment", Switch).value = True
             app.query_one("#sw-handoff", Switch).value = True
-            await pilot.press("ctrl+r")
-            await settle()
+            await _reviewed_once(app, pilot)
             comment_file = Path(ran[-1][ran[-1].index("--comment") + 1])
             handoff_file = Path(ran[-1][ran[-1].index("--handoff") + 1])
             for flag, kept in (("comment", comment_file), ("handoff", handoff_file)):
@@ -5930,10 +5947,9 @@ class TestWhatAnAuditFound:
             answer[0] = f"Nothing here opens files. Open {handoff_file} by hand."
             await pilot.press("enter")
             await settle()
-            assert answer[0] in [notice.message for notice in app._notifications], "why it did not open, named"
+            assert answer[0] in said, "why it did not open, named"
             app.query_one("#sw-comment", Switch).value = False
-            await pilot.press("ctrl+r")
-            await settle()
+            await _reviewed_once(app, pilot)
             assert not app.query_one("#comment-file", Button).display, "a review that wrote no comment names none"
             assert app.query_one("#handoff-file", Button).display, "the hand-off it did write is still named"
 
