@@ -6,6 +6,7 @@ from __future__ import annotations
 import os
 import subprocess
 import sys
+import threading
 from pathlib import Path
 
 from adk_review.collect.git import on_path
@@ -30,15 +31,18 @@ def open_file(path: Path) -> str:
             return f"Nothing here opens files. Open {path} by hand."
         quiet = subprocess.DEVNULL
         opener = subprocess.Popen([program, str(path)], stdin=quiet, stdout=quiet, stderr=quiet, start_new_session=True)
-        code = opener.wait(timeout=OPEN_WAIT_S)
-    except subprocess.TimeoutExpired:
-        return ""  # still running: the app it started holds it
     except OSError as exc:
         why = exc.strerror or type(exc).__name__
         if exc.filename not in (None, str(path)):  # the opener could not start, never the file: read by a code review
             why = f"{exc.filename}: {why}"
-    else:
-        if code == 0:
-            return ""
-        why = f"the opener ended with code {code}"
+        return _not_opened(path, why)
+    try:
+        code = opener.wait(timeout=OPEN_WAIT_S)
+    except subprocess.TimeoutExpired:  # still running: the app it started holds it
+        threading.Thread(target=opener.wait, daemon=True).start()  # waited on apart: never left a zombie
+        return ""
+    return "" if code == 0 else _not_opened(path, f"the opener ended with code {code}")
+
+
+def _not_opened(path: Path, why: str) -> str:
     return f"{path} did not open: {why}. Open it by hand."

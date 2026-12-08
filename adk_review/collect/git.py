@@ -160,7 +160,8 @@ def _found(name: str, path: str) -> str:
     """Once per PATH: on Windows each lookup tries every PATHEXT. Only PATH's absolute entries are searched: an empty
     entry or a relative one names the current directory. Measured, `PATH=.:…` ran a `git` from the folder the review
     started in."""
-    os.environ["NoDefaultCurrentDirectoryInExePath"] = "1"  # read by `shutil.which` on Windows, ignored elsewhere
+    if os.name == "nt":  # read by `shutil.which` there alone: elsewhere a write from a thread races a read of it
+        os.environ["NoDefaultCurrentDirectoryInExePath"] = "1"
     absolute = os.pathsep.join(entry for entry in path.split(os.pathsep) if os.path.isabs(entry))
     return shutil.which(name, path=absolute) or name
 

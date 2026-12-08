@@ -424,6 +424,15 @@ class TestGitPastItsTimeout:
             git._run([sys.executable, "-c", parent], dict(os.environ))
         assert time.monotonic() - started < 10, "waited for the child, not the timeout"
 
+    def test_finding_a_program_writes_no_environment_variable_off_windows(self, monkeypatch) -> None:
+        """Read by a code review: each first lookup set a variable only Windows reads, from whatever thread looked,
+        as the front end's opener does from a worker, and off Windows a write to the environment races a read."""
+        git = importlib.import_module("adk_review.collect.git")
+        monkeypatch.delenv("NoDefaultCurrentDirectoryInExePath", raising=False)
+        git._found.cache_clear()  # looked up now: never an answer cached before
+        git.on_path("no-such-program-here")
+        assert os.environ.get("NoDefaultCurrentDirectoryInExePath") == ("1" if os.name == "nt" else None)
+
     def test_git_is_found_on_path_never_in_the_current_directory(self, tmp_path, monkeypatch) -> None:
         """Windows looks for a program in the current directory before PATH, and the current directory can be the
         checkout under review: its own `git.exe` would run. Git is run by its full path, as PATH finds it."""

@@ -5852,7 +5852,8 @@ class TestWhatAnAuditFound:
         """Asked by the owner: the report was drawn 80 columns wide at any width, measured 80 of 198 at 200 columns.
         Read by the release's simplify pass: one written while the Findings tab showed, as after a review that kept
         findings, was drawn 78 wide in 198. Read by its code review: a redraw at each new width threw the reader to
-        the end and drew a large report three times, and at 80 columns the report was 78 wide in a 76-column tab."""
+        the end and drew a large report three times, at 80 columns the report was 78 wide in a 76-column tab, and
+        every report opened at its end, its verdict above the screen."""
         pytest.importorskip("textual")
         from textual.widgets import RichLog, TabbedContent
 
@@ -5882,6 +5883,8 @@ class TestWhatAnAuditFound:
             tabs.active = "tab-report"
             await pilot.pause()
             assert fits() > 80
+            await pilot.pause()  # a write's scroll lands after the next refresh
+            assert log.scroll_y == 0, "it opens at its verdict, read by round 2's review: it opened at its end"
             log.scroll_to(y=40, animate=False)
             await pilot.pause()
             await pilot.resize_terminal(190, 50)
@@ -7450,17 +7453,18 @@ class _Started:
     running where it is None."""
 
     def __init__(self, waited: int | None) -> None:
-        self.waited, self.commands, self.options = waited, [], []
+        self.waited, self.commands, self.options, self.waits = waited, [], [], []
 
     def __call__(self, argv: list[str], **options: object) -> _Started:
         self.commands.append(argv)
         self.options.append(options)
         return self
 
-    def wait(self, timeout: float) -> int:
-        if self.waited is None:
+    def wait(self, timeout: float | None = None) -> int:
+        self.waits.append(timeout)
+        if self.waited is None and timeout is not None:
             raise subprocess.TimeoutExpired("opener", timeout)
-        return self.waited
+        return self.waited or 0
 
 
 class TestOpener:
@@ -7529,6 +7533,21 @@ class TestOpener:
         written = self._file(tmp_path)
         said = open_file(written)
         assert said.startswith(f"{written} did not open") and "/gone/xdg-open" in said, said
+
+    def test_an_opener_left_running_is_still_waited_on(self, monkeypatch, tmp_path: Path) -> None:
+        """Read by a code review: one still running after the wait was dropped unwaited, which Python warns of, and
+        left a zombie once it ended."""
+        import time
+
+        from tui.opener import open_file
+
+        started, written = self._on(monkeypatch, "linux", "/usr/bin/xdg-open"), self._file(tmp_path)
+        assert open_file(written) == ""
+        for _ in range(200):  # waited on apart, so the screen goes on
+            if None in started.waits:
+                break
+            time.sleep(0.01)
+        assert started.waits[-1] is None, started.waits
 
     def test_an_opener_that_fails_names_the_file(self, monkeypatch, tmp_path: Path) -> None:
         from tui.opener import open_file

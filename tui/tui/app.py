@@ -267,7 +267,9 @@ class _ReportLog(RichLog):
         """What waits drawn, where the log has a width to draw it at."""
         if self._waiting and width:
             said, self._waiting = self._waiting, ""
-            self.write(said, expand=True)
+            self.write(
+                said, expand=True, scroll_end=False
+            )  # at its verdict: read by a code review, it opened at its end
 
 
 @dataclass(frozen=True)

@@ -105,7 +105,8 @@ miss: a new flag, check, JSON field or limit the guide does not say.
   through open or xdg-open by its full path, or Windows' own association, with no shell. It reads a pull request a
   person opens, its branches and last push, to choose what a review reads. A `suggestion` block is drafted only where
   the report's JSON calls the finding's code `suggestable`. It draws every string a repository, a branch or a model
-  wrote with no markup, and opens no link in a model's words. Its own guide is `tui/README.md`.
+  wrote with no markup, and opens no link in a model's words on the screen: the comment's and the hand-off's file opens
+  in the app the system picks. Its own guide is `tui/README.md`.
 - The docs are tested (`tests/test_docs.py`): every guide names only paths the working tree has, `README.md` names each
   module at the package's root, and `GUIDE.md` holds every flag, check, JSON field and limit as the code has them.
 - `root_agent.name` equals the folder name, `adk_review`. Never name a sub-package module `agent.py`: ADK's nested

@@ -160,11 +160,12 @@ resizes.
 
 A finding is drawn as plain text, with its reason, "Why it matters", and its corrected code where there are some: a
 reason at any severity, and the corrected code where there is one, said whose it is: ruff's own fix, where ruff labels
-it safe, or a model's draft for a finding a few lines fix, at any severity, to check before you use it. A ruff finding's reason is ruff's own,
-from its page for the code. A guideline's words are a model's, and no link in them can be clicked: the comment and the
-hand-off, drawn as Markdown, show an address as a link and open none. The code in its suggested fix is shown as
-indented lines under it: a block the model fenced, or Python it wrote into its words, as Python's parser reads it, an
-`if` on one line laid out on its two.
+it safe, or a model's draft for a finding a few lines fix, at any severity, to check before you use it. A ruff finding's
+reason is ruff's own, from its page for the code. A guideline's words are a model's, and no link in them can be clicked:
+the comment and the hand-off, drawn as Markdown, show an address as a link and open none. The file itself opens in the
+app your system picks, where an address may be a live link. The code in its suggested fix is shown as indented lines
+under it: a block the model fenced, or Python it wrote into its words, as Python's parser reads it, an `if` on one line
+laid out on its two.
 
 ## Comment on an Azure DevOps pull request
 
