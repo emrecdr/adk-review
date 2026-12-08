@@ -558,6 +558,7 @@ class TestRetriesOnBothArms:
         answer, `{"findings": []}`, read as "found nothing". Two different answers are a misfit, asked again; the same
         answer twice is one. A refusal names the largest object, the answer, not an example before it. And a reply
         of braces that never close is read in one pass: it took 8.5 s at 100 KB, the event loop held."""
+        import threading
         import time
 
         from adk_review.core.findings import Review
@@ -577,6 +578,17 @@ class TestRetriesOnBothArms:
             began = time.perf_counter()
             assert fitted(Review, broken)[0] is None
             assert time.perf_counter() - began < 1, (len(broken), time.perf_counter() - began)
+        # Read by CI on Windows: nesting deeper than the stack raised RecursionError out of the read. A 1 MB thread
+        # holds the same stack on every system.
+        deep: list[object] = []
+        reader = threading.Thread(target=lambda: deep.append(fitted(Review, '{"a":' * 20_000)))
+        previous = threading.stack_size(1024 * 1024)
+        try:
+            reader.start()
+        finally:
+            threading.stack_size(previous)
+        reader.join()
+        assert deep == [(None, "Invalid JSON: nested too deep to read")], deep
         # A brace left open: the JSON error where it broke is named, not the reply's first character.
         assert fitted(Review, 'The shape is {"findings":\n{"findings": []}')[1] == (
             "Invalid JSON: Expecting ',' delimiter at line 2 column 17"

@@ -290,6 +290,13 @@ def fitted(schema: type[BaseModel], text: str) -> tuple[str | None, str]:
             spent += exc.pos - start
             end = start + 1 if spent <= budget else max(exc.pos, start + 1)
             seen = (exc.pos - start, None, f"Invalid JSON: {exc.msg} at line {exc.lineno} column {exc.colno}")
+        except RecursionError:
+            # Read by CI on Windows: nesting deeper than the thread's stack raised out of the read. No answer nests so
+            # deep, so the rest of the text is named as the reason, and the scan ends.
+            largest = max(
+                largest, (len(text) - start, None, "Invalid JSON: nested too deep to read"), key=lambda one: one[0]
+            )
+            break
         else:
             candidate = text[start:end]  # the model's own words, never written again
             try:
