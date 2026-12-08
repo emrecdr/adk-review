@@ -203,6 +203,31 @@ def _bounded() -> type[BaseLlm]:
 
 #: The one tool a Claude model on Copilot gives its answer through, named as ADK's own Anthropic model names it.
 ANSWER_TOOL = "structured_output"
+#: The sentence a Claude model's instruction ends with: offered the tool, Opus answered in prose, read by the owner.
+ANSWER_TOLD = f"Give your whole answer as one call of the {ANSWER_TOOL} tool."
+
+
+def inlined(schema: dict) -> dict:
+    """`schema` with each `$ref` into its `$defs` replaced by the part it names, and `$defs` dropped. Reported by the
+    owner on 2.1.3: each finding came back without `file`, since Copilot drops a tool schema's `$defs` on the way to
+    Claude, as FastMCP measured, and the `$ref` each finding was led nowhere. A part that holds itself has no whole
+    form, and is refused by name."""
+    parts = schema.get("$defs", {})
+
+    def whole(node: Any, within: tuple[str, ...]) -> Any:
+        if isinstance(node, list):
+            return [whole(item, within) for item in node]
+        if not isinstance(node, dict):
+            return node
+        if (ref := node.get("$ref")) is not None:
+            name = ref.removeprefix("#/$defs/")
+            if name in within:
+                raise ValueError(f"the schema part {name} holds itself, so it cannot be sent whole")
+            rest = {key: value for key, value in node.items() if key != "$ref"}
+            return {**whole(parts[name], (*within, name)), **whole(rest, within)}
+        return {key: whole(value, within) for key, value in node.items() if key != "$defs"}
+
+    return whole(schema, ())
 
 
 def _as_one_tool_call(llm_request: Any) -> Any:
@@ -211,8 +236,8 @@ def _as_one_tool_call(llm_request: Any) -> Any:
     takes no `response_format` and Copilot passed it on unenforced, so Claude wrote a shape of its own. The tool is
     offered, never forced: reported in 2.1.2, a forced tool failed every call with a 400, since Copilot's Claude models
     think, and Claude refuses a forced tool while it thinks. ADK's own Anthropic model offers it so to a thinking
-    Claude. A request with no schema, or with tools of its own as chat's intake has, is left as it is; the agent's own
-    request is never changed."""
+    Claude. Its schema is sent `inlined`, and its instruction ends with `ANSWER_TOLD`. A request with no schema, or with
+    tools of its own as chat's intake has, is left as it is; the agent's own request is never changed."""
     config = llm_request.config
     schema = config.response_schema if config is not None else None
     if not (isinstance(schema, type) and issubclass(schema, BaseModel)) or config.tools:
@@ -220,18 +245,19 @@ def _as_one_tool_call(llm_request: Any) -> Any:
     tool = types.FunctionDeclaration(
         name=ANSWER_TOOL,
         description="Give your answer. Call this tool once, with your whole answer in the structure it describes.",
-        parameters_json_schema=schema.model_json_schema(),
+        parameters_json_schema=inlined(schema.model_json_schema()),
     )
     # No tool_config: ADK then sends no tool_choice, and Copilot's default is "auto".
-    asked = config.model_copy(
-        update={
-            "response_schema": None,
-            "response_mime_type": None,
-            "tools": [types.Tool(function_declarations=[tool])],
-            "tool_config": None,
-        }
-    )
-    return llm_request.model_copy(update={"config": asked})
+    update: dict[str, Any] = {
+        "response_schema": None,
+        "response_mime_type": None,
+        "tools": [types.Tool(function_declarations=[tool])],
+        "tool_config": None,
+    }
+    said = config.system_instruction
+    if said is None or isinstance(said, str):  # ADK joins an agent's instructions as text
+        update["system_instruction"] = "\n\n".join(filter(None, (said, ANSWER_TOLD)))
+    return llm_request.model_copy(update={"config": config.model_copy(update=update)})
 
 
 def _answer_of(response: Any) -> Any:

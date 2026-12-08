@@ -294,8 +294,10 @@ Load-bearing rules the tests enforce:
   Copilot is `LiteLlm("github_copilot/…")`, where a Claude model is offered one tool to answer through (`ANSWER_TOOL`),
   never forced, as ADK's own Anthropic model offers it to a thinking Claude: Claude takes no `response_format`,
   OpenAI's, and Copilot passed it on unenforced, so every guideline on Claude failed its schema, and Copilot's Claude
-  models think, so a forced tool failed every call with a 400. `judge/settings.py` only reads which arm and
-  which names `[models]` and the flags chose. Every change must work on both arms. Judging agents run at temperature zero; a model that cannot, as LiteLLM
+  models think, so a forced tool failed every call with a 400. Its schema goes with every part inline (`inlined`), since
+  Copilot drops `$defs` on the way to Claude, and its instruction ends with `ANSWER_TOLD`. `judge/settings.py` only
+  reads which arm and which names `[models]` and the flags chose. Every change must work on both arms. Judging agents
+  run at temperature zero; a model that cannot, as LiteLLM
   says offline, is refused by `require_ready`, exit 2: Copilot's GPT models after `gpt-4.1`, `gpt-6-luna` among them,
   which reason by default and are sent no reasoning setting, and the o-series. Copilot is sent the instruction as its
   system turn (`litellm.disable_copilot_system_to_assistant`), as Gemini reads it, and LiteLLM's MCP gateway is skipped

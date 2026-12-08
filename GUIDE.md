@@ -330,8 +330,10 @@ so a blank line left in place beside its twin is exit 2, the line named.
 On Copilot, a Claude model is offered one tool to give its answer through, as ADK offers it to Claude itself. Claude
 takes no `response_format`, the way OpenAI's models are asked for a shape, and Copilot passes it on unenforced: asked
 that way, each guideline on Claude failed its schema, "Field required", or "Invalid JSON" where prose came first. The
-tool is never forced: Copilot's Claude models think, and Claude refuses a forced tool while it thinks, a 400 that
-names `tool_choice`. A GPT model is still asked through `response_format`, which Copilot enforces.
+tool is never forced: Copilot's Claude models think, and Claude refuses a forced tool while it thinks, a 400 that names
+`tool_choice`. The tool's schema is sent with every part written out, and no `$ref`: Copilot drops a schema's `$defs` on
+the way to Claude, and each finding then came back without `file`. Claude's instruction ends with one sentence that
+names the tool. A GPT model is still asked through `response_format`, which Copilot enforces.
 
 For example, a stronger model for `correctness` alone, the rest on Copilot's default:
 

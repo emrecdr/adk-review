@@ -346,8 +346,8 @@ class TestRetriesOnBothArms:
         from google.adk.models.llm_request import LlmRequest
         from google.genai import types
 
-        from adk_review.core.findings import Review
-        from adk_review.judge.config import build_model, request_config
+        from adk_review.core.findings import Finding, Review
+        from adk_review.judge.config import ANSWER_TOOL, build_model, request_config
 
         key = {"token": "a key", "expires_at": time.time() + 3600, "endpoints": {"api": "https://copilot.invalid"}}
         (tmp_path / "api-key.json").write_text(json.dumps(key), encoding="utf-8")
@@ -377,18 +377,51 @@ class TestRetriesOnBothArms:
             chose(monkeypatch, "copilot", name)
             config = request_config()
             config.response_schema, config.response_mime_type = Review, "application/json"
+            config.system_instruction = "You judge the change."
             model = build_model()
             request = LlmRequest(model=model.model, contents=[types.UserContent("review")], config=config)
             answered = [response async for response in model.generate_content_async(request)]
             read[name] = Review.model_validate_json(answered[-1].content.parts[-1].text)
             assert config.response_schema is Review and not config.tools, "the agent's own request is left as it was"
+            assert config.system_instruction == "You judge the change.", "the agent's own instruction is left as it was"
         claude, gpt = sent
         assert "response_format" not in claude and claude.get("tool_choice", "auto") == "auto", claude
         (tool,) = claude["tools"]
         assert tool["function"]["name"] == "structured_output", tool
-        assert tool["function"]["parameters"]["required"] == ["findings"], tool
+        parameters = tool["function"]["parameters"]
+        assert parameters["required"] == ["findings"], tool
+        # Reported by the owner on 2.1.3: each finding came back without `file`. Copilot drops a schema's `$defs` on
+        # the way to Claude, as FastMCP measured, so the `$ref` each finding was led nowhere: every one is inline.
+        assert "$ref" not in json.dumps(parameters) and "$defs" not in parameters, parameters
+        assert parameters["properties"]["findings"]["items"]["required"] == Finding.model_json_schema()["required"]
+        # And Opus answered in prose, the tool offered: Claude is told the tool is its answer, GPT nothing new.
+        system, gpt_system = claude["messages"][0], gpt["messages"][0]
+        assert system["role"] == "system" and system["content"].startswith("You judge the change."), system
+        assert system["content"].endswith(f"Give your whole answer as one call of the {ANSWER_TOOL} tool."), system
+        assert gpt_system == {"role": "system", "content": "You judge the change."}, gpt_system
         assert gpt["response_format"]["type"] == "json_schema" and "tools" not in gpt, gpt
         assert read["claude-sonnet-5.5"] == read["gpt-4.1"] == Review.model_validate(answer)
+
+    def test_every_schema_a_claude_model_answers_is_sent_whole_with_no_reference(self) -> None:
+        """A guideline's, the checklist's and the verifier's schemas each keep their parts under `$defs`, which Copilot
+        drops on the way to Claude: each is sent with every part inline, and one that holds itself is refused by name,
+        never followed without end."""
+        from pydantic import BaseModel
+
+        from adk_review.core.findings import Review
+        from adk_review.core.intent import Checklist
+        from adk_review.judge.config import inlined
+        from adk_review.judge.verify import Judgements
+
+        for schema in (Review, Checklist, Judgements):
+            whole = inlined(schema.model_json_schema())
+            assert "$ref" not in json.dumps(whole) and "$defs" not in whole, (schema.__name__, whole)
+
+        class Node(BaseModel):
+            children: list[Node]
+
+        with pytest.raises(ValueError, match="Node"):
+            inlined(Node.model_json_schema())
 
     @pytest.mark.asyncio
     async def test_a_copilot_rate_limit_says_when_to_try_again_where_copilot_names_it(
