@@ -5851,7 +5851,8 @@ class TestWhatAnAuditFound:
     async def test_the_report_fills_the_width_of_its_tab(self, tmp_path: Path) -> None:
         """Asked by the owner: the report was drawn 80 columns wide at any width, measured 80 of 198 at 200 columns.
         Read by the release's simplify pass: one written while the Findings tab showed, as after a review that kept
-        findings, was drawn 78 wide in 198, and one drawn before the terminal narrowed stayed wider than its tab."""
+        findings, was drawn 78 wide in 198. Read by its code review: a redraw at each new width threw the reader to
+        the end and drew a large report three times, and at 80 columns the report was 78 wide in a 76-column tab."""
         pytest.importorskip("textual")
         from textual.widgets import RichLog, TabbedContent
 
@@ -5859,24 +5860,35 @@ class TestWhatAnAuditFound:
 
         _init_repo_with_remote(tmp_path)
         app = AdkReviewTuiApp(config_path=_screen_config(tmp_path))
+        report = "# Report\n\n" + "\n".join(f"- line {n} " + "word " * 30 for n in range(200))
         async with app.run_test(size=(200, 50)) as pilot:
             await _wait_for_branches(app, pilot)
             log, tabs = app.query_one("#report-log", RichLog), app.query_one("#output-tabs", TabbedContent)
 
-            def fits() -> None:
+            def fits() -> int:
                 widest, width = max(line.cell_length for line in log.lines), log.scrollable_content_region.width
-                assert widest == width > 80, (widest, width)
+                assert widest == width, (widest, width)
+                return width
 
-            app._report_says("# Report\n\n" + "word " * 400, markdown=True)
+            app._report_says(report, markdown=True)
             await pilot.pause()
-            fits()
+            assert fits() > 80
+            drawn: list[int] = []
+            real = log.write
+            log.write = lambda *said, **how: (drawn.append(log.size.width), real(*said, **how))[1]
             tabs.active = "tab-findings"
             await pilot.pause()
-            app._report_says("# Report\n\n" + "word " * 401, markdown=True)
+            app._report_says(report, markdown=True)
             tabs.active = "tab-report"
             await pilot.pause()
-            fits()
-            await pilot.resize_terminal(140, 50)
+            assert fits() > 80
+            log.scroll_to(y=40, animate=False)
+            await pilot.pause()
+            await pilot.resize_terminal(190, 50)
+            await pilot.pause()
+            assert (log.scroll_y, drawn) == (40, [200]), "drawn once, when shown, and the reader's place kept"
+            await pilot.resize_terminal(80, 24)
+            app._report_says(report, markdown=True)
             await pilot.pause()
             fits()
 
@@ -6373,7 +6385,7 @@ class TestWhatAReviewLeavesOnTheScreen:
         nothing but the banner said the run stopped. The tab says so, and that is what it copies."""
         pytest.importorskip("textual")
 
-        from textual.widgets import RichLog
+        from textual.widgets import RichLog, TabbedContent
 
         app = _payments_screen(tmp_path)
         async with app.run_test(size=(140, 45)) as pilot:
@@ -6390,6 +6402,8 @@ class TestWhatAReviewLeavesOnTheScreen:
             await _until(pilot, lambda: app._said, "the run's first line")
             await _stop(app, pilot)
             copied = app.last_report_md
+            app.query_one("#output-tabs", TabbedContent).active = "tab-report"  # drawn as it shows: the findings did
+            await pilot.pause()
             report = "\n".join(line.text for line in app.query_one("#report-log", RichLog).lines)
         assert "FIRST REPORT" not in copied and "stopped" in copied, copied
         assert "stopped" in report and "Ctrl+R" in report, report
@@ -7499,6 +7513,22 @@ class TestOpener:
         said = open_file(written)
         assert str(written) in said and "by hand" in said, said
         assert started.commands == [], "a bare name is never launched: Windows looks for it in the current folder"
+
+    def test_an_opener_that_cannot_start_is_named_and_the_file_is_not_called_missing(
+        self, monkeypatch, tmp_path: Path
+    ) -> None:
+        """Read by a code review: an opener gone from PATH since it was found read as the comment's own file missing."""
+        from tui.opener import open_file
+
+        self._on(monkeypatch, "linux", "/gone/xdg-open")
+
+        def gone(*_args: object, **_options: object) -> None:
+            raise FileNotFoundError(2, "No such file or directory", "/gone/xdg-open")
+
+        monkeypatch.setattr(subprocess, "Popen", gone)
+        written = self._file(tmp_path)
+        said = open_file(written)
+        assert said.startswith(f"{written} did not open") and "/gone/xdg-open" in said, said
 
     def test_an_opener_that_fails_names_the_file(self, monkeypatch, tmp_path: Path) -> None:
         from tui.opener import open_file

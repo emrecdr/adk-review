@@ -246,23 +246,28 @@ class _Report(RichMarkdown):
 
 
 class _ReportLog(RichLog):
-    """The Report tab's log, which fills its width and draws what it says again when that width changes: a RichLog
-    draws each line once, at the width it has then. Asked by the owner, the report was drawn 80 columns wide at any
-    width; read by the release's simplify pass, one written while the Findings tab showed was drawn 78 wide in 198."""
+    """The Report tab's log, which draws what it says once, across its width: asked by the owner, the report was drawn
+    80 columns wide at any width. A RichLog draws each line at the width it has then, and a hidden tab has none, so a
+    text said while another tab shows, as after a review that kept findings, is drawn when its tab is shown. A later
+    width leaves it as drawn, as the owner chose: read by a code review, a redraw at each width threw the reader to
+    the end, and drew a report of 12,000 lines in over a second each time."""
 
-    _said: _Report | str = ""
-    _drawn_at = 0
+    _waiting: _Report | str = ""
 
     def say(self, said: _Report | str) -> None:
-        """`said` drawn across the log, and kept for its next width; "" clears it."""
-        self._said, self._drawn_at = said, self.size.width
+        """`said` drawn across the log now, or when its tab is shown; "" clears it."""
         self.clear()
-        if said:
-            self.write(said, expand=True)
+        self._waiting = said
+        self._drawn(self.size.width)
 
     def on_resize(self, event: events.Resize) -> None:
-        if self._said and event.size.width != self._drawn_at:
-            self.say(self._said)
+        self._drawn(event.size.width)
+
+    def _drawn(self, width: int) -> None:
+        """What waits drawn, where the log has a width to draw it at."""
+        if self._waiting and width:
+            said, self._waiting = self._waiting, ""
+            self.write(said, expand=True)
 
 
 @dataclass(frozen=True)
@@ -705,7 +710,7 @@ class AdkReviewTuiApp(App[int]):
         ]
         with TabbedContent(id="output-tabs"):
             with TabPane("1. Review Report", id="tab-report"):
-                yield _ReportLog(id="report-log", wrap=True, highlight=True, markup=False)
+                yield _ReportLog(id="report-log", wrap=True, highlight=True, markup=False, min_width=0)
             with TabPane("2. Findings Explorer", id="tab-findings"):
                 # A row each, compact: read by an audit, at 80 columns by 24 rows their fixed heights of three left
                 # the chosen finding's words under the footer.

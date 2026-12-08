@@ -35,6 +35,8 @@ def open_file(path: Path) -> str:
         return ""  # still running: the app it started holds it
     except OSError as exc:
         why = exc.strerror or type(exc).__name__
+        if exc.filename not in (None, str(path)):  # the opener could not start, never the file: read by a code review
+            why = f"{exc.filename}: {why}"
     else:
         if code == 0:
             return ""
