@@ -332,13 +332,16 @@ class TestRetriesOnBothArms:
         assert answered[-1].content.parts[0].text == "ok", answered
 
     @pytest.mark.asyncio
-    async def test_a_claude_model_on_copilot_answers_its_schema_as_one_tool_call(
+    async def test_a_claude_model_on_copilot_is_offered_its_schema_as_one_tool_never_forced(
         self, monkeypatch, tmp_path: Path
     ) -> None:
         """Reported by the owner: on Copilot, every guideline on Claude failed its schema, "Field required" or "Invalid
         JSON". Claude takes no `response_format`, OpenAI's, and Copilot passed it on unenforced, so Claude wrote its
-        own shape. Claude is asked for the schema as the one tool it must call, as ADK's own Anthropic adapter asks,
-        and the call is read back as the answer's text. A GPT model's request keeps `response_format` and no tool."""
+        own shape. Claude is offered the schema as one tool, as ADK's own Anthropic adapter offers it, and the call is
+        read back as the answer's text, any words before it dropped. Reported again in 2.1.2: forced, every guideline
+        failed with a 400, since Copilot's Claude models think, and Claude refuses a forced tool while it thinks; ADK's
+        adapter offers the tool then too. The fake answers a forced call as Copilot did. A GPT model's request keeps
+        `response_format` and no tool."""
         import httpx
         from google.adk.models.llm_request import LlmRequest
         from google.genai import types
@@ -354,10 +357,13 @@ class TestRetriesOnBothArms:
 
         async def send(_client, request, *_args, **_kwargs):
             sent.append(body := json.loads(request.content))
+            if body.get("tools") and body.get("tool_choice", "auto") != "auto":
+                refused = "invalid request body: tool_choice type 'tool' and 'any' are not supported for this model"
+                return httpx.Response(400, json={"error": {"message": refused}}, request=request)
             if body.get("tools"):
                 call = {"id": "c1", "type": "function", "function": {"name": "structured_output"}}
                 call["function"]["arguments"] = json.dumps(answer)
-                message = {"role": "assistant", "content": None, "tool_calls": [call]}
+                message = {"role": "assistant", "content": "I give my answer now.", "tool_calls": [call]}
                 reason = "tool_calls"
             else:
                 message, reason = {"role": "assistant", "content": json.dumps(answer)}, "stop"
@@ -377,7 +383,7 @@ class TestRetriesOnBothArms:
             read[name] = Review.model_validate_json(answered[-1].content.parts[-1].text)
             assert config.response_schema is Review and not config.tools, "the agent's own request is left as it was"
         claude, gpt = sent
-        assert "response_format" not in claude and claude["tool_choice"] == "required", claude
+        assert "response_format" not in claude and claude.get("tool_choice", "auto") == "auto", claude
         (tool,) = claude["tools"]
         assert tool["function"]["name"] == "structured_output", tool
         assert tool["function"]["parameters"]["required"] == ["findings"], tool

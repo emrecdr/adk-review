@@ -206,11 +206,13 @@ ANSWER_TOOL = "structured_output"
 
 
 def _as_one_tool_call(llm_request: Any) -> Any:
-    """`llm_request` asking for its schema as the one tool the model must call, where it asked through OpenAI's
+    """`llm_request` offering its schema as the one tool the model answers through, where it asked through OpenAI's
     `response_format`. Reported by the owner: on Copilot, every guideline on Claude failed its schema, since Claude
-    takes no `response_format` and Copilot passed it on unenforced, so Claude wrote a shape of its own. ADK's own
-    Anthropic model asks Claude so. A request with no schema, or with tools of its own as chat's intake has, is left
-    as it is; the agent's own request is never changed."""
+    takes no `response_format` and Copilot passed it on unenforced, so Claude wrote a shape of its own. The tool is
+    offered, never forced: reported in 2.1.2, a forced tool failed every call with a 400, since Copilot's Claude models
+    think, and Claude refuses a forced tool while it thinks. ADK's own Anthropic model offers it so to a thinking
+    Claude. A request with no schema, or with tools of its own as chat's intake has, is left as it is; the agent's own
+    request is never changed."""
     config = llm_request.config
     schema = config.response_schema if config is not None else None
     if not (isinstance(schema, type) and issubclass(schema, BaseModel)) or config.tools:
@@ -220,13 +222,13 @@ def _as_one_tool_call(llm_request: Any) -> Any:
         description="Give your answer. Call this tool once, with your whole answer in the structure it describes.",
         parameters_json_schema=schema.model_json_schema(),
     )
-    forced = types.FunctionCallingConfig(mode=types.FunctionCallingConfigMode.ANY)  # ADK sends it as "required"
+    # No tool_config: ADK then sends no tool_choice, and Copilot's default is "auto".
     asked = config.model_copy(
         update={
             "response_schema": None,
             "response_mime_type": None,
             "tools": [types.Tool(function_declarations=[tool])],
-            "tool_config": types.ToolConfig(function_calling_config=forced),
+            "tool_config": None,
         }
     )
     return llm_request.model_copy(update={"config": asked})

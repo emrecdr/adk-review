@@ -109,11 +109,11 @@ miss: a new flag, check, JSON field or limit the guide does not say.
   module at the package's root, and `GUIDE.md` holds every flag, check, JSON field and limit as the code has them.
 - `root_agent.name` equals the folder name, `adk_review`. Never name a sub-package module `agent.py`: ADK's nested
   loader would take it for an agent. `adk_review/judge/config.py` is the only file that builds a provider's model
-  (Gemini a plain model string, Copilot `LiteLlm("github_copilot/…")`, where a Claude model answers its schema as the
-  one tool it must call, since Claude takes no `response_format`); `adk_review/judge/settings.py` only reads the
-  environment. Both arms are first-class, Copilot the one this reviewer targets and the default: every change works,
-  is tested and is measured live on each, on Copilot first; and judging agents run at temperature zero,
-  a model that cannot being refused before any call.
+  (Gemini a plain model string, Copilot `LiteLlm("github_copilot/…")`, where a Claude model is offered its schema as one
+  tool, never forced, since Claude takes no `response_format` and refuses a forced tool while it thinks);
+  `adk_review/judge/settings.py` only reads the environment. Both arms are first-class, Copilot the one this reviewer
+  targets and the default: every change works, is tested and is measured live on each, on Copilot first; and judging
+  agents run at temperature zero, a model that cannot being refused before any call.
 - A provider error is the agent's own answer, and so is a reply that does not fit its schema (`SCHEMA_MISMATCH`); "did
   not look" must never read as "found nothing". An after-model hook passes a streamed `partial` piece by and reads
   the whole answer that follows it.

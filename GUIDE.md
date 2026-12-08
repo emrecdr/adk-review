@@ -327,10 +327,11 @@ for a Copilot seat that serves them: `--list-models` names each as `usable` or `
 each blank line to the commented line under it, and remove it before `correctness`. TOML refuses a key written twice,
 so a blank line left in place beside its twin is exit 2, the line named.
 
-On Copilot, a Claude model gives its answer as the one tool it must call, as ADK asks Claude itself. Claude takes no
-`response_format`, the way OpenAI's models are asked for a shape, and Copilot passes it on unenforced: asked that way,
-each guideline on Claude failed its schema, "Field required", or "Invalid JSON" where prose came first. A GPT model is
-still asked through `response_format`, which Copilot enforces.
+On Copilot, a Claude model is offered one tool to give its answer through, as ADK offers it to Claude itself. Claude
+takes no `response_format`, the way OpenAI's models are asked for a shape, and Copilot passes it on unenforced: asked
+that way, each guideline on Claude failed its schema, "Field required", or "Invalid JSON" where prose came first. The
+tool is never forced: Copilot's Claude models think, and Claude refuses a forced tool while it thinks, a 400 that
+names `tool_choice`. A GPT model is still asked through `response_format`, which Copilot enforces.
 
 For example, a stronger model for `correctness` alone, the rest on Copilot's default:
 
