@@ -698,8 +698,10 @@ Where several folders hold a module or a package of one name, as two services th
 import reads the copy in a folder above the importing file, as Python runs it, and only where exactly one folder above
 holds one. Where none does or two do, which copy runs turns on how the file is run, and no copy is picked: `callers`
 names no call through that import. Nor is one picked where a package on the way may extend its `__path__`, as
-`pkgutil.extend_path` lets it, or was not read. `radius-types` reads each such folder with itself first among the
-folders pyrefly searches.
+`pkgutil.extend_path` lets it, or was not read. Where the importing file's own copy is a regular package, a submodule
+it lacks is missing, as Python finds it, though another copy holds one: a module moved in one service is named where
+that service still imports it. `radius-types` reads each such folder with itself first among the folders pyrefly
+searches.
 
 The workflow rules, `pinned-actions` and `script-injection`, read a workflow line by line, as YAML is written: a key
 with its value on its line, or on the line under it, plain or as a block. A spelling written only to hide the value

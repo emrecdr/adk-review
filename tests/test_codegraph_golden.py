@@ -44,9 +44,6 @@ KNOWN = {
     "a plain module holds no submodule, by any import's form": (
         "adk-review binds `import a.b` beside a plain a.py to a/b.py, where Python raises (amb #985)"
     ),
-    "a regular package's submodule no folder of it holds, one other folder holding it": (
-        "adk-review takes the one other folder's shop/repo.py, where Python raises (amb #985)"
-    ),
     "library code's own root holds a dotted name's first part over another root's folder": (
         "adk-review takes another root's folder where the top's module or package comes first and Python raises"
         " (amb #985)"

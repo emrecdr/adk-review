@@ -3693,6 +3693,28 @@ class TestTheCallersRule:
         package = {**users, "pkg/repo/__init__.py": "def get_user(uid):\n    return uid\n"}
         assert self.moved(package, "pkg/repo.py", "pkg/repo/__init__.py") == [], "a package of the same name imports"
 
+    @pytest.mark.parametrize("changed", ["services/billing", "services/orders"], ids=["first", "second"])
+    def test_a_module_moved_in_one_of_two_services_holding_the_same_package_is_named_where_it_is_imported(
+        self, changed
+    ) -> None:
+        """Measured on probes, as the owner asked that a review find every file a change may break: two services each
+        holding a package named `app`, one moved `app/repo.py` to `app/storage/repo.py`, and its `from app.repo import`
+        was read as the other service's lone `repo.py`, so the import Python fails was named by no rule. A regular
+        package on the run path is where Python looks for its submodule, and nowhere else."""
+        files: dict[str, str] = {}
+        for service in ("services/billing", "services/orders"):
+            files |= {
+                f"{service}/app/__init__.py": "",
+                f"{service}/app/repo.py": "class Repo:\n    pass\n",
+                f"{service}/app/main.py": "from app.repo import Repo\n",
+            }
+        files[f"{changed}/app/storage/__init__.py"] = ""
+        files[f"{changed}/app/storage/repo.py"] = files.pop(f"{changed}/app/repo.py")
+        said = f"`{changed}/app/repo.py` moved to `{changed}/app/storage/repo.py`, and this line still imports it"
+        assert [hit[:3] for hit in self.moved(files, f"{changed}/app/repo.py", f"{changed}/app/storage/repo.py")] == [
+            (f"{changed}/app/main.py", 1, said)
+        ]
+
     def test_a_package_that_imports_the_module_it_lost_is_named(self) -> None:
         """Measured over ADK: `flows/llm_flows/__init__.py` imports `contents` by `from . import contents`, and with
         `contents.py` removed the name was read as one the package defines, bound by that very import."""

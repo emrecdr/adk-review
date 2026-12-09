@@ -27,7 +27,9 @@ never does. An import is resolved the way the tree spells it:
   could answer counts for both: the radius errs wide there, never narrow,
   but where exactly one of them stands in a folder above the importing file,
   the copy Python runs (`_Tree.on_run_path`), as two services that each
-  hold a package `app` do.
+  hold a package `app` do; and where that copy is a regular package, a
+  submodule only another copy holds is none (`_Tree.pinned`), as Python
+  looks for it in that package alone.
   A dotted name of two parts or more that no root answers, imported by a
   file whose own folder is no package or by a test, is read from the
   nearest folder above that file holding its whole path, else from the
@@ -258,7 +260,7 @@ class _Tree:
             return self.on_run_path(importer, key, found if own is None else found | self.exactly((*own, *key)))
 
         found = _resolve(lookup, base, names)
-        if base and not lookup(base):
+        if base and not lookup(base) and self.pinned(importer, base) is None:
             # The package's own name, else the first submodule it is asked for: read by cross-checking against
             # codegraph, `from standards_audit import ledger` is a name of two parts though the package's is one.
             reached = [(*base, name) for name in names if name and name != "*"]
@@ -309,14 +311,16 @@ class _Tree:
         in either service was named by no rule. It is codegraph's run-path rule, checked against CPython. With none
         above, or two, every file stays: which runs turns on how the file is run. Nor is a copy picked where a package
         on the way may extend its `__path__`, so another copy answers through it, nor one whose root holds a plain
-        module of a name on the way, `a.py` beside `a/`, which Python imports instead."""
+        module of a name on the way, `a.py` beside `a/`, which Python imports instead. Where the top of `key` is a
+        regular package a run reaches (`pinned`), only a file of that package answers."""
+        if (pinned := self.pinned(importer, key)) is not None:
+            return {path for path in found if _root(path, key) == pinned}
         if len(found) < 2:
             return found
         above = set(PurePosixPath(importer).parents)
         picked: set[str] = set()
         for path in found:
-            whole = _module(path)
-            root = whole[: len(whole) - len(key)]
+            root = _root(path, key)
             way = [PurePosixPath(self.exact.get((*root, *key[:end]), "")) for end in range(1, len(key) + 1)]
             if any(file.name == "__init__.py" and self.extends(file.as_posix()) for file in way):
                 return found
@@ -324,6 +328,23 @@ class _Tree:
             if PurePosixPath(*root) in above and not plain:
                 picked.add(path)
         return picked if len(picked) == 1 else found
+
+    def pinned(self, importer: str, key: tuple[str, ...]) -> tuple[str, ...] | None:
+        """The root of the regular package the top of a dotted `key` names, where a run of `importer` reaches it: the
+        one copy in a folder above it, where neither it nor a package of it on the way may extend its `__path__`.
+        Python looks for a submodule in that package alone, so another copy's file is no answer. Measured on probes:
+        two services each holding a package named `app`, one moved `app/repo.py`, and its `from app.repo import` was
+        read as the other service's lone `repo.py`, so the import Python fails was named by no rule. codegraph's golden
+        case reads it so."""
+        if len(key) < 2:
+            return None
+        above = set(PurePosixPath(importer).parents)
+        held = [path for path in self.by_tail.get(key[:1], set()) if PurePosixPath(*_root(path, key[:1])) in above]
+        if len(held) != 1 or PurePosixPath(held[0]).name != "__init__.py":
+            return None
+        root = _root(held[0], key[:1])
+        way = [held[0], *(self.exact.get((*root, *key[:end]), "") for end in range(2, len(key)))]
+        return None if any(PurePosixPath(file).name == "__init__.py" and self.extends(file) for file in way) else root
 
     def exactly(self, key: tuple[str, ...]) -> set[str]:
         """The one file `key` names from the tree's top, or none."""
@@ -351,9 +372,17 @@ class _Tree:
             inside = folder in self.packages or below
             found = (set() if inside else self.exactly((*folder.parts, *parts))) or self.by_tail.get(parts, set())
             found = self.on_run_path(importer, parts, found)
-            if not found and (above := self.above(importer, parts)) is not None:
-                found = self.exactly((*above, *parts))
+            # Where a run reaches the top's own package, Python's answer is known: no fallback to another folder.
+            if not found and self.pinned(importer, parts) is None:
+                above = self.above(importer, parts)
+                found = set() if above is None else self.exactly((*above, *parts))
         return next(iter(found)) if len(found) == 1 else None
+
+
+def _root(path: str, key: tuple[str, ...]) -> tuple[str, ...]:
+    """The folder `path` answers `key` from: its module's dotted parts, those of `key` taken off the end."""
+    whole = _module(path)
+    return whole[: len(whole) - len(key)]
 
 
 def index(

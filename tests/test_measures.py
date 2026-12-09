@@ -338,6 +338,33 @@ class TestTheBlastRadius:
         assert "services/orders/app/config.py" in radius
         assert "services/billing/app/config.py" not in radius, radius
 
+    def test_a_submodule_only_another_copy_holds_is_no_answer_where_the_importers_own_package_lacks_it(self) -> None:
+        """Measured on probes: two services each holding a package named `app`, one moved `app/repo.py` away, and its
+        `from app.repo import` was read as the other service's lone `repo.py`. Python finds `app` in the importer's own
+        service, a regular package, and looks for `repo` there alone: the import fails. codegraph's golden case reads
+        it so, checked against CPython. A package on the way that may extend its `__path__` keeps the other copy."""
+        from adk_review.core.blast import index
+
+        paths = [
+            "services/billing/app/__init__.py",
+            "services/billing/app/repo.py",
+            "services/orders/app/__init__.py",
+            "services/orders/app/storage/__init__.py",
+            "services/orders/app/storage/repo.py",
+        ]
+        tree = index(paths)
+        assert tree.one("services/orders/app/main.py", 0, ("app", "repo")) is None
+        assert tree.one("services/orders/tests/test_main.py", 0, ("app", "repo")) is None, "a test: none found above"
+        assert tree.one("services/billing/app/main.py", 0, ("app", "repo")) == "services/billing/app/repo.py"
+        assert tree.one("tools/run.py", 0, ("app", "repo")) == "services/billing/app/repo.py", "no `app` above it"
+        assert "services/billing/app/repo.py" not in tree.absolute("services/orders/app/main.py", "app.repo", ["Repo"])
+        extended = index(paths, extends=lambda path: path == "services/orders/app/__init__.py")
+        assert extended.one("services/orders/app/main.py", 0, ("app", "repo")) == "services/billing/app/repo.py"
+        deeper = [*paths, "services/orders/app/sub/__init__.py", "services/billing/app/sub/__init__.py"]
+        deeper.append("services/billing/app/sub/mod.py")
+        below = index(deeper, extends=lambda path: path == "services/orders/app/sub/__init__.py")
+        assert below.one("services/orders/app/main.py", 0, ("app", "sub", "mod")) == "services/billing/app/sub/mod.py"
+
     PACKAGE_BINDS = (
         ("a name it imports from the submodule", "from .helper import helper\n", ("pkg/__init__.py", "helper")),
         ("a definition of its own", "def helper():\n    return 1\n", ("pkg/__init__.py", "helper")),
