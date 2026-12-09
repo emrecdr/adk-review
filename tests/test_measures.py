@@ -383,6 +383,48 @@ class TestTheBlastRadius:
 
         assert extends_path(parse(text))
 
+    def test_an_import_binds_alike_whichever_view_of_the_tree_indexes_it_first(self) -> None:
+        """Read by review: the view with no test's module read a test's package as one not read, which may extend its
+        `__path__`, so where that view indexed the tree first, an import with a copy under `tests/` bound nothing, and
+        a rules-only review and a full one could read one tree two ways."""
+        from adk_review.core.rules import Tree
+
+        texts = {
+            "svc/app/__init__.py": "def run():\n    pass\n",
+            "svc/pkg/__init__.py": "",
+            "svc/pkg/main.py": "import app\napp.run()\n",
+            "tests/fixtures/app/__init__.py": "def run():\n    pass\n",
+        }
+        whole_first = Tree(texts.keys(), texts)
+        whole_first.imports("svc/pkg/main.py")
+        view_first = Tree(texts.keys(), texts).without_tests
+        assert view_first.imports("svc/pkg/main.py") == {"app": ("svc/app/__init__.py", None)}
+        assert whole_first.without_tests.imports("svc/pkg/main.py") == {"app": ("svc/app/__init__.py", None)}
+
+    def test_a_package_deleted_whole_beside_another_copy_is_read_as_a_regular_one(self) -> None:
+        """Read by review: a package the change deleted was read as one that may extend its `__path__`, as one not read,
+        so its importer was counted in another service's copy's radius too, where the rules read it as a regular
+        package and bound the import to the deleted copy alone."""
+        from adk_review.core.blast import blast_radius, parse
+
+        texts = {
+            "svc1/web/__init__.py": "",
+            "svc1/web/handlers.py": "from app.repo import Repo\n",
+            "svc2/app/__init__.py": "",
+            "svc2/app/repo.py": "class Repo:\n    pass\n",
+        }
+        changed = [
+            {"path": "svc1/app/__init__.py", "status": "D"},
+            {"path": "svc1/app/repo.py", "status": "D"},
+            {"path": "svc2/app/repo.py", "status": "M"},
+        ]
+        radii = {
+            radius.path: radius.direct
+            for radius in blast_radius({p: parse(t) for p, t in texts.items()}, changed).radii
+        }
+        assert radii["svc1/app/repo.py"] == ("svc1/web/handlers.py",)
+        assert radii["svc2/app/repo.py"] == ()
+
     def test_a_package_is_asked_once_whether_it_extends_its_path(self) -> None:
         """Measured by review: asked again for every import through it, litellm's `__init__.py`, 9,565 nodes, was read
         for each, and litellm's bindings took 95 s where they had taken 0.5 s."""

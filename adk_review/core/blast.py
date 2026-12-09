@@ -691,7 +691,8 @@ def blast_radius(
     tree = index(
         {*modules, *(path for path in unread if path.endswith(".py"))},
         deleted,
-        lambda path: extends_path(modules.get(path)),
+        # A package the change deleted is read as a regular one, as the rules read it: not as one not read.
+        lambda path: path not in deleted and extends_path(modules.get(path)),
     )
     dependents: dict[str, set[str]] = defaultdict(set)
     unparsed: list[str] = []

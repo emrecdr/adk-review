@@ -562,6 +562,8 @@ class Tree:
         self.paths = frozenset(paths)
         self.unread = frozenset(unread)
         self.parsed = parsed(sources)
+        # Every file's parse, a test's too, which no view leaves out: whether a package may extend its `__path__`.
+        self._parsed_whole = self.parsed
         #: Each file's text as read, for the lines around a call the guidelines are shown.
         self.sources = sources
         #: The lines the change added, by changed file, for a tree rule about what the change did: set by
@@ -624,8 +626,9 @@ class Tree:
         """Whether the package `path` names may extend its `__path__`, as `extends_path` reads its module. One the
         change moved or removed is read as a regular package: read by review, taken as one not read, which may, it left
         an import of a package renamed whole bound to nothing before the change, so no rule named it. Its import is
-        lost whatever it held."""
-        return path not in self.removed and extends_path(self.parsed.get(path))
+        lost whatever it held. Read from every file's parse: read by review, the view with no test's module read a
+        test's package as one not read, and an import bound otherwise where that view indexed the tree first."""
+        return path not in self.removed and extends_path(self._parsed_whole.get(path))
 
     def imports(self, path: str) -> dict[str, tuple[str, str | None]]:
         """What each name an import in `path` binds names: the one file, and the name taken from it, None for the

@@ -131,7 +131,8 @@ def _errors(pyrefly: str, folder: str, roots: Sequence[str], apart: Sequence[str
         # Each path from the root by its parts alone: `relpath` reads the working folder, which may be gone.
         listed = [PurePosixPath(other).relative_to(root, walk_up=True).as_posix() for other in own]
         Path(folder, root, "pyrefly.toml").write_text(_config(listed), encoding="utf-8")
-    chosen, targets = ((), (".", *apart)) if apart else (("-c", "pyrefly.toml"), ())
+    # The paths after `--`: read by review, a folder named like a flag, `--extend-project-excludes`, was read as one.
+    chosen, targets = ((), ("--", ".", *apart)) if apart else (("-c", "pyrefly.toml"), ())
     argv = [pyrefly, "check", *chosen, "--output-format", "json", "--summary=none", "--progress-bar", "no"]
     answer, said = _answer([*argv, *targets], folder)
     if _UNTAKEN in said:  # the configuration is the rule's guarantee: one not taken whole is no look
@@ -652,13 +653,16 @@ def written(folder: str, texts: Mapping[str, str]) -> set[str]:
     """Each Python file of `texts` written into `folder` at its path, the tree laid out as the head holds it, so an
     import from any root finds it. Never a path outside the folder, a name one system reads otherwise than another, or
     one that another differs from only in case: a branch names its own paths. Read by review: written only where each
-    folder was a name Python imports, a package under `my-app/`, a root `_roots` names, was checked nowhere. A file the
-    disk refuses is left out, as a file the head's read left out is. The paths written."""
+    folder was a name Python imports, a package under `my-app/`, a root `_roots` names, was checked nowhere. Nor under
+    a folder named as the configuration is, in any case: read by review, such a folder took its place, and the run
+    failed. A file the disk refuses is left out, as a file the head's read left out is. The paths written."""
     folded = Counter(path.casefold() for path in texts)
     laid: set[str] = set()
     for path, text in texts.items():
         parts = PurePosixPath(path).parts
         if not path.endswith(".py") or folded[path.casefold()] > 1 or not _plain(path):
+            continue
+        if "pyrefly.toml" in (name.casefold() for name in parts[:-1]):
             continue
         target = Path(folder, *parts)
         try:

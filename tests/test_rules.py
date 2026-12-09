@@ -4201,6 +4201,32 @@ class TestRadiusTypesNamesWhatTheChangeBrokeElsewhere:
         repo = self.branch(tmp_path, base, {"svc2/mysite/polls/repo.py": self.RENAMED})
         assert [(file, line) for file, line, *_ in self.found(repo)] == [("svc2/mysite/polls/service.py", 5)]
 
+    @pytest.mark.parametrize(
+        "beside",
+        [
+            {"--extend-project-excludes/app/__init__.py": ""},
+            {"svc1/app/__init__.py": "", "svc1/pyrefly.toml/x.py": ""},
+            {"svc1/app/__init__.py": "", "svc1/PYREFLY.TOML/x.py": ""},
+        ],
+        ids=["named-like-a-flag", "named-like-the-configuration", "in-another-case"],
+    )
+    def test_a_folder_named_like_a_flag_or_the_configuration_hides_no_broken_call(
+        self, tmp_path: Path, beside: dict[str, str]
+    ) -> None:
+        """Read by review: of two services each holding `app`, a folder named like one of pyrefly's flags reached its
+        command line as that flag, so `svc2` was read as a folder to exclude and the call broken there went unnamed.
+        And a folder named `pyrefly.toml` in a service took the place of its configuration, and the run failed."""
+        from adk_review.collect import pyrefly
+
+        broken = "def f(a: int) -> int:\n    return a\n\n\nf('x')\n"
+        texts = {**beside, "svc2/app/__init__.py": "", "svc2/app/main.py": broken}
+        roots = pyrefly._roots(set(texts))
+        program = pyrefly.beside() or pyrefly.on_path("pyrefly")
+        assert program, "pyrefly ships with the reviewer"
+        laid = pyrefly.written(str(tmp_path), texts)
+        errors = pyrefly._errors(program, str(tmp_path), roots, apart=pyrefly._apart(roots, set(texts)))
+        assert {pyrefly._written_as(error["path"], laid) for error in errors} == {"svc2/app/main.py"}
+
     def test_a_folder_named_dot_dot_in_the_tree_writes_nothing_outside_the_reviews_folder(
         self, tmp_path: Path, monkeypatch
     ) -> None:
