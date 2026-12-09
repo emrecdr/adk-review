@@ -30,7 +30,7 @@ from pathlib import PurePath, PurePosixPath
 from types import MappingProxyType
 from typing import Any, ClassVar
 
-from .blast import bindings, index, is_test, parse, parsed
+from .blast import bindings, extends_path, index, is_test, parse, parsed
 from .evidence import Entry, unreleased
 from .findings import Checked, Finding, Severity
 from .paths import _fold, matches
@@ -618,7 +618,11 @@ class Tree:
         """Every Python file, indexed both ways an import names one, once a tree, whichever view asks: a stub or a data
         file beside a module, `repo.pyi` or `repo.json`, is no module an import names, and indexed it made the import
         one two files could answer."""
-        return index(path for path in self.paths if path.endswith(".py"))
+        return index((path for path in self.paths if path.endswith(".py")), extends=self._extends)
+
+    def _extends(self, path: str) -> bool:
+        """Whether the package `path` names may extend its `__path__`, as `extends_path` reads its module."""
+        return extends_path(self.parsed.get(path))
 
     def imports(self, path: str) -> dict[str, tuple[str, str | None]]:
         """What each name an import in `path` binds names: the one file, and the name taken from it, None for the
@@ -631,7 +635,7 @@ class Tree:
         """Every Python file at the head, and each the change moved or removed whose module the head holds no file
         for, indexed as `_index` is. Measured over pydantic: a module made a package of the same name shares its dotted
         name, and which of the two an import named turned on the order of a set."""
-        return index((path for path in self.paths if path.endswith(".py")), self.removed)
+        return index((path for path in self.paths if path.endswith(".py")), self.removed, self._extends)
 
     def imports_before(self, path: str) -> dict[str, tuple[str, str | None]]:
         """What `imports` answers where the files the change moved or removed are still where they were: an import

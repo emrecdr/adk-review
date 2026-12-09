@@ -1,15 +1,18 @@
 {
-  "about": "Resolution cases shared by codegraph and adk-review's own resolver (adk_review/core/blast.py). They are binding semantics, adk-review's `_Tree.one`, not its blast radius `absolute`: an import resolves to the one file it names, and to none where several could be meant. Each tree gives a file's direct importers, tests included, and the definitions each file's imports reach, in the order of the file's imports. Both tools run this file; a difference is a finding for both. Each may also give `members`: for a class by its id, where each member named is defined, as codegraph's `lookup` reads it, every nearest definition up the class's bases, several where a diamond gives several, checked against CPython (adk-review's cases, amb #764). Known differences, each measured by adk-review and agreed: in members, its single pick in a diamond, which is always one of codegraph's nearest definitions, so the runner holds it as agreeing (amb #764); the base's method where a method sets an attribute of that name on its object, as adk-review shows contracts and every such attribute it measured wrapped the method (amb #801), where lookup answers the attribute as CPython does; a nested class's base, which adk-review reads at module level (amb #791); a star import between a base and its class, where adk-review keeps the module's own base, as it follows no star (amb #744, #830); a star import between a base's import and its class, where adk-review keeps the import's, for the same reason, an import of the base made again after the class and a star chain four deep among them (amb #744, #879, #985); and a base the module defines after its class, where adk-review reads a base by the module's last binding of its name, and Python takes the binding in place when the class statement runs (amb #879). In symbols, a name passed on through a file not read, unknown to both, written '' here and none there; a variable a test's one-file fallback reaches, as adk-review follows functions and classes alone; the import-then-star shape of two imports passing a name on differently (amb #744); and a name a module both defines and imports, where the definition is an except handler's fallback, whose import adk-review follows (amb #778, #827). In importers and symbols, a name only a star import may pass on, where adk-review follows no star: before a submodule, the submodule stands; after a definition, the module's own definition stands (amb #744, #825). In importers, a path git never lists, which adk-review never indexes (amb #762); an import Python cannot run, through a module that is no package (`import a.b` beside `a.py`, however it is written) or past a first part the root it runs from holds as a module or a package, where adk-review binds the file the name's last parts reach; and an import from a package below a folder of no `__init__.py`, where adk-review also reaches another package's `__init__.py` on the way (amb #985).",
+  "about": "Resolution cases shared by codegraph and adk-review's own resolver (adk_review/core/blast.py). They are binding semantics, adk-review's `_Tree.one`, not its blast radius `absolute`: an import resolves to the one file it names, and to none where several could be meant. Each tree gives a file's direct importers, tests included, and the definitions each file's imports reach, in the order of the file's imports. Both tools run this file; a difference is a finding for both. Each may also give `members`: for a class by its id, where each member named is defined, as codegraph's `lookup` reads it, every nearest definition up the class's bases, several where a diamond gives several, checked against CPython (adk-review's cases, amb #764). Known differences, each measured by adk-review and agreed: in members, its single pick in a diamond, which is always one of codegraph's nearest definitions, so the runner holds it as agreeing (amb #764); the base's method where a method sets an attribute of that name on its object, as adk-review shows contracts and every such attribute it measured wrapped the method (amb #801), where lookup answers the attribute as CPython does; a nested class's base, which adk-review reads at module level (amb #791); a star import between a base and its class, where adk-review keeps the module's own base, as it follows no star (amb #744, #830); a star import between a base's import and its class, where adk-review keeps the import's, for the same reason, an import of the base made again after the class and a star chain four deep among them (amb #744, #879, #985); and a base the module defines after its class, where adk-review reads a base by the module's last binding of its name, and Python takes the binding in place when the class statement runs (amb #879). In symbols, a name passed on through a file not read, unknown to both, written '' here and none there; the import-then-star shape of two imports passing a name on differently (amb #744); and a name a module both defines and imports, where the definition is an except handler's fallback, whose import adk-review follows (amb #778, #827). In importers and symbols, a name only a star import may pass on, where adk-review follows no star: before a submodule, the submodule stands; after a definition, the module's own definition stands (amb #744, #825). In importers, a path git never lists, which adk-review never indexes (amb #762); an import Python cannot run, through a module that is no package (`import a.b` beside `a.py`, however it is written) or past a first part the root it runs from holds as a module or a package, where adk-review binds the file the name's last parts reach; and an import from a package below a folder of no `__init__.py`, where adk-review also reaches another package's `__init__.py` on the way (amb #985). Under the run-path rule (0.4.0), where adk-review reads no configuration and follows no `sys.path` edit (amb #1150): a lone copy anywhere in the tree, which adk-review binds and codegraph reads as off the importer's run path ('a test reaches no dotted module one file alone holds off its run's path', 'no file reads a file that alone answers a name off its run's path', 'a script reaches no lone copy in a folder off its run's path', 'another project's install root is no answer'); two copies, of which codegraph takes the one on the importer's run path and adk-review neither ('a copy of a package in a folder off the importer's run path is no answer', 'of two copies, the one in a folder above the importer is its answer'); pytest's `pythonpath` ('pytest's pythonpath reaches a test, never a script'); and a `sys.path` edit ('a sys.path edit built from __file__ reaches its folder for the imports after it'). `callers` and `callees` are codegraph's alone: adk-review's runner reads `importers`, `symbols` and `members`, and its own `callers_of` is not held to them (amb #1150). A case may give `config`, configuration files' text by path, which codegraph's `build` takes as its `config` (0.4.0): an absolute import resolves only from the folders a run of its file puts on its path, those above it, the roots its configuration declares and those its own sys.path edits, or a conftest's above a test, build from `__file__`; a copy elsewhere in the tree is no answer. A case may also give `callers` and `callees` (codegraph 0.4.0, the call graph adk-review asked to have here): for a definition by its id, `callers` the ids of the definitions whose calls may run it, a module's own code by its path, as codegraph's `callers(id, tests=True)` reads them (each call reaching it, each call of a class whose `__init__` it is, each call on an object that dispatches to a member it overrides); `callees` the ids of the definitions the definition's calls reach directly, as `callees(id)` gives them, sorted, an unresolved call reaching none. A call is resolved through the file's imports and Python's scopes, never by a name matched across files. Each such case's `from` names a real call it stands for. A test's or a fixture's request of a pytest fixture is a call too (codegraph 0.4.0): `callers` of a fixture are the tests and fixtures whose parameters or `usefixtures` marks request it, a test module's path where an autouse fixture runs for its tests; each resolved as pytest 9.2 resolves it, nearest first (the class, the module, each conftest.py up), and each such case checked with pytest's `--fixtures-per-test`.",
   "cases": [
     {
-      "name": "a relative import and a src layout both reach the file",
-      "from": "adk-review tests/test_measures.py::TestTheBlastRadius::test_relative_and_src_layout_imports_both_reach_the_changed_file",
+      "name": "a relative import and a src layout both reach the file, its project packaged",
+      "from": "adk-review tests/test_measures.py::TestTheBlastRadius::test_relative_and_src_layout_imports_both_reach_the_changed_file; 0.4.0, the run-path rule: src is on a run's path only as the project's install puts it, so the case declares the project packaged (`config`); CPython 3.14, src on the path: tests/test_charge.py imports src/payments/charge.py, and with tests/ alone or the top, ModuleNotFoundError; a real one: codegraph tests/test_imports.py:8 `from codegraph import build`, src/codegraph/__init__.py by hatch's packages",
       "files": {
         "src/payments/__init__.py": "",
         "src/payments/charge.py": "from dataclasses import dataclass\n",
         "src/payments/refund.py": "from .charge import Charge\n",
         "src/payments/report.py": "",
         "tests/test_charge.py": "from payments.charge import charge\n"
+      },
+      "config": {
+        "pyproject.toml": "[build-system]\nrequires = [\"hatchling\"]\nbuild-backend = \"hatchling.build\"\n"
       },
       "importers": {
         "src/payments/charge.py": [
@@ -181,8 +184,8 @@
       }
     },
     {
-      "name": "a copy of a package in another folder hides nothing: two answer, so none is picked",
-      "from": "adk-review tests/test_rules.py::test_a_copy_of_a_package_in_another_folder_hides_nothing (as adk-review's `one`: ambiguous, never picked)",
+      "name": "a copy of a package in a folder off the importer's run path is no answer",
+      "from": "adk-review tests/test_rules.py::test_a_copy_of_a_package_in_another_folder_hides_nothing (as adk-review's `one`: ambiguous, never picked); 0.4.0, the run-path rule: examples/ is on no run of shop/service.py's path, so shop/repo.py is the one; CPython 3.14: `python -m shop.service` from the top imports shop/repo.py, and no run reaches examples/shop/repo.py; a real one: arjancodes-examples 2022/rest_vs_graphql/graphql/schema/author.py:1 `from data import Author`, 2022/rest_vs_graphql/graphql/data.py, read ambiguous with rest/data.py before",
       "files": {
         "shop/repo.py": "def get_user(uid):\n    return uid\n",
         "shop/service.py": "from shop.repo import get_user\n",
@@ -190,8 +193,15 @@
         "examples/shop/repo.py": "def get_user(uid):\n    return uid\n"
       },
       "importers": {
-        "shop/repo.py": [],
+        "shop/repo.py": [
+          "shop/service.py"
+        ],
         "examples/shop/repo.py": []
+      },
+      "symbols": {
+        "shop/service.py": [
+          "shop/repo.py::get_user"
+        ]
       }
     },
     {
@@ -231,8 +241,8 @@
       }
     },
     {
-      "name": "a test reaches a dotted module one file alone holds anywhere",
-      "from": "adk-review tests/test_measures.py::TestTheBlastRadius::test_a_test_reaches_a_dotted_module_one_file_alone_holds_anywhere",
+      "name": "a test reaches no dotted module one file alone holds off its run's path",
+      "from": "adk-review tests/test_measures.py::TestTheBlastRadius::test_a_test_reaches_a_dotted_module_one_file_alone_holds_anywhere; 0.4.0, the run-path rule, against CPython 3.14: with tests/ on the path, and the top, ModuleNotFoundError: apps/ is on no run's path; a real one: arjancodes-examples emre/05_functional_python/03_railway_oriented_returns/test_railway.py:7 `from returns.maybe import Nothing`, read as 2024/returns/maybe.py, which no run of it reaches",
       "files": {
         "apps/__init__.py": "",
         "apps/app_01/support/__init__.py": "",
@@ -240,16 +250,12 @@
         "tests/test_app_01.py": "from app_01.support.lookup import x\n"
       },
       "importers": {
-        "apps/app_01/support/lookup.py": [
-          "tests/test_app_01.py"
-        ],
-        "apps/app_01/support/__init__.py": [
-          "tests/test_app_01.py"
-        ]
+        "apps/app_01/support/lookup.py": [],
+        "apps/app_01/support/__init__.py": []
       },
       "symbols": {
         "tests/test_app_01.py": [
-          "apps/app_01/support/lookup.py::x"
+          ""
         ]
       }
     },
@@ -308,8 +314,8 @@
       }
     },
     {
-      "name": "library code in a package's plain folder reads no file that alone answers anywhere",
-      "from": "codegraph tests/test_imports.py::test_library_code_in_a_packages_plain_folder_reads_no_file_that_alone_answers_anywhere",
+      "name": "no file reads a file that alone answers a name off its run's path",
+      "from": "codegraph tests/test_imports.py::test_library_code_in_a_packages_plain_folder_reads_no_file_that_alone_answers_anywhere; 0.4.0, the run-path rule: a script reads it no more, as no run of it reaches tests/fixtures (CPython 3.14: `python scripts/run.py` and `-m scripts.run` from the top raise ModuleNotFoundError); a real one: arjancodes-examples emre/05_functional_python/03_railway_oriented_returns/02_improved.py:29 `from returns.maybe import Maybe`, read as 2024/returns/maybe.py",
       "files": {
         "pkg/__init__.py": "",
         "pkg/sub/client.py": "import openai.types\n",
@@ -318,9 +324,7 @@
         "tests/fixtures/openai/types.py": ""
       },
       "importers": {
-        "tests/fixtures/openai/types.py": [
-          "scripts/run.py"
-        ]
+        "tests/fixtures/openai/types.py": []
       }
     },
     {
@@ -1043,6 +1047,742 @@
         "proj1/app/database/tables.py": [
           "proj1/app/database/engine.py::engine"
         ]
+      }
+    },
+    {
+      "name": "a top package only its own copy extends: its own name is its own copy's",
+      "from": "codegraph's review round 1 of 0.3.3, against CPython 3.14 with both orders of proj1 and proj2 on the path: proj1 first binds proj1's X; proj2 first, azure.blob is no module (proj2's plain azure holds none)",
+      "files": {
+        "proj1/azure/__init__.py": "__path__ = __import__('pkgutil').extend_path(__path__, __name__)\nX = 1\n",
+        "proj2/azure/__init__.py": "X = 2\n",
+        "proj1/azure/blob.py": "from azure import X\n"
+      },
+      "importers": {
+        "proj1/azure/__init__.py": [
+          "proj1/azure/blob.py"
+        ],
+        "proj2/azure/__init__.py": []
+      },
+      "symbols": {
+        "proj1/azure/blob.py": [
+          "proj1/azure/__init__.py::X"
+        ]
+      }
+    },
+    {
+      "name": "a top package another copy extends: its own name is either copy's",
+      "from": "codegraph's review round 1 of 0.3.3, against CPython 3.14 with both orders of proj1 and proj2 on the path: proj1 first binds proj1's X, proj2 first binds proj2's, as proj2's extended path holds proj1's blob.py",
+      "files": {
+        "proj1/azure/__init__.py": "X = 1\n",
+        "proj2/azure/__init__.py": "__path__ = __import__('pkgutil').extend_path(__path__, __name__)\nX = 2\n",
+        "proj1/azure/blob.py": "from azure import X\n"
+      },
+      "importers": {
+        "proj1/azure/__init__.py": [],
+        "proj2/azure/__init__.py": []
+      },
+      "symbols": {
+        "proj1/azure/blob.py": [
+          ""
+        ]
+      }
+    },
+    {
+      "name": "a package under the top that extends its own path is still its parent's copy",
+      "from": "codegraph's review round 1 of 0.3.3, against CPython 3.14 with both orders of proj1 and proj2 on the path: proj1 first binds proj1's R; proj2 first, app.m is no module; which copy runs is the parent's path's to say",
+      "files": {
+        "proj1/app/__init__.py": "",
+        "proj2/app/__init__.py": "",
+        "proj1/app/plugins/__init__.py": "__path__ = __import__('pkgutil').extend_path(__path__, __name__)\nR = 1\n",
+        "proj2/app/plugins/__init__.py": "R = 2\n",
+        "proj1/app/m.py": "from app.plugins import R\n"
+      },
+      "importers": {
+        "proj1/app/plugins/__init__.py": [
+          "proj1/app/m.py"
+        ],
+        "proj2/app/plugins/__init__.py": []
+      },
+      "symbols": {
+        "proj1/app/m.py": [
+          "proj1/app/plugins/__init__.py::R"
+        ]
+      }
+    },
+    {
+      "name": "a script reaches no lone copy in a folder off its run's path",
+      "from": "codegraph 0.4.0, the run-path rule, against CPython 3.14: `python burn/stripe_api_helpers.py`, `-m burn.stripe_api_helpers` from the top and `-m stripe_api_helpers` from burn each raise ModuleNotFoundError; a real one: arjancodes-examples 2024/burn/stripe_api_helpers.py:5 `import stripe`, read as 2026/facade/stripe.py",
+      "files": {
+        "burn/stripe_api_helpers.py": "import stripe\n",
+        "facade/stripe.py": ""
+      },
+      "importers": {
+        "facade/stripe.py": []
+      }
+    },
+    {
+      "name": "of two copies, the one in a folder above the importer is its answer",
+      "from": "codegraph 0.4.0, the run-path rule, against CPython 3.14: `python -m schema.author` from graphql imports graphql/data.py, and no run of it reaches rest/; a real one: arjancodes-examples 2022/rest_vs_graphql/graphql/schema/author.py:1 `from data import Author`, read ambiguous with 2022/rest_vs_graphql/rest/data.py",
+      "files": {
+        "graphql/schema/author.py": "from data import Author\n",
+        "graphql/data.py": "class Author:\n    pass\n",
+        "rest/data.py": "class Author:\n    pass\n"
+      },
+      "importers": {
+        "graphql/data.py": [
+          "graphql/schema/author.py"
+        ],
+        "rest/data.py": []
+      },
+      "symbols": {
+        "graphql/schema/author.py": [
+          "graphql/data.py::Author"
+        ]
+      }
+    },
+    {
+      "name": "two folders above the importer that both hold a name leave it ambiguous",
+      "from": "codegraph 0.4.0, the run-path rule, against CPython 3.14: `python -m c.run` from a/b imports a/b/m.py, `-m b.c.run` from a imports a/m.py; a real one: ruview python/tests/test_bfld.py:24 `import wifi_densepose`, python/wifi_densepose/__init__.py where pytest runs from python/, wifi_densepose/__init__.py where `python -m pytest` runs from the top",
+      "files": {
+        "a/b/c/run.py": "import m\n",
+        "a/m.py": "",
+        "a/b/m.py": ""
+      },
+      "importers": {
+        "a/m.py": [],
+        "a/b/m.py": []
+      }
+    },
+    {
+      "name": "pytest's pythonpath reaches a test, never a script",
+      "from": "codegraph 0.4.0, a root its configuration declares, against CPython 3.14 and pytest 9.2: pytest puts src on the path, so tests/test_main.py imports src/main.py; `python tools/run.py` and `-m tools.run` raise ModuleNotFoundError; a real one: arjancodes-examples 2024/vscode_python/tests/test_main.py:3 `from main import levenshtein_distance`, 2024/vscode_python/src/main.py, read ambiguous among 103 main.py before",
+      "files": {
+        "src/main.py": "def levenshtein_distance():\n    pass\n",
+        "tests/test_main.py": "from main import levenshtein_distance\n",
+        "tools/run.py": "from main import levenshtein_distance\n",
+        "other/main.py": "def levenshtein_distance():\n    pass\n"
+      },
+      "config": {
+        "pyproject.toml": "[tool.pytest.ini_options]\npythonpath = \"src\"\n"
+      },
+      "importers": {
+        "src/main.py": [
+          "tests/test_main.py"
+        ],
+        "other/main.py": []
+      },
+      "symbols": {
+        "tests/test_main.py": [
+          "src/main.py::levenshtein_distance"
+        ],
+        "tools/run.py": [
+          ""
+        ]
+      }
+    },
+    {
+      "name": "a packaged project's install root, as setup.py's package_dir names it, reaches its own files",
+      "from": "codegraph 0.4.0, a root its configuration declares, against CPython 3.14: with app on the path, as `pip install` of the project puts it, run.py imports app/idgenerator/__init__.py; with the top alone, ModuleNotFoundError; a real one: arjancodes-examples 2023/package/run.py:1 `from idgenerator import generate_guid`, setup.py's `package_dir={'': 'app'}`",
+      "files": {
+        "app/idgenerator/__init__.py": "def generate_guid():\n    pass\n",
+        "run.py": "from idgenerator import generate_guid\n",
+        "setup.py": "from setuptools import setup\nsetup(package_dir={'': 'app'})\n"
+      },
+      "config": {
+        "setup.py": "from setuptools import setup\nsetup(package_dir={'': 'app'})\n"
+      },
+      "importers": {
+        "app/idgenerator/__init__.py": [
+          "run.py"
+        ]
+      },
+      "symbols": {
+        "run.py": [
+          "app/idgenerator/__init__.py::generate_guid"
+        ]
+      }
+    },
+    {
+      "name": "another project's install root is no answer",
+      "from": "codegraph 0.4.0, the run-path rule, against CPython 3.14: p2's script runs with p2's own folders on its path, and p1's src is installed in p1's environment alone: ModuleNotFoundError; a real one: arjancodes-examples 2024/dataroast/after/src/main.py:4 `from shell import Shell`, read as 2023/shellroast/after/src/shell/__init__.py",
+      "files": {
+        "p1/src/shell/__init__.py": "class Shell:\n    pass\n",
+        "p2/src/main.py": "from shell import Shell\n"
+      },
+      "config": {
+        "p1/pyproject.toml": "[build-system]\nrequires = [\"hatchling\"]\nbuild-backend = \"hatchling.build\"\n",
+        "p2/pyproject.toml": "[build-system]\nrequires = [\"hatchling\"]\nbuild-backend = \"hatchling.build\"\n"
+      },
+      "importers": {
+        "p1/src/shell/__init__.py": []
+      },
+      "symbols": {
+        "p2/src/main.py": [
+          ""
+        ]
+      }
+    },
+    {
+      "name": "a sys.path edit built from __file__ reaches its folder for the imports after it",
+      "from": "codegraph 0.4.0, a file's own sys.path edits, against CPython 3.14: `python 03_advanced/pipeline.py` imports 02_improved/invoices.py, after the edit; a real one: arjancodes-examples emre/06_clean_code_and_refactoring/01_clean_code_case_study/03_advanced/pipeline.py:25 `from invoices import create_invoice`, read ambiguous among three invoices.py",
+      "files": {
+        "03_advanced/pipeline.py": "import sys\nfrom pathlib import Path\n\nsys.path.insert(0, str(Path(__file__).parent.parent / \"02_improved\"))\nfrom invoices import create_invoice\n",
+        "02_improved/invoices.py": "def create_invoice():\n    pass\n",
+        "clean_code/after/invoices.py": "def create_invoice():\n    pass\n"
+      },
+      "importers": {
+        "02_improved/invoices.py": [
+          "03_advanced/pipeline.py"
+        ],
+        "clean_code/after/invoices.py": []
+      },
+      "symbols": {
+        "03_advanced/pipeline.py": [
+          "",
+          "",
+          "02_improved/invoices.py::create_invoice"
+        ]
+      }
+    },
+    {
+      "name": "a conftest's sys.path edit reaches the tests below it",
+      "from": "codegraph 0.4.0, a conftest's sys.path edits, against CPython 3.14 and pytest 9.2: tests/conftest.py puts scripts on the path before tests/test_portability.py runs, which imports scripts/measure.py; a real one: adk-review tests/test_portability.py:334 `import measure`, by tests/conftest.py:50's `sys.path.insert(0, str(ROOT / \"scripts\"))`",
+      "files": {
+        "tests/conftest.py": "import sys\nfrom pathlib import Path\n\nROOT = Path(__file__).resolve().parents[1]\nsys.path.insert(0, str(ROOT / \"scripts\"))\n",
+        "tests/test_portability.py": "def test_measure():\n    import measure\n",
+        "scripts/measure.py": ""
+      },
+      "importers": {
+        "scripts/measure.py": [
+          "tests/test_portability.py"
+        ]
+      }
+    },
+    {
+      "name": "a call reaches the definition a package re-exports",
+      "from": "adk-review adk_review/judge/catalog.py:153, `self_test(rule)` taken from the package that re-exports it",
+      "files": {
+        "pkg/__init__.py": "from .testing import self_test\n",
+        "pkg/testing.py": "def self_test(rule):\n    return rule\n",
+        "catalog.py": "from pkg import self_test\ndef disproved(rule):\n    return self_test(rule)\n"
+      },
+      "callees": {
+        "catalog.py::disproved": [
+          "pkg/testing.py::self_test"
+        ]
+      },
+      "callers": {
+        "pkg/testing.py::self_test": [
+          "catalog.py::disproved"
+        ]
+      }
+    },
+    {
+      "name": "a call of a module's attribute through a plain import reaches its definition",
+      "from": "adk-spec docs/research_notes/Spec driven framework on Google ADK/adk_hands_on_scripts/q05a_hitl_inmemory.py:20, `hitl_flow.build_workflow()`",
+      "files": {
+        "scripts/hitl_flow.py": "def build_workflow():\n    return 1\n",
+        "scripts/q05a.py": "import hitl_flow\ndef scenario():\n    return hitl_flow.build_workflow()\n"
+      },
+      "callees": {
+        "scripts/q05a.py::scenario": [
+          "scripts/hitl_flow.py::build_workflow"
+        ]
+      },
+      "callers": {
+        "scripts/hitl_flow.py::build_workflow": [
+          "scripts/q05a.py::scenario"
+        ]
+      }
+    },
+    {
+      "name": "a method called on its object may run each override below its class",
+      "from": "adk-review adk_review/core/rules.py:395, `self.check(file)` in `FileRule.hits`, which rules override",
+      "files": {
+        "rules.py": "class FileRule:\n    def hits(self, file):\n        return self.check(file)\n    def check(self, file):\n        return []\nclass Docs(FileRule):\n    def check(self, file):\n        return [file]\n"
+      },
+      "callees": {
+        "rules.py::FileRule.hits": [
+          "rules.py::FileRule.check"
+        ]
+      },
+      "callers": {
+        "rules.py::FileRule.check": [
+          "rules.py::FileRule.hits"
+        ],
+        "rules.py::Docs.check": [
+          "rules.py::FileRule.hits"
+        ]
+      }
+    },
+    {
+      "name": "a parameter's declared type gives the class its member is looked up on",
+      "from": "adk-review adk_review/collect/change.py:689, `tree.imports(path)` on a parameter declared a `Tree`",
+      "files": {
+        "rules.py": "class Tree:\n    def imports(self, path):\n        return ()\n",
+        "change.py": "from rules import Tree\ndef bound(tree: Tree, path):\n    return tree.imports(path)\n"
+      },
+      "callees": {
+        "change.py::bound": [
+          "rules.py::Tree.imports"
+        ]
+      },
+      "callers": {
+        "rules.py::Tree.imports": [
+          "change.py::bound"
+        ]
+      }
+    },
+    {
+      "name": "a local made by a class's constructor is that class's object, and the call runs its init",
+      "from": "adk-review adk_review/collect/change.py:787 and :795, `scopes = _Scopes(module)` then `scopes.own_names(node)`",
+      "files": {
+        "change.py": "class _Scopes:\n    def __init__(self, module):\n        self.module = module\n    def own_names(self, node):\n        return set()\ndef relied_on(module, node):\n    scopes = _Scopes(module)\n    return scopes.own_names(node)\n"
+      },
+      "callees": {
+        "change.py::relied_on": [
+          "change.py::_Scopes",
+          "change.py::_Scopes.own_names"
+        ]
+      },
+      "callers": {
+        "change.py::_Scopes.__init__": [
+          "change.py::relied_on"
+        ],
+        "change.py::_Scopes.own_names": [
+          "change.py::relied_on"
+        ]
+      }
+    },
+    {
+      "name": "a function's own import binds the name its call reaches",
+      "from": "codegraph src/codegraph_rag/workspace.py:154, `return Clones(self)` after `from .clones import Clones` in the method",
+      "files": {
+        "app/__init__.py": "",
+        "app/clones.py": "class Clones:\n    def __init__(self, workspace):\n        self.workspace = workspace\n",
+        "app/workspace.py": "class Workspace:\n    def clones(self):\n        from .clones import Clones\n        return Clones(self)\n"
+      },
+      "callees": {
+        "app/workspace.py::Workspace.clones": [
+          "app/clones.py::Clones"
+        ]
+      },
+      "callers": {
+        "app/clones.py::Clones.__init__": [
+          "app/workspace.py::Workspace.clones"
+        ]
+      }
+    },
+    {
+      "name": "super reaches the member a base defines",
+      "from": "CPython 3.14.10 Lib/_pyio.py:913, `super().close()` in `BytesIO.close`, `IOBase.close`",
+      "files": {
+        "io_.py": "class IOBase:\n    def close(self):\n        pass\nclass BufferedIOBase(IOBase):\n    pass\nclass BytesIO(BufferedIOBase):\n    def close(self):\n        super().close()\n"
+      },
+      "callees": {
+        "io_.py::BytesIO.close": [
+          "io_.py::IOBase.close"
+        ]
+      },
+      "callers": {
+        "io_.py::IOBase.close": [
+          "io_.py::BytesIO.close"
+        ]
+      }
+    },
+    {
+      "name": "a name an optional import and its fallback both bind is unknown, and its call reaches nothing",
+      "from": "CPython 3.14.10 Lib/_pyio.py:1603, `_setmode(fd, os.O_BINARY)`, bound by `from msvcrt import setmode as _setmode` or `_setmode = None`",
+      "files": {
+        "msvcrt.py": "def setmode(fd, mode):\n    return mode\n",
+        "pyio.py": "try:\n    from msvcrt import setmode as _setmode\nexcept ImportError:\n    _setmode = None\ndef open_(fd):\n    _setmode(fd, 0)\n"
+      },
+      "callees": {
+        "pyio.py::open_": []
+      },
+      "callers": {
+        "msvcrt.py::setmode": []
+      }
+    },
+    {
+      "name": "a call on an object of no known type is never matched by its name",
+      "from": "adk-review adk_review/judge/config.py:195, `self._answered(...)` in a class made inside a function: one class of the repository defines `_answered`",
+      "files": {
+        "config.py": "def bounded():\n    class Bounded:\n        def generate(self, request):\n            return self._answered(request)\n        def _answered(self, request):\n            return request\n    return Bounded\n",
+        "other.py": "class Answerer:\n    def _answered(self, request):\n        return request\n"
+      },
+      "callees": {
+        "config.py::bounded": []
+      },
+      "callers": {
+        "other.py::Answerer._answered": []
+      }
+    },
+    {
+      "name": "a test method requests the conftest fixture its parameter names",
+      "from": "adk-review tests/test_catalog.py:227, `TestTheConfig.test_a_config_saved_with_a_byte_order_mark_reads_as_written(self, cli, tmp_path)`, tests/conftest.py's `cli`; pytest 9.2's --fixtures-per-test: cli @ tests/conftest.py",
+      "files": {
+        "tests/conftest.py": "import pytest\n@pytest.fixture\ndef cli():\n    return 0\n",
+        "tests/test_catalog.py": "class TestTheConfig:\n    def test_a_config_reads(self, cli, tmp_path):\n        pass\n"
+      },
+      "callees": {
+        "tests/test_catalog.py::TestTheConfig.test_a_config_reads": [
+          "tests/conftest.py::cli"
+        ]
+      },
+      "callers": {
+        "tests/conftest.py::cli": [
+          "tests/test_catalog.py::TestTheConfig.test_a_config_reads"
+        ]
+      }
+    },
+    {
+      "name": "a module's own fixture answers before the conftest fixture of its name",
+      "from": "adk_audit tests/test_tools.py:102, `test_a_listed_file_is_returned(self, workspace)`, the module's `workspace` (line 94) before tests/conftest.py's (line 151); pytest 9.2's --fixtures-per-test: workspace @ tests/test_tools.py",
+      "files": {
+        "tests/conftest.py": "import pytest\n@pytest.fixture\ndef workspace(tmp_path):\n    return tmp_path\n",
+        "tests/test_tools.py": "import pytest\n@pytest.fixture\ndef workspace(tmp_path):\n    return tmp_path\nclass TestReadFile:\n    def test_a_listed_file_is_returned(self, workspace):\n        pass\n"
+      },
+      "callees": {
+        "tests/test_tools.py::TestReadFile.test_a_listed_file_is_returned": [
+          "tests/test_tools.py::workspace"
+        ]
+      },
+      "callers": {
+        "tests/conftest.py::workspace": []
+      }
+    },
+    {
+      "name": "usefixtures requests the fixture its string names",
+      "from": "adk-spec tests/test_explore.py:228, `@pytest.mark.usefixtures(\"fake_provider\")`, tests/conftest.py's `fake_provider`; pytest 9.2's --fixtures-per-test: fake_provider @ tests/conftest.py",
+      "files": {
+        "tests/conftest.py": "import pytest\n@pytest.fixture\ndef fake_provider():\n    return 1\n",
+        "tests/test_explore.py": "import pytest\n@pytest.mark.usefixtures(\"fake_provider\")\ndef test_a_kept_statement_carries_its_line():\n    pass\n"
+      },
+      "callees": {
+        "tests/test_explore.py::test_a_kept_statement_carries_its_line": [
+          "tests/conftest.py::fake_provider"
+        ]
+      }
+    },
+    {
+      "name": "an autouse fixture runs for each test module in its scope, by the module's own code",
+      "from": "adk-review tests/conftest.py's autouse `_no_models_chosen`, which runs for tests/test_callbacks.py's tests; pytest 9.2's --fixtures-per-test lists it for every test there and none outside tests/",
+      "files": {
+        "tests/conftest.py": "import pytest\n@pytest.fixture(autouse=True)\ndef _no_models_chosen():\n    return None\n",
+        "tests/test_callbacks.py": "def test_a_hostile_argument_is_refused():\n    pass\n",
+        "tests/test_other.py": "def test_another():\n    pass\n",
+        "tests/data.py": "X = 1\n",
+        "test_outside.py": "def test_outside():\n    pass\n"
+      },
+      "callers": {
+        "tests/conftest.py::_no_models_chosen": [
+          "tests/test_callbacks.py",
+          "tests/test_other.py"
+        ]
+      }
+    },
+    {
+      "name": "a fixture requests the fixtures its parameters name",
+      "from": "netlens tests/conftest.py:48, `sample_device(sample_port, sample_finding)`; pytest 9.2's --fixtures-per-test for a test requesting sample_device: sample_device, sample_finding and sample_port @ tests/conftest.py",
+      "files": {
+        "tests/conftest.py": "import pytest\n@pytest.fixture\ndef sample_port():\n    return 22\n@pytest.fixture\ndef sample_finding():\n    return 'f'\n@pytest.fixture\ndef sample_device(sample_port, sample_finding):\n    return (sample_port, sample_finding)\n",
+        "tests/test_history_store.py": "def test_get_latest_scan_id(tmp_path, sample_device):\n    pass\n"
+      },
+      "callees": {
+        "tests/conftest.py::sample_device": [
+          "tests/conftest.py::sample_finding",
+          "tests/conftest.py::sample_port"
+        ]
+      },
+      "callers": {
+        "tests/conftest.py::sample_port": [
+          "tests/conftest.py::sample_device"
+        ]
+      }
+    },
+    {
+      "name": "a name a parametrize mark gives, bound to a name, requests no fixture",
+      "from": "adk_audit tests/test_triage.py:597, `@SHAPES` (`SHAPES = pytest.mark.parametrize(\"symbols\", ...)`) on `test_a_new_row_takes_a_number_above_every_id_ever_issued(self, tmp_path, symbols)`; pytest 9.2's --fixtures-per-test: tmp_path alone",
+      "files": {
+        "tests/conftest.py": "import pytest\n@pytest.fixture\ndef symbols():\n    return ('a', 'b', 'c')\n",
+        "tests/test_triage.py": "import pytest\nSHAPES = pytest.mark.parametrize(\"symbols\", [(\"a\", \"b\", \"c\")])\nclass TestAnIdOnceShownNeverMoves:\n    @SHAPES\n    def test_a_new_row_takes_a_number(self, tmp_path, symbols):\n        pass\n"
+      },
+      "callers": {
+        "tests/conftest.py::symbols": []
+      }
+    },
+    {
+      "name": "a test class's usefixtures mark takes the class's own fixture before the module's",
+      "from": "review round 1 of 0.4.0 (F4); adk_audit tests/test_audit.py:960, `@pytest.mark.usefixtures(\"_no_provider_needed\")` on `class TestEveryExitCodeIsReachable`, the module's `_no_provider_needed` (line 951), which no fixture of the class overrides; pytest 9.2's --fixtures-per-test: _no_provider_needed @ tests/test_audit.py:2 for test_a_clean_audit_exits_zero, @ tests/test_audit.py:11, the class's own, for test_its_own",
+      "files": {
+        "tests/test_audit.py": "import pytest\n@pytest.fixture\ndef _no_provider_needed():\n    return None\n@pytest.mark.usefixtures(\"_no_provider_needed\")\nclass TestEveryExitCodeIsReachable:\n    def test_a_clean_audit_exits_zero(self):\n        pass\n@pytest.mark.usefixtures(\"_no_provider_needed\")\nclass TestItsOwnFixture:\n    @pytest.fixture\n    def _no_provider_needed(self):\n        return None\n    def test_its_own(self):\n        pass\n"
+      },
+      "callees": {
+        "tests/test_audit.py::TestEveryExitCodeIsReachable": [
+          "tests/test_audit.py::_no_provider_needed"
+        ],
+        "tests/test_audit.py::TestItsOwnFixture": [
+          "tests/test_audit.py::TestItsOwnFixture._no_provider_needed"
+        ]
+      },
+      "callers": {
+        "tests/test_audit.py::_no_provider_needed": [
+          "tests/test_audit.py::TestEveryExitCodeIsReachable"
+        ]
+      }
+    },
+    {
+      "name": "a test in a nested test class takes the enclosing class's fixture before the module's",
+      "from": "review round 1 of 0.4.0 (F5), a nesting codegraph, adk-spec, adk-review, netlens, adk_audit, task-service and arjancodes-examples hold none of; pytest 9.2's --fixtures-per-test on this layout: store @ tests/test_nested.py:6, TestOuter's",
+      "files": {
+        "tests/test_nested.py": "import pytest\n@pytest.fixture\ndef store():\n    return 'module'\nclass TestOuter:\n    @pytest.fixture\n    def store(self):\n        return 'outer'\n    class TestInner:\n        def test_inner(self, store):\n            pass\n"
+      },
+      "callees": {
+        "tests/test_nested.py::TestOuter.TestInner.test_inner": [
+          "tests/test_nested.py::TestOuter.store"
+        ]
+      },
+      "callers": {
+        "tests/test_nested.py::store": []
+      }
+    },
+    {
+      "name": "no conftest.py above the file that configures pytest is read",
+      "from": "review round 1 of 0.4.0 (F6), a layout codegraph, adk-spec, adk-review, netlens, adk_audit, task-service and arjancodes-examples hold none of; pytest 9.2 given sub/'s tests, sub/pytest.ini its configuration and so its confcutdir: `fixture 'x' not found`, and --fixtures-per-test: y @ sub/conftest.py",
+      "files": {
+        "conftest.py": "import pytest\n@pytest.fixture\ndef x():\n    return 1\n",
+        "sub/conftest.py": "import pytest\n@pytest.fixture\ndef y():\n    return 2\n",
+        "sub/test_a.py": "def test_a(x, y):\n    pass\n"
+      },
+      "config": {
+        "sub/pytest.ini": "[pytest]\n"
+      },
+      "callees": {
+        "sub/test_a.py::test_a": [
+          "sub/conftest.py::y"
+        ]
+      },
+      "callers": {
+        "conftest.py::x": []
+      }
+    },
+    {
+      "name": "a name parametrize passes to a fixture by indirect requests that fixture",
+      "from": "review round 1 of 0.4.0 (F7), an `indirect=` codegraph, adk-spec, adk-review, netlens, adk_audit, task-service and arjancodes-examples hold none of; pytest 9.2's --fixtures-per-test on this layout: db @ tests/test_ind.py:2 for test_every_name_indirect and test_one_name_indirect, none for test_direct, and name for no test",
+      "files": {
+        "tests/test_ind.py": "import pytest\n@pytest.fixture\ndef db(request):\n    return request.param\n@pytest.fixture\ndef name(request):\n    return request.param\n@pytest.mark.parametrize(\"db\", [\"a\", \"b\"], indirect=True)\ndef test_every_name_indirect(db):\n    pass\n@pytest.mark.parametrize(\"db, name\", [(\"a\", \"b\")], indirect=[\"db\"])\ndef test_one_name_indirect(db, name):\n    pass\n@pytest.mark.parametrize(\"db\", [\"a\"])\ndef test_direct(db):\n    pass\n"
+      },
+      "callees": {
+        "tests/test_ind.py::test_direct": []
+      },
+      "callers": {
+        "tests/test_ind.py::db": [
+          "tests/test_ind.py::test_every_name_indirect",
+          "tests/test_ind.py::test_one_name_indirect"
+        ],
+        "tests/test_ind.py::name": []
+      }
+    },
+    {
+      "name": "a fixture whose name= is no identifier answers no request of its function's name",
+      "from": "review round 2 of 0.4.0 (G1), a regression of round 1's F2 fix, which read such a `name=` as none; a `name=` that is no identifier codegraph, adk-spec, adk-review, netlens, adk_audit, task-service, arjancodes-examples and ruview hold none of; pytest 9.2's --fixtures-per-test on this layout: db @ tests/conftest.py:2 for test_x",
+      "files": {
+        "tests/conftest.py": "import pytest\n@pytest.fixture\ndef db():\n    return 1\n",
+        "tests/test_a.py": "import pytest\n@pytest.fixture(name='db-real')\ndef db():\n    return 2\ndef test_x(db):\n    pass\n"
+      },
+      "callees": {
+        "tests/test_a.py::test_x": [
+          "tests/conftest.py::db"
+        ]
+      },
+      "callers": {
+        "tests/test_a.py::db": []
+      }
+    },
+    {
+      "name": "an async fixture pytest_asyncio.fixture marks answers before a conftest fixture of its name",
+      "from": "review round 2 of 0.4.0 (G2); adk tests/test_lesson_31_artifacts.py:28, `@pytest_asyncio.fixture` on `async def ctx()`, which `TestGenerateReport.test_archives_and_returns_a_receipt_not_the_payload` requests (line 35), read unresolved before; pytest-asyncio 1.5.0 on pytest 9.2, --fixtures-per-test on this layout: ctx @ tests/test_lesson_31_artifacts.py:4 for that test, ctx @ tests/test_from.py:3 for test_from",
+      "files": {
+        "tests/conftest.py": "import pytest\n@pytest.fixture\ndef ctx():\n    return 'conftest'\n",
+        "tests/test_from.py": "import pytest\nfrom pytest_asyncio import fixture\n@fixture(name='ctx')\nasync def made_here():\n    return 'from'\n@pytest.mark.asyncio\nasync def test_from(ctx):\n    assert ctx == 'from'\n",
+        "tests/test_lesson_31_artifacts.py": "import pytest\nimport pytest_asyncio\npytestmark = pytest.mark.asyncio\n@pytest_asyncio.fixture\nasync def ctx():\n    return 'module'\nclass TestGenerateReport:\n    async def test_archives_and_returns_a_receipt_not_the_payload(self, ctx):\n        assert ctx == 'module'\n"
+      },
+      "callees": {
+        "tests/test_lesson_31_artifacts.py::TestGenerateReport.test_archives_and_returns_a_receipt_not_the_payload": [
+          "tests/test_lesson_31_artifacts.py::ctx"
+        ],
+        "tests/test_from.py::test_from": [
+          "tests/test_from.py::made_here"
+        ]
+      },
+      "callers": {
+        "tests/conftest.py::ctx": []
+      }
+    },
+    {
+      "name": "a usefixtures mark on a base class is each test class's below it, looked up from that class",
+      "from": "review round 2 of 0.4.0 (G3), a mark on a base class codegraph, adk-spec, adk-review, netlens, adk_audit, task-service, arjancodes-examples and ruview hold none of; pytest 9.2's --fixtures-per-test on this layout: db @ tests/conftest.py:2 for test_x, db @ tests/test_a.py:9, TestOwn's, for test_own",
+      "files": {
+        "tests/conftest.py": "import pytest\n@pytest.fixture\ndef db():\n    return 1\n",
+        "tests/test_a.py": "import pytest\n@pytest.mark.usefixtures(\"db\")\nclass Base:\n    pass\nclass TestA(Base):\n    def test_x(self):\n        pass\nclass TestOwn(Base):\n    @pytest.fixture\n    def db(self):\n        return 2\n    def test_own(self):\n        pass\n"
+      },
+      "callees": {
+        "tests/test_a.py::TestA": [
+          "tests/conftest.py::db"
+        ],
+        "tests/test_a.py::TestOwn": [
+          "tests/test_a.py::TestOwn.db"
+        ],
+        "tests/test_a.py::Base": []
+      },
+      "callers": {
+        "tests/conftest.py::db": [
+          "tests/test_a.py::TestA"
+        ]
+      }
+    },
+    {
+      "name": "a name a module's or a class's pytestmark parametrizes requests no fixture",
+      "from": "review round 2 of 0.4.0 (G4), a parametrizing `pytestmark` codegraph, adk-spec, adk-review, netlens, adk_audit, task-service, arjancodes-examples and ruview hold none of; pytest 9.2's --fixtures-per-test on this layout: y @ tests/conftest.py:5 for test_x, which the module's mark after it parametrizes, and no fixture for TestC.test_c",
+      "files": {
+        "tests/conftest.py": "import pytest\n@pytest.fixture\ndef x():\n    return 1\n@pytest.fixture\ndef y():\n    return 2\n",
+        "tests/test_a.py": "import pytest\ndef test_x(x, y):\n    pass\npytestmark = pytest.mark.parametrize(\"x\", [5, 6])\nclass TestC:\n    pytestmark = [pytest.mark.parametrize(\"y\", [7])]\n    def test_c(self, x, y):\n        pass\n"
+      },
+      "callees": {
+        "tests/test_a.py::test_x": [
+          "tests/conftest.py::y"
+        ],
+        "tests/test_a.py::TestC.test_c": []
+      },
+      "callers": {
+        "tests/conftest.py::x": [],
+        "tests/conftest.py::y": [
+          "tests/test_a.py::test_x"
+        ]
+      }
+    },
+    {
+      "name": "a fixture's name a test module binds by a definition and an import is unknown, and its request reaches no fixture",
+      "from": "review round 2 of 0.4.0 (G5), a shape codegraph, adk-spec, adk-review, netlens, adk_audit, task-service, arjancodes-examples and ruview hold none of; pytest 9.2's --fixtures-per-test on this layout: db @ tests/helpers.py:2, the import's, as Python keeps the last binding, which is not followed, as for any name a module binds two ways (the case of an optional import and its fallback): the request is unresolved, never the module's or the conftest's",
+      "files": {
+        "tests/conftest.py": "import pytest\n@pytest.fixture\ndef db():\n    return 1\n",
+        "tests/helpers.py": "import pytest\n@pytest.fixture\ndef db():\n    return 1\n",
+        "tests/test_a.py": "import pytest\n@pytest.fixture\ndef db():\n    return 2\nfrom helpers import db\ndef test_x(db):\n    pass\n"
+      },
+      "callees": {
+        "tests/test_a.py::test_x": []
+      },
+      "callers": {
+        "tests/conftest.py::db": [],
+        "tests/helpers.py::db": [],
+        "tests/test_a.py::db": []
+      }
+    },
+    {
+      "name": "a parametrize mark on a base class gives each test class below it a value, which requests no fixture",
+      "from": "review round 3 of 0.4.0 (H1), a shape codegraph, adk-spec, adk-review, netlens, adk_audit, task-service, arjancodes-examples, ruview, adk and adk_review_demo hold none of (the corpus diff moved no record); pytest 9.2's --fixtures-per-test on this layout: no fixture for test_q (TestP's decorator) or test_r (Plain's pytestmark), as pytest gives a class's marks to each class below it through the MRO; x @ tests/conftest.py:2 for test_s",
+      "files": {
+        "tests/conftest.py": "import pytest\n@pytest.fixture\ndef x():\n    return 0\n",
+        "tests/test_a.py": "import pytest\n@pytest.mark.parametrize(\"x\", [1, 2])\nclass TestP:\n    pass\nclass TestQ(TestP):\n    def test_q(self, x):\n        pass\nclass Plain:\n    pytestmark = pytest.mark.parametrize(\"x\", [3])\nclass TestR(Plain):\n    def test_r(self, x):\n        pass\nclass TestS:\n    def test_s(self, x):\n        pass\n"
+      },
+      "callees": {
+        "tests/test_a.py::TestQ.test_q": [],
+        "tests/test_a.py::TestR.test_r": []
+      },
+      "callers": {
+        "tests/conftest.py::x": [
+          "tests/test_a.py::TestS.test_s"
+        ]
+      }
+    },
+    {
+      "name": "a star import passes a fixture on by the name its module binds it by, never by its name=",
+      "from": "review round 3 of 0.4.0 (H2), a shape codegraph, adk-spec, adk-review, netlens, adk_audit, task-service, arjancodes-examples, ruview, adk and adk_review_demo hold none of (the corpus diff moved no record); pytest 9.2's --fixtures-per-test on this layout: db @ tests/conftest.py:2, as the star passes no private `_db`, and _x @ tests/helpers.py:5, the public `x`, for test_a",
+      "files": {
+        "tests/conftest.py": "import pytest\n@pytest.fixture\ndef db():\n    return 0\n@pytest.fixture\ndef _x():\n    return 0\n",
+        "tests/helpers.py": "import pytest\n@pytest.fixture(name=\"db\")\ndef _db():\n    return 1\n@pytest.fixture(name=\"_x\")\ndef x():\n    return 1\n",
+        "tests/test_a.py": "from helpers import *\ndef test_a(db, _x):\n    pass\n"
+      },
+      "callees": {
+        "tests/test_a.py::test_a": [
+          "tests/conftest.py::db",
+          "tests/helpers.py::x"
+        ]
+      },
+      "callers": {
+        "tests/helpers.py::_db": [],
+        "tests/conftest.py::_x": []
+      }
+    },
+    {
+      "name": "a module's pytestmark usefixtures is looked up from each test's class",
+      "from": "review round 3 of 0.4.0 (H3), a shape codegraph, adk-spec, adk-review, netlens, adk_audit, task-service, arjancodes-examples, ruview, adk and adk_review_demo hold none of (the corpus diff moved no record); pytest 9.2's --fixtures-per-test on this layout: a @ tests/test_m1.py:4, TestC's, for test_x in test_m1, whose module uses no conftest a; a @ tests/test_m2.py:4 for test_x and a @ tests/conftest.py:2 for test_top in test_m2",
+      "files": {
+        "tests/conftest.py": "import pytest\n@pytest.fixture\ndef a():\n    return 0\n",
+        "tests/test_m1.py": "import pytest\npytestmark = pytest.mark.usefixtures(\"a\")\nclass TestC:\n    @pytest.fixture\n    def a(self):\n        return 1\n    def test_x(self):\n        pass\n",
+        "tests/test_m2.py": "import pytest\npytestmark = pytest.mark.usefixtures(\"a\")\nclass TestC:\n    @pytest.fixture\n    def a(self):\n        return 1\n    def test_x(self):\n        pass\ndef test_top():\n    pass\n"
+      },
+      "callers": {
+        "tests/conftest.py::a": [
+          "tests/test_m2.py"
+        ],
+        "tests/test_m1.py::TestC.a": [
+          "tests/test_m1.py::TestC"
+        ],
+        "tests/test_m2.py::TestC.a": [
+          "tests/test_m2.py::TestC"
+        ]
+      }
+    },
+    {
+      "name": "a class's fixtures are looked up in Python's method order, from its bases as written",
+      "from": "review round 3 of 0.4.0 (H4), a shape codegraph, adk-spec, adk-review, netlens, adk_audit, task-service, arjancodes-examples, ruview, adk and adk_review_demo hold none of (the corpus diff moved no record); pytest 9.2's --fixtures-per-test on this layout: f @ tests/test_a.py:3, A's, for test_d (breadth first read C's), f @ tests/test_a.py:16, Z's, for test_e (the bases on one line read in the order of their names took Y's)",
+      "files": {
+        "tests/conftest.py": "import pytest\n@pytest.fixture\ndef f():\n    return 0\n",
+        "tests/test_a.py": "import pytest\nclass A:\n    @pytest.fixture\n    def f(self):\n        return 'A'\nclass B(A):\n    pass\nclass C:\n    @pytest.fixture\n    def f(self):\n        return 'C'\nclass TestD(B, C):\n    def test_d(self, f):\n        pass\nclass Z:\n    @pytest.fixture\n    def f(self):\n        return 'Z'\nclass Y:\n    @pytest.fixture\n    def f(self):\n        return 'Y'\nclass TestE(Z, Y):\n    def test_e(self, f):\n        pass\n"
+      },
+      "callees": {
+        "tests/test_a.py::TestD.test_d": [
+          "tests/test_a.py::A.f"
+        ],
+        "tests/test_a.py::TestE.test_e": [
+          "tests/test_a.py::Z.f"
+        ]
+      },
+      "callers": {
+        "tests/test_a.py::C.f": [],
+        "tests/test_a.py::Y.f": []
+      }
+    },
+    {
+      "name": "a usefixtures mark bound to a name requests where the name is applied",
+      "from": "review round 3 of 0.4.0 (H6), a shape codegraph, adk-spec, adk-review, netlens, adk_audit, task-service, arjancodes-examples, ruview, adk and adk_review_demo hold none of (the corpus diff moved no record), though pytest's documentation shows it; pytest 9.2's --fixtures-per-test on this layout: db @ tests/conftest.py:2 for test_a and test_d",
+      "files": {
+        "tests/conftest.py": "import pytest\n@pytest.fixture\ndef db():\n    return 0\n",
+        "tests/test_a.py": "import pytest\nUSE_DB = pytest.mark.usefixtures(\"db\")\n@USE_DB\ndef test_a():\n    pass\nclass TestD:\n    pytestmark = [USE_DB]\n    def test_d(self):\n        pass\n"
+      },
+      "callers": {
+        "tests/conftest.py::db": [
+          "tests/test_a.py::TestD",
+          "tests/test_a.py::test_a"
+        ]
+      }
+    },
+    {
+      "name": "a fixture's decorator bound to a name makes a fixture where the name is applied",
+      "from": "review round 3 of 0.4.0 (H7), a shape codegraph, adk-spec, adk-review, netlens, adk_audit, task-service, arjancodes-examples, ruview, adk and adk_review_demo hold none of (the corpus diff moved no record); pytest 9.2's --fixtures-per-test on this layout: x @ tests/test_a.py:3, the module's, for test_x",
+      "files": {
+        "tests/conftest.py": "import pytest\n@pytest.fixture\ndef x():\n    return 0\n",
+        "tests/test_a.py": "import pytest\nmodule_fixture = pytest.fixture(scope=\"module\")\n@module_fixture\ndef x():\n    return 7\ndef test_x(x):\n    pass\n"
+      },
+      "callees": {
+        "tests/test_a.py::test_x": [
+          "tests/test_a.py::x"
+        ]
+      },
+      "callers": {
+        "tests/conftest.py::x": []
       }
     }
   ]

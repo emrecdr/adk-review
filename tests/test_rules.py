@@ -2940,6 +2940,25 @@ class TestTheCallersRule:
         ]
         assert self.found(files, {"pkg/repo.py": {2}}) == [], "a body changed, never the parameters: nothing to check"
 
+    @pytest.mark.parametrize("layout", ["{service}/app", "{service}/src/app"], ids=["flat", "src"])
+    @pytest.mark.parametrize("changed", ["services/billing", "services/orders"], ids=["first", "second"])
+    def test_a_caller_in_one_of_two_services_that_each_hold_the_same_package_is_named(self, layout, changed) -> None:
+        """Measured on probes, as the owner asked that a review find every file a change may break: two services each
+        holding a package named `app`, as FastAPI projects do, read `app` as two files' and bound nothing, so the call
+        a change broke in either service was named by no rule. Python runs each service's own copy."""
+        files: dict[str, str] = {}
+        for service in ("services/billing", "services/orders"):
+            app = layout.format(service=service)
+            files |= {
+                f"{app}/__init__.py": "",
+                f"{app}/config.py": "def get_settings(env):\n    return env\n",
+                f"{app}/main.py": "from app.config import get_settings\n\nSETTINGS = get_settings()\n",
+            }
+        app = layout.format(service=changed)
+        assert [(path, line) for path, line, _ in self.found(files, {f"{app}/config.py": None})] == [
+            (f"{app}/main.py", 3)
+        ]
+
     def test_a_caller_past_the_tree_budget_is_read_first_when_it_names_the_function(
         self, cli, tmp_path: Path, capsys, monkeypatch
     ) -> None:
@@ -4065,6 +4084,22 @@ class TestRadiusTypesNamesWhatTheChangeBrokeElsewhere:
         repo = self.branch(tmp_path, files, {"src/pkg/__init__.py": "", "other.py": "x = 2\n"})
         assert self.found(repo) == [], "broken before the change, which only made the folder a package"
 
+    def test_a_root_is_read_apart_only_where_another_root_holds_a_name_it_holds(self) -> None:
+        """Measured over eight projects: a file counted for every root above it made the folder that leads to a deeper
+        root a name the top held too, so this repository's `tui/tui/` was read apart with nothing to keep apart. Each
+        file counts for the nearest root above it, and a project with no two roots holding one name runs as before."""
+        from adk_review.collect.pyrefly import _apart, _roots
+
+        own = ["tui/tui/app.py", "tui/tui/__init__.py", "adk_review/review.py", "tests/test_x.py"]
+        assert _apart(_roots(own), own) == [], "the folder `tui` leads to the root `tui`: no other copy"
+        services = [f"services/{name}/app/{file}" for name in ("billing", "orders") for file in ("__init__.py", "x.py")]
+        assert sorted(_apart(["services/billing", "services/orders", "."], services)) == [
+            "services/billing",
+            "services/orders",
+        ]
+        tops = ["examples/run.py", "tests/test_a.py", "python/examples/run.py", "python/pkg/__init__.py"]
+        assert _apart([".", "python"], tops) == ["python"], "two folders named `examples`: the top's and python's"
+
     @pytest.mark.parametrize("site", ["mysite", "services/api"], ids=["at-the-top", "in-a-folder-of-packages"])
     def test_a_call_broken_in_a_folder_that_holds_a_package_of_its_name_is_named(self, tmp_path: Path, site) -> None:
         """Read by review: a folder that holds a package of its own name, Django's `mysite/mysite/` or this
@@ -4081,6 +4116,25 @@ class TestRadiusTypesNamesWhatTheChangeBrokeElsewhere:
         }
         repo = self.branch(tmp_path, base, {f"{site}/polls/repo.py": self.RENAMED})
         assert [(file, line) for file, line, _severity, _said in self.found(repo)] == [(f"{site}/polls/service.py", 5)]
+
+    @pytest.mark.parametrize("changed", ["services/billing", "services/orders"], ids=["first", "second"])
+    def test_a_method_broken_in_one_of_two_services_holding_the_same_package_is_named_there_alone(
+        self, tmp_path: Path, changed
+    ) -> None:
+        """Measured on probes, as the owner asked that a review find every file a change may break: two services each
+        holding a package named `app`, pyrefly searched one list of roots for the whole tree, so the first service's
+        `app` stood for both. A change in the second went unnamed, and one in the first was named in the second
+        service too. Each such root has its own configuration, its own folder first, and pyrefly reads each file by
+        the nearest."""
+        base: dict[str, str] = {}
+        for service in ("services/billing", "services/orders"):
+            base |= {
+                f"{service}/app/__init__.py": "",
+                f"{service}/app/repo.py": self.REPO,
+                f"{service}/app/service.py": self.SERVICE.replace("from shop.repo", "from app.repo"),
+            }
+        repo = self.branch(tmp_path, base, {f"{changed}/app/repo.py": self.RENAMED})
+        assert [(file, line) for file, line, *_ in self.found(repo)] == [(f"{changed}/app/service.py", 5)]
 
     def test_a_copy_of_a_package_in_another_folder_hides_nothing(self, tmp_path: Path) -> None:
         """Read by review: with every root before the tree's top, a copy of `shop` under `examples/` hid the top's own

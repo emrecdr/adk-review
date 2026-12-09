@@ -271,7 +271,8 @@ people's words it is told never to obey, under `--all`
 a Health section (`core/health.py`: what was read, source and tests apart, McCabe complexity counted as ruff's C901
 counts it, in bands graded A to E by SIG's published risk-profile rating where most of the source parsed, each rule's
 findings by severity, counted and never graded; never read by the verdict), each changed file's blast radius
-(`core/blast.py`: an import graph parsed from the head commit, shown to the guidelines as `{blast?}` with each call into
+(`core/blast.py`: an import graph parsed from the head commit, an import several copies answer bound to the one in a
+folder above the importer where exactly one is, shown to the guidelines as `{blast?}` with each call into
 a function or method the change touched that it did not add or edit
 (`collect/change.py`'s `callers_of`) and each definition an
 added line calls or overrides (`callees_of`), and heading the report,

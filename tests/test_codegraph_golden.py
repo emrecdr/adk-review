@@ -19,7 +19,7 @@ from adk_review.core import blast
 from adk_review.core.rules import Tree
 
 #: The codegraph commit the copy is of.
-GOLDEN_FROM = "98f3e69 (codegraph 0.3.2)"
+GOLDEN_FROM = "3b19aae (codegraph 0.4.0)"
 GOLDEN = json.loads((Path(__file__).parent / "codegraph_golden.json").read_text(encoding="utf-8"))
 #: Each case adk-review reads otherwise by agreement, and why: as the golden file's `about` names them.
 KNOWN = {
@@ -54,6 +54,30 @@ KNOWN = {
     "library code below a folder of no __init__.py reads its imports from any folder above": (
         "adk-review binds src/foo/bar.py, as Python does, and reaches src/company/foo/__init__.py on the way too"
         " (amb #985)"
+    ),
+    # codegraph 0.4.0's run-path rule: adk-review takes its part that picks one of several copies, and keeps the one
+    # file that alone answers a name off the run path, since only a project's configuration, which it never reads,
+    # says whether a run reaches it (amb #1150, #1157).
+    "a test reaches no dotted module one file alone holds off its run's path": (
+        "adk-review keeps the one file that alone answers it, as a project's configuration may put it on the path"
+        " (amb #1150)"
+    ),
+    "no file reads a file that alone answers a name off its run's path": (
+        "adk-review keeps the one file that alone answers it, as a project's configuration may put it on the path"
+        " (amb #1150)"
+    ),
+    "a script reaches no lone copy in a folder off its run's path": (
+        "adk-review keeps the one file that alone answers it, as a project's configuration may put it on the path"
+        " (amb #1150)"
+    ),
+    "another project's install root is no answer": (
+        "adk-review reads no project's configuration, so it keeps the one file that alone answers it (amb #1150)"
+    ),
+    "pytest's pythonpath reaches a test, never a script": (
+        "adk-review reads no project's configuration, pytest's pythonpath among it (amb #1150)"
+    ),
+    "a sys.path edit built from __file__ reaches its folder for the imports after it": (
+        "adk-review follows no sys.path edit (amb #1150)"
     ),
 }
 #: Each member adk-review answers otherwise by agreement, with its answer: the base's method where a method sets the

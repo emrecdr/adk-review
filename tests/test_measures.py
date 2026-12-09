@@ -318,6 +318,26 @@ class TestTheBlastRadius:
         assert tree.one("tests/test_x.py", 0, ("helpers",)) == "tests/helpers.py"
         assert tree.one("x/helpers.py", 0, ("game",)) is None, "a file with no game.py beside it still reads several"
 
+    def test_of_two_copies_the_one_in_a_folder_above_the_importer_is_its_answer(self) -> None:
+        """Measured on probes, as the owner asked that a review find every file a change may break: two services each
+        holding a package named `app`, as FastAPI projects do, read `app` as two files', so each service's import bound
+        nothing and its radius held the other service's files too. Python runs the copy in a folder above the importer:
+        codegraph's run-path rule, checked against CPython. Where no folder above holds a copy, or two do, which runs
+        turns on how the file is run, and none is picked."""
+        from adk_review.core.blast import index
+
+        services = [
+            f"services/{name}/app/{file}" for name in ("billing", "orders") for file in ("__init__.py", "config.py")
+        ]
+        tree = index([*services, "tools/run.py", "lib/app/__init__.py", "lib/x/app/__init__.py", "lib/x/y/run.py"])
+        assert tree.one("services/orders/app/main.py", 0, ("app", "config")) == "services/orders/app/config.py"
+        assert tree.one("services/billing/app/main.py", 0, ("app", "config")) == "services/billing/app/config.py"
+        assert tree.one("tools/run.py", 0, ("app", "config")) is None, "no copy in a folder above it"
+        assert tree.one("lib/x/y/run.py", 0, ("app",)) is None, "lib/ and lib/x/ both hold one above it"
+        radius = tree.absolute("services/orders/app/main.py", "app.config", ["get_settings"])
+        assert "services/orders/app/config.py" in radius
+        assert "services/billing/app/config.py" not in radius, radius
+
     PACKAGE_BINDS = (
         ("a name it imports from the submodule", "from .helper import helper\n", ("pkg/__init__.py", "helper")),
         ("a definition of its own", "def helper():\n    return 1\n", ("pkg/__init__.py", "helper")),

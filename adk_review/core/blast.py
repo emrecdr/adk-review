@@ -24,7 +24,10 @@ never does. An import is resolved the way the tree spells it:
   holds (`typing`, `email.utils`) lands only on a file at the top: through a
   root or that folder, it was nearly always the standard library's import,
   so a script's rare shadow of one goes uncounted. Any other name two files
-  could answer counts for both: the radius errs wide there, never narrow.
+  could answer counts for both: the radius errs wide there, never narrow,
+  but where exactly one of them stands in a folder above the importing file,
+  the copy Python runs (`_Tree.on_run_path`), as two services that each
+  hold a package `app` do.
   A dotted name of two parts or more that no root answers, imported by a
   file whose own folder is no package or by a test, is read from the
   nearest folder above that file holding its whole path, else from the
@@ -206,8 +209,9 @@ def parsed(sources: Mapping[str, str]) -> dict[str, ast.Module | None]:
 class _Tree:
     """The files an import may name, indexed both ways an import names one."""
 
-    def __init__(self, paths: Iterable[str]) -> None:
+    def __init__(self, paths: Iterable[str], extends: Callable[[str], bool] = lambda _path: False) -> None:
         held = set(paths)
+        self.extends = extends  # whether a package's `__init__.py`, by its path, may extend its `__path__`
         self.exact: dict[tuple[str, ...], str] = {}
         self.by_tail: dict[tuple[str, ...], set[str]] = defaultdict(set)
         self.tails: dict[tuple[str, ...], set[str]] = defaultdict(set)
@@ -241,7 +245,8 @@ class _Tree:
 
     def absolute(self, importer: str, dotted: str | None, names: list[str]) -> set[str]:
         """What `import a.b` or `from a.b import c` names, by the last parts of a path, and from the importing file's
-        own folder when that is no package: a script's folder, or pytest's root for its own files."""
+        own folder when that is no package: a script's folder, or pytest's root for its own files. Of several copies,
+        the one in a folder above the importer, where exactly one is (`on_run_path`)."""
         base = tuple(dotted.split(".")) if dotted else ()
         if base and base[0] in _STDLIB:  # the standard library's, unless a file at the top stands in for it
             return _resolve(self.exactly, base, names)
@@ -250,7 +255,7 @@ class _Tree:
 
         def lookup(key: tuple[str, ...]) -> set[str]:
             found = self.by_tail.get(key, set())
-            return found if own is None else found | self.exactly((*own, *key))
+            return self.on_run_path(importer, key, found if own is None else found | self.exactly((*own, *key)))
 
         found = _resolve(lookup, base, names)
         if base and not lookup(base):
@@ -296,6 +301,30 @@ class _Tree:
         base = folder[: len(folder) - (level - 1)] + (tuple(dotted.split(".")) if dotted else ())
         return _resolve(self.exactly, base, names)
 
+    def on_run_path(self, importer: str, key: tuple[str, ...], found: set[str]) -> set[str]:
+        """Of several files that answer `key`, the one a run of `importer` reaches, where exactly one stands in a
+        folder above it: Python puts the folder of a file it runs, or a test, or the root above its package, on the
+        path, never a folder beside them. Measured on probes, as the owner asked that a review find every file a change
+        may break: two services each holding a package named `app` read `app` as two files', so a call a change broke
+        in either service was named by no rule. It is codegraph's run-path rule, checked against CPython. With none
+        above, or two, every file stays: which runs turns on how the file is run. Nor is a copy picked where a package
+        on the way may extend its `__path__`, so another copy answers through it, nor one whose root holds a plain
+        module of a name on the way, `a.py` beside `a/`, which Python imports instead."""
+        if len(found) < 2:
+            return found
+        above = set(PurePosixPath(importer).parents)
+        picked: set[str] = set()
+        for path in found:
+            whole = _module(path)
+            root = whole[: len(whole) - len(key)]
+            way = [PurePosixPath(self.exact.get((*root, *key[:end]), "")) for end in range(1, len(key) + 1)]
+            if any(file.name == "__init__.py" and self.extends(file.as_posix()) for file in way):
+                return found
+            plain = any(file.suffix == ".py" and file.name != "__init__.py" for file in way[:-1])
+            if PurePosixPath(*root) in above and not plain:
+                picked.add(path)
+        return picked if len(picked) == 1 else found
+
     def exactly(self, key: tuple[str, ...]) -> set[str]:
         """The one file `key` names from the tree's top, or none."""
         return {self.exact[key]} if key in self.exact else set()
@@ -307,7 +336,8 @@ class _Tree:
         default mode puts it on the path, and first, as Python puts it first. Measured over litellm: a module in a
         folder with no `__init__.py`, inside a package, had its import of an installed package held to a folder of that
         name beside it. Found by cross-checking definitions against codegraph: a script beside `game.py`, with more
-        `game.py` elsewhere, read the six as ambiguous and bound nothing."""
+        `game.py` elsewhere, read the six as ambiguous and bound nothing. Of several copies, the one in a folder above
+        the importer, where exactly one is (`on_run_path`)."""
         if level:
             folder = PurePosixPath(importer).parent.parts
             if level - 1 > len(folder):
@@ -320,18 +350,35 @@ class _Tree:
             below = not is_test(importer) and any(parent in self.packages for parent in folder.parents)
             inside = folder in self.packages or below
             found = (set() if inside else self.exactly((*folder.parts, *parts))) or self.by_tail.get(parts, set())
+            found = self.on_run_path(importer, parts, found)
             if not found and (above := self.above(importer, parts)) is not None:
                 found = self.exactly((*above, *parts))
         return next(iter(found)) if len(found) == 1 else None
 
 
-def index(paths: Iterable[str], gone: Iterable[str] = ()) -> _Tree:
+def index(
+    paths: Iterable[str], gone: Iterable[str] = (), extends: Callable[[str], bool] = lambda _path: False
+) -> _Tree:
     """The files an import may name, indexed once for a tree: what `bindings` reads. A Python file `gone`, which the
     change moved or removed, is indexed only where `paths` hold no file for its module: read by review, a deleted
-    package shadowed the module that took its place, which read as a leaf."""
+    package shadowed the module that took its place, which read as a leaf. `extends` says whether a package's
+    `__init__.py` may extend its `__path__` (`extends_path`)."""
     held = set(paths)
     modules = {_module(path) for path in held}
-    return _Tree(held | {path for path in gone if path.endswith(".py") and _module(path) not in modules})
+    return _Tree(held | {path for path in gone if path.endswith(".py") and _module(path) not in modules}, extends)
+
+
+def extends_path(module: ast.Module | None) -> bool:
+    """Whether a package's `__init__.py` may extend its `__path__`, so another copy's modules answer through it:
+    one that names `__path__`, as `pkgutil.extend_path` is called, or calls `declare_namespace`, or one not read,
+    which may. Found by codegraph's golden cases, checked against CPython."""
+    if module is None:
+        return True
+    return any(
+        (isinstance(node, ast.Name) and node.id == "__path__")
+        or (isinstance(node, ast.Call) and _dotted(node.func).rsplit(".", 1)[-1] == "declare_namespace")
+        for node in ast.walk(module)
+    )
 
 
 def bindings(
@@ -584,7 +631,11 @@ def blast_radius(
     now imports nothing, which is the widest radius of all.
     """
     deleted = {c["path"] for c in changed if c["status"] == "D" and c["path"].endswith(".py")}
-    tree = index({*modules, *(path for path in unread if path.endswith(".py"))}, deleted)
+    tree = index(
+        {*modules, *(path for path in unread if path.endswith(".py"))},
+        deleted,
+        lambda path: extends_path(modules.get(path)),
+    )
     dependents: dict[str, set[str]] = defaultdict(set)
     unparsed: list[str] = []
     for path, module in modules.items():

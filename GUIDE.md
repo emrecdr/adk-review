@@ -694,6 +694,13 @@ and keeps it as a major.
 `with`, a loop or a `try` there: measured over six projects, 11 of their 3,442 Python files define one so.
 `radius-types` still names a call that no longer fits such a function, and the guidelines are shown its callers.
 
+Where several folders hold a module or a package of one name, as two services that each hold a package `app` do, an
+import reads the copy in a folder above the importing file, as Python runs it, and only where exactly one folder above
+holds one. Where none does or two do, which copy runs turns on how the file is run, and no copy is picked: `callers`
+names no call through that import. Nor is one picked where a package on the way may extend its `__path__`, as
+`pkgutil.extend_path` lets it, or was not read. `radius-types` reads each such folder with itself first among the
+folders pyrefly searches.
+
 The workflow rules, `pinned-actions` and `script-injection`, read a workflow line by line, as YAML is written: a key
 with its value on its line, or on the line under it, plain or as a block. A spelling written only to hide the value
 passes them: a quoted escape, a tag such as `!!str`, or an anchor. YAML reads each as the same value, and the workflow

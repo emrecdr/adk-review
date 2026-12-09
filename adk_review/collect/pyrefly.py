@@ -15,6 +15,7 @@ import ast
 import functools
 import json
 import os
+import posixpath
 import re
 import subprocess
 import sys
@@ -117,12 +118,23 @@ def _run(
     return _parsed(errors, sources, added, kinds)
 
 
-def _errors(pyrefly: str, folder: str, roots: Sequence[str], targets: Sequence[str] = ()) -> list[dict]:
+def _errors(
+    pyrefly: str, folder: str, roots: Sequence[str], targets: Sequence[str] = (), apart: Sequence[str] = ()
+) -> list[dict]:
     """Pyrefly's errors over `folder`, the reviewer's configuration written there with `roots`: over `targets` where
-    they are named, else over the whole folder. `_UnreadError` where its answer was not read."""
+    they are named, else over the whole folder. Each root `apart` gets its own configuration, itself first among the
+    roots, and pyrefly reads each file by the nearest, each such root named to it, as pyrefly applies a folder's own
+    configuration only to a folder it is given. `_UnreadError` where its answer was not read."""
     Path(folder, "pyrefly.toml").write_text(_config(roots), encoding="utf-8")
-    argv = [pyrefly, "check", "-c", "pyrefly.toml", "--output-format", "json", "--summary=none", "--progress-bar", "no"]
-    answer, said = _answer([*argv, *targets], folder)
+    apart = [root for root in apart if Path(folder, root).is_dir()]
+    for root in apart:
+        own = [root, *(other for other in roots if other != root)]
+        Path(folder, root, "pyrefly.toml").write_text(
+            _config([posixpath.relpath(other, root) for other in own]), encoding="utf-8"
+        )
+    chosen = () if apart else ("-c", "pyrefly.toml")
+    argv = [pyrefly, "check", *chosen, "--output-format", "json", "--summary=none", "--progress-bar", "no"]
+    answer, said = _answer([*argv, *(targets or ((".", *apart) if apart else ()))], folder)
     if _UNTAKEN in said:  # the configuration is the rule's guarantee: one not taken whole is no look
         untaken = said.split(_UNTAKEN, 1)[1].splitlines()[0].strip()
         raise _UnreadError(f"pyrefly did not take the reviewer's configuration whole: no key {untaken}")
@@ -275,9 +287,10 @@ def radius(
         # One set of roots for both runs, from both trees: found apart, a branch that added a package's first
         # `__init__.py` gave the head a root the base lacked, and a call broken before it read as the change's.
         roots = _roots({*head, *base})
+        apart = _apart(roots, {*head, *base})
         with ThreadPoolExecutor(max_workers=2) as pool:
-            later = pool.submit(_whole, pyrefly, base, ignored, roots)
-            (now, gave_now), (before, gave_before) = _whole(pyrefly, head, ignored, roots), later.result()
+            later = pool.submit(_whole, pyrefly, base, ignored, roots, apart)
+            (now, gave_now), (before, gave_before) = _whole(pyrefly, head, ignored, roots, apart), later.result()
     except (OSError, _UnreadError, subprocess.SubprocessError) as exc:
         return _why(exc, "the head's tree")
     # The base's diagnostics under each file's path at the head, so the two runs name a file alike; and a file the
@@ -475,7 +488,7 @@ def _new(
 
 
 def _whole(
-    pyrefly: str, texts: Mapping[str, str], ignored: Collection[str], roots: Sequence[str]
+    pyrefly: str, texts: Mapping[str, str], ignored: Collection[str], roots: Sequence[str], apart: Sequence[str] = ()
 ) -> tuple[dict[Found, Ranged], set[str]]:
     """Pyrefly over `texts` laid out as one tree with the reviewer's configuration: each diagnostic of a kind not
     `ignored`, by its key and the order pyrefly gave it in, on git's line, with the lines its range covers; and each
@@ -484,7 +497,7 @@ def _whole(
         laid = written(tmp, texts)
         if not laid:  # no file a run could read: nothing to check, where pyrefly would refuse an empty project
             return {}, set()
-        errors = _errors(pyrefly, tmp, roots)
+        errors = _errors(pyrefly, tmp, roots, apart=apart)
     found: dict[Found, Ranged] = {}
     # A file's lines, made where pyrefly names one: measured, every file's took 47% of the write.
     rows: dict[str, Rows] = {}
@@ -576,6 +589,25 @@ def _roots(paths: Collection[str]) -> list[str]:
     roots = {top.as_posix() for top in tops if not any(up in packages for up in top.parents[:-1])} - {"."}
     own = {root for root in roots if PurePosixPath(root, PurePosixPath(root).name) in packages}
     return [*sorted(own, key=lambda root: (-root.count("/"), root)), ".", *sorted(roots - own)]
+
+
+def _apart(roots: Sequence[str], paths: Collection[str]) -> list[str]:
+    """The roots, the tree's top aside, that hold a top-level name another root holds too, each file counted for the
+    nearest root above it alone: each is read with its own configuration. Measured on probes, as the owner asked that
+    a review find every file a change may break: two services each holding a package named `app`, one list of roots
+    for the whole tree made the first service's `app` stand for both, so a change in the second went unnamed, and one
+    in the first was named in the second too. Counted for every root above it, a file made the folder that leads to a
+    deeper root, this repository's `tui`, a name the top held too."""
+    held: dict[str, set[str]] = {root: set() for root in roots}
+    for path in paths:
+        if not path.endswith(".py"):
+            continue
+        file = PurePosixPath(path)
+        parent = next((parent for parent in file.parents if parent.as_posix() in held), None)
+        if parent is not None:
+            held[parent.as_posix()].add(file.parts[len(parent.parts)].removesuffix(".py"))
+    seen = Counter(name for names in held.values() for name in names)
+    return [root for root in roots if root != "." and any(seen[name] > 1 for name in held[root])]
 
 
 def _config(roots: Sequence[str]) -> str:
