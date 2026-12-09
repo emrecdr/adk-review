@@ -372,8 +372,9 @@ class TestTheBlastRadius:
             "import pkg_resources\npkg_resources.declare_namespace(__name__)\n",
             "__import__('pkg_resources').declare_namespace(__name__)\n",
             "from pkg_resources import declare_namespace\ndeclare_namespace(__name__)\n",
+            "import sys\n\nsys.modules[__name__].__path__.append('../shared/app')\n",
         ],
-        ids=["pkgutil", "pkg_resources", "setuptools-one-line", "imported-alone"],
+        ids=["pkgutil", "pkg_resources", "setuptools-one-line", "imported-alone", "through-sys-modules"],
     )
     def test_a_package_that_extends_its_path_by_a_common_line_is_read_so(self, text: str) -> None:
         """Read by review: setuptools' own line, `__import__('pkg_resources').declare_namespace(__name__)`, was read as
@@ -382,6 +383,18 @@ class TestTheBlastRadius:
         from adk_review.core.blast import extends_path, parse
 
         assert extends_path(parse(text))
+
+    def test_a_scripts_own_copy_answers_before_a_regular_package_in_a_folder_above(self) -> None:
+        """Read by review: a script whose own folder holds `app/` with no `__init__.py`, beside a regular `app/` at the
+        tree's top, had `from app.repo import` bound to the top's copy, or to nothing where the top lacked `repo.py`,
+        as every folder above it was read as reached. `python services/b/main.py` puts its own folder first, and the
+        top not at all: its own copy answers, as before."""
+        from adk_review.core.blast import index
+
+        for top in ([], ["app/repo.py"]):
+            tree = index(["app/__init__.py", "services/b/app/repo.py", "services/b/main.py", *top])
+            assert tree.one("services/b/main.py", 0, ("app", "repo")) == "services/b/app/repo.py", top
+            assert "services/b/app/repo.py" in tree.absolute("services/b/main.py", "app.repo", ["f"]), top
 
     def test_an_import_binds_alike_whichever_view_of_the_tree_indexes_it_first(self) -> None:
         """Read by review: the view with no test's module read a test's package as one not read, which may extend its

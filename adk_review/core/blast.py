@@ -373,8 +373,12 @@ class _Tree:
         Python looks for a submodule in that package alone, so another copy's file is no answer. Measured on probes:
         two services each holding a package named `app`, one moved `app/repo.py`, and its `from app.repo import` was
         read as the other service's lone `repo.py`, so the import Python fails was named by no rule. codegraph's golden
-        case reads it so."""
+        case reads it so. None where the importer's own folder, a script's or a test's, answers `key`: read by review,
+        Python puts that folder first, and a regular package above it overrode its own copy."""
         if len(key) < 2:
+            return None
+        folder = PurePosixPath(importer).parent
+        if folder not in self.packages and self.exactly((*folder.parts, *key)):
             return None
         above = _folders(importer)
         held = [path for path in self.by_tail.get(key[:1], set()) if self.root(path, key[:1]) in above]
@@ -428,12 +432,13 @@ def extends_path(module: ast.Module | None) -> bool:
     """Whether a package's `__init__.py` may extend its `__path__`, so another copy's modules answer through it:
     one that names `__path__`, as `pkgutil.extend_path` is called, or calls `declare_namespace`, or one not read,
     which may. Found by codegraph's golden cases, checked against CPython. Read by review: setuptools' own line,
-    `__import__('pkg_resources').declare_namespace(__name__)`, calls it on a call, which no dotted name spells."""
+    `__import__('pkg_resources').declare_namespace(__name__)`, calls it on a call, which no dotted name spells, and
+    `sys.modules[__name__].__path__` names it as an attribute."""
     if module is None:
         return True
     return any(
         (isinstance(node, ast.Name) and node.id in ("__path__", "declare_namespace"))
-        or (isinstance(node, ast.Attribute) and node.attr == "declare_namespace")
+        or (isinstance(node, ast.Attribute) and node.attr in ("__path__", "declare_namespace"))
         for node in ast.walk(module)
     )
 
