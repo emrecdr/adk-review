@@ -621,8 +621,11 @@ class Tree:
         return index((path for path in self.paths if path.endswith(".py")), extends=self._extends)
 
     def _extends(self, path: str) -> bool:
-        """Whether the package `path` names may extend its `__path__`, as `extends_path` reads its module."""
-        return extends_path(self.parsed.get(path))
+        """Whether the package `path` names may extend its `__path__`, as `extends_path` reads its module. One the
+        change moved or removed is read as a regular package: read by review, taken as one not read, which may, it left
+        an import of a package renamed whole bound to nothing before the change, so no rule named it. Its import is
+        lost whatever it held."""
+        return path not in self.removed and extends_path(self.parsed.get(path))
 
     def imports(self, path: str) -> dict[str, tuple[str, str | None]]:
         """What each name an import in `path` binds names: the one file, and the name taken from it, None for the

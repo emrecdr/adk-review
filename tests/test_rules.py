@@ -3715,6 +3715,32 @@ class TestTheCallersRule:
             (f"{changed}/app/main.py", 1, said)
         ]
 
+    def test_a_package_renamed_whole_in_one_of_three_services_holding_it_is_named_where_it_is_imported(self) -> None:
+        """Read by review: of three services each holding a package named `app`, one renamed its `app` to `api`, and a
+        file that still imported `app.repo` was named by no rule. The removed `__init__.py`, which the head no longer
+        holds to read, was taken as one that may extend its `__path__`, so the import bound nothing before the change.
+        With one other copy left, the head reads that copy, as for any module one folder alone holds: GUIDE.md names
+        the limit."""
+        from adk_review.judge.rule_helpers.testing import as_change
+        from adk_review.judge.rules.callers import Callers
+
+        files = {
+            "svc1/api/__init__.py": "",
+            "svc1/api/repo.py": "class Repo:\n    pass\n",
+            "svc1/web/__init__.py": "",
+            "svc1/web/handlers.py": "from app.repo import Repo\n",
+            "svc2/app/__init__.py": "",
+            "svc2/app/repo.py": "class Repo:\n    pass\n",
+            "svc3/app/__init__.py": "",
+            "svc3/app/repo.py": "class Repo:\n    pass\n",
+        }
+        entries, tree = as_change(files)
+        moves = {"svc1/api/__init__.py": "svc1/app/__init__.py", "svc1/api/repo.py": "svc1/app/repo.py"}
+        entries = [
+            {**item, "status": "R", "old": moves[item["path"]]} if item["path"] in moves else item for item in entries
+        ]
+        assert [(hit.path, hit.line) for hit in Callers().hits(entries, tree)] == [("svc1/web/handlers.py", 1)]
+
     def test_a_package_that_imports_the_module_it_lost_is_named(self) -> None:
         """Measured over ADK: `flows/llm_flows/__init__.py` imports `contents` by `from . import contents`, and with
         `contents.py` removed the name was read as one the package defines, bound by that very import."""
@@ -4157,6 +4183,64 @@ class TestRadiusTypesNamesWhatTheChangeBrokeElsewhere:
             }
         repo = self.branch(tmp_path, base, {f"{changed}/app/repo.py": self.RENAMED})
         assert [(file, line) for file, line, *_ in self.found(repo)] == [(f"{changed}/app/service.py", 5)]
+
+    def test_a_call_broken_in_a_django_project_inside_a_service_read_apart_is_named(self, tmp_path: Path) -> None:
+        """Read by review: a service read apart, as another holds a package of a name it holds, put its own folder
+        first, ahead of `mysite/` inside it, which holds a package of its own name. `mysite/mysite/` was read as the
+        package `mysite`, the relative import in `mysite/polls/` named nothing, and the call the change broke through
+        it went unnamed."""
+        base = {
+            "svc1/app/__init__.py": "",
+            "svc2/app/__init__.py": "",
+            "svc2/mysite/manage.py": "",
+            "svc2/mysite/mysite/__init__.py": "",
+            "svc2/mysite/polls/__init__.py": "",
+            "svc2/mysite/polls/repo.py": self.REPO,
+            "svc2/mysite/polls/service.py": self.SERVICE.replace("from shop.repo", "from .repo"),
+        }
+        repo = self.branch(tmp_path, base, {"svc2/mysite/polls/repo.py": self.RENAMED})
+        assert [(file, line) for file, line, *_ in self.found(repo)] == [("svc2/mysite/polls/service.py", 5)]
+
+    def test_a_folder_named_dot_dot_in_the_tree_writes_nothing_outside_the_reviews_folder(
+        self, tmp_path: Path, monkeypatch
+    ) -> None:
+        """Read by review: a branch whose tree holds a folder named `..`, which git can hold, read it as a root whose
+        names another root holds too, so its configuration was written above the review's own temporary folder, left
+        there, and pyrefly run over all of that folder. A folder no file of the review is written under is no root."""
+        import tempfile
+
+        repo = tmp_path / "repo"
+        repo.mkdir()
+        _git_in(repo, "init", "-q", "-b", BASE)
+
+        def tree(entries: list[tuple[str, str, str]]) -> str:
+            return _git_in(
+                repo, "mktree", stdin="".join(f"{mode} {kind} {sha}\t{name}\n" for mode, kind, sha, name in entries)
+            )
+
+        def package(repo_text: str) -> str:
+            texts = {"__init__.py": "", "repo.py": repo_text, "service.py": self.SERVICE.replace("shop", "pkg")}
+            blobs = {name: _git_in(repo, "hash-object", "-w", "--stdin", stdin=text) for name, text in texts.items()}
+            return tree([("100644", "blob", sha, name) for name, sha in blobs.items()])
+
+        def top(repo_text: str) -> str:
+            above = tree([("040000", "tree", package(self.REPO), "pkg")])
+            return tree([("040000", "tree", above, ".."), ("040000", "tree", package(repo_text), "pkg")])
+
+        first = _git_in(repo, "commit-tree", top(self.REPO), "-m", "base")
+        _git_in(repo, "update-ref", f"refs/heads/{BASE}", first)
+        _git_in(
+            repo,
+            "update-ref",
+            "refs/heads/change",
+            _git_in(repo, "commit-tree", top(self.RENAMED), "-p", first, "-m", "x"),
+        )
+        scratch = tmp_path / "temp"
+        scratch.mkdir()
+        monkeypatch.setattr(tempfile, "tempdir", str(scratch))
+        found = [(file, line) for file, line, *_ in self.found(repo)]
+        assert sorted(path.name for path in scratch.iterdir()) == [], "nothing left beside the review's own folders"
+        assert found == [("pkg/service.py", 5)]
 
     def test_a_copy_of_a_package_in_another_folder_hides_nothing(self, tmp_path: Path) -> None:
         """Read by review: with every root before the tree's top, a copy of `shop` under `examples/` hid the top's own

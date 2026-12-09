@@ -365,6 +365,24 @@ class TestTheBlastRadius:
         below = index(deeper, extends=lambda path: path == "services/orders/app/sub/__init__.py")
         assert below.one("services/orders/app/main.py", 0, ("app", "sub", "mod")) == "services/billing/app/sub/mod.py"
 
+    @pytest.mark.parametrize(
+        "text",
+        [
+            "__path__ = __import__('pkgutil').extend_path(__path__, __name__)\n",
+            "import pkg_resources\npkg_resources.declare_namespace(__name__)\n",
+            "__import__('pkg_resources').declare_namespace(__name__)\n",
+            "from pkg_resources import declare_namespace\ndeclare_namespace(__name__)\n",
+        ],
+        ids=["pkgutil", "pkg_resources", "setuptools-one-line", "imported-alone"],
+    )
+    def test_a_package_that_extends_its_path_by_a_common_line_is_read_so(self, text: str) -> None:
+        """Read by review: setuptools' own line, `__import__('pkg_resources').declare_namespace(__name__)`, was read as
+        a regular package's, so an import across two copies of a namespace package bound nothing, where it had bound
+        the copy that holds the module."""
+        from adk_review.core.blast import extends_path, parse
+
+        assert extends_path(parse(text))
+
     def test_a_package_is_asked_once_whether_it_extends_its_path(self) -> None:
         """Measured by review: asked again for every import through it, litellm's `__init__.py`, 9,565 nodes, was read
         for each, and litellm's bindings took 95 s where they had taken 0.5 s."""

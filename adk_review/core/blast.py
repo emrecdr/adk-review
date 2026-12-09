@@ -344,6 +344,8 @@ class _Tree:
         for path in found:
             root = self.root(path, key)
             way = self.way(root, key)
+            # Any copy's, the importer's folder above it or not: checked against CPython, a copy first on the path that
+            # extends its `__path__` over the importer's folder runs the importer as its own package's module.
             if self.extended(way):
                 return found
             plain = any(file.endswith(".py") and not _is_package(file) for file in way[:-1])
@@ -425,12 +427,13 @@ def index(paths: Iterable[str], gone: Iterable[str] = (), extends: Callable[[str
 def extends_path(module: ast.Module | None) -> bool:
     """Whether a package's `__init__.py` may extend its `__path__`, so another copy's modules answer through it:
     one that names `__path__`, as `pkgutil.extend_path` is called, or calls `declare_namespace`, or one not read,
-    which may. Found by codegraph's golden cases, checked against CPython."""
+    which may. Found by codegraph's golden cases, checked against CPython. Read by review: setuptools' own line,
+    `__import__('pkg_resources').declare_namespace(__name__)`, calls it on a call, which no dotted name spells."""
     if module is None:
         return True
     return any(
-        (isinstance(node, ast.Name) and node.id == "__path__")
-        or (isinstance(node, ast.Call) and _dotted(node.func).rsplit(".", 1)[-1] == "declare_namespace")
+        (isinstance(node, ast.Name) and node.id in ("__path__", "declare_namespace"))
+        or (isinstance(node, ast.Attribute) and node.attr == "declare_namespace")
         for node in ast.walk(module)
     )
 

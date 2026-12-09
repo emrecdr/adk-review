@@ -15,7 +15,6 @@ import ast
 import functools
 import json
 import os
-import posixpath
 import re
 import subprocess
 import sys
@@ -120,14 +119,18 @@ def _run(
 
 def _errors(pyrefly: str, folder: str, roots: Sequence[str], apart: Sequence[str] = ()) -> list[dict]:
     """Pyrefly's errors over `folder`, the reviewer's configuration written there with `roots`. Each root `apart` gets
-    its own configuration, itself first among the roots, and pyrefly reads each file by the nearest, each such root
-    named to it, as pyrefly applies a folder's own configuration only to a folder it is given. `_UnreadError` where
-    its answer was not read."""
+    its own configuration, itself first among the roots but a folder in it that holds a package of its own name, which
+    `_roots` puts before the top: read by review, Django's `mysite/mysite/` in a service read apart was read as the
+    package `mysite` again. Pyrefly reads each file by the nearest, each such root named to it, as pyrefly applies a
+    folder's own configuration only to a folder it is given. `_UnreadError` where its answer was not read."""
     Path(folder, "pyrefly.toml").write_text(_config(roots), encoding="utf-8")
-    apart = [root for root in apart if Path(folder, root).is_dir()]
-    for root in apart:
-        own = [".", *(posixpath.relpath(other, root) for other in roots if other != root)]
-        Path(folder, root, "pyrefly.toml").write_text(_config(own), encoding="utf-8")
+    first = roots[: roots.index(".")] if "." in roots else []
+    for root in (apart := [root for root in apart if Path(folder, root).is_dir()]):
+        inner = [other for other in first if other.startswith(f"{root}/")]
+        own = [*inner, root, *(other for other in roots if other != root and other not in inner)]
+        # Each path from the root by its parts alone: `relpath` reads the working folder, which may be gone.
+        listed = [PurePosixPath(other).relative_to(root, walk_up=True).as_posix() for other in own]
+        Path(folder, root, "pyrefly.toml").write_text(_config(listed), encoding="utf-8")
     chosen, targets = ((), (".", *apart)) if apart else (("-c", "pyrefly.toml"), ())
     argv = [pyrefly, "check", *chosen, "--output-format", "json", "--summary=none", "--progress-bar", "no"]
     answer, said = _answer([*argv, *targets], folder)
@@ -282,8 +285,11 @@ def radius(
         # The two runs side by side: measured on ADK's 815 files, one after the other added 2.2 s to a push's review.
         # One set of roots for both runs, from both trees: found apart, a branch that added a package's first
         # `__init__.py` gave the head a root the base lacked, and a call broken before it read as the change's.
-        roots = _roots({*head, *base})
-        apart = _apart(roots, {*head, *base})
+        # A root only where a file is written: read by review, a folder named `..`, which git can hold, was read as
+        # a root, and its configuration written above the review's own folder.
+        listed = {path for path in {*head, *base} if _plain(path)}
+        roots = _roots(listed)
+        apart = _apart(roots, listed)
         with ThreadPoolExecutor(max_workers=2) as pool:
             later = pool.submit(_whole, pyrefly, base, ignored, roots, apart)
             (now, gave_now), (before, gave_before) = _whole(pyrefly, head, ignored, roots, apart), later.result()
@@ -634,6 +640,14 @@ def _written_as(reported: str, laid: Collection[str]) -> str | None:
     return next((path for k in range(len(parts)) if (path := "/".join(parts[k:])) in laid), None)
 
 
+def _plain(path: str) -> bool:
+    """Whether each part of `path` is a name every system reads alike, and none a device's: `written` writes no
+    other."""
+    return all(
+        _PLAIN.fullmatch(name) and name.split(".")[0].casefold() not in _DEVICES for name in PurePosixPath(path).parts
+    )
+
+
 def written(folder: str, texts: Mapping[str, str]) -> set[str]:
     """Each Python file of `texts` written into `folder` at its path, the tree laid out as the head holds it, so an
     import from any root finds it. Never a path outside the folder, a name one system reads otherwise than another, or
@@ -644,9 +658,7 @@ def written(folder: str, texts: Mapping[str, str]) -> set[str]:
     laid: set[str] = set()
     for path, text in texts.items():
         parts = PurePosixPath(path).parts
-        if not path.endswith(".py") or folded[path.casefold()] > 1:
-            continue
-        if not all(_PLAIN.fullmatch(name) and name.split(".")[0].casefold() not in _DEVICES for name in parts):
+        if not path.endswith(".py") or folded[path.casefold()] > 1 or not _plain(path):
             continue
         target = Path(folder, *parts)
         try:
