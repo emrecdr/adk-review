@@ -365,6 +365,17 @@ class TestTheBlastRadius:
         below = index(deeper, extends=lambda path: path == "services/orders/app/sub/__init__.py")
         assert below.one("services/orders/app/main.py", 0, ("app", "sub", "mod")) == "services/billing/app/sub/mod.py"
 
+    def test_a_package_is_asked_once_whether_it_extends_its_path(self) -> None:
+        """Measured by review: asked again for every import through it, litellm's `__init__.py`, 9,565 nodes, was read
+        for each, and litellm's bindings took 95 s where they had taken 0.5 s."""
+        from adk_review.core.blast import index
+
+        asked: list[str] = []
+        paths = ["pkg/__init__.py", "pkg/a.py", *(f"pkg/m{n}.py" for n in range(50))]
+        tree = index(paths, extends=lambda path: asked.append(path) or False)
+        assert all(tree.one(f"pkg/m{n}.py", 0, ("pkg", "a")) == "pkg/a.py" for n in range(50))
+        assert asked == ["pkg/__init__.py"]
+
     PACKAGE_BINDS = (
         ("a name it imports from the submodule", "from .helper import helper\n", ("pkg/__init__.py", "helper")),
         ("a definition of its own", "def helper():\n    return 1\n", ("pkg/__init__.py", "helper")),

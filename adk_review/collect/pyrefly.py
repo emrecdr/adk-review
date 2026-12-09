@@ -118,23 +118,19 @@ def _run(
     return _parsed(errors, sources, added, kinds)
 
 
-def _errors(
-    pyrefly: str, folder: str, roots: Sequence[str], targets: Sequence[str] = (), apart: Sequence[str] = ()
-) -> list[dict]:
-    """Pyrefly's errors over `folder`, the reviewer's configuration written there with `roots`: over `targets` where
-    they are named, else over the whole folder. Each root `apart` gets its own configuration, itself first among the
-    roots, and pyrefly reads each file by the nearest, each such root named to it, as pyrefly applies a folder's own
-    configuration only to a folder it is given. `_UnreadError` where its answer was not read."""
+def _errors(pyrefly: str, folder: str, roots: Sequence[str], apart: Sequence[str] = ()) -> list[dict]:
+    """Pyrefly's errors over `folder`, the reviewer's configuration written there with `roots`. Each root `apart` gets
+    its own configuration, itself first among the roots, and pyrefly reads each file by the nearest, each such root
+    named to it, as pyrefly applies a folder's own configuration only to a folder it is given. `_UnreadError` where
+    its answer was not read."""
     Path(folder, "pyrefly.toml").write_text(_config(roots), encoding="utf-8")
     apart = [root for root in apart if Path(folder, root).is_dir()]
     for root in apart:
-        own = [root, *(other for other in roots if other != root)]
-        Path(folder, root, "pyrefly.toml").write_text(
-            _config([posixpath.relpath(other, root) for other in own]), encoding="utf-8"
-        )
-    chosen = () if apart else ("-c", "pyrefly.toml")
+        own = [".", *(posixpath.relpath(other, root) for other in roots if other != root)]
+        Path(folder, root, "pyrefly.toml").write_text(_config(own), encoding="utf-8")
+    chosen, targets = ((), (".", *apart)) if apart else (("-c", "pyrefly.toml"), ())
     argv = [pyrefly, "check", *chosen, "--output-format", "json", "--summary=none", "--progress-bar", "no"]
-    answer, said = _answer([*argv, *(targets or ((".", *apart) if apart else ()))], folder)
+    answer, said = _answer([*argv, *targets], folder)
     if _UNTAKEN in said:  # the configuration is the rule's guarantee: one not taken whole is no look
         untaken = said.split(_UNTAKEN, 1)[1].splitlines()[0].strip()
         raise _UnreadError(f"pyrefly did not take the reviewer's configuration whole: no key {untaken}")
@@ -488,7 +484,7 @@ def _new(
 
 
 def _whole(
-    pyrefly: str, texts: Mapping[str, str], ignored: Collection[str], roots: Sequence[str], apart: Sequence[str] = ()
+    pyrefly: str, texts: Mapping[str, str], ignored: Collection[str], roots: Sequence[str], apart: Sequence[str]
 ) -> tuple[dict[Found, Ranged], set[str]]:
     """Pyrefly over `texts` laid out as one tree with the reviewer's configuration: each diagnostic of a kind not
     `ignored`, by its key and the order pyrefly gave it in, on git's line, with the lines its range covers; and each

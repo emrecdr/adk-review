@@ -208,13 +208,34 @@ def parsed(sources: Mapping[str, str]) -> dict[str, ast.Module | None]:
     return {path: parse(source) for path, source in sources.items()}
 
 
+def _never(_path: str) -> bool:
+    """No package's `__init__.py` extends its `__path__`: an index's own default."""
+    return False
+
+
+def _is_package(path: str) -> bool:
+    """Whether `path` is a package's `__init__.py`."""
+    return path.rpartition("/")[2] == "__init__.py"
+
+
+@functools.lru_cache(maxsize=4096)
+def _folders(importer: str) -> frozenset[tuple[str, ...]]:
+    """Each folder above `importer` by its parts, the tree's top `()` among them: where a run of it may start a name.
+    Cached, as `is_test` is: every import of a file asks it."""
+    folder = PurePosixPath(importer).parent.parts
+    return frozenset(folder[:end] for end in range(len(folder) + 1))
+
+
 class _Tree:
     """The files an import may name, indexed both ways an import names one."""
 
-    def __init__(self, paths: Iterable[str], extends: Callable[[str], bool] = lambda _path: False) -> None:
+    def __init__(self, paths: Iterable[str], extends: Callable[[str], bool] = _never) -> None:
         held = set(paths)
-        self.extends = extends  # whether a package's `__init__.py`, by its path, may extend its `__path__`
+        # Whether a package's `__init__.py`, by its path, may extend its `__path__`: read once a file. Measured by
+        # review, read again for each import through it, litellm's bindings took 95 s where they had taken 0.5 s.
+        self.extends = functools.cache(extends)
         self.exact: dict[tuple[str, ...], str] = {}
+        self.module_of: dict[str, tuple[str, ...]] = {}  # each indexed file's dotted parts, `exact` read back
         self.by_tail: dict[tuple[str, ...], set[str]] = defaultdict(set)
         self.tails: dict[tuple[str, ...], set[str]] = defaultdict(set)
         self.packages = {PurePosixPath(p).parent for p in held if PurePosixPath(p).name == "__init__.py"}
@@ -232,6 +253,7 @@ class _Tree:
             parts = _module(path)
             if parts:
                 self.exact[parts] = path
+                self.module_of[path] = parts
                 # Each root above the first package, where a short name is looked up, and a tail no longer than an
                 # import is read: the first package found in one walk down the path's folders.
                 first, node = len(parts), trie
@@ -260,7 +282,7 @@ class _Tree:
             return self.on_run_path(importer, key, found if own is None else found | self.exactly((*own, *key)))
 
         found = _resolve(lookup, base, names)
-        if base and not lookup(base) and self.pinned(importer, base) is None:
+        if base and not lookup(base):
             # The package's own name, else the first submodule it is asked for: read by cross-checking against
             # codegraph, `from standards_audit import ledger` is a name of two parts though the package's is one.
             reached = [(*base, name) for name in names if name and name != "*"]
@@ -280,9 +302,12 @@ class _Tree:
         installed package's, as measured on LiteLLM. Nor is the one folder alone asked for a file with a package
         above its folder, a test aside: read by an outside audit, and agreed with codegraph as a golden case, such a
         module importing the installed `openai.types` was read as importing a test's fixture. Measured on six
-        repositories and four libraries: no edge lost."""
+        repositories and four libraries: no edge lost. Nor is a folder read where a run reaches the name's top package
+        (`pinned`): Python's answer is that package's, or none."""
         folder = PurePosixPath(importer).parent
         if len(parts) < 2 or (folder in self.packages and not is_test(importer)):
+            return None
+        if self.pinned(importer, parts) is not None:  # `()`, a package at the tree's top, is a root too
             return None
         for parent in (folder, *folder.parents):
             if self.exactly((*parent.parts, *parts)):
@@ -290,10 +315,7 @@ class _Tree:
         if not is_test(importer) and any(parent in self.packages for parent in folder.parents):
             return None  # library code inside a package: an absolute name starts at a root
         alone = self.tails.get(parts, set())
-        if len(alone) == 1:
-            whole = _module(next(iter(alone)))
-            return whole[: len(whole) - len(parts)]
-        return None
+        return self.root(next(iter(alone)), parts) if len(alone) == 1 else None
 
     def relative(self, importer: str, level: int, dotted: str | None, names: list[str]) -> set[str]:
         """What `from .x import y` names, by the importing file's own folder: exact, never by a path's tail."""
@@ -314,20 +336,34 @@ class _Tree:
         module of a name on the way, `a.py` beside `a/`, which Python imports instead. Where the top of `key` is a
         regular package a run reaches (`pinned`), only a file of that package answers."""
         if (pinned := self.pinned(importer, key)) is not None:
-            return {path for path in found if _root(path, key) == pinned}
+            return self.exactly((*pinned, *key))
         if len(found) < 2:
             return found
-        above = set(PurePosixPath(importer).parents)
+        above = _folders(importer)
         picked: set[str] = set()
         for path in found:
-            root = _root(path, key)
-            way = [PurePosixPath(self.exact.get((*root, *key[:end]), "")) for end in range(1, len(key) + 1)]
-            if any(file.name == "__init__.py" and self.extends(file.as_posix()) for file in way):
+            root = self.root(path, key)
+            way = self.way(root, key)
+            if self.extended(way):
                 return found
-            plain = any(file.suffix == ".py" and file.name != "__init__.py" for file in way[:-1])
-            if PurePosixPath(*root) in above and not plain:
+            plain = any(file.endswith(".py") and not _is_package(file) for file in way[:-1])
+            if root in above and not plain:
                 picked.add(path)
         return picked if len(picked) == 1 else found
+
+    def root(self, path: str, key: tuple[str, ...]) -> tuple[str, ...]:
+        """The folder the indexed file `path` answers `key` from: its dotted parts, those of `key` taken off the end."""
+        whole = self.module_of[path]
+        return whole[: len(whole) - len(key)]
+
+    def way(self, root: tuple[str, ...], key: tuple[str, ...]) -> list[str]:
+        """The file each leading part of `key` names from `root`, the packages on the way and then `key`'s own: an
+        empty string where the tree holds none."""
+        return [self.exact.get((*root, *key[:end]), "") for end in range(1, len(key) + 1)]
+
+    def extended(self, way: list[str]) -> bool:
+        """Whether a package on `way` may extend its `__path__`, so another copy's modules answer through it."""
+        return any(_is_package(file) and self.extends(file) for file in way)
 
     def pinned(self, importer: str, key: tuple[str, ...]) -> tuple[str, ...] | None:
         """The root of the regular package the top of a dotted `key` names, where a run of `importer` reaches it: the
@@ -338,13 +374,12 @@ class _Tree:
         case reads it so."""
         if len(key) < 2:
             return None
-        above = set(PurePosixPath(importer).parents)
-        held = [path for path in self.by_tail.get(key[:1], set()) if PurePosixPath(*_root(path, key[:1])) in above]
-        if len(held) != 1 or PurePosixPath(held[0]).name != "__init__.py":
+        above = _folders(importer)
+        held = [path for path in self.by_tail.get(key[:1], set()) if self.root(path, key[:1]) in above]
+        if len(held) != 1 or not _is_package(held[0]):
             return None
-        root = _root(held[0], key[:1])
-        way = [held[0], *(self.exact.get((*root, *key[:end]), "") for end in range(2, len(key)))]
-        return None if any(PurePosixPath(file).name == "__init__.py" and self.extends(file) for file in way) else root
+        root = self.root(held[0], key[:1])
+        return None if self.extended(self.way(root, key[:-1])) else root  # the way's first file is `held[0]`
 
     def exactly(self, key: tuple[str, ...]) -> set[str]:
         """The one file `key` names from the tree's top, or none."""
@@ -372,22 +407,12 @@ class _Tree:
             inside = folder in self.packages or below
             found = (set() if inside else self.exactly((*folder.parts, *parts))) or self.by_tail.get(parts, set())
             found = self.on_run_path(importer, parts, found)
-            # Where a run reaches the top's own package, Python's answer is known: no fallback to another folder.
-            if not found and self.pinned(importer, parts) is None:
-                above = self.above(importer, parts)
-                found = set() if above is None else self.exactly((*above, *parts))
+            if not found and (above := self.above(importer, parts)) is not None:
+                found = self.exactly((*above, *parts))
         return next(iter(found)) if len(found) == 1 else None
 
 
-def _root(path: str, key: tuple[str, ...]) -> tuple[str, ...]:
-    """The folder `path` answers `key` from: its module's dotted parts, those of `key` taken off the end."""
-    whole = _module(path)
-    return whole[: len(whole) - len(key)]
-
-
-def index(
-    paths: Iterable[str], gone: Iterable[str] = (), extends: Callable[[str], bool] = lambda _path: False
-) -> _Tree:
+def index(paths: Iterable[str], gone: Iterable[str] = (), extends: Callable[[str], bool] = _never) -> _Tree:
     """The files an import may name, indexed once for a tree: what `bindings` reads. A Python file `gone`, which the
     change moved or removed, is indexed only where `paths` hold no file for its module: read by review, a deleted
     package shadowed the module that took its place, which read as a leaf. `extends` says whether a package's
