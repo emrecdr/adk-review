@@ -106,6 +106,9 @@ class Change(TypedDict):
     tree: Tree | None  # the head as the tree rules read it; None where it could not be listed, or once let go
     unscanned: NotRequired[list[Entry]]  # the project's own files `scan` leaves out, for the credential rules alone
     base_texts: NotRequired[dict[str, str] | None]  # each modified Python file's base text, by its base path
+    # `collect/codemap.py`'s CodeMap, why codegraph could not build one, or None where there is nothing to map: kept
+    # from its first use to `_release`. Typed loosely, as `core` imports nothing of `collect`.
+    codemap: NotRequired[object]
 
 
 class Failure(TypedDict):

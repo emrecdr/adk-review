@@ -105,6 +105,7 @@ def _release(evidence: Evidence) -> None:
     evidence had."""
     evidence["tree"] = None
     evidence["base_texts"] = None
+    evidence.pop("codemap", None)  # codegraph's two graphs, which the rules read alone
     for entry in (*evidence.get("files", ()), *evidence.get("unscanned", ())):  # `added_at` stays, for the report
         entry["text"] = entry["added"] = entry["diff"] = entry["shown"] = entry["before"] = None
 
