@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import ast
 import hashlib
+from collections import defaultdict
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
@@ -18,9 +19,12 @@ from pathlib import Path, PurePosixPath
 import codegraph
 from codegraph.config import NAMES
 
+from ..core.blast import is_test
 from ..core.evidence import Entry, Evidence
 from ..core.rules import Diagnostic, Tree
-from ..core.text import lines_of
+from ..core.secrets import holds_private_key
+from ..core.text import lines_of, squash
+from . import change
 from .git import GitError, base_files
 
 #: The statuses under which a file's base text differs from its head's: what the base graph reads anew.
@@ -28,6 +32,16 @@ _ALTERED = ("M", "T", "R", "D")
 #: Said of each Python file the head's read left out, which codegraph lists as unparsed, never as missing.
 _UNREAD_HEAD = "was not read whole at the head"
 _UNREAD_BASE = "was not read whole at the base"
+#: The further uses of one changed definition the guidelines are shown by file and line alone, past the calls shown
+#: with the lines around them.
+USES_LISTED = 10
+#: The uses one step further of one changed definition the guidelines are shown, outside tests: the callers of a
+#: definition that uses it. Measured over 328 commits: a median of none and 3 at the 90th percentile.
+FURTHER_SHOWN = 5
+#: The test files named as reaching one changed definition, through its users and pytest's fixtures.
+TESTS_NAMED = 10
+#: The definitions a changed line is read as touching: the innermost function, method or class around it.
+_DEFINITIONS = ("function", "method", "class")
 #: How a line uses a name, by codegraph's kind of use, as a finding says it.
 _VERBS = {
     "call": "calls",
@@ -77,6 +91,7 @@ def _built(resolved: dict, tree: Tree, files: list[Entry]) -> CodeMap:
     head = codegraph.build(
         head_texts,
         commit="head",
+        tests=is_test,
         extracted=facts,
         unread=dict.fromkeys(sorted(tree.unread), _UNREAD_HEAD),
         config=config,
@@ -97,7 +112,7 @@ def _built(resolved: dict, tree: Tree, files: list[Entry]) -> CodeMap:
             elif old.endswith(".py"):
                 unread[old] = _UNREAD_BASE
     kept = {path: one for path, one in facts.items() if path in base_texts and base_texts[path] == head_texts[path]}
-    base = codegraph.build(base_texts, commit="base", extracted=kept, unread=unread, config=config)
+    base = codegraph.build(base_texts, commit="base", tests=is_test, extracted=kept, unread=unread, config=config)
     moved = {f["old"]: f["path"] for f in files if f["status"] == "R" and "old" in f}
     return CodeMap(base=base, head=head, moved=moved)
 
@@ -106,8 +121,10 @@ def code_map(evidence: Evidence) -> CodeMap | str | None:
     """The review's code map, built at its first use and kept on the evidence until `_release` lets it go: the rule
     and the guidelines' calls read one map."""
     if "codemap" not in evidence:
-        resolved, whole = evidence.get("preflight") or {}, bool(evidence.get("whole"))
-        evidence["codemap"] = built(resolved, evidence.get("tree"), evidence["files"], whole=whole)
+        # No base to compare with: every file under `--all`, or `--try`'s files, read with no repository.
+        resolved = evidence.get("preflight")
+        whole = evidence.get("whole", False) or not resolved
+        evidence["codemap"] = built(resolved or {}, evidence.get("tree"), evidence["files"], whole=whole)
     found = evidence["codemap"]
     return found if isinstance(found, CodeMap | str) else None
 
@@ -160,3 +177,154 @@ def _gone(lost: str, moved: Mapping[str, str]) -> str:
         if path in moved
         else f"{named}, which the change removed."
     )
+
+
+def uses_text(mapped: CodeMap, tree: Tree, files: list[Entry]) -> str:
+    """Who uses each definition the change touched, as the guidelines and the verifier read it: the calls, a class's
+    creation where its `__init__` changed, the decorations and the pytest fixtures' requests, the source's before the
+    tests', the first `change.CALLS_SHOWN` with the lines around them and the rest by file and line; their callers one
+    step further, outside tests; and the test files that reach it. A use on a line the change added is the diff's to
+    show. A use in a file that holds a private key is named by its line, never shown."""
+    added = {item["path"]: _spanned(tree, item["path"], item["added_at"]) for item in files if item["added_at"]}
+    # Today's calls beside the map's: codegraph reads no class an assignment or a type hint gives an object yet, and
+    # `callers_of` follows `bill = Billing()` to `bill.charge()`. Each kept, none lost.
+    ours = change.call_sites(tree, files)
+    symbols = {symbol.id: symbol for symbol in mapped.head.symbols}
+    changed = {symbol.id: symbol for symbol in _changed(mapped.head, files)}
+    changed |= {f"{path}::{name}": symbols[f"{path}::{name}"] for path, name in ours if f"{path}::{name}" in symbols}
+    blocks = [
+        _uses(mapped.head, tree, symbol, added, ours.get((symbol.path, symbol.qualname), []))
+        for symbol in sorted(changed.values(), key=lambda symbol: (symbol.path, symbol.first))
+    ]
+    return "\n".join(block for block in blocks if block)
+
+
+def _spanned(tree: Tree, path: str, added: frozenset[int]) -> frozenset[int]:
+    """The first line of each call in a changed file that runs over a line the change added, with the added lines: a
+    call codegraph names by its first line is the diff's to show where any of its lines is. Read by review of today's
+    calls: one over several lines whose argument the change edited was shown as one the change left alone."""
+    module = tree.parsed.get(path)
+    if not isinstance(module, ast.Module):
+        return added
+    firsts = {
+        node.lineno
+        for node in ast.walk(module)
+        if isinstance(node, ast.Call) and not added.isdisjoint(range(node.lineno, (node.end_lineno or node.lineno) + 1))
+    }
+    return added | firsts
+
+
+def _changed(head: codegraph.Graph, files: list[Entry]) -> list[codegraph.Symbol]:
+    """The innermost function, method or class around each line a changed Python file's change added or removed at,
+    each once; none in a file the change added, which no code the change left alone uses."""
+    held: defaultdict[str, list[codegraph.Symbol]] = defaultdict(list)
+    for symbol in head.symbols:
+        if symbol.kind in _DEFINITIONS:
+            held[symbol.path].append(symbol)
+    found: dict[str, codegraph.Symbol] = {}
+    for item in files:
+        if item["status"] == "A" or not item["path"].endswith(".py"):
+            continue
+        for line in change.changed_lines(item):
+            around = [symbol for symbol in held[item["path"]] if symbol.first <= line <= symbol.last]
+            if around:
+                inner = max(around, key=lambda symbol: (symbol.first, -symbol.last))
+                found[inner.id] = inner
+    return sorted(found.values(), key=lambda symbol: (symbol.path, symbol.first))
+
+
+def _uses(
+    head: codegraph.Graph,
+    tree: Tree,
+    symbol: codegraph.Symbol,
+    added: Mapping[str, frozenset[int]],
+    ours: list[tuple[str, int]],
+) -> str:
+    """One changed definition's users, `ours` among them, one step further and its tests, as `uses_text` says."""
+    # A call through a named object, `bill.charge()`, as `callers_of` reads it: codegraph keeps a parameter's declared
+    # class where a loop binds the name again (measured on today's tests), and reads no assignment's class yet.
+    sites = dict.fromkeys(ours)
+    users = [
+        use
+        for use in head.callers(symbol.id, tests=True)
+        if use.line not in added.get(use.path, ()) and (not _on_an_object(use) or (use.path, use.line) in sites)
+    ]
+    found = {(use.path, use.line) for use in users}
+    users += [_call(head, symbol, path, line) for path, line in sites if (path, line) not in found]
+    if not users:
+        return ""
+    hidden = {use.path for use in users if holds_private_key(tree.sources.get(use.path, ""))}
+    seen: defaultdict[str, int] = defaultdict(int)
+    ranked = []
+    for use in sorted(users, key=lambda use: (is_test(use.path), use.path, use.line)):
+        ranked.append(((use.path in hidden, is_test(use.path), seen[use.path]), use))
+        seen[use.path] += 1
+    ordered = [use for _rank, use in sorted(ranked, key=lambda pair: pair[0])]
+    shown = [use for use in ordered if use.path not in hidden][: change.CALLS_SHOWN]
+    rest = [use for use in ordered if use not in shown]
+    lines = [_shown(tree, symbol, use) for use in shown]
+    if rest:
+        more = len(rest) - USES_LISTED
+        listed = ", ".join(f"`{squash(use.path)}:{use.line}`" for use in rest[:USES_LISTED])
+        noun = "use" if len(rest) == 1 else "uses"
+        lines.append(
+            f"- {len(rest)} more {noun} of `{symbol.qualname}`: {listed}" + (f", and {more} more" if more > 0 else "")
+        )
+    lines += _further(head, users, added)
+    reached = {user.partition("::")[0] for user in head.used_by(symbol.id, tests=True, transitive=True)}
+    if tests := sorted(path for path in reached if is_test(path)):
+        named = ", ".join(f"`{squash(path)}`" for path in tests[:TESTS_NAMED])
+        more = len(tests) - TESTS_NAMED
+        lines.append(f"- tests that reach `{symbol.qualname}`: {named}" + (f", and {more} more" if more > 0 else ""))
+    return "\n".join(lines)
+
+
+def _on_an_object(use: codegraph.Use) -> bool:
+    """Whether a use dispatches through an object a name holds, other than the method's own `self` or `cls`."""
+    return use.dispatch and use.name.partition(".")[0] not in ("self", "cls")
+
+
+def _call(head: codegraph.Graph, symbol: codegraph.Symbol, path: str, line: int) -> codegraph.Use:
+    """A call `callers_of` found and codegraph did not, as a use of `symbol` by the innermost definition around it."""
+    around = [
+        one for one in head.symbols if one.path == path and one.kind in _DEFINITIONS and one.first <= line <= one.last
+    ]
+    user = max(around, key=lambda one: (one.first, -one.last)).qualname if around else ""
+    name = symbol.qualname.rpartition(".")[2]
+    return codegraph.Use(path=path, user=user, line=line, name=name, kind="call", status="local", symbol=symbol.id)
+
+
+def _shown(tree: Tree, symbol: codegraph.Symbol, use: codegraph.Use) -> str:
+    """One use with the lines around it, numbered as the head numbers them, as `callers_of` shows a call."""
+    owner, _, name = symbol.qualname.rpartition(".")
+    if use.kind == "fixture":
+        verb = f"requests the fixture `{use.name}`"
+    elif use.kind == "decorator":
+        verb = f"decorates with `{symbol.qualname}`"
+    elif name in ("__init__", "__new__") and owner and use.symbol != symbol.id:
+        verb = f"creates `{owner}`"
+    else:
+        verb = f"calls `{symbol.qualname}()`"
+    lines = lines_of(tree.sources.get(use.path, ""))
+    around = range(max(1, use.line - change.CALL_CONTEXT), min(len(lines), use.line + change.CALL_CONTEXT) + 1)
+    numbered = "\n".join(f"{number:>4} | {lines[number - 1]}".rstrip() for number in around)
+    return f"- `{squash(use.path)}` {verb} from `{squash(symbol.path)}`:\n{numbered}"
+
+
+def _further(head: codegraph.Graph, users: list[codegraph.Use], added: Mapping[str, frozenset[int]]) -> list[str]:
+    """The callers, outside tests, of each definition outside tests that uses the changed one: one step further, by
+    file and line, at most `FURTHER_SHOWN`, the rest counted."""
+    known = {(use.path, use.line) for use in users}
+    found: list[tuple[codegraph.Use, str]] = []
+    for user in dict.fromkeys(use.user_id for use in users if use.user and not is_test(use.path)):
+        for use in head.callers(user):
+            if (use.path, use.line) not in known and use.line not in added.get(use.path, ()):
+                known.add((use.path, use.line))
+                found.append((use, user.partition("::")[2]))
+    lines = [
+        f"- one step further: `{squash(use.path)}:{use.line}` in `{use.user or 'the module'}` calls `{called}()`"
+        for use, called in found[:FURTHER_SHOWN]
+    ]
+    if (more := len(found) - FURTHER_SHOWN) > 0:
+        lines.append(f"- {more} more one step further, not shown")
+    return lines

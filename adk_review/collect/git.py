@@ -1381,15 +1381,24 @@ def gather(
     tree = tree_at_head(resolved, listing, third_party, changed, files) if read else None
     if guidelines:
         _links_unread(files, excluded, lambda path: in_review(path, scan, third_party))
+    # Who uses the changed code, as the guidelines read it: from the code map where codegraph built one, kept on the
+    # evidence for the rule that reads it too; else as `callers_of` reads it. Imported here: the map reads this module.
+    callers, mapped = "", None
+    if guidelines:
+        from .codemap import CodeMap, built, uses_text
+
+        mapped = built(resolved, tree, files, whole=base is None)
+        callers = uses_text(mapped, tree, files) if isinstance(mapped, CodeMap) and tree else callers_of(tree, files)
     return {
         "status": "success",
         "preflight": resolved,
         "files": files,
         "diff": block,
         "blast": radius(tree, files, read=read, asked=guidelines),
-        "callers": callers_of(tree, files) if guidelines else "",
+        "callers": callers,
         "callees": callees_of(tree, files) if guidelines else "",
         "tree": tree,
+        **({"codemap": mapped} if guidelines else {}),
         "whole": base is None,
         "scope": list(scope),
         "exclude": list(exclude),

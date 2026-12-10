@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import importlib
 import json
 from pathlib import Path
 
@@ -9,23 +10,27 @@ import codegraph
 import pytest
 from conftest import _git_in, branched
 
-from adk_review.collect import git
-from adk_review.collect.codemap import CodeMap, built, code_map
+
+def _module(name: str):
+    """A module of the package as it stands when the test runs: the `cli` fixture imports the package afresh, and
+    a class imported at this file's top would be another class than the one the code builds."""
+    return importlib.import_module(f"adk_review.collect.{name}")
 
 
 def _evidence(repo: Path, base: str | None = "main") -> dict:
-    return git.collect_evidence(str(repo), base, "change", guidelines=True)
+    return _module("git").collect_evidence(str(repo), base, "change", guidelines=True)
 
 
-def _built(evidence: dict) -> CodeMap | str | None:
-    return built(evidence["preflight"], evidence["tree"], evidence["files"], whole=evidence["whole"])
+def _built(evidence: dict):
+    return _module("codemap").built(evidence["preflight"], evidence["tree"], evidence["files"], whole=evidence["whole"])
 
 
 def test_a_change_to_a_python_file_builds_the_base_and_the_head(tmp_path: Path) -> None:
     repo = branched(tmp_path, {"a.py": "def old():\n    return 1\n"}, {"a.py": "def new():\n    return 1\n"})
     evidence = _evidence(repo)
+    code_map = _module("codemap").code_map
     mapped = code_map(evidence)
-    assert isinstance(mapped, CodeMap)
+    assert isinstance(mapped, _module("codemap").CodeMap)
     assert [symbol.id for symbol in mapped.base.definition("old")] == ["a.py::old"]
     assert mapped.head.definition("old") == ()
     assert code_map(evidence) is mapped, "built once a review"
@@ -33,11 +38,11 @@ def test_a_change_to_a_python_file_builds_the_base_and_the_head(tmp_path: Path) 
 
 def test_a_file_the_head_read_left_out_is_unread_never_removed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """`big.py` grows past the head read's cap: read as removed, the import of its `thing` would break."""
-    monkeypatch.setattr(git, "MAX_FILE_BYTES", 100)
+    monkeypatch.setattr(_module("git"), "MAX_FILE_BYTES", 100)
     before = {"big.py": "def thing():\n    pass\n", "c.py": "from big import thing\n"}
     repo = branched(tmp_path, before, {"big.py": "def thing():\n    pass\n" + "# padding\n" * 20})
     mapped = _built(_evidence(repo))
-    assert isinstance(mapped, CodeMap)
+    assert isinstance(mapped, _module("codemap").CodeMap)
     assert "big.py" in {file.path for file in mapped.head.unparsed()}
     assert codegraph.diff(mapped.base, mapped.head).broken_imports == ()
 
@@ -54,7 +59,7 @@ def test_the_configuration_is_read_at_the_merge_base(tmp_path: Path) -> None:
         "tests/test_m.py": "from pkg.m import f\n\n\ndef test_f():\n    assert f() == 1, 'one'\n",
     }
     mapped = _built(_evidence(branched(tmp_path, before, after)))
-    assert isinstance(mapped, CodeMap)
+    assert isinstance(mapped, _module("codemap").CodeMap)
     [imported] = [one for one in mapped.head.imports if one.path == "tests/test_m.py"]
     assert imported.target == "src/pkg/m.py"
 
@@ -159,3 +164,73 @@ def test_a_change_that_keeps_every_name_finds_nothing(tmp_path: Path, cli) -> No
     repo = branched(tmp_path, before, {"a.py": "def f():\n    return 2\n"})
     code, report = _checked(cli, repo)
     assert (code, _found(report)) == (0, [])
+
+
+def _callers(repo: Path, base: str | None = "main") -> str:
+    return _evidence(repo, base)["callers"]
+
+
+def test_a_changed_init_shows_the_code_that_creates_its_class(tmp_path: Path) -> None:
+    """Today's calls showed none here: a class's call runs its `__init__`, and no caller was counted."""
+    made = "class Repo:\n    def __init__(self, n):\n        self.n = {}\n"
+    before = {"repo.py": made.format("n"), "use.py": "from repo import Repo\n\n\ndef make():\n    return Repo(1)\n"}
+    text = _callers(branched(tmp_path, before, {"repo.py": made.format("n * 2")}))
+    assert "- `use.py` creates `Repo` from `repo.py`:" in text
+    assert "   5 |     return Repo(1)" in text
+
+
+def test_the_source_s_uses_come_before_the_tests_and_a_fixture_s_requests_are_shown(tmp_path: Path) -> None:
+    helper = "import pytest\n\n\ndef helper():\n    return {}\n\n\n@pytest.fixture\ndef db():\n    return {}\n"
+    before = {
+        "tests/conftest.py": helper.format(1, 1),
+        "tests/test_a.py": "from conftest import helper\n\n\ndef test_x(db):\n    assert helper() == db\n",
+        "tests/run.py": "",
+        "app.py": "def use():\n    from tests.conftest import helper\n\n    return helper()\n",
+    }
+    text = _callers(branched(tmp_path, before, {"tests/conftest.py": helper.format(2, 2)}))
+    assert text.index("- `app.py` calls `helper()`") < text.index("- `tests/test_a.py` calls `helper()`")
+    assert "- `tests/test_a.py` requests the fixture `db` from `tests/conftest.py`:" in text
+
+
+CHAIN = {
+    "a.py": "def f():\n    return 1\n",
+    "b.py": "from a import f\n\n\ndef g():\n    return f()\n",
+    "c.py": "from b import g\n\n\ndef h():\n    return g()\n",
+    "tests/test_b.py": "from b import g\n\n\ndef test_g():\n    assert g() == 1\n",
+    "tests/test_c.py": "from c import h\n\n\ndef test_h():\n    assert h() == 1\n",
+}
+
+
+def test_one_step_further_lists_the_callers_of_a_caller_outside_tests(tmp_path: Path) -> None:
+    text = _callers(branched(tmp_path, CHAIN, {"a.py": "def f():\n    return 2\n"}))
+    assert "- `b.py` calls `f()` from `a.py`:" in text
+    further = [line for line in text.splitlines() if "one step further" in line]
+    assert further == ["- one step further: `c.py:5` in `h` calls `g()`"]
+
+
+def test_the_tests_that_reach_a_changed_definition_are_named_without_code(tmp_path: Path) -> None:
+    text = _callers(branched(tmp_path, CHAIN, {"a.py": "def f():\n    return 2\n"}))
+    assert "- tests that reach `f`: `tests/test_b.py`, `tests/test_c.py`" in text
+    assert "def test_" not in text
+
+
+def test_a_caller_in_a_key_file_is_listed_never_shown(tmp_path: Path) -> None:
+    key = "-----BEGIN " + "RSA PRIVATE KEY-----\nMIIEow\n-----END " + "RSA PRIVATE KEY-----\n"
+    before = {"a.py": "def f():\n    return 1\n", "k.py": f'KEY = """{key}"""\n\nfrom a import f\n\nX = f()\n'}
+    text = _callers(branched(tmp_path, before, {"a.py": "def f():\n    return 2\n"}))
+    assert "`k.py:8`" in text
+    assert "PRIVATE KEY" not in text and "X = f()" not in text
+
+
+def test_a_failing_map_falls_back_to_today_s_callers(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    def deep(*_args: object, **_kwargs: object) -> None:
+        raise RecursionError("deep")
+
+    monkeypatch.setattr(codegraph, "build", deep)
+    evidence = _evidence(branched(tmp_path, CHAIN, {"a.py": "def f():\n    return 2\n"}))
+    assert evidence["callers"] == _module("change").callers_of(evidence["tree"], evidence["files"]) != ""
+
+
+def test_under_all_the_callers_are_today_s(tmp_path: Path) -> None:
+    evidence = _evidence(branched(tmp_path, CHAIN, {"a.py": "def f():\n    return 2\n"}), base=None)
+    assert evidence["callers"] == _module("change").callers_of(evidence["tree"], evidence["files"])
