@@ -144,7 +144,8 @@ the span stays, and names any exception the owner made, with when it lapses and 
 proposes the packages `pyproject.toml` names, and the lock's other packages move with `uv lock --upgrade`, by hand. Its
 `ignore` holds LiteLLM below the releases made after a compromised one, and the comment there says when to lift it: bump
 LiteLLM by hand no further either. `pyproject.toml` pins ruff and pyrefly at the lock's versions, as it pins LiteLLM, so
-every install runs the two the suite ran with: a pin and the lock move together.
+every install runs the two the suite ran with: a pin and the lock move together. codegraph, which is on GitHub and not
+on PyPI, is pinned by the full commit of a release's tag, and moves by hand: no cooldown reads a git source.
 
 ## Configuration
 
@@ -190,11 +191,12 @@ change added (`tree.added`), what each import binds (`tree.imports`), the paths 
 names a tool, its diagnostics by path (`tree.diagnostics`: `radius-types` names `pyrefly-radius`, pyrefly over the
 head's tree and the base's, what is new in a file or on a line the change left alone, or on an added line another
 file's change breaks or calling another file's function with arguments it does not take, or any function with too
-many or too few); the head is read whole only
+many or too few; `broken-uses` names `codegraph-diff`, codegraph's diff of the code map, each use the change left alone
+of a name it removed or moved); the head is read whole only
 where a tree
 rule's `needs_head(files)` or a guideline asks, `callers` asking only where a function that was there before changed its
-parameters, or the change removed a name a module defined or moved or removed a module, and `radius-types` wherever the
-change touched a Python file other than a test. A guideline is a class naming its role, a thinking
+parameters, or the change removed a name a module defined or moved or removed a module, `radius-types` wherever the
+change touched a Python file other than a test, and `broken-uses` wherever it modified, moved or removed a Python file. A guideline is a class naming its role, a thinking
 budget and, optionally, its own model per arm, whether it reads the work items `--work-items` gives (`reads_work_items`)
 and the most severe a finding of it is reported (`most_severe`) (`core/guidelines.py`), built into an agent by
 `judge/agents.py`. One guideline alone may set `checklist = True`, as `intent` does, and the catalog refuses a second:
@@ -236,8 +238,10 @@ or the groups `rules` and `guidelines`, `default` the basics — the review poli
 (`[models]`), read whole so a misspelt key is exit 2. With no `--profile`, `default` runs, and a check runs only where a profile names it, or alone with `--check
 ID`. `--profile` is the only choice, and nothing is read from the repository under review, `.gitignore` included: git
 keeps ignored files out of commits (under `--staged` git reads it only to name the untracked files the report lists).
-The one exception, the owner's call: a uv index its pyproject.toml or uv.toml declares, which `lockfile-sources` takes
-as known, by its host.
+Two exceptions, the owner's calls: a uv index its pyproject.toml or uv.toml declares, which `lockfile-sources` takes
+as known, by its host; and the configuration that says which folders a file imports from (`codegraph.config.NAMES`:
+pyproject.toml, setup.cfg, setup.py, tox.ini, pytest's files), which the code map reads at the merge base, as text,
+never run, so a branch cannot change how its own imports are read.
 What a review covers: `--path DIR` a folder of the change, the rest counted in the report; `--path-exclude DIR` a folder
 or file whose changes no check reads, counted too, outweighing `--path` (a tree rule still names a line there that the
 change breaks); `--all` every file at the head, diffed against git's empty tree; `--head` defaults to the branch checked
@@ -272,9 +276,11 @@ a Health section (`core/health.py`: what was read, source and tests apart, McCab
 counts it, in bands graded A to E by SIG's published risk-profile rating where most of the source parsed, each rule's
 findings by severity, counted and never graded; never read by the verdict), each changed file's blast radius
 (`core/blast.py`: an import graph parsed from the head commit, an import several copies answer bound to the one in a
-folder above the importer where exactly one is, shown to the guidelines as `{blast?}` with each call into
-a function or method the change touched that it did not add or edit
-(`collect/change.py`'s `callers_of`) and each definition an
+folder above the importer where exactly one is, shown to the guidelines as `{blast?}` with each use of
+a function, method or class the change touched that it did not add or edit, from the code map
+(`collect/codemap.py`'s `uses_text`: calls, a class's creation, decorators and fixtures' requests, source before tests,
+one step further outside tests, and the tests that reach it, beside every call `collect/change.py`'s `call_sites`
+finds; its `callers_of` alone where codegraph built no map) and each definition an
 added line calls or overrides (`callees_of`), and heading the report,
 never read by the verdict), and fences around every untrusted section the guidelines, the verifiers and the chat's
 verdict read (`judge/agents.py`: two marker lines carrying a nonce drawn once a process, a second one, no guideline
@@ -480,8 +486,11 @@ so async tests need `@pytest.mark.asyncio`. A test still running after `faulthan
 stack and ends the run. Tests live only in `tests/`. A test is named as the sentence it proves
 (`test_the_gate_runs_before_any_model`), and a helper several tests need goes into `tests/conftest.py`, never into the
 package. `tests/test_codegraph_golden.py` holds the resolver to codegraph's golden cases, a copy in
-`tests/codegraph_golden.json` refreshed by hand when codegraph releases: codegraph is a cross-check, never a dependency,
-and a case read otherwise is a finding, but for the agreed differences its `KNOWN` names. After each release, and after
+`tests/codegraph_golden.json` refreshed by hand when codegraph releases, and a case read otherwise is a finding, but for
+the agreed differences its `KNOWN` names. codegraph is a dependency too, pinned, and `collect/codemap.py` alone imports
+it: the code map, one graph of the base and one of the head a review, built from what the review read, which
+`broken-uses` and the guidelines' calls read. The reviewer's own resolver stays beside it until a measured check
+retires it. After each release, and after
 a change to `collect/change.py` or `core/blast.py`, `scripts/codegraph_crosscheck.py` compares the two over real code.
 
 ## The docs are tested, so update them with the code

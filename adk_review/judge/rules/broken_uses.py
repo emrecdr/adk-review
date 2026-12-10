@@ -20,7 +20,7 @@ class BrokenUses(TreeRule):
     broken where it reached a definition or a module at the base and the head holds it no more: a function or a
     method renamed and still called, through an import or `self`; a class's base or decorator gone; a module moved
     and still imported by its old name, the finding naming where it went; a pytest fixture renamed and still
-    requested, in a test's parameters or `usefixtures`. Measured on 154 planted renames and moves over ten projects:
+    requested, in a test's parameters or `usefixtures`. Measured on 154 planted renames and moves over eight projects:
     91% of the sites a break reached named, where `callers` and `radius-types` named 36%; over about 1,800 real
     commits, one false finding, since fixed. Known limits: a call through an object of a type the code does not state,
     `repo.get_user()`, is read by `radius-types` alone; a use codegraph reads as ambiguous, or one it cannot resolve

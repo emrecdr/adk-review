@@ -846,7 +846,7 @@ class TestTheBlastRadius:
         monkeypatch.setattr(change, "CALLS_SHOWN", 1)
         callers = collect_evidence(str(repo), BASE, "change")["callers"]
         assert callers.startswith("- `shop/greet.py` calls `find_user()` from `shop/users.py`:\n"), callers
-        assert "shop/first.py" not in callers and "more call" not in callers, "the edited call is in the diff"
+        assert "shop/first.py" not in callers and "more use" not in callers, "the edited call is in the diff"
 
     def passed_on(self, tmp_path: Path, package: str) -> Path:
         """A repository whose `shop/__init__.py` is `package` and whose `shop/greet.py` imports `find_user` from the

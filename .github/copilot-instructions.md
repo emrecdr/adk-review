@@ -89,7 +89,8 @@ miss: a new flag, check, JSON field or limit the guide does not say.
   proposes the packages `pyproject.toml` names, and the lock's other packages move with `uv lock --upgrade`, by hand.
   Its `ignore` holds LiteLLM below the releases made after a compromised one, and the comment there says when to lift
   it: bump LiteLLM by hand no further either. `pyproject.toml` pins ruff and pyrefly at the lock's versions, as it pins
-  LiteLLM, so every install runs the two the suite ran with: a pin and the lock move together.
+  LiteLLM, so every install runs the two the suite ran with: a pin and the lock move together. codegraph, on GitHub and
+  not on PyPI, is pinned by the full commit of a release's tag and moves by hand; `collect/codemap.py` alone imports it.
 
 ## Rules the tests enforce
 

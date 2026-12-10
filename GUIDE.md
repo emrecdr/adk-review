@@ -67,8 +67,8 @@ and how it runs on Windows, in cmd and PowerShell.
 | `--base` | The branch the change will merge into. With neither it nor `--all` or `--staged`, a terminal asks; a pipeline uses `main`, or `master`, or else the branch `origin/HEAD` names. In a shallow clone, a change against a base is refused unless the base is one of the head's own commits: elsewhere the merge base found can be the wrong one. |
 | `--all` | Review every file at the head, not what it changes. A shallow clone serves. |
 | `--staged` | Review what is staged — the index, as the next commit would hold it — against `HEAD`. Nothing is written. A change not staged is neither reviewed nor named; an untracked file is named, never a hole. Takes no `--head`, `--base` or `--all`. An index that holds a conflict not yet resolved is refused, exit 2: resolve it and `git add` it first. |
-| `--path` | Review only what lies under this folder, or this file, of the repository; the rest of the change is counted in the report. Repeat it for more than one. A rule that reads the whole project, `callers` or `radius-types`, reads what the change did outside it as part of the head: a call or a type under this folder that a changed file outside it breaks is named by the review of that file, or of the whole change. The report says of a name the repository holds no path under to check its spelling and case, and so does the error where nothing is left to review. |
-| `--path-exclude` | Leave this folder, or this file, of the repository out of the review: no rule or guideline reads what the change did there, and the report counts it. A rule that reads the whole project, `callers` or `radius-types`, still names a line there that the change breaks, a test's call among them, as it does outside `--path`; a line elsewhere that the change there breaks is named only by a review that reads this folder. It outweighs `--path`. Repeat it for more than one; each is a name, never a glob or a list. A folder the change did not touch is left out with no note, so a pipeline can name the same folders for every change. The report says of a name the repository holds no path under to check its spelling and case, and of one that holds a comma to give each folder its own flag. To leave out a pattern, `--third-party GLOB` keeps it from every check. |
+| `--path` | Review only what lies under this folder, or this file, of the repository; the rest of the change is counted in the report. Repeat it for more than one. A rule that reads the whole project, `callers`, `radius-types` or `broken-uses`, reads what the change did outside it as part of the head: a call or a type under this folder that a changed file outside it breaks is named by the review of that file, or of the whole change. The report says of a name the repository holds no path under to check its spelling and case, and so does the error where nothing is left to review. |
+| `--path-exclude` | Leave this folder, or this file, of the repository out of the review: no rule or guideline reads what the change did there, and the report counts it. A rule that reads the whole project, `callers`, `radius-types` or `broken-uses`, still names a line there that the change breaks, a test's call among them, as it does outside `--path`; a line elsewhere that the change there breaks is named only by a review that reads this folder. It outweighs `--path`. Repeat it for more than one; each is a name, never a glob or a list. A folder the change did not touch is left out with no note, so a pipeline can name the same folders for every change. The report says of a name the repository holds no path under to check its spelling and case, and of one that holds a comma to give each folder its own flag. To leave out a pattern, `--third-party GLOB` keeps it from every check. |
 | `--profile` | The checks to run, as the config's `[profiles]` names them. Default: `default`. Not with `--check`. |
 | `--check` | Run one check alone, this once: `rule.<name>`, `guideline.<name>`, or a group, `rules` or `guidelines`. Repeat it for more than one. Not with `--profile`. |
 | `--fail-on` | Exit 1 at or above this severity: `minor`, `major` or `blocker`. Default: the config's `fail_on`. |
@@ -183,6 +183,7 @@ up; `--explain ID` names which. The checks, as `--list-checks` prints them:
 <!-- checks: the output of `uv run python -m adk_review.review --list-checks`; a test holds it so -->
 | id | kind | severity | profiles | what | where |
 |---|---|---|---|---|---|
+| `rule.broken-uses` | tree rule | major | default, default-rules, rules-only, full, code-review, demo | code the change left alone still uses a name the change removed | `judge/rules/broken_uses.py` |
 | `rule.callers` | tree rule | major | default, default-rules, rules-only, full, code-review, demo | a call does not fit the function it calls | `judge/rules/callers.py` |
 | `rule.cognitive-complexity` | file rule | minor | rules-only, full, simplify, demo | a function this change made hard to follow | `judge/rules/cognitive_complexity.py` |
 | `rule.demo-derives-from` | tree rule | major | demo | a class does not derive from the parent its name promises | `judge/rules/demo_derives_from.py` |
@@ -259,6 +260,18 @@ finds on the lines the change added: a call missing an argument or given too man
 a call does not take, a missing attribute, a value of the wrong type passed or returned, or one an operation cannot
 take, added, compared, indexed or iterated, a minor. No branch's ignore comment silences it, though `@no_type_check` on a function does. It is in no
 default profile: name it with `--check rule.types`, or run `rules-only` or `full`.
+
+`broken-uses` names code the change left alone that still uses a name the change took away: a function, a method, a
+class or a module renamed, moved or removed, and a call, a read, a base class, a decorator, a type, an import or a pytest
+fixture's request that reached it at the base and reaches nothing at the head. It reads a map of the base and one of
+the head that codegraph builds from the files the review read, each import resolved as Python and pytest would run the
+file, and its finding names what the change removed, or where the change moved a module. It reads tests too: a test
+that still imports or patches a renamed function, or asks for a renamed fixture, fails in the project's own run.
+Measured on 154 renames and moves planted in eight projects, it named 91% of the places a break reached, where `callers`
+and `radius-types` together named 36%. It does not name a call through an object whose class no line states,
+`repo.get_user()`, which `radius-types` reads; a use codegraph reads as ambiguous; or code that reaches a name through a
+string, `getattr` or `importlib`. A Python file the head's read left out is never read as removed: a use of it is not
+named. The map reads the project's configuration as the merge base holds it, as Limits says.
 
 ## Configuration
 
@@ -427,7 +440,7 @@ models, with the login or the key a review uses.
 | Sent to the model | What |
 |---|---|
 | The change | Git's diff of each file a guideline reads, a Python file it modifies widened to the function or class around each hunk, up to `--diff-cap`, the files left out named |
-| Around the change | Each changed file's blast radius, the paths of the files that import it, each call into a function or method the change touched, with a few lines around it, and the first lines of each project function, class or parent method an added line calls or overrides |
+| Around the change | Each changed file's blast radius, the paths of the files that import it; each use of a function, method or class the change touched, a call, a class's creation, a decorator or a pytest fixture's request, the first few with a few lines around them and the rest by file and line, the calls one step further outside tests by file and line, and the paths of the test files that reach it; and the first lines of each project function, class or parent method an added line calls or overrides |
 | To `guideline.requirements` | The work items given with `--work-items`, as text, fenced as the change is; no other guideline but `guideline.intent`, which reads their acceptance criteria as claims, and no verifier is shown them |
 | To `guideline.intent` | The claims the pull request's title and description, given with `--pull-request`, and the work items' acceptance criteria make, numbered, fenced as the change is; no other guideline and no verifier is shown them |
 | To the second model, unless `--no-verify` | Each finding, with its title, reason and quote, whether its fix is wanted, and the parts of the change in the files that hold findings, never its suggested change or code |
@@ -435,7 +448,7 @@ models, with the login or the key a review uses.
 
 Never sent: the lines of a file that holds a private key; the threads given with `--threads`, which only the
 hand-off quotes; the reviewer's own `.env`, its keys and the Copilot token; a file the
-change did not touch, but the lines around a call into it. Every request is scrubbed first: each credential shape the
+change did not touch, but the lines around a use of what the change touched. Every request is scrubbed first: each credential shape the
 reviewer knows is replaced, and a request the scrub cannot read is never sent, its guideline failing as a hole.
 
 Where it goes: on Copilot, to GitHub's Copilot endpoint, or your GitHub Enterprise tenant's, `GITHUB_COPILOT_API_BASE`,
@@ -601,8 +614,11 @@ or unchanged, and one found again is `seen`.
 | Model calls in flight at once | 3 | `judge/config.py`, `CONCURRENCY` |
 | The radius a guideline is shown | 20,000 characters | `judge/agents.py`, `BLAST_CAP_CHARS` |
 | The calls into what the change touched a guideline is shown beside the radius, and a verifier beside the change | 12,000 characters | `judge/agents.py`, `CALLERS_CAP_CHARS` |
-| The calls into one changed function a guideline is shown, a call from each file before a second | 3 | `collect/change.py`, `CALLS_SHOWN` |
-| The lines shown around each of those calls, each way | 3 | `collect/change.py`, `CALL_CONTEXT` |
+| The uses of one changed definition a guideline is shown with the lines around them, the source's before the tests', a use from each file before a second | 3 | `collect/change.py`, `CALLS_SHOWN` |
+| The lines shown around each of those uses, each way | 3 | `collect/change.py`, `CALL_CONTEXT` |
+| The further uses of one changed definition a guideline is shown by file and line alone | 10 | `collect/codemap.py`, `USES_LISTED` |
+| The calls one step further a guideline is shown for one changed definition, outside tests: the calls into a definition that uses it, by file and line | 5 | `collect/codemap.py`, `FURTHER_SHOWN` |
+| The test files a guideline is shown by name as reaching one changed definition | 10 | `collect/codemap.py`, `TESTS_NAMED` |
 | The definitions the change calls or overrides a guideline is shown after those calls, and a verifier | 12,000 characters | `judge/agents.py`, `CALLEES_CAP_CHARS` |
 | The definitions the change calls or overrides a guideline is shown, in the order the change first calls each, the source's calls before the tests' | 8 | `collect/change.py`, `CALLEES_SHOWN` |
 | The lines shown of each of those definitions, from its first | 20 | `collect/change.py`, `CALLEE_LINES` |
@@ -705,6 +721,17 @@ the folders pyrefly searches. A module that one folder alone holds is read as th
 configuration the reviewer does not read may put the folder on the path. So where one of two services renames its
 package whole, an import of the old name reads the other service's copy, and `callers` names it only where that copy
 lacks the name.
+
+The code map, which `broken-uses` reads and which shows the guidelines who uses what the change touched, reads the
+project's own configuration where it says which folders a file imports from: pytest's `pythonpath`, a packaged
+project's install roots (setuptools', hatch's, poetry's and uv_build's settings, else `src` where it holds Python), and
+a uv workspace's members, in `pyproject.toml`, `setup.cfg`, `setup.py`, `tox.ini`, `pytest.ini` or `pytest.toml`. It
+reads each as the merge base holds it, as text, and never runs one: a branch cannot change how its own imports are read
+for its review. A folder no configuration puts on the path is not guessed: where a test imports `payments.charge` from
+a `src` folder, and the project is not packaged and sets no `pythonpath`, the import reads as one from outside the
+project, and a break through it is not named. Where codegraph fails, `broken-uses` is a hole, exit 3, and the
+guidelines are shown the calls the reviewer's own reading finds. That reading runs beside the map too: codegraph does
+not follow an object to its class through an assignment, `bill = Billing()`, which the reviewer does.
 
 The workflow rules, `pinned-actions` and `script-injection`, read a workflow line by line, as YAML is written: a key
 with its value on its line, or on the line under it, plain or as a block. A spelling written only to hide the value

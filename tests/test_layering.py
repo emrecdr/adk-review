@@ -307,9 +307,9 @@ def test_every_key_the_evidence_carries_is_spelled_once_in_core(demo_repo: Path)
 
     evidence = collect_evidence(str(demo_repo), BASE, HEAD)
     assert evidence["status"] == "success", evidence
-    # `standing` is the command's, set after the change is read, from the previous review it alone reads; and
-    # `codemap` is set at its first use, by a rule that reads it or the guidelines' calls.
-    later = {"error_message", "standing", "codemap"}
+    # `standing` is the command's, set after the change is read, from the previous review it alone reads. `codemap` is
+    # the collector's where a guideline reads the change, as here, and else set by the first rule that reads it.
+    later = {"error_message", "standing"}
     assert set(evidence) == (Evidence.__required_keys__ | Evidence.__optional_keys__) - later
     run_rules(evidence, catalog().rules)  # the lint rule sets `diagnostics` on the copies it reads; none on these
     required = Entry.__required_keys__

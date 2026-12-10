@@ -19,7 +19,7 @@ The shape of a rule — the three kinds, the constants it names, what it may imp
    with `calls_in` and `argument`, or `file.near(n)` where only the lines around what a change added matter, so a file
    past the size limits is read; a `TreeRule` when it needs the head's paths or every module, with `needs_head(files)`
    saying where a change needs the head read at all, and `tree.diagnostics` where it names an outside tool, as
-   `radius-types` does. Every name comes from one import line, `from ..rule_helpers import …`, the door in
+   `radius-types` and `broken-uses` do. Every name comes from one import line, `from ..rule_helpers import …`, the door in
    `adk_review/judge/rule_helpers/`.
 2. Keep the rule's expectations as constants at the top of its file, as `REQUIRED` is in `demo_required_paths.py`, and
    give it `bad` and `good` examples, unless it reads an outside tool, which no example can run without: the catalog

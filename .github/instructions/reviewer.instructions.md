@@ -71,7 +71,8 @@ applyTo: "adk_review/**"
 - `config.toml` beside `review.py` is the one config file, nothing naming another: `[review]` the flags' defaults,
   `[profiles]` named lists of check ids or the groups `rules` and `guidelines`. It is read whole, so a misspelt key is
   exit 2. No setting of the review is read from the repository under review, but a uv index its manifests declare,
-  which `lockfile-sources` takes as known, and no review is filtered by its `.gitignore`. `default` holds the basics
+  which `lockfile-sources` takes as known, and the folders its configuration puts on a file's import path, which the
+  code map reads at the merge base, as text; and no review is filtered by its `.gitignore`. `default` holds the basics
   and a check runs only where a profile names it: a new rule joins `demo`
   through the group, `rules-only` and `full` when its id is added to both, which a test holds to every rule whose id
   does not start with `demo-`, and `default`, `default-rules` and `code-review` when its id is added to all three, since
@@ -89,8 +90,9 @@ applyTo: "adk_review/**"
   written, no index refreshed and no lock taken. An untracked file is named, never reviewed and never a hole; a file
   changed but not staged is not listed, since `diff-files` ran a clean filter the repository's own config named.
 - The blast radius (`core/blast.py`) is parsed once from the head commit and shared with the tree rules; the guidelines
-  see it, and beside it each call into a function or method the change touched
-  that it did not add or edit (`callers_of`,
+  see it, and beside it each use of a function, method or class the change touched
+  that it did not add or edit (`collect/codemap.py`'s `uses_text`, from codegraph's map of the head, beside every
+  call `call_sites` finds, or `callers_of` alone where no map was built,
   fenced,
   capped at `CALLERS_CAP_CHARS`) and each definition an added line calls or overrides (`callees_of`, capped at
   `CALLEES_CAP_CHARS`), the report shows it under the verdict, the verdict never reads it. Where the head was
