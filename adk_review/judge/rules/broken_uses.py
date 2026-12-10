@@ -21,11 +21,12 @@ class BrokenUses(TreeRule):
     method renamed and still called, through an import or `self`; a class's base or decorator gone; a module moved
     and still imported by its old name, the finding naming where it went; a pytest fixture renamed and still
     requested, in a test's parameters or `usefixtures`. Measured on 154 planted renames and moves over eight projects:
-    91% of the sites a break reached named, where `callers` and `radius-types` named 36%; over about 1,800 real
-    commits, one false finding, since fixed. Known limits: a call through an object of a type the code does not state,
-    `repo.get_user()`, is read by `radius-types` alone; a use codegraph reads as ambiguous, or one it cannot resolve
-    whose name matches, is not named; a file the head's read left out is a floor, never a removal; and code loaded by
-    name, `getattr` or a string `importlib` does not name, is invisible to it."""
+    a review under `default-rules` named 93% of the sites a break reached, 36% before this rule, and no false finding
+    more; over 1,797 real commits, an earlier build named three breaks, one false, a shape codegraph has fixed since.
+    Known limits: a call through an object of a type the code does not state, `repo.get_user()`, is read by
+    `radius-types` alone; a use codegraph reads as ambiguous, or one it cannot resolve whose name matches, is not named;
+    a file the head's read left out is a floor, never a removal; and code loaded by name, `getattr` or a string
+    `importlib` does not name, is invisible to it."""
 
     id = "broken-uses"
     severity = "major"

@@ -267,8 +267,9 @@ fixture's request that reached it at the base and reaches nothing at the head. I
 the head that codegraph builds from the files the review read, each import resolved as Python and pytest would run the
 file, and its finding names what the change removed, or where the change moved a module. It reads tests too: a test
 that still imports or patches a renamed function, or asks for a renamed fixture, fails in the project's own run.
-Measured on 154 renames and moves planted in eight projects, it named 91% of the places a break reached, where `callers`
-and `radius-types` together named 36%. It does not name a call through an object whose class no line states,
+Measured on 154 renames and moves planted in eight projects, a review under `default-rules` named 93% of the places a
+break reached, where it named 36% before this rule, and no false finding more. Over 1,797 real commits, an earlier build
+named three breaks, one of them false, a shape codegraph has fixed since. It does not name a call through an object whose class no line states,
 `repo.get_user()`, which `radius-types` reads; a use codegraph reads as ambiguous; or code that reaches a name through a
 string, `getattr` or `importlib`. A Python file the head's read left out is never read as removed: a use of it is not
 named. The map reads the project's configuration as the merge base holds it, as Limits says.
