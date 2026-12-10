@@ -111,7 +111,7 @@ third_party = [
 default = [
     "rule.secrets", "rule.named-secrets", "rule.lint", "rule.reviewer-instructions", "rule.encoding-declaration",
     "rule.lockfile-sources", "rule.pinned-actions", "rule.script-injection", "rule.pitfalls", "rule.callers",
-    "rule.radius-types", "rule.hidden-text", "rule.sensitive-logging",
+    "rule.radius-types", "rule.broken-uses", "rule.hidden-text", "rule.sensitive-logging",
     "guideline.security", "guideline.tests", "guideline.complexity",
 ]
 # The default's rules and no model: what fits any project's every pull request, with no key needed. Kept to the
@@ -119,7 +119,7 @@ default = [
 default-rules = [
     "rule.secrets", "rule.named-secrets", "rule.lint", "rule.reviewer-instructions", "rule.encoding-declaration",
     "rule.lockfile-sources", "rule.pinned-actions", "rule.script-injection", "rule.pitfalls", "rule.callers",
-    "rule.radius-types", "rule.hidden-text", "rule.sensitive-logging",
+    "rule.radius-types", "rule.broken-uses", "rule.hidden-text", "rule.sensitive-logging",
 ]
 # What the pre-push hook reads each commit a push sends with, beside its review of the change with `default-rules`: a
 # credential one commit adds and a later one takes out is still in the history the remote receives. A commit is read
@@ -129,8 +129,8 @@ push-history = ["rule.secrets", "rule.named-secrets"]
 # by its id, as a test holds this list and `full`'s to every rule whose id does not start with `demo-`: a rule written
 # for one project, as the demo's are, would report another project's folders and money missing.
 rules-only = [
-    "rule.callers", "rule.cognitive-complexity", "rule.encoding-declaration", "rule.hidden-text", "rule.lint",
-    "rule.lockfile-sources",
+    "rule.broken-uses", "rule.callers", "rule.cognitive-complexity", "rule.encoding-declaration", "rule.hidden-text",
+    "rule.lint", "rule.lockfile-sources",
     "rule.named-secrets", "rule.no-print", "rule.pinned-actions", "rule.pitfalls", "rule.private-patch",
     "rule.radius-types", "rule.reviewer-instructions", "rule.script-injection", "rule.secrets",
     "rule.sensitive-logging", "rule.simplify", "rule.steering-files",
@@ -138,8 +138,8 @@ rules-only = [
 ]
 # Every check there is but the payments demo's rules: `rules-only`'s and every guideline.
 full = [
-    "rule.callers", "rule.cognitive-complexity", "rule.encoding-declaration", "rule.hidden-text", "rule.lint",
-    "rule.lockfile-sources",
+    "rule.broken-uses", "rule.callers", "rule.cognitive-complexity", "rule.encoding-declaration", "rule.hidden-text",
+    "rule.lint", "rule.lockfile-sources",
     "rule.named-secrets", "rule.no-print", "rule.pinned-actions", "rule.pitfalls", "rule.private-patch",
     "rule.radius-types", "rule.reviewer-instructions", "rule.script-injection", "rule.secrets",
     "rule.sensitive-logging", "rule.simplify", "rule.steering-files",
@@ -159,7 +159,7 @@ simplify = [
 code-review = [
     "rule.secrets", "rule.named-secrets", "rule.lint", "rule.reviewer-instructions", "rule.encoding-declaration",
     "rule.lockfile-sources", "rule.pinned-actions", "rule.script-injection", "rule.pitfalls", "rule.callers",
-    "rule.radius-types", "rule.hidden-text", "rule.sensitive-logging",
+    "rule.radius-types", "rule.broken-uses", "rule.hidden-text", "rule.sensitive-logging",
     "rule.simplify",
     "guideline.correctness", "guideline.security", "guideline.complexity", "guideline.efficiency", "guideline.altitude",
 ]

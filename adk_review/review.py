@@ -1705,6 +1705,8 @@ def _cached_at(
         "registries": registries(),
         # Each outside tool a rule that runs reads, as it would run: a newer ruff finds what an older one did not.
         "tools": {tool: IDENTITIES[tool]() for tool in tools},
+        # codegraph as it would read the change: the guidelines' calls come from its map too, where no rule reads it.
+        "codegraph": IDENTITIES["codegraph-diff"](),
         # And each engine a guideline's call goes through: read by an audit, a newer one sends another request.
         "engines": {name: installed(name) for name in ENGINES} if chosen.guidelines else {},
         # As `read_previous` read it: read again here, a pipe gave nothing the second time and a FIFO never answered.

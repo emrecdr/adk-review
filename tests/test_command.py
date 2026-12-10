@@ -650,10 +650,11 @@ class TestWhatAReviewCovers:
         """Measured before: reading and parsing every Python file at the head took 88% of evidence collection on a
         625-file tree, whatever ran. With no tree rule that needs it and no guideline, only the changed files are read;
         the report shows no radius, which nothing measured, never a hole and never a leaf; and the line and file rules
-        find what they found. `radius-types`, in `default-rules`, needs it wherever a change alters a Python file, as
-        this one does. Asked by the owner: a radius not asked said only what the review did inside, nothing to act
-        on."""
-        rules = [check for check in profiles_of()["default-rules"] if check != "rule.radius-types"]
+        find what they found. `radius-types` and `broken-uses`, in `default-rules`, need it wherever a change alters
+        a Python file, as this one does. Asked by the owner: a radius not asked said only what the review did inside,
+        nothing to act on."""
+        heads = ("rule.radius-types", "rule.broken-uses")
+        rules = [check for check in profiles_of()["default-rules"] if check not in heads]
 
         assert run_review(cli, demo_repo, *[arg for check in rules for arg in ("--check", check)]) in (0, 1)
         alone = capsys.readouterr().out
@@ -666,7 +667,7 @@ class TestWhatAReviewCovers:
         secrets = [out.split("### rule.secrets", 1)[1].split("\n### ", 1)[0] for out in (alone, beside)]
         assert secrets[0] == secrets[1], "the secrets rule read the same change either way"
         assert run_review(cli, demo_repo, "--profile", "default-rules") in (0, 1)
-        assert head_reads == [1, 1], "radius-types reads the head for a change that alters a Python file"
+        assert head_reads == [1, 1], "radius-types and broken-uses read the head for a change that alters a Python file"
 
     def test_with_no_python_file_changed_a_guideline_reads_no_head_for_the_radius(
         self, cli, tmp_path: Path, head_reads: list[int], capsys
@@ -988,7 +989,7 @@ class TestTheDryRun:
         assert out.startswith("# Dry run: feature/payments against main\n")
         checks = "rule.secrets, rule.named-secrets, rule.lint, rule.reviewer-instructions, rule.encoding-declaration, "
         checks += "rule.lockfile-sources, rule.pinned-actions, rule.script-injection, rule.pitfalls, rule.callers, "
-        checks += "rule.radius-types, rule.hidden-text, rule.sensitive-logging, "
+        checks += "rule.radius-types, rule.broken-uses, rule.hidden-text, rule.sensitive-logging, "
         checks += "guideline.security"
         assert (
             "- changed      4 file(s):" in out
@@ -5882,7 +5883,7 @@ class TestWhatANewcomerReads:
         ), out
         assert out.count("- no findings") == 0 and "### rule.secrets\n" in out and "### rule.no-print" not in out
         silent = out.split("### no findings from ", 1)[1].split("\n", 1)[0]
-        assert silent.startswith("21 checks"), silent
+        assert silent.startswith("22 checks"), silent
         assert "`rule.no-print`" in out.split("### no findings from ", 1)[1].split("\n\n", 1)[0]
 
     def test_a_check_named_without_its_kind_is_pointed_at_the_nearest_id(self, demo_repo: Path, cli, capsys) -> None:

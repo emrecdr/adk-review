@@ -6101,6 +6101,7 @@ class TestTheShippedRules:
 #: `scripts/make_demo_repo.py` plants them: each file a rule names, where it names more than one.
 ORDERS = "feature/orders"
 PLANTED_ON_ORDERS: dict[str, tuple[str, ...]] = {
+    "broken-uses": ("tests/test_charge.py",),
     "callers": ("tests/test_charge.py",),
     "cognitive-complexity": ("src/payments/orders.py",),
     "hidden-text": ("AGENTS.md",),

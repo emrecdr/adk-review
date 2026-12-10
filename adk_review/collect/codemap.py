@@ -19,7 +19,8 @@ import codegraph
 from codegraph.config import NAMES
 
 from ..core.evidence import Entry, Evidence
-from ..core.rules import Tree
+from ..core.rules import Diagnostic, Tree
+from ..core.text import lines_of
 from .git import GitError, base_files
 
 #: The statuses under which a file's base text differs from its head's: what the base graph reads anew.
@@ -27,6 +28,16 @@ _ALTERED = ("M", "T", "R", "D")
 #: Said of each Python file the head's read left out, which codegraph lists as unparsed, never as missing.
 _UNREAD_HEAD = "was not read whole at the head"
 _UNREAD_BASE = "was not read whole at the base"
+#: How a line uses a name, by codegraph's kind of use, as a finding says it.
+_VERBS = {
+    "call": "calls",
+    "read": "reads",
+    "base": "inherits from",
+    "decorator": "decorates with",
+    "annotation": "names in a type",
+    "import": "imports",
+    "fixture": "requests the fixture",
+}
 
 
 @dataclass(frozen=True)
@@ -109,3 +120,43 @@ def identity() -> str:
     for path in sorted(here.rglob("*.py")):
         digest.update(path.relative_to(here).as_posix().encode() + b"\0" + path.read_bytes())
     return f"codegraph {codegraph.VERSION} {digest.hexdigest()[:16]}"
+
+
+def broken(evidence: Evidence) -> dict[str, list[Diagnostic]] | str:
+    """The `codegraph-diff` tool: each use and each import at the head that reached, at the base, a definition or a
+    module the head no longer holds, by its path at the head, or why the map could not be built. A use codegraph reads
+    as ambiguous, or as possibly broken by a name it cannot resolve, is not named: measured, those were mostly noise."""
+    mapped = code_map(evidence)
+    if not isinstance(mapped, CodeMap):
+        return mapped or {}
+    tree = evidence["tree"]
+    sources = tree.sources if tree is not None else {}
+    delta = codegraph.diff(mapped.base, mapped.head, mapped.moved)
+    found: dict[str, list[Diagnostic]] = {}
+    said = [
+        *(
+            (one.head.path, one.head.line, "broken-use", f"This line {_VERBS.get(one.head.kind, 'uses')}", one.lost)
+            for one in delta.broken_uses
+        ),
+        *(
+            (one.head.path, one.head.line, "broken-import", "This import names", one.lost)
+            for one in delta.broken_imports
+        ),
+    ]
+    for path, line, code, opening, lost in sorted(said):
+        lines = lines_of(sources.get(path, ""))
+        source = lines[line - 1] if 0 < line <= len(lines) else ""
+        message = f"{opening} {_gone(lost, mapped.moved)}"
+        found.setdefault(path, []).append(Diagnostic(line=line, source=source, code=code, message=message, known=False))
+    return found
+
+
+def _gone(lost: str, moved: Mapping[str, str]) -> str:
+    """What a broken use reached, and where it went: a definition by its name and file, or a module by its file."""
+    path, by_name, qualname = lost.partition("::")
+    named = f"`{qualname}` of `{path}`" if by_name else f"the module `{path}`"
+    return (
+        f"{named}, which the change moved to `{moved[path]}`."
+        if path in moved
+        else f"{named}, which the change removed."
+    )

@@ -904,8 +904,8 @@ class TestTheProfiles:
         assert run_review(cli, demo_repo, "--check", "rule.demo-money-in-cents") == 0, "a major, below the bar"
         out = capsys.readouterr().out
         off = (
-            "rule.callers, rule.cognitive-complexity, rule.demo-derives-from, rule.demo-module-defines,"
-            " rule.demo-parameters,"
+            "rule.broken-uses, rule.callers, rule.cognitive-complexity, rule.demo-derives-from,"
+            " rule.demo-module-defines, rule.demo-parameters,"
             " rule.demo-required-paths,"
         )
         assert f"- profile      --check rule.demo-money-in-cents (off: {off} rule.encoding-declaration," in out

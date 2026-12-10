@@ -1153,10 +1153,10 @@ def _quoted(f: Finding | Item, limit: int = EVIDENCE_MAX_CHARS) -> str:
     return code_span(cut_at(one_line(f.evidence), limit))
 
 
-#: The rules that read ruff or pyrefly, by the prefix of their findings' titles: a roll-up of theirs, with no line,
-#: names linter rules. Read by review: `pitfalls` and `simplify` were left out, and their codes read as Evidence; the
-#: catalog test holds every rule naming a tool to this list.
-TOOL_TITLES = ("lint:", "pitfalls:", "simplify:", "types:", "radius-types:")
+#: The rules that read ruff, pyrefly or codegraph, by the prefix of their findings' titles: a roll-up of theirs, with
+#: no line, names linter rules. Read by review: `pitfalls` and `simplify` were left out, and their codes read as
+#: Evidence; the catalog test holds every rule naming a tool to this list.
+TOOL_TITLES = ("lint:", "pitfalls:", "simplify:", "types:", "radius-types:", "broken-uses:")
 
 
 def _quote_label(f: Finding) -> str:

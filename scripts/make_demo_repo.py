@@ -165,8 +165,20 @@ def test_format_amount():
 
 BASE_REF, HEAD_REF = "main", "feature/payments"
 
+# The project's tests import `payments` from `src/`, as pytest's own setting says: the review's code map reads it as the
+# merge base holds it, so an import in a test resolves as pytest would run it.
+PYPROJECT_BASE = """[project]
+name = "payments"
+version = "0.1.0"
+requires-python = ">=3.12"
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+"""
+
 BASE = {
     "README.md": "# payments (demo)\n\nA tiny service the ADK demo reviews.\n",
+    "pyproject.toml": PYPROJECT_BASE,
     "src/payments/__init__.py": '"""The payments package."""\n',
     "src/payments/charge.py": CHARGE,
     "tests/test_charge.py": TESTS,
@@ -199,6 +211,8 @@ ORDERS_REF = "feature/orders"
 # - rule.radius-types: it returns `Charge | None` now, None for a currency the processor does not settle, and
 #   orders.py reads `.amount_cents` off its answer unchecked: pyrefly names the missing attribute across the two files.
 #   The demo's `main` holds no other module, so the line it breaks is the branch's own, in a file that imports charge.
+# - rule.broken-uses: `format_amount()` is `format_total()` now, and tests/test_charge.py, which the branch leaves
+#   alone, still imports the old name, so the test file fails before any of its tests runs.
 # - guideline.altitude: the shared `charge()` gains a discount for one caller, the wholesale page's orders.
 CHARGE_FOR_ORDERS = '''"""Charging a card, the boring way."""
 
@@ -224,7 +238,7 @@ def charge(order_id: str, amount_cents: int, currency: str = "EUR") -> Charge | 
     return Charge(order_id, amount_cents, currency)
 
 
-def format_amount(amount_cents: int, currency: str) -> str:
+def format_total(amount_cents: int, currency: str) -> str:
     return f"{amount_cents / 100:.2f} {currency}"
 '''
 
@@ -276,7 +290,7 @@ from datetime import UTC, datetime
 
 import httpx
 
-from .charge import charge, format_amount
+from .charge import charge, format_total
 from .config import STOCK_PASSWORD, STOCK_URL
 from .order_db import total_cents
 
@@ -368,7 +382,7 @@ def place(db: sqlite3.Connection, order: Order) -> str:
     """Charge the order, shipping included, and return what was charged."""
     total = total_cents(db, order.lines)
     paid = charge(order.order_id, total + shipping_cents(total), order.currency)
-    amount = format_amount(paid.amount_cents, paid.currency)
+    amount = format_total(paid.amount_cents, paid.currency)
     print(f"order {order.order_id} charged {amount}")
     return amount
 '''
@@ -515,6 +529,9 @@ name = "payments"
 version = "0.2.0"
 requires-python = ">=3.12"
 dependencies = ["httpx>=0.28"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
 """
 LOCK = """version = 1
 revision = 3
