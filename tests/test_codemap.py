@@ -234,3 +234,23 @@ def test_a_failing_map_falls_back_to_today_s_callers(tmp_path: Path, monkeypatch
 def test_under_all_the_callers_are_today_s(tmp_path: Path) -> None:
     evidence = _evidence(branched(tmp_path, CHAIN, {"a.py": "def f():\n    return 2\n"}), base=None)
     assert evidence["callers"] == _module("change").callers_of(evidence["tree"], evidence["files"])
+
+
+def test_every_shown_use_comes_before_any_line_the_cut_may_take(tmp_path: Path) -> None:
+    """Measured over 328 commits: the uses text ran past the guidelines' cut in 59, where today's calls did in 23, and
+    the cut, from the end, took a later definition's calls shown with their code. Every definition's shown uses come
+    first, then the lines that name a use by its file and line alone, so the cut takes those first."""
+    two = "def f():\n    return {}\n\n\ndef g():\n    return {}\n"
+    before = {
+        "a.py": two.format(1, 1),
+        "b.py": "from a import f, g\n\n\ndef h():\n    return f() + g()\n",
+        "tests/test_a.py": "from a import f, g\n\n\ndef test_f():\n    assert f() == g()\n",
+    }
+    text = _callers(branched(tmp_path, before, {"a.py": two.format(2, 2)}))
+    lines = text.splitlines()
+    shown = [n for n, line in enumerate(lines) if line.startswith("- `") and line.endswith(":")]
+    extra = [
+        n for n, line in enumerate(lines) if line.startswith(("- tests that reach", "- one step further", "- 1 more"))
+    ]
+    assert len(shown) >= 2 and extra, text
+    assert max(shown) < min(extra), text

@@ -184,7 +184,9 @@ def uses_text(mapped: CodeMap, tree: Tree, files: list[Entry]) -> str:
     creation where its `__init__` changed, the decorations and the pytest fixtures' requests, the source's before the
     tests', the first `change.CALLS_SHOWN` with the lines around them and the rest by file and line; their callers one
     step further, outside tests; and the test files that reach it. A use on a line the change added is the diff's to
-    show. A use in a file that holds a private key is named by its line, never shown."""
+    show. A use in a file that holds a private key is named by its line, never shown. Every definition's shown uses
+    come first, then the lines that name uses by file and line alone, so the guidelines' cut, `CALLERS_CAP_CHARS`,
+    takes those first: measured over 328 commits, the text ran past it in 59, where today's calls did in 23."""
     added = {item["path"]: _spanned(tree, item["path"], item["added_at"]) for item in files if item["added_at"]}
     # Today's calls beside the map's: codegraph reads no class an assignment or a type hint gives an object yet, and
     # `callers_of` follows `bill = Billing()` to `bill.charge()`. Each kept, none lost.
@@ -192,11 +194,13 @@ def uses_text(mapped: CodeMap, tree: Tree, files: list[Entry]) -> str:
     symbols = {symbol.id: symbol for symbol in mapped.head.symbols}
     changed = {symbol.id: symbol for symbol in _changed(mapped.head, files)}
     changed |= {f"{path}::{name}": symbols[f"{path}::{name}"] for path, name in ours if f"{path}::{name}" in symbols}
-    blocks = [
-        _uses(mapped.head, tree, symbol, added, ours.get((symbol.path, symbol.qualname), []))
-        for symbol in sorted(changed.values(), key=lambda symbol: (symbol.path, symbol.first))
-    ]
-    return "\n".join(block for block in blocks if block)
+    shown: list[str] = []
+    named: list[str] = []
+    for symbol in sorted(changed.values(), key=lambda symbol: (symbol.path, symbol.first)):
+        first, rest = _uses(mapped.head, tree, symbol, added, ours.get((symbol.path, symbol.qualname), []))
+        shown += first
+        named += rest
+    return "\n".join(shown + named)
 
 
 def _spanned(tree: Tree, path: str, added: frozenset[int]) -> frozenset[int]:
@@ -239,8 +243,9 @@ def _uses(
     symbol: codegraph.Symbol,
     added: Mapping[str, frozenset[int]],
     ours: list[tuple[str, int]],
-) -> str:
-    """One changed definition's users, `ours` among them, one step further and its tests, as `uses_text` says."""
+) -> tuple[list[str], list[str]]:
+    """One changed definition's users, `ours` among them, one step further and its tests, as `uses_text` says: the
+    uses shown with the lines around them, and apart, the lines that name the rest by file and line."""
     # A call through a named object, `bill.charge()`, as `callers_of` reads it: codegraph keeps a parameter's declared
     # class where a loop binds the name again (measured on today's tests), and reads no assignment's class yet.
     sites = dict.fromkeys(ours)
@@ -252,7 +257,7 @@ def _uses(
     found = {(use.path, use.line) for use in users}
     users += [_call(head, symbol, path, line) for path, line in sites if (path, line) not in found]
     if not users:
-        return ""
+        return [], []
     hidden = {use.path for use in users if holds_private_key(tree.sources.get(use.path, ""))}
     seen: defaultdict[str, int] = defaultdict(int)
     ranked = []
@@ -262,7 +267,7 @@ def _uses(
     ordered = [use for _rank, use in sorted(ranked, key=lambda pair: pair[0])]
     shown = [use for use in ordered if use.path not in hidden][: change.CALLS_SHOWN]
     rest = [use for use in ordered if use not in shown]
-    lines = [_shown(tree, symbol, use) for use in shown]
+    lines: list[str] = []
     if rest:
         more = len(rest) - USES_LISTED
         listed = ", ".join(f"`{squash(use.path)}:{use.line}`" for use in rest[:USES_LISTED])
@@ -276,7 +281,7 @@ def _uses(
         named = ", ".join(f"`{squash(path)}`" for path in tests[:TESTS_NAMED])
         more = len(tests) - TESTS_NAMED
         lines.append(f"- tests that reach `{symbol.qualname}`: {named}" + (f", and {more} more" if more > 0 else ""))
-    return "\n".join(lines)
+    return [_shown(tree, symbol, use) for use in shown], lines
 
 
 def _on_an_object(use: codegraph.Use) -> bool:

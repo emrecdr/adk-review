@@ -614,7 +614,7 @@ or unchanged, and one found again is `seen`.
 | One run of the guidelines, or of the verifiers | 600 seconds | `judge/config.py`, `RUN_DEADLINE_S` |
 | Model calls in flight at once | 3 | `judge/config.py`, `CONCURRENCY` |
 | The radius a guideline is shown | 20,000 characters | `judge/agents.py`, `BLAST_CAP_CHARS` |
-| The calls into what the change touched a guideline is shown beside the radius, and a verifier beside the change | 12,000 characters | `judge/agents.py`, `CALLERS_CAP_CHARS` |
+| The uses of what the change touched a guideline is shown beside the radius, and a verifier beside the change, every use shown with its lines before those named by file and line, so the cut takes these first | 12,000 characters | `judge/agents.py`, `CALLERS_CAP_CHARS` |
 | The uses of one changed definition a guideline is shown with the lines around them, the source's before the tests', a use from each file before a second | 3 | `collect/change.py`, `CALLS_SHOWN` |
 | The lines shown around each of those uses, each way | 3 | `collect/change.py`, `CALL_CONTEXT` |
 | The further uses of one changed definition a guideline is shown by file and line alone | 10 | `collect/codemap.py`, `USES_LISTED` |
