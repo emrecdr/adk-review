@@ -59,9 +59,10 @@ FAILURE = "temp:failure"
 #: The blast radius beside the diff is capped as the diff is, and widest first, so the cut takes the narrowest.
 #: Measured with none, `--all` over 4,826 files gave each guideline 800,272 characters of it; this repository, 11,161.
 BLAST_CAP_CHARS = 20_000
-#: The calls into what the change touched, in all, that a guideline is shown beside the radius, and a verifier beside
-#: its file's part of the change.
-CALLERS_CAP_CHARS = 12_000
+#: The uses of what the change touched, in all, that a guideline is shown beside the radius, and a verifier beside
+#: its file's part of the change. Measured over 328 commits: the code map's text ran past 12,000 characters in 59, and
+#: the cut there took 87 of the calls the reviewer's own reading showed within 12,000; past 20,000 in 23, taking 2.
+CALLERS_CAP_CHARS = 20_000
 #: What a verifier reads above those calls, and a guideline too.
 CALLERS_SHOWN = (
     "## Callers the change left alone\nEach call at the head to a function or method the change touched, from a line "
