@@ -42,7 +42,6 @@ from .change import (
     KEY_UNREAD,
     POINTER_UNREAD,
     callees_of,
-    callers_of,
     lfs_pointer,
     no_change,
     pastable,
@@ -1389,10 +1388,10 @@ def gather(
     # evidence for the rule that reads it too; else as `callers_of` reads it. Imported here: the map reads this module.
     callers, mapped = "", None
     if guidelines:
-        from .codemap import CodeMap, built, uses_text
+        from .codemap import built, callers_text
 
         mapped = built(resolved, tree, files, whole=base is None)
-        callers = uses_text(mapped, tree, files) if isinstance(mapped, CodeMap) and tree else callers_of(tree, files)
+        callers = callers_text(mapped, tree, files)
     return {
         "status": "success",
         "preflight": resolved,

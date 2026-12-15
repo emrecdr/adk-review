@@ -147,7 +147,7 @@ def _moved(tmp_path: Path, caller: str | None) -> Path:
 def test_a_moved_module_still_imported_names_where_it_went(tmp_path: Path, cli) -> None:
     code, report = _checked(cli, _moved(tmp_path / "kept", None))
     assert code == 1
-    assert any(title.endswith("which the change moved to `b.py`.") for _file, _line, title in _found(report))
+    assert any(title.endswith("which the change moved to `b.py`") for _file, _line, title in _found(report))
     followed = _moved(tmp_path / "followed", "import b\n\n\ndef g():\n    return b.f()\n")
     assert _checked(cli, followed)[0] == 0
 
@@ -193,8 +193,8 @@ def test_a_definition_removed_from_a_moved_file_is_said_removed_never_moved(tmp_
     (repo / "b.py").write_text("def g():\n    return 1\n\n\ndef h():\n    return f()\n", encoding="utf-8", newline="\n")
     _git_in(repo, "commit", "-qam", "move and rename")
     found = {(file, line): title for file, line, title in _found(_checked(cli, repo)[1])}
-    assert found[("b.py", 6)].endswith("`f` of `a.py`, which the change removed."), found
-    assert found[("c.py", 1)].endswith("`h` of `a.py`, which the change moved to `b.py`."), found
+    assert found[("b.py", 6)] == "broken-uses: this line calls `f` of `a.py`, which the change removed", found
+    assert found[("c.py", 1)] == "broken-uses: this import names `h` of `a.py`, which the change moved to `b.py`", found
 
 
 def test_an_import_a_try_guards_against_import_error_is_left_alone(tmp_path: Path, cli) -> None:
@@ -230,7 +230,7 @@ def test_a_file_made_another_type_reads_its_second_header_as_no_line() -> None:
     """Found by an outside audit and reproduced: inside the first hunk, the second header's `--- /dev/null` read as a
     removed line and its `+++ b/a.py` as an added one, numbered 1 beside the file's own first line."""
     diff = _module("diff")
-    assert diff.code_removed_at(TYPECHANGE) == [1]
+    assert diff.removed_lines(TYPECHANGE) == [(1, "target.py")]
     assert diff.added_lines(TYPECHANGE) == [(1, "def f():"), (2, "    return 1")]
 
 
@@ -317,7 +317,7 @@ def test_one_step_further_lists_the_callers_of_a_caller_outside_tests(tmp_path: 
     text = _callers(branched(tmp_path, CHAIN, {"a.py": "def f():\n    return 2\n"}))
     assert "- `b.py` calls `f()` from `a.py`:" in text
     further = [line for line in text.splitlines() if "one step further" in line]
-    assert further == ["- one step further: `c.py:5` in `h` calls `g()`"]
+    assert further == ["- one step further from `f`: `c.py:5` in `h` calls `g()`"]
 
 
 def test_the_tests_that_reach_a_changed_definition_are_named_without_code(tmp_path: Path) -> None:
@@ -341,6 +341,41 @@ def test_a_failing_map_falls_back_to_today_s_callers(tmp_path: Path, monkeypatch
     monkeypatch.setattr(codegraph, "build", deep)
     evidence = _evidence(branched(tmp_path, CHAIN, {"a.py": "def f():\n    return 2\n"}))
     assert evidence["callers"] == _module("change").callers_of(evidence["tree"], evidence["files"]) != ""
+
+
+def test_a_failing_query_of_the_map_falls_back_to_today_s_callers(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Read by review: the map's build was guarded, but a query of it raised out of the gathering, and every review
+    that runs a guideline ended in an error. A failing query reads the callers as a failing build does."""
+
+    def fails(*_args: object, **_kwargs: object) -> None:
+        raise IndexError("probe")
+
+    monkeypatch.setattr(codegraph.Graph, "callers", fails)
+    evidence = _evidence(branched(tmp_path, CHAIN, {"a.py": "def f():\n    return 2\n"}))
+    assert evidence["callers"] == _module("change").callers_of(evidence["tree"], evidence["files"]) != ""
+
+
+def test_a_blank_or_comment_line_of_a_string_in_a_function_is_its_change(tmp_path: Path) -> None:
+    """Read by review: a line that holds no code was read as no change, so a function whose string changed in a `#` or
+    a blank line alone showed no caller. Inside a function every line is read; between a class's methods, none."""
+    query = 'def query():\n    return """\nSELECT 1\n# limit{}\n"""\n'
+    before = {"q.py": query.format(""), "u.py": "from q import query\n\n\ndef run():\n    return query()\n"}
+    text = _callers(branched(tmp_path, before, {"q.py": query.format(" 5")}))
+    assert "- `u.py` calls `query()` from `q.py`:" in text
+
+
+def test_a_line_removed_from_a_file_the_base_read_left_out_is_placed_at_the_head(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Read by review: a removed line is placed where the base held it, and a base copy past the read's cap holds no
+    definition, so a change that only removed lines showed no caller. There it is placed by the line before it."""
+    monkeypatch.setattr(_module("git"), "MAX_FILE_BYTES", 250)
+    base = "# " + "x" * 300 + "\ndef charge(n):\n    if n < 0:\n        return 0\n    return n\n"
+    before = {"c.py": base, "u.py": "from c import charge\n\n\ndef pay():\n    return charge(1)\n"}
+    text = _callers(branched(tmp_path, before, {"c.py": "def charge(n):\n    return n\n"}))
+    assert "- `u.py` calls `charge()` from `c.py`:" in text
 
 
 def test_under_all_the_callers_are_today_s(tmp_path: Path) -> None:

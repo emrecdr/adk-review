@@ -179,22 +179,16 @@ def added_lines(diff: str) -> list[tuple[int, str]]:
 
 
 def holds_code(text: str) -> bool:
-    """Whether a line holds code: a blank line or a comment alone changes nothing a definition around it does. Read by
-    review: a blank line between two methods lies in the class and in no method, so a method added after one read as
-    the class's change."""
+    """Whether a line holds code, never a blank line or a comment alone. Read by review: a blank line between two
+    methods lies in the class and in no method, so a method added after one read as the class's change."""
     stripped = text.strip()
     return bool(stripped) and not stripped.startswith("#")
 
 
-def code_added_at(diff: str) -> list[int]:
-    """The head's number of each line `diff` adds that holds code."""
-    return [number for number, text in added_lines(diff) if holds_code(text)]
-
-
-def code_removed_at(diff: str) -> list[int]:
-    """The base's number of each line `diff` removes that holds code, counted from each hunk's header: where the base
+def removed_lines(diff: str) -> list[tuple[int, str]]:
+    """`(base line number, text)` for every line the change removed, counted from each hunk's header: where the base
     held it, which `hunk_lines` gives by the new line before it."""
-    removed: list[int] = []
+    removed: list[tuple[int, str]] = []
     line: int | None = None
     for raw in diff.split("\n"):  # git's line break, and no other
         if match := _BASE_START.match(raw):
@@ -202,8 +196,8 @@ def code_removed_at(diff: str) -> list[int]:
         elif raw.startswith("diff --git "):  # a file made another type: its second header
             line = None
         elif line is not None and raw[:1] in ("-", " "):
-            if raw[:1] == "-" and holds_code(raw[1:]):
-                removed.append(line)
+            if raw[:1] == "-":
+                removed.append((line, raw[1:]))
             line += 1
     return removed
 
