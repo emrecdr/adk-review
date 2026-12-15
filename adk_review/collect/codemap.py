@@ -10,9 +10,10 @@ imports resolve for its review. codegraph reads in it what pytest and the projec
 from __future__ import annotations
 
 import ast
+import functools
 import hashlib
 from collections import defaultdict
-from collections.abc import Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -105,10 +106,8 @@ def _built(resolved: dict, tree: Tree, files: list[Entry]) -> CodeMap:
     held = base_files(resolved, {f.get("old", f["path"]) for f in altered if f["status"] in _ALTERED})
     for f in altered:
         path, old = f["path"], f.get("old", f["path"])
-        if f["status"] in ("A", "C", "R"):
-            base_texts.pop(path, None)
+        base_texts.pop(path, None)
         if f["status"] in _ALTERED:
-            base_texts.pop(path, None)
             if old in held:
                 base_texts[old] = held[old]
             elif old.endswith(".py"):
@@ -195,12 +194,13 @@ def uses_text(mapped: CodeMap, tree: Tree, files: list[Entry]) -> str:
     # `callers_of` follows `bill = Billing()` to `bill.charge()`. Each kept, none lost.
     ours = change.call_sites(tree, files)
     symbols = {symbol.id: symbol for symbol in mapped.head.symbols}
-    changed = {symbol.id: symbol for symbol in _changed(mapped, files)}
+    changed = _changed(mapped, files)
     changed |= {f"{path}::{name}": symbols[f"{path}::{name}"] for path, name in ours if f"{path}::{name}" in symbols}
+    keyed = functools.cache(lambda path: holds_private_key(tree.sources.get(path, "")))
     shown: list[str] = []
     named: list[str] = []
     for symbol in sorted(changed.values(), key=lambda symbol: (symbol.path, symbol.first)):
-        first, rest = _uses(mapped.head, tree, symbol, added, ours.get((symbol.path, symbol.qualname), []))
+        first, rest = _uses(mapped.head, tree, symbol, added, ours.get((symbol.path, symbol.qualname), []), keyed)
         shown += first
         named += rest
     return "\n".join(shown + named)
@@ -221,7 +221,7 @@ def _spanned(tree: Tree, path: str, added: frozenset[int]) -> frozenset[int]:
     return added | firsts
 
 
-def _changed(mapped: CodeMap, files: list[Entry]) -> list[codegraph.Symbol]:
+def _changed(mapped: CodeMap, files: list[Entry]) -> dict[str, codegraph.Symbol]:
     """The innermost function, method or class around each line a changed Python file's change added, at the head,
     or removed, where the base held it, each once and as the head names it; none in a file the change added, which no
     code the change left alone uses. Read by review: a removed line placed by the line before it, `class Billing:`
@@ -236,11 +236,16 @@ def _changed(mapped: CodeMap, files: list[Entry]) -> list[codegraph.Symbol]:
         sides = ((heads[path], item["added_at"]), (bases[item.get("old", path)], removed_at(item["diff"] or "")))
         for held, lines in sides:
             for line in lines:
-                if around := [symbol for symbol in held if symbol.first <= line <= symbol.last]:
-                    inner = max(around, key=lambda symbol: (symbol.first, -symbol.last))
-                    if (symbol := named.get(f"{path}::{inner.qualname}")) is not None:
-                        found[symbol.id] = symbol
-    return sorted(found.values(), key=lambda symbol: (symbol.path, symbol.first))
+                inner = _innermost(held, line)
+                if inner is not None and (symbol := named.get(f"{path}::{inner.qualname}")) is not None:
+                    found[symbol.id] = symbol
+    return found
+
+
+def _innermost(held: Iterable[codegraph.Symbol], line: int) -> codegraph.Symbol | None:
+    """The innermost of `held` around `line`, or None."""
+    around = [symbol for symbol in held if symbol.first <= line <= symbol.last]
+    return max(around, key=lambda symbol: (symbol.first, -symbol.last)) if around else None
 
 
 def _definitions(graph: codegraph.Graph) -> defaultdict[str, list[codegraph.Symbol]]:
@@ -258,6 +263,7 @@ def _uses(
     symbol: codegraph.Symbol,
     added: Mapping[str, frozenset[int]],
     ours: list[tuple[str, int]],
+    keyed: Callable[[str], bool],
 ) -> tuple[list[str], list[str]]:
     """One changed definition's users, `ours` among them, one step further and its tests, as `uses_text` says: the
     uses shown with the lines around them, and apart, the lines that name the rest by file and line."""
@@ -273,7 +279,7 @@ def _uses(
     users += [_call(head, symbol, path, line) for path, line in sites if (path, line) not in found]
     if not users:
         return [], []
-    hidden = {use.path for use in users if holds_private_key(tree.sources.get(use.path, ""))}
+    hidden = {path for path in {use.path for use in users} if keyed(path)}
     seen: defaultdict[str, int] = defaultdict(int)
     ranked = []
     for use in sorted(users, key=lambda use: (is_test(use.path), use.path, use.line)):
@@ -281,7 +287,7 @@ def _uses(
         seen[use.path] += 1
     ordered = [use for _rank, use in sorted(ranked, key=lambda pair: pair[0])]
     shown = [use for use in ordered if use.path not in hidden][: change.CALLS_SHOWN]
-    rest = [use for use in ordered if use not in shown]
+    rest = ordered[len(shown) :]
     lines: list[str] = []
     if rest:
         more = len(rest) - USES_LISTED
@@ -306,10 +312,8 @@ def _on_an_object(use: codegraph.Use) -> bool:
 
 def _call(head: codegraph.Graph, symbol: codegraph.Symbol, path: str, line: int) -> codegraph.Use:
     """A call `callers_of` found and codegraph did not, as a use of `symbol` by the innermost definition around it."""
-    around = [
-        one for one in head.symbols if one.path == path and one.kind in _DEFINITIONS and one.first <= line <= one.last
-    ]
-    user = max(around, key=lambda one: (one.first, -one.last)).qualname if around else ""
+    inner = _innermost((one for one in head.symbols if one.path == path and one.kind in _DEFINITIONS), line)
+    user = inner.qualname if inner is not None else ""
     name = symbol.qualname.rpartition(".")[2]
     return codegraph.Use(path=path, user=user, line=line, name=name, kind="call", status="local", symbol=symbol.id)
 
@@ -325,9 +329,7 @@ def _shown(tree: Tree, symbol: codegraph.Symbol, use: codegraph.Use) -> str:
         verb = f"creates `{owner}`"
     else:
         verb = f"calls `{symbol.qualname}()`"
-    lines = lines_of(tree.sources.get(use.path, ""))
-    around = range(max(1, use.line - change.CALL_CONTEXT), min(len(lines), use.line + change.CALL_CONTEXT) + 1)
-    numbered = "\n".join(f"{number:>4} | {lines[number - 1]}".rstrip() for number in around)
+    numbered = change.numbered_around(tree, use.path, use.line)
     return f"- `{squash(use.path)}` {verb} from `{squash(symbol.path)}`:\n{numbered}"
 
 

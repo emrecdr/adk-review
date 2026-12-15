@@ -364,10 +364,10 @@ def callers_of(tree: Tree | None, files: list[Entry]) -> str:
     return "\n".join(_calls_shown(tree, file, function, sites[file, function]) for file, function in sorted(sites))
 
 
-def call_sites(tree: Tree | None, files: list[Entry]) -> dict[tuple[str, str], list[tuple[str, int]]]:
+def call_sites(tree: Tree, files: list[Entry]) -> dict[tuple[str, str], list[tuple[str, int]]]:
     """Each call `callers_of` shows, by the touched function's file and name, `Class.method` for a method: the code
     map's calls are shown beside them, so no call this reads is lost where codegraph reads no object's class."""
-    if tree is None or not (touched := _touched(tree, files)):
+    if not (touched := _touched(tree, files)):
         return {}
     return dict(_sites(tree, touched, {item["path"]: item["added_at"] for item in files}))
 
@@ -718,14 +718,20 @@ def _calls_shown(tree: Tree, file: str, function: str, sites: list[tuple[str, in
     ranked = sorted((rank, path, line) for path, lines in shows.items() for rank, line in enumerate(sorted(lines)))
     shown = []
     for _rank, path, line in sorted(ranked[:CALLS_SHOWN], key=lambda site: site[1:]):
-        lines = lines_of(tree.sources[path])
-        around = range(max(1, line - CALL_CONTEXT), min(len(lines), line + CALL_CONTEXT) + 1)
-        numbered = "\n".join(f"{number:>4} | {lines[number - 1]}".rstrip() for number in around)
-        shown.append(f"- `{squash(path)}` calls `{function}()` from `{squash(file)}`:\n{numbered}")
+        shown.append(
+            f"- `{squash(path)}` calls `{function}()` from `{squash(file)}`:\n{numbered_around(tree, path, line)}"
+        )
     if more := len(sites) - len(shown):
         calls = "call" if more == 1 else "calls"
         shown.append(f"- {more:,} more {calls} into `{function}()` from `{squash(file)}`, not shown")
     return "\n".join(shown)
+
+
+def numbered_around(tree: Tree, path: str, line: int) -> str:
+    """The lines around `line` of `path` at the head, `CALL_CONTEXT` each way, numbered as the head numbers them."""
+    lines = lines_of(tree.sources.get(path, ""))
+    around = range(max(1, line - CALL_CONTEXT), min(len(lines), line + CALL_CONTEXT) + 1)
+    return "\n".join(f"{number:>4} | {lines[number - 1]}".rstrip() for number in around)
 
 
 #: At most how many definitions the change calls or overrides the guidelines are shown, in the order the change first
@@ -1034,7 +1040,7 @@ def touched_names(files: list[Entry]) -> set[str]:
         names |= {found[1] for line in (item["diff"] or "").splitlines() if (found := _DEFINED.match(line))}
         if item["status"] == "D" or (module := parse(item["text"] or "")) is None:
             continue
-        lines = item["added_at"] | {line for line, raw in hunk_lines(item["diff"] or "") if raw[:1] == "-"}
+        lines = changed_lines(item)
         names |= {
             node.name
             for node in ast.walk(module)

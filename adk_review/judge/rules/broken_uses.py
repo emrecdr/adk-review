@@ -6,7 +6,6 @@ or a module at the base and reaches nothing at the head.
 from __future__ import annotations
 
 from collections import Counter
-from types import MappingProxyType
 
 from ..rule_helpers import PER_FILE, Entry, Hit, Tree, TreeRule
 
@@ -36,7 +35,6 @@ class BrokenUses(TreeRule):
     fix = "Change each use to the name the change gave it, or keep the old name."
     why = "This code fails when it runs, since the name it uses is gone."
     tool = "codegraph-diff"
-    tool_settings = MappingProxyType({})
 
     def needs_head(self, files: list[Entry]) -> bool:
         """A Python file the change modified, moved or removed: a name is taken away there alone."""
