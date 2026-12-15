@@ -25,6 +25,7 @@ from ..core.rules import Diagnostic, Tree
 from ..core.secrets import holds_private_key
 from ..core.text import lines_of, squash
 from . import change
+from .diff import removed_at
 from .git import GitError, base_files
 
 #: The statuses under which a file's base text differs from its head's: what the base graph reads anew.
@@ -194,7 +195,7 @@ def uses_text(mapped: CodeMap, tree: Tree, files: list[Entry]) -> str:
     # `callers_of` follows `bill = Billing()` to `bill.charge()`. Each kept, none lost.
     ours = change.call_sites(tree, files)
     symbols = {symbol.id: symbol for symbol in mapped.head.symbols}
-    changed = {symbol.id: symbol for symbol in _changed(mapped.head, files)}
+    changed = {symbol.id: symbol for symbol in _changed(mapped, files)}
     changed |= {f"{path}::{name}": symbols[f"{path}::{name}"] for path, name in ours if f"{path}::{name}" in symbols}
     shown: list[str] = []
     named: list[str] = []
@@ -220,23 +221,35 @@ def _spanned(tree: Tree, path: str, added: frozenset[int]) -> frozenset[int]:
     return added | firsts
 
 
-def _changed(head: codegraph.Graph, files: list[Entry]) -> list[codegraph.Symbol]:
-    """The innermost function, method or class around each line a changed Python file's change added or removed at,
-    each once; none in a file the change added, which no code the change left alone uses."""
-    held: defaultdict[str, list[codegraph.Symbol]] = defaultdict(list)
-    for symbol in head.symbols:
-        if symbol.kind in _DEFINITIONS:
-            held[symbol.path].append(symbol)
+def _changed(mapped: CodeMap, files: list[Entry]) -> list[codegraph.Symbol]:
+    """The innermost function, method or class around each line a changed Python file's change added, at the head,
+    or removed, where the base held it, each once and as the head names it; none in a file the change added, which no
+    code the change left alone uses. Read by review: a removed line placed by the line before it, `class Billing:`
+    above a method's changed first line, read as the class's change, and each creation of it was shown."""
+    heads, bases = _definitions(mapped.head), _definitions(mapped.base)
+    named = {symbol.id: symbol for symbol in mapped.head.symbols if symbol.kind in _DEFINITIONS}
     found: dict[str, codegraph.Symbol] = {}
     for item in files:
         if item["status"] == "A" or not item["path"].endswith(".py"):
             continue
-        for line in change.changed_lines(item):
-            around = [symbol for symbol in held[item["path"]] if symbol.first <= line <= symbol.last]
-            if around:
-                inner = max(around, key=lambda symbol: (symbol.first, -symbol.last))
-                found[inner.id] = inner
+        path = item["path"]
+        sides = ((heads[path], item["added_at"]), (bases[item.get("old", path)], removed_at(item["diff"] or "")))
+        for held, lines in sides:
+            for line in lines:
+                if around := [symbol for symbol in held if symbol.first <= line <= symbol.last]:
+                    inner = max(around, key=lambda symbol: (symbol.first, -symbol.last))
+                    if (symbol := named.get(f"{path}::{inner.qualname}")) is not None:
+                        found[symbol.id] = symbol
     return sorted(found.values(), key=lambda symbol: (symbol.path, symbol.first))
+
+
+def _definitions(graph: codegraph.Graph) -> defaultdict[str, list[codegraph.Symbol]]:
+    """Each function, method and class `graph` holds, by its file."""
+    held: defaultdict[str, list[codegraph.Symbol]] = defaultdict(list)
+    for symbol in graph.symbols:
+        if symbol.kind in _DEFINITIONS:
+            held[symbol.path].append(symbol)
+    return held
 
 
 def _uses(

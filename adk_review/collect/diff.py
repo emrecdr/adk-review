@@ -27,6 +27,7 @@ DIFF_CAP_CHARS = 90_000
 #: function, up to the cap, to each guideline.
 WIDEN_CAP_CHARS = 16_000
 _HUNK_START = re.compile(r"^@@ -\S+ \+(\d+)(,0\b)?")
+_BASE_START = re.compile(r"^@@ -(\d+)")
 #: A merge's combined hunk header, `@@@ -1,2 -1,2 +1,3 @@@`: one `@` more than the merge has parents.
 _COMBINED_START = re.compile(r"^(@{3,}) (?:-\S+ )+(\+\S+) @{3,}")
 #: A merge's combined `index` line, each parent's blob and then the merge's, and git's line for a binary file there.
@@ -171,6 +172,21 @@ def added_lines(diff: str) -> list[tuple[int, str]]:
     """`(new line number, text)` for every line the change added: a rule that needs "what was added, and where"
     takes this list, never the diff."""
     return [(number, raw[1:]) for number, raw in hunk_lines(diff) if raw[:1] == "+"]
+
+
+def removed_at(diff: str) -> list[int]:
+    """The base's number of each line `diff` removes, counted from each hunk's header: where the base held it, which
+    `hunk_lines` gives by the new line before it."""
+    removed: list[int] = []
+    line: int | None = None
+    for raw in diff.split("\n"):  # git's line break, and no other
+        if match := _BASE_START.match(raw):
+            line = int(match.group(1))
+        elif line is not None and raw[:1] in ("-", " "):
+            if raw[:1] == "-":
+                removed.append(line)
+            line += 1
+    return removed
 
 
 def base_line(diff: str) -> Callable[[int], int]:

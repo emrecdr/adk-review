@@ -197,6 +197,27 @@ def test_a_changed_init_shows_the_code_that_creates_its_class(tmp_path: Path) ->
     assert "   5 |     return Repo(1)" in text
 
 
+def test_a_method_whose_first_line_changed_is_the_change_never_its_class(tmp_path: Path) -> None:
+    """Read by review: a removed line was placed at the line before it, `class Billing:`, so the class read as
+    changed, and every creation of it was shown ahead of the method's own calls. A removed line is read where the
+    base held it: in `charge`. A field a dataclass loses still reads as the class's change, its creations shown."""
+    for side in ("method", "field"):
+        (tmp_path / side).mkdir()
+    billing = "class Billing:\n    def charge(self, amount{}):\n        return amount\n"
+    use = "from billing import Billing\n\n\ndef make():\n    return Billing()\n\n\ndef pay(bill: Billing):\n"
+    before = {"billing.py": billing.format(""), "use.py": use + "    return bill.charge(5)\n"}
+    text = _callers(branched(tmp_path / "method", before, {"billing.py": billing.format(", currency='EUR'")}))
+    assert "calls `Billing.charge()`" in text and "   9 |     return bill.charge(5)" in text, text
+    assert "return Billing()" not in text, text
+    model = "from dataclasses import dataclass\n\n\n@dataclass\nclass Outcome:\n    title: str\n"
+    before = {
+        "model.py": model + "    severity: str = ''\n",
+        "make.py": "from model import Outcome\n\nX = Outcome('t')\n",
+    }
+    text = _callers(branched(tmp_path / "field", before, {"model.py": model}))
+    assert "   3 | X = Outcome('t')" in text, text
+
+
 def test_the_source_s_uses_come_before_the_tests_and_a_fixture_s_requests_are_shown(tmp_path: Path) -> None:
     helper = "import pytest\n\n\ndef helper():\n    return {}\n\n\n@pytest.fixture\ndef db():\n    return {}\n"
     before = {
