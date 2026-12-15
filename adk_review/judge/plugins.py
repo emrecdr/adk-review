@@ -204,12 +204,14 @@ class ReportProviderErrors(BasePlugin):
     def __init__(self, name: str = "provider_errors") -> None:
         super().__init__(name=name)
         self.schemas: dict[str, type[BaseModel]] = {}  # agent name -> the schema its request asked for
+        self.tools: dict[str, frozenset[str]] = {}  # agent name -> the tools its request gave
 
     @override
     async def before_model_callback(self, *, callback_context: Any, llm_request: Any) -> LlmResponse | None:
         schema = llm_request.config.response_schema
         if isinstance(schema, type) and issubclass(schema, BaseModel):
             self.schemas[callback_context.agent_name] = schema
+        self.tools[callback_context.agent_name] = frozenset(llm_request.tools_dict)
         return None
 
     @override
@@ -225,12 +227,14 @@ class ReportProviderErrors(BasePlugin):
             return None
         schema = self.schemas.get(callback_context.agent_name)
         parts = (llm_response.content.parts if llm_response.content is not None else None) or []
-        if schema is not None and any(part.function_call for part in parts):
-            # An agent asked for a response schema is given no tool. Read by an outside audit and reproduced: ADK
-            # answered such a call "not found" and asked again, each call billed, up to the run's 500.
+        given = self.tools.get(callback_context.agent_name, frozenset())
+        if any(part.function_call and part.function_call.name not in given for part in parts):
+            # A call of a tool the request did not give. Read by two outside audits and reproduced: ADK answered it
+            # "not found" and asked again, each call billed, up to the run's 500, and chat's turn then raised.
+            said = "the model called a tool that it was not given"
             return LlmResponse(
-                error_code="SCHEMA_MISMATCH",
-                error_message=mismatch("the model called a tool that it was not given"),
+                error_code="SCHEMA_MISMATCH" if schema is not None else "TOOL_NOT_GIVEN",
+                error_message=mismatch(said) if schema is not None else said,
                 usage_metadata=llm_response.usage_metadata,
             )
         text = extract_text_from_content(llm_response.content) if schema is not None else ""

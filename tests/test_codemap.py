@@ -209,6 +209,31 @@ def test_an_import_a_try_guards_against_import_error_is_left_alone(tmp_path: Pat
     assert [(file, line) for file, line, _title in _found(_checked(cli, repo)[1])] == [("plain.py", 1)]
 
 
+def test_a_use_after_a_guarded_import_that_fails_in_its_try_is_left_alone(tmp_path: Path, cli) -> None:
+    """Found by an outside audit and reproduced: the import was left alone, but a call below it in the same `try` was
+    named, though it never runs once the import fails. A use after the `try` stays named."""
+    guarded = "try:\n    from fast import speedup\n    VAL = speedup()\nexcept ImportError:\n    VAL = 0\n"
+    before = {"fast.py": "def speedup():\n    return 1\n", "guarded.py": guarded + "\nLATER = speedup()\n"}
+    repo = branched(tmp_path, before, {"fast.py": "def other():\n    return 1\n"})
+    assert [(file, line) for file, line, _title in _found(_checked(cli, repo)[1])] == [("guarded.py", 7)]
+
+
+#: A link made a file, as git prints it: the link's removal, then a second header, then the file's addition.
+TYPECHANGE = (
+    "diff --git a/a.py b/a.py\ndeleted file mode 120000\nindex 1add1fa..0000000\n--- a/a.py\n+++ /dev/null\n"
+    "@@ -1 +0,0 @@\n-target.py\n\\ No newline at end of file\ndiff --git a/a.py b/a.py\nnew file mode 100644\n"
+    "index 0000000..b859599\n--- /dev/null\n+++ b/a.py\n@@ -0,0 +1,2 @@\n+def f():\n+    return 1"
+)
+
+
+def test_a_file_made_another_type_reads_its_second_header_as_no_line() -> None:
+    """Found by an outside audit and reproduced: inside the first hunk, the second header's `--- /dev/null` read as a
+    removed line and its `+++ b/a.py` as an added one, numbered 1 beside the file's own first line."""
+    diff = _module("diff")
+    assert diff.code_removed_at(TYPECHANGE) == [1]
+    assert diff.added_lines(TYPECHANGE) == [(1, "def f():"), (2, "    return 1")]
+
+
 def _callers(repo: Path, base: str | None = "main") -> str:
     return _evidence(repo, base)["callers"]
 

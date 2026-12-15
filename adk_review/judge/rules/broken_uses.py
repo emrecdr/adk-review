@@ -7,8 +7,9 @@ from __future__ import annotations
 
 import ast
 from collections import Counter
+from collections.abc import Sequence
 
-from ..rule_helpers import PER_FILE, Entry, Hit, Tree, TreeRule, guarded_imports
+from ..rule_helpers import PER_FILE, Diagnostic, Entry, Hit, Tree, TreeRule, guarded_imports, import_guards
 
 #: The statuses under which a change can take a name away: a file modified, retyped, moved or removed.
 TAKES_AWAY = ("M", "T", "R", "D")
@@ -51,8 +52,12 @@ class BrokenUses(TreeRule):
         for path, found in sorted(tree.diagnostics.items()):
             if not self.reads(path):
                 continue
-            guarded = _guarded(tree, path)
-            found = [item for item in found if item.code != "broken-import" or item.line not in guarded]
+            guarded, never_run = _guarded(tree, path, found)
+            found = [
+                item
+                for item in found
+                if item.line not in never_run and (item.code != "broken-import" or item.line not in guarded)
+            ]
             hits += [Hit(path, item.line, item.source, title=item.message) for item in found[:PER_FILE]]
             if rest := found[PER_FILE:]:
                 title = f"{len(rest)} more uses in this file of names the change removed, not listed"
@@ -62,15 +67,24 @@ class BrokenUses(TreeRule):
         return hits
 
 
-def _guarded(tree: Tree, path: str) -> set[int]:
-    """Each line of an import in `path` that a `try` catching `ImportError` guards. Read by review: such an import was
-    said to fail, where its fallback runs."""
+def _guarded(tree: Tree, path: str, found: Sequence[Diagnostic]) -> tuple[set[int], set[int]]:
+    """Each line of an import in `path` that a `try` catching `ImportError` guards, and each line after one of them
+    `found` names, to the end of the innermost such `try` around it, which never runs once the import fails. Read by
+    review: such an import was said to fail, where its fallback runs; and by an outside audit, a call below it in the
+    same `try` was named."""
     module = tree.module(path) if path in tree.parsed else None
     if not isinstance(module, ast.Module):  # a file that does not parse holds no import to guard
-        return set()
-    return {
+        return set(), set()
+    guarded = {
         line
-        for node, guarded in guarded_imports(module)
-        if guarded
+        for node, held in guarded_imports(module)
+        if held
         for line in (node.lineno, *(alias.lineno for alias in node.names))
     }
+    bodies = import_guards(module)
+    never_run: set[int] = set()
+    for failed in {item.line for item in found if item.code == "broken-import" and item.line in guarded}:
+        around = [(first, last) for first, last in bodies if first <= failed <= last]
+        if around:
+            never_run |= set(range(failed + 1, min(around, key=lambda body: body[1] - body[0])[1] + 1))
+    return guarded, never_run

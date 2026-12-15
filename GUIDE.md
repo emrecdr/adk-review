@@ -358,9 +358,10 @@ other, and the JSON's `usage` counts both. Its tokens count toward `--max-tokens
 pass the ceiling. The second call runs within the first call's 180 seconds, and is sent only where the time left is at
 least what the first took. A second misfit, or a second call that fails, is that check's `SCHEMA_MISMATCH`, named in the
 report with the kind of error a failed call met; a call that fails is counted as attempted. On either arm, a check is
-given no tool, so a model that calls one is that check's `SCHEMA_MISMATCH` at once, after that one call. A rate limit on
-the second call stops the review as any 429 does, and that check's first call is then not counted. A reply cut short is
-not asked again, since it would be cut again. `--record` keeps the first reply beside the answer, under `asked_again`;
+given no tool, so a model that calls one is that check's `SCHEMA_MISMATCH` at once, after that one call. In chat, the
+intake or the verdict that calls a tool it was not given fails at once, as `TOOL_NOT_GIVEN`. A rate limit on the second
+call stops the review as any 429 does, and that check's first call is then not counted. A reply cut short is not asked
+again, since it would be cut again. `--record` keeps the first reply beside the answer, under `asked_again`;
 `--debug-log` shows the answer alone. Gemini holds its answer to the schema as it writes, so its replies need none of
 this.
 

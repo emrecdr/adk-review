@@ -125,7 +125,7 @@ max-complexity = 10
 project-excludes = ["tests/**"]
 # The terminal front end's, a workspace member a review never needs: checked whole where `--all-packages` installs
 # it, as CI does, and read as `Any` where it is not, so the check passes in a checkout synced without it.
-ignore-missing-imports = ["textual", "textual.*", "rich", "rich.*"]
+ignore-missing-imports = ["textual", "textual.*", "rich", "rich.*", "markdown_it", "markdown_it.*"]
 search-path = ["tui", ".", "scripts"]  # the front end's project first: its package, `tui`, is no `tui.tui` of the root
 
 [tool.pyrefly.errors]

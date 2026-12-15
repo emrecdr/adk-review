@@ -113,6 +113,15 @@ def guarded_imports(module: ast.Module) -> Iterator[tuple[ast.Import | ast.Impor
             stack.extend((child, guarded) for child in ast.iter_child_nodes(node))
 
 
+def import_guards(module: ast.Module) -> list[tuple[int, int]]:
+    """The first and the last line of each `try` body whose `except` catches the `ImportError` an import raises."""
+    return [
+        (node.body[0].lineno, node.body[-1].end_lineno or node.body[-1].lineno)
+        for node in ast.walk(module)
+        if isinstance(node, ast.Try | ast.TryStar) and any(_catches_import(handler.type) for handler in node.handlers)
+    ]
+
+
 def _catches_import(kind: ast.expr | None) -> bool:
     """Whether an `except` naming `kind`, none for a bare one, catches an import that fails."""
     parts = kind.elts if isinstance(kind, ast.Tuple) else [kind]

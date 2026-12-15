@@ -386,8 +386,9 @@ Load-bearing rules the tests enforce:
 - **Errors.** `on_model_error_callback` turns a provider error into the agent's answer and leaves `temp:failure` in
   state, and `ReportProviderErrors` also answers a reply that does not fit its schema, a cut one included, or on Copilot
   one that misfit when asked again, and a judging agent's call of a tool, since it is given none, as that agent's own
-  error (`SCHEMA_MISMATCH`), where ADK would raise and end the run, or ask again up to 500 calls; guidelines carry a
-  `before_agent_callback` that skips them when there is no evidence. "Did not look" must never read as "found nothing".
+  error (`SCHEMA_MISMATCH`), and chat's intake's or verdict's call of a tool it was not given (`TOOL_NOT_GIVEN`), where
+  ADK would raise and end the run, or ask again up to 500 calls; guidelines carry a `before_agent_callback` that skips
+  them when there is no evidence. "Did not look" must never read as "found nothing".
   ADK runs each after-model hook on every streamed piece too, under `adk web`'s Token Streaming, so a hook that reads
   the answer passes a `partial` one by and reads the whole answer that follows it.
 

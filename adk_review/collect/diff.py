@@ -97,6 +97,10 @@ def _hunks(diff: str, aside: list[str] | None = None) -> Iterator[list[tuple[int
             if hunk:
                 yield hunk
             new_line, hunk = int(match.group(1)) - (match.group(2) is None), []
+        elif raw.startswith("diff --git "):  # a file made another type: its second header, no line inside a hunk
+            if hunk:
+                yield hunk
+            hunk = None
         elif hunk is not None and raw[:1] in ("+", "-", " "):
             if raw[:1] != "-":  # a removed line is not in the new file
                 new_line += 1
@@ -195,6 +199,8 @@ def code_removed_at(diff: str) -> list[int]:
     for raw in diff.split("\n"):  # git's line break, and no other
         if match := _BASE_START.match(raw):
             line = int(match.group(1))
+        elif raw.startswith("diff --git "):  # a file made another type: its second header
+            line = None
         elif line is not None and raw[:1] in ("-", " "):
             if raw[:1] == "-" and holds_code(raw[1:]):
                 removed.append(line)

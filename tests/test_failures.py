@@ -246,7 +246,7 @@ async def test_after_a_rate_limit_a_call_is_answered_unsent_and_a_chat_turn_asks
     answered in the model's place, never sent. An error with no 429 stops nothing, and in chat the next turn asks."""
     from adk_review.judge.plugins import StopAtRateLimit
 
-    request = SimpleNamespace(config=SimpleNamespace(response_schema=_Answer))
+    request = SimpleNamespace(config=SimpleNamespace(response_schema=_Answer), tools_dict={})
     at = SimpleNamespace(agent_name="guideline_security", state={})
     limited = _RateLimitError("429: Sorry, you've exceeded your rate limit for utility models.")
     stop = StopAtRateLimit(per_turn=False)
@@ -288,7 +288,7 @@ async def test_a_reply_the_schema_refuses_is_that_agents_own_error() -> None:
     cut reply that carries an error code and keeps its text, as ADK's LiteLLM wrapper marks one, is refused too."""
     plugin = importlib.import_module(judge_module("plugins")).ReportProviderErrors()
     judging, prose = SimpleNamespace(agent_name="judging"), SimpleNamespace(agent_name="intake")
-    asked = SimpleNamespace(config=SimpleNamespace(response_schema=_Answer))
+    asked = SimpleNamespace(config=SimpleNamespace(response_schema=_Answer), tools_dict={})
     assert await plugin.before_model_callback(callback_context=judging, llm_request=asked) is None
 
     async def answer(text: str, context=judging, **extra) -> LlmResponse | None:
@@ -320,7 +320,7 @@ async def test_a_reply_that_leaves_out_a_field_names_where() -> None:
     plugin = importlib.import_module(judge_module("plugins")).ReportProviderErrors()
     agents = importlib.import_module(judge_module("agents"))
     judging = SimpleNamespace(agent_name="judging")
-    asked = SimpleNamespace(config=SimpleNamespace(response_schema=Review))
+    asked = SimpleNamespace(config=SimpleNamespace(response_schema=Review), tools_dict={})
     assert await plugin.before_model_callback(callback_context=judging, llm_request=asked) is None
     reply = LlmResponse(content=types.ModelContent('{"findings": [{"file": "a.py"}]}'))
     refused = await plugin.after_model_callback(callback_context=judging, llm_response=reply)
@@ -362,6 +362,26 @@ def test_a_guideline_that_calls_a_tool_it_was_not_given_fails_at_once(
     assert f"{failed} called a tool that it was not given" in out, out
     assert sum("security defects and unsafe patterns" in instruction for instruction, _turns in asked) == 1
     assert f"### {model_check('tests')}\n" in out and f"### {model_check('complexity')}\n" in out, out
+
+
+@pytest.mark.asyncio
+async def test_chat_s_verdict_and_intake_that_call_a_tool_they_were_not_given_fail_at_once(
+    monkeypatch, fake_provider, asked, demo_repo
+) -> None:
+    """Found by an outside audit and reproduced: the check above held an agent asked for a schema alone. Chat's
+    verdict, given no tool, and its intake, given two, were answered "not found" and asked again, each call billed, up
+    to the run's 500. Now a call of a tool its request did not give is that agent's error, after one call."""
+    stray = types.FunctionCall(name="read_file", args={"path": "src/payments/charge.py"})
+    module = load_agent(monkeypatch)
+    confirms(fake_provider, demo_repo)
+    fake_provider.calls_when(THE_VERDICT, stray)
+    await Chat(module).say(REVIEW_REQUEST)
+    assert sum(THE_VERDICT in system for system, _turns in asked) == 1, "the verdict was asked again"
+    asked.clear()
+    fake_provider.rules.clear()
+    fake_provider.calls_when(INTAKE, stray)
+    await Chat(load_agent(monkeypatch)).say(REVIEW_REQUEST)
+    assert sum(INTAKE in system for system, _turns in asked) == 1, "the intake was asked again"
 
 
 def test_litellms_banner_is_turned_off_where_the_copilot_arm_is_built(monkeypatch) -> None:

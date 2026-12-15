@@ -118,9 +118,10 @@ miss: a new flag, check, JSON field or limit the guide does not say.
   `adk_review/judge/settings.py` only reads the environment. Both arms are first-class, Copilot the one this reviewer
   targets and the default: every change works, is tested and is measured live on each, on Copilot first; and judging
   agents run at temperature zero, a model that cannot being refused before any call.
-- A provider error is the agent's own answer, and so is a reply that does not fit its schema, or a judging agent's
-  call of a tool it was not given (`SCHEMA_MISMATCH`); "did not look" must never read as "found nothing". An
-  after-model hook passes a streamed `partial` piece by and reads the whole answer that follows it.
+- A provider error is the agent's own answer, and so is a reply that does not fit its schema, or a judging agent's call
+  of a tool it was not given (`SCHEMA_MISMATCH`), or chat's intake's or verdict's (`TOOL_NOT_GIVEN`); "did not look"
+  must never read as "found nothing". An after-model hook passes a streamed `partial` piece by and reads the whole
+  answer that follows it.
 - Tools return a `{status: …}` dict and never raise at the model. Git runs by its full path from `PATH`'s absolute
   entries, read-only verbs only, as an argv list with a timeout, inside `_environment(repo)`, in the C locale so git's
   messages read as written, which also starts no file-system monitor the repository names; nothing ever writes into the
