@@ -9,7 +9,7 @@ import re
 from collections import Counter
 from collections.abc import Callable, Iterable, Iterator, Sequence
 
-from ..rule_helpers import PASSED_ON, Entry, Hit, Tree, TreeRule, UnreadError, name_of, parse
+from ..rule_helpers import PASSED_ON, Entry, Hit, Tree, TreeRule, UnreadError, guarded_imports, name_of, parse
 
 #: Bases whose call a metaclass answers, never the class's own `__init__`: an enum's call looks up a member, a named
 #: tuple's and a typed dict's are made from their fields, and a protocol is never called.
@@ -35,8 +35,6 @@ _IMPLICIT = frozenset(
     {"__name__", "__doc__", "__file__", "__path__", "__spec__", "__loader__", "__package__", "__dict__"}
     | {"__builtins__", "__cached__", "__annotations__"}
 )
-#: What an `except` names where it keeps an import that fails from raising.
-_CATCHES_IMPORT = frozenset({"ImportError", "ModuleNotFoundError", "Exception", "BaseException"})
 #: A name the module does not define, its own fix beside the rule's, which is a call's: true of a name the change
 #: removed and of one a line the change added never found there.
 GONE_FIX = "Use a name the module defines, or define this name there."
@@ -181,7 +179,7 @@ class _Gone:
         whole = path in self.tree.added and path not in self.tree.modified
         found = [
             _moved_hit(self.tree, path, alias.lineno, lost[local], self.tree.removed[lost[local]])
-            for node, guarded in ([] if not lost else _imports(module))
+            for node, guarded in ([] if not lost else guarded_imports(module))
             for alias in node.names
             if (local := alias.asname or alias.name) in lost and not guarded
         ]
@@ -194,7 +192,7 @@ class _Gone:
         }
         if not taken:
             return found
-        for node, guarded in _imports(module):
+        for node, guarded in guarded_imports(module):
             if not isinstance(node, ast.ImportFrom):
                 continue
             for alias in node.names:
@@ -397,27 +395,6 @@ def _binds_unseen(node: ast.AST) -> bool:
         called = name_of(node.func)
         return called in ("globals", "exec") or (called == "vars" and not node.args)
     return isinstance(node, ast.Attribute) and name_of(node) == "sys.modules"
-
-
-def _imports(module: ast.Module) -> Iterator[tuple[ast.Import | ast.ImportFrom, bool]]:
-    """Each import in the module, and whether a `try` around it catches the `ImportError` it would raise."""
-    stack: list[tuple[ast.AST, bool]] = [(module, False)]
-    while stack:
-        node, guarded = stack.pop()
-        if isinstance(node, ast.Import | ast.ImportFrom):
-            yield node, guarded
-        elif isinstance(node, ast.Try | ast.TryStar):
-            catches = guarded or any(_catches_import(handler.type) for handler in node.handlers)
-            stack.extend((part, catches) for part in node.body)
-            stack.extend((part, guarded) for part in [*node.handlers, *node.orelse, *node.finalbody])
-        else:
-            stack.extend((child, guarded) for child in ast.iter_child_nodes(node))
-
-
-def _catches_import(kind: ast.expr | None) -> bool:
-    """Whether an `except` naming `kind`, none for a bare one, catches an import that fails."""
-    parts = kind.elts if isinstance(kind, ast.Tuple) else [kind]
-    return any(part is None or name_of(part).rsplit(".", 1)[-1] in _CATCHES_IMPORT for part in parts)
 
 
 def _spelled(module: ast.Module) -> set[str]:

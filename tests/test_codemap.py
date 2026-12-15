@@ -184,6 +184,31 @@ def test_a_change_that_keeps_every_name_finds_nothing(tmp_path: Path, cli) -> No
     assert (code, _found(report)) == (0, [])
 
 
+def test_a_definition_removed_from_a_moved_file_is_said_removed_never_moved(tmp_path: Path, cli) -> None:
+    """Read by review: `a.py` moved to `b.py` and its `f` renamed `g` in one change, and the call of `f` left in `b.py`
+    was said to reach what the change moved to `b.py`, a file that holds no `f`."""
+    before = {"a.py": "def f():\n    return 1\n\n\ndef h():\n    return f()\n", "c.py": "from a import h\n"}
+    repo = branched(tmp_path, before, {"README.md": "moved\n"})
+    _git_in(repo, "mv", "a.py", "b.py")
+    (repo / "b.py").write_text("def g():\n    return 1\n\n\ndef h():\n    return f()\n", encoding="utf-8", newline="\n")
+    _git_in(repo, "commit", "-qam", "move and rename")
+    found = {(file, line): title for file, line, title in _found(_checked(cli, repo)[1])}
+    assert found[("b.py", 6)].endswith("`f` of `a.py`, which the change removed."), found
+    assert found[("c.py", 1)].endswith("`h` of `a.py`, which the change moved to `b.py`."), found
+
+
+def test_an_import_a_try_guards_against_import_error_is_left_alone(tmp_path: Path, cli) -> None:
+    """Read by review: its fallback runs, where the finding said the code fails. The callers rule leaves it so too."""
+    guarded = "try:\n    from fast import speedup\nexcept ImportError:\n    speedup = None\n"
+    before = {
+        "fast.py": "def speedup():\n    return 1\n",
+        "guarded.py": guarded,
+        "plain.py": "from fast import speedup\n",
+    }
+    repo = branched(tmp_path, before, {"fast.py": "def other():\n    return 1\n"})
+    assert [(file, line) for file, line, _title in _found(_checked(cli, repo)[1])] == [("plain.py", 1)]
+
+
 def _callers(repo: Path, base: str | None = "main") -> str:
     return _evidence(repo, base)["callers"]
 
@@ -216,6 +241,29 @@ def test_a_method_whose_first_line_changed_is_the_change_never_its_class(tmp_pat
     }
     text = _callers(branched(tmp_path / "field", before, {"model.py": model}))
     assert "   3 | X = Outcome('t')" in text, text
+
+
+def test_a_method_added_or_removed_after_a_blank_line_is_never_its_class_s_change(tmp_path: Path) -> None:
+    """Read by review: a blank line between two methods lies in the class and in no method, so a method added after
+    one, or removed with one, read as the class's change, and each creation of the class was shown."""
+    billing = "class Billing:\n    def charge(self, x):\n        return x\n"
+    void = "\n    def void(self, x):\n        return 0\n"
+    use = "from billing import Billing\n\n\ndef make():\n    return Billing()\n"
+    for side, before, after in (("added", billing, billing + void), ("removed", billing + void, billing)):
+        (tmp_path / side).mkdir()
+        text = _callers(branched(tmp_path / side, {"billing.py": before, "use.py": use}, {"billing.py": after}))
+        assert "return Billing()" not in text, (side, text)
+
+
+def test_a_deleted_function_shows_no_caller_of_the_function_above_it(tmp_path: Path) -> None:
+    """Read by review: today's reading, kept beside the map's, placed a removed line by the line before it, so deleting
+    `g` read as a change of `f` above it, and `f`'s callers were shown as calls into changed code."""
+    before = {
+        "lib.py": "def f():\n    return 1\n\n\ndef g():\n    return 2\n",
+        "user.py": "from lib import f\n\n\ndef a():\n    return f()\n",
+    }
+    text = _callers(branched(tmp_path, before, {"lib.py": "def f():\n    return 1\n"}))
+    assert "return f()" not in text, text
 
 
 def test_the_source_s_uses_come_before_the_tests_and_a_fixture_s_requests_are_shown(tmp_path: Path) -> None:

@@ -13,7 +13,7 @@ import ast
 import functools
 import hashlib
 from collections import defaultdict
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Collection, Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -26,7 +26,7 @@ from ..core.rules import Diagnostic, Tree
 from ..core.secrets import holds_private_key
 from ..core.text import lines_of, squash
 from . import change
-from .diff import removed_at
+from .diff import code_added_at, code_removed_at
 from .git import GitError, base_files
 
 #: The statuses under which a file's base text differs from its head's: what the base graph reads anew.
@@ -150,6 +150,7 @@ def broken(evidence: Evidence) -> dict[str, list[Diagnostic]] | str:
     tree = evidence["tree"]
     sources = tree.sources if tree is not None else {}
     delta = codegraph.diff(mapped.base, mapped.head, mapped.moved)
+    held = {symbol.id for symbol in mapped.head.symbols}
     found: dict[str, list[Diagnostic]] = {}
     said = [
         *(
@@ -164,20 +165,20 @@ def broken(evidence: Evidence) -> dict[str, list[Diagnostic]] | str:
     for path, line, code, opening, lost in sorted(said):
         lines = lines_of(sources.get(path, ""))
         source = lines[line - 1] if 0 < line <= len(lines) else ""
-        message = f"{opening} {_gone(lost, mapped.moved)}"
+        message = f"{opening} {_gone(lost, mapped.moved, held)}"
         found.setdefault(path, []).append(Diagnostic(line=line, source=source, code=code, message=message, known=False))
     return found
 
 
-def _gone(lost: str, moved: Mapping[str, str]) -> str:
-    """What a broken use reached, and where it went: a definition by its name and file, or a module by its file."""
+def _gone(lost: str, moved: Mapping[str, str], held: Collection[str]) -> str:
+    """What a broken use reached, and where it went: a definition by its name and file, or a module by its file; moved
+    only where the moved file holds the definition at the head, `held` naming each the head holds. Read by review: a
+    function renamed in a moved file was said to be moved there."""
     path, by_name, qualname = lost.partition("::")
     named = f"`{qualname}` of `{path}`" if by_name else f"the module `{path}`"
-    return (
-        f"{named}, which the change moved to `{moved[path]}`."
-        if path in moved
-        else f"{named}, which the change removed."
-    )
+    if path in moved and (not by_name or f"{moved[path]}::{qualname}" in held):
+        return f"{named}, which the change moved to `{moved[path]}`."
+    return f"{named}, which the change removed."
 
 
 def uses_text(mapped: CodeMap, tree: Tree, files: list[Entry]) -> str:
@@ -190,17 +191,19 @@ def uses_text(mapped: CodeMap, tree: Tree, files: list[Entry]) -> str:
     takes those first: measured over 328 commits, with each definition's lines together a cut at 12,000 characters
     took 270 of the calls the reviewer's own reading showed, and 87 in this order."""
     added = {item["path"]: _spanned(tree, item["path"], item["added_at"]) for item in files if item["added_at"]}
-    # Today's calls beside the map's: codegraph reads no class an assignment or a type hint gives an object yet, and
-    # `callers_of` follows `bill = Billing()` to `bill.charge()`. Each kept, none lost.
+    # Today's calls of each definition the map reads as changed, beside the map's: codegraph reads no class an
+    # assignment or a type hint gives an object yet, and `callers_of` follows `bill = Billing()` to `bill.charge()`.
+    # Never today's touched definitions: read by review, a removed line placed by the line before it read deleting `g`
+    # as a change of `f` above it.
     ours = change.call_sites(tree, files)
-    symbols = {symbol.id: symbol for symbol in mapped.head.symbols}
     changed = _changed(mapped, files)
-    changed |= {f"{path}::{name}": symbols[f"{path}::{name}"] for path, name in ours if f"{path}::{name}" in symbols}
+    definitions = _definitions(mapped.head)
     keyed = functools.cache(lambda path: holds_private_key(tree.sources.get(path, "")))
     shown: list[str] = []
     named: list[str] = []
     for symbol in sorted(changed.values(), key=lambda symbol: (symbol.path, symbol.first)):
-        first, rest = _uses(mapped.head, tree, symbol, added, ours.get((symbol.path, symbol.qualname), []), keyed)
+        sites = ours.get((symbol.path, symbol.qualname), [])
+        first, rest = _uses(mapped.head, tree, symbol, added, sites, keyed, definitions)
         shown += first
         named += rest
     return "\n".join(shown + named)
@@ -222,10 +225,11 @@ def _spanned(tree: Tree, path: str, added: frozenset[int]) -> frozenset[int]:
 
 
 def _changed(mapped: CodeMap, files: list[Entry]) -> dict[str, codegraph.Symbol]:
-    """The innermost function, method or class around each line a changed Python file's change added, at the head,
-    or removed, where the base held it, each once and as the head names it; none in a file the change added, which no
-    code the change left alone uses. Read by review: a removed line placed by the line before it, `class Billing:`
-    above a method's changed first line, read as the class's change, and each creation of it was shown."""
+    """The innermost function, method or class around each line that holds code a changed Python file's change added,
+    at the head, or removed, where the base held it, each once and as the head names it; none in a file the change
+    added, which no code the change left alone uses. Read by review: a removed line placed by the line before it,
+    `class Billing:` above a method's changed first line, read as the class's change, and each creation of it was
+    shown; and so did a blank line before a method the change added."""
     heads, bases = _definitions(mapped.head), _definitions(mapped.base)
     named = {symbol.id: symbol for symbol in mapped.head.symbols if symbol.kind in _DEFINITIONS}
     found: dict[str, codegraph.Symbol] = {}
@@ -233,7 +237,8 @@ def _changed(mapped: CodeMap, files: list[Entry]) -> dict[str, codegraph.Symbol]
         if item["status"] == "A" or not item["path"].endswith(".py"):
             continue
         path = item["path"]
-        sides = ((heads[path], item["added_at"]), (bases[item.get("old", path)], removed_at(item["diff"] or "")))
+        diff = item["diff"] or ""
+        sides = ((heads[path], code_added_at(diff)), (bases[item.get("old", path)], code_removed_at(diff)))
         for held, lines in sides:
             for line in lines:
                 inner = _innermost(held, line)
@@ -264,6 +269,7 @@ def _uses(
     added: Mapping[str, frozenset[int]],
     ours: list[tuple[str, int]],
     keyed: Callable[[str], bool],
+    definitions: Mapping[str, list[codegraph.Symbol]],
 ) -> tuple[list[str], list[str]]:
     """One changed definition's users, `ours` among them, one step further and its tests, as `uses_text` says: the
     uses shown with the lines around them, and apart, the lines that name the rest by file and line."""
@@ -276,7 +282,7 @@ def _uses(
         if use.line not in added.get(use.path, ()) and (not _on_an_object(use) or (use.path, use.line) in sites)
     ]
     found = {(use.path, use.line) for use in users}
-    users += [_call(head, symbol, path, line) for path, line in sites if (path, line) not in found]
+    users += [_call(definitions.get(path, []), symbol, path, line) for path, line in sites if (path, line) not in found]
     if not users:
         return [], []
     hidden = {path for path in {use.path for use in users} if keyed(path)}
@@ -310,9 +316,10 @@ def _on_an_object(use: codegraph.Use) -> bool:
     return use.dispatch and use.name.partition(".")[0] not in ("self", "cls")
 
 
-def _call(head: codegraph.Graph, symbol: codegraph.Symbol, path: str, line: int) -> codegraph.Use:
-    """A call `callers_of` found and codegraph did not, as a use of `symbol` by the innermost definition around it."""
-    inner = _innermost((one for one in head.symbols if one.path == path and one.kind in _DEFINITIONS), line)
+def _call(held: Iterable[codegraph.Symbol], symbol: codegraph.Symbol, path: str, line: int) -> codegraph.Use:
+    """A call `callers_of` found and codegraph did not, as a use of `symbol` by the innermost definition `held` in its
+    file around it."""
+    inner = _innermost(held, line)
     user = inner.qualname if inner is not None else ""
     name = symbol.qualname.rpartition(".")[2]
     return codegraph.Use(path=path, user=user, line=line, name=name, kind="call", status="local", symbol=symbol.id)
@@ -336,6 +343,8 @@ def _shown(tree: Tree, symbol: codegraph.Symbol, use: codegraph.Use) -> str:
 def _further(head: codegraph.Graph, users: list[codegraph.Use], added: Mapping[str, frozenset[int]]) -> list[str]:
     """The callers, outside tests, of each definition outside tests that uses the changed one: one step further, by
     file and line, at most `FURTHER_SHOWN`, the rest counted."""
+    # codegraph's calls through an object are kept here: `_uses` keeps one only where today's reading finds it too,
+    # and today's reads no step further. Measured, the calls that filter drops were real, 25 of 25 sampled.
     known = {(use.path, use.line) for use in users}
     found: list[tuple[codegraph.Use, str]] = []
     for user in dict.fromkeys(use.user_id for use in users if use.user and not is_test(use.path)):

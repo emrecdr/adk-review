@@ -5,9 +5,10 @@ or a module at the base and reaches nothing at the head.
 
 from __future__ import annotations
 
+import ast
 from collections import Counter
 
-from ..rule_helpers import PER_FILE, Entry, Hit, Tree, TreeRule
+from ..rule_helpers import PER_FILE, Entry, Hit, Tree, TreeRule, guarded_imports
 
 #: The statuses under which a change can take a name away: a file modified, retyped, moved or removed.
 TAKES_AWAY = ("M", "T", "R", "D")
@@ -24,8 +25,10 @@ class BrokenUses(TreeRule):
     more; over 1,797 real commits, an earlier build named three breaks, one false, a shape codegraph has fixed since.
     Known limits: a call through an object of a type the code does not state, `repo.get_user()`, is read by
     `radius-types` alone; a use codegraph reads as ambiguous, or one it cannot resolve whose name matches, is not named;
-    a file the head's read left out is a floor, never a removal; and code loaded by name, `getattr` or a string
-    `importlib` does not name, is invisible to it."""
+    a file the head's read left out is a floor, never a removal; a branch that moves its source folder and updates the
+    configuration to match is read by the merge base's, so its imports of the moved code read as broken; an import a
+    `try` guards against `ImportError` is left alone, as `callers` leaves it, since its fallback runs; and code loaded
+    by name, `getattr` or a string `importlib` does not name, is invisible to it."""
 
     id = "broken-uses"
     severity = "major"
@@ -48,6 +51,8 @@ class BrokenUses(TreeRule):
         for path, found in sorted(tree.diagnostics.items()):
             if not self.reads(path):
                 continue
+            guarded = _guarded(tree, path)
+            found = [item for item in found if item.code != "broken-import" or item.line not in guarded]
             hits += [Hit(path, item.line, item.source, title=item.message) for item in found[:PER_FILE]]
             if rest := found[PER_FILE:]:
                 title = f"{len(rest)} more uses in this file of names the change removed, not listed"
@@ -55,3 +60,17 @@ class BrokenUses(TreeRule):
                 listed = ", ".join(f"{kind} x{count}" for kind, count in kinds.most_common())
                 hits.append(Hit(path, None, listed, title=title))
         return hits
+
+
+def _guarded(tree: Tree, path: str) -> set[int]:
+    """Each line of an import in `path` that a `try` catching `ImportError` guards. Read by review: such an import was
+    said to fail, where its fallback runs."""
+    module = tree.module(path) if path in tree.parsed else None
+    if not isinstance(module, ast.Module):  # a file that does not parse holds no import to guard
+        return set()
+    return {
+        line
+        for node, guarded in guarded_imports(module)
+        if guarded
+        for line in (node.lineno, *(alias.lineno for alias in node.names))
+    }

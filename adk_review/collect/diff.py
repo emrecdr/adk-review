@@ -174,16 +174,29 @@ def added_lines(diff: str) -> list[tuple[int, str]]:
     return [(number, raw[1:]) for number, raw in hunk_lines(diff) if raw[:1] == "+"]
 
 
-def removed_at(diff: str) -> list[int]:
-    """The base's number of each line `diff` removes, counted from each hunk's header: where the base held it, which
-    `hunk_lines` gives by the new line before it."""
+def holds_code(text: str) -> bool:
+    """Whether a line holds code: a blank line or a comment alone changes nothing a definition around it does. Read by
+    review: a blank line between two methods lies in the class and in no method, so a method added after one read as
+    the class's change."""
+    stripped = text.strip()
+    return bool(stripped) and not stripped.startswith("#")
+
+
+def code_added_at(diff: str) -> list[int]:
+    """The head's number of each line `diff` adds that holds code."""
+    return [number for number, text in added_lines(diff) if holds_code(text)]
+
+
+def code_removed_at(diff: str) -> list[int]:
+    """The base's number of each line `diff` removes that holds code, counted from each hunk's header: where the base
+    held it, which `hunk_lines` gives by the new line before it."""
     removed: list[int] = []
     line: int | None = None
     for raw in diff.split("\n"):  # git's line break, and no other
         if match := _BASE_START.match(raw):
             line = int(match.group(1))
         elif line is not None and raw[:1] in ("-", " "):
-            if raw[:1] == "-":
+            if raw[:1] == "-" and holds_code(raw[1:]):
                 removed.append(line)
             line += 1
     return removed

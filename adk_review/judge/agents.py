@@ -65,8 +65,9 @@ BLAST_CAP_CHARS = 20_000
 CALLERS_CAP_CHARS = 20_000
 #: What a verifier reads above those calls, and a guideline too.
 CALLERS_SHOWN = (
-    "## Callers the change left alone\nEach call at the head to a function or method the change touched, from a line "
-    "it did not add."
+    "## Callers the change left alone\nEach entry is a use at the head of a definition the change touched, from an "
+    "unchanged line. A use is a call, a class's creation, a decorator or a fixture's request. An entry marked one step "
+    "further calls a function that uses the changed definition. An entry of tests names the test files that reach it."
 )
 #: What a guideline reads above those calls: where a finding about one belongs.
 CALLERS_HEADING = f"{CALLERS_SHOWN} Where the change breaks one, report it on the changed lines.\n"

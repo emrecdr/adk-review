@@ -730,12 +730,14 @@ project's own configuration where it says which folders a file imports from: pyt
 install roots (setuptools', hatch's, poetry's and uv_build's settings, else `src` where it holds Python), and a uv
 workspace's members, in `pyproject.toml`, `setup.cfg`, `setup.py`, `tox.ini`, `pytest.ini` or `pytest.toml`. It reads
 each as the merge base holds it, as text, and never runs one: a branch cannot change how its own imports are read for
-its review, not even by deleting or moving the file. A folder no configuration puts on the path is not guessed: where a
-test imports `payments.charge` from a `src` folder, and the project is not packaged and sets no `pythonpath`, the import
-reads as one from outside the project, and a break through it is not named. Where codegraph fails, `broken-uses` is a
-hole, exit 3, and the guidelines are shown the calls the reviewer's own reading finds. That reading runs beside the map
-too: codegraph does not follow an object to its class through an assignment, `bill = Billing()`, which the reviewer
-does.
+its review, not even by deleting or moving the file. So a branch that moves its source folder and updates the
+configuration to match is read by the old one. Each import of the moved code is then named as broken, though the
+project's tests still run. Such a finding is false where the new configuration puts the moved folder on the path. A
+folder no configuration puts on the path is not guessed: where a test imports `payments.charge` from a `src` folder, and
+the project is not packaged and sets no `pythonpath`, the import reads as one from outside the project, and a break
+through it is not named. Where codegraph fails, `broken-uses` is a hole, exit 3, and the guidelines are shown the calls
+the reviewer's own reading finds. That reading runs beside the map too: codegraph does not follow an object to its class
+through an assignment, `bill = Billing()`, which the reviewer does.
 
 The workflow rules, `pinned-actions` and `script-injection`, read a workflow line by line, as YAML is written: a key
 with its value on its line, or on the line under it, plain or as a block. A spelling written only to hide the value

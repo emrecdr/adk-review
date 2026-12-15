@@ -93,6 +93,32 @@ def imports_in(code: ast.AST | str) -> list[tuple[int, str]]:
     return found
 
 
+#: What an `except` names where it keeps an import that fails from raising.
+_CATCHES_IMPORT = frozenset({"ImportError", "ModuleNotFoundError", "Exception", "BaseException"})
+
+
+def guarded_imports(module: ast.Module) -> Iterator[tuple[ast.Import | ast.ImportFrom, bool]]:
+    """Each import in the module, and whether a `try` around it catches the `ImportError` it would raise: its
+    fallback runs, and the import fails nothing."""
+    stack: list[tuple[ast.AST, bool]] = [(module, False)]
+    while stack:
+        node, guarded = stack.pop()
+        if isinstance(node, ast.Import | ast.ImportFrom):
+            yield node, guarded
+        elif isinstance(node, ast.Try | ast.TryStar):
+            catches = guarded or any(_catches_import(handler.type) for handler in node.handlers)
+            stack.extend((part, catches) for part in node.body)
+            stack.extend((part, guarded) for part in [*node.handlers, *node.orelse, *node.finalbody])
+        else:
+            stack.extend((child, guarded) for child in ast.iter_child_nodes(node))
+
+
+def _catches_import(kind: ast.expr | None) -> bool:
+    """Whether an `except` naming `kind`, none for a bare one, catches an import that fails."""
+    parts = kind.elts if isinstance(kind, ast.Tuple) else [kind]
+    return any(part is None or name_of(part).rsplit(".", 1)[-1] in _CATCHES_IMPORT for part in parts)
+
+
 def defined(module: ast.Module) -> set[str]:
     """The names a module defines at its top level: functions, classes, the names it assigns, one or several at a
     time, its type aliases, and the names it imports, which it exports as its own."""
