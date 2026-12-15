@@ -1,8 +1,8 @@
 """codegraph's golden resolution cases, held to adk-review's own resolver on every change. The cases are a copy of
 `tests/golden/resolution.json` from github.com/emrecdr/codegraph at `GOLDEN_FROM`, refreshed by hand when codegraph
-releases: codegraph is a development-time cross-check, never a dependency. A case adk-review reads otherwise is a
-finding for both tools, but for the differences both sessions measured and agreed, which the file's own `about` names
-and `KNOWN` holds here."""
+releases. They hold adk-review's own resolver, which stays beside codegraph's code map and answers where the map is not
+built. A case adk-review reads otherwise is a finding for both tools, but for the differences both sessions measured
+and agreed, which the file's own `about` names and `KNOWN` holds here."""
 
 from __future__ import annotations
 
@@ -10,7 +10,8 @@ import ast
 import json
 from collections import defaultdict
 from collections.abc import Callable, Mapping
-from pathlib import Path
+from pathlib import Path, PurePosixPath
+from typing import Any
 
 import pytest
 
@@ -19,7 +20,7 @@ from adk_review.core import blast
 from adk_review.core.rules import Tree
 
 #: The codegraph commit the copy is of.
-GOLDEN_FROM = "3b19aae (codegraph 0.4.0)"
+GOLDEN_FROM = "80b1c20 (codegraph 0.4.1)"
 GOLDEN = json.loads((Path(__file__).parent / "codegraph_golden.json").read_text(encoding="utf-8"))
 #: Each case adk-review reads otherwise by agreement, and why: as the golden file's `about` names them.
 KNOWN = {
@@ -75,6 +76,21 @@ KNOWN = {
     ),
     "a sys.path edit built from __file__ reaches its folder for the imports after it": (
         "adk-review follows no sys.path edit (amb #1150)"
+    ),
+    # codegraph 0.4.1's configuration: pytest's pythonpath for every file a test session imports, and an install root a
+    # project's configuration declares, which adk-review's resolver never reads (amb #1170, #1190, #1202).
+    "a regular package comes before a namespace portion of its name, in any order on the path": (
+        "adk-review reads no project's configuration, pytest's pythonpath among it (amb #1170)"
+    ),
+    (
+        "a regular package or a module on every run's path hides a namespace portion's file, which then answers no"
+        " import"
+    ): ("adk-review reads no project's configuration, pytest's pythonpath among it (amb #1170)"),
+    "a regular package an install puts on every run's path hides a script's own namespace copy": (
+        "adk-review reads no project's configuration, so no install root comes before a script's own folder (amb #1202)"
+    ),
+    "a file no test imports keeps its own runs: pytest's pythonpath is none of its roots": (
+        "adk-review reads no project's configuration, pytest's pythonpath among it (amb #1190)"
     ),
 }
 #: Each member adk-review answers otherwise by agreement, with its answer: the base's method where a method sets the
@@ -161,26 +177,40 @@ def _importers(tree: Tree) -> tuple[defaultdict[str, set[str]], defaultdict[str,
             radius[target].add(path)
         bound = {file for file, _name in tree.imports(path).values()}
         on_the_way = {
-            index.one(path, level, parts) for node in blast._statements(module) for level, parts in _reached(node)
+            package
+            for node in blast._statements(module)
+            for level, whole in _named(node)
+            for package in _packages(index, path, level, whole)
         }
-        for target in (bound | on_the_way) - {None, path}:
+        for target in (bound | on_the_way) - {path}:
             binding[target].add(path)
     return radius, binding
 
 
-def _reached(node: ast.AST) -> list[tuple[int, tuple[str, ...]]]:
-    """Each package an import statement runs on the way, by its dots and its dotted name, `import a.b`'s `a.b`
-    among them: the names it binds are `Tree.imports`'."""
+def _named(node: ast.AST) -> list[tuple[int, tuple[str, ...]]]:
+    """Each whole dotted name an import statement runs, by its dots: the names it binds are `Tree.imports`'."""
     if isinstance(node, ast.Import):
-        return [
-            (0, tuple(alias.name.split("."))[:count])
-            for alias in node.names
-            for count in range(1, alias.name.count(".") + 2)
-        ]
-    if isinstance(node, ast.ImportFrom):
-        base = tuple(node.module.split(".")) if node.module else ()
-        return [(node.level, base[:count]) for count in range(1, len(base) + 1)]
+        return [(0, tuple(alias.name.split("."))) for alias in node.names]
+    if isinstance(node, ast.ImportFrom) and node.module:
+        return [(node.level, tuple(node.module.split(".")))]
     return []
+
+
+def _packages(index: Any, path: str, level: int, whole: tuple[str, ...]) -> set[str]:
+    """Each file an import of `whole` runs on the way, `import a.b`'s `a.b` among them, each part of the name read
+    alone. Where the whole name binds a file, a part counts only as the package in a folder holding it, as Python
+    runs it: read by codegraph's golden cases, `python services/b/main.py` binds `app.repo` to its own folder's
+    namespace copy, and runs no regular `app` package at the root, which `app` alone names."""
+    reached = {count: index.one(path, level, whole[:count]) for count in range(1, len(whole) + 1)}
+    if (bound := reached[len(whole)]) is None:
+        return {file for file in reached.values() if file is not None}
+    module = PurePosixPath(bound)
+    folders = [top := module.parent if module.name == "__init__.py" else module.with_suffix(""), *top.parents]
+    return {
+        file
+        for count, file in reached.items()
+        if file is not None and (count == len(whole) or file == str(folders[len(whole) - count] / "__init__.py"))
+    }
 
 
 def _is_definition(tree: Tree, one: str) -> bool:

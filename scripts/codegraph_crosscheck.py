@@ -3,8 +3,8 @@ CODEGRAPH TARGET... [--show N]`.
 
 codegraph (github.com/emrecdr/codegraph) resolves Python's names as adk-review does, written apart from it, so where
 the two answer differently one of them is wrong. CODEGRAPH is a checkout of it, read from its `src` folder at run
-time: codegraph is a cross-check, never a dependency, so nothing installs it. Each TARGET is a repository, read at its
-head as git lists it, or a folder of installed code, such as a package in site-packages.
+time, before the copy the lock installs, so a release is checked before the lock pins it. Each TARGET is a
+repository, read at its head as git lists it, or a folder of installed code, such as a package in site-packages.
 
 Two things are compared. Definitions: each import that binds a name in a project file, followed to the function or
 class it reaches, as `callees_of` follows a call. Members: each name a top-level class or one of its bases defines,

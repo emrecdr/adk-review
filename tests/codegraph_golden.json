@@ -1,5 +1,5 @@
 {
-  "about": "Resolution cases shared by codegraph and adk-review's own resolver (adk_review/core/blast.py). They are binding semantics, adk-review's `_Tree.one`, not its blast radius `absolute`: an import resolves to the one file it names, and to none where several could be meant. Each tree gives a file's direct importers, tests included, and the definitions each file's imports reach, in the order of the file's imports. Both tools run this file; a difference is a finding for both. Each may also give `members`: for a class by its id, where each member named is defined, as codegraph's `lookup` reads it, every nearest definition up the class's bases, several where a diamond gives several, checked against CPython (adk-review's cases, amb #764). Known differences, each measured by adk-review and agreed: in members, its single pick in a diamond, which is always one of codegraph's nearest definitions, so the runner holds it as agreeing (amb #764); the base's method where a method sets an attribute of that name on its object, as adk-review shows contracts and every such attribute it measured wrapped the method (amb #801), where lookup answers the attribute as CPython does; a nested class's base, which adk-review reads at module level (amb #791); a star import between a base and its class, where adk-review keeps the module's own base, as it follows no star (amb #744, #830); a star import between a base's import and its class, where adk-review keeps the import's, for the same reason, an import of the base made again after the class and a star chain four deep among them (amb #744, #879, #985); and a base the module defines after its class, where adk-review reads a base by the module's last binding of its name, and Python takes the binding in place when the class statement runs (amb #879). In symbols, a name passed on through a file not read, unknown to both, written '' here and none there; the import-then-star shape of two imports passing a name on differently (amb #744); and a name a module both defines and imports, where the definition is an except handler's fallback, whose import adk-review follows (amb #778, #827). In importers and symbols, a name only a star import may pass on, where adk-review follows no star: before a submodule, the submodule stands; after a definition, the module's own definition stands (amb #744, #825). In importers, a path git never lists, which adk-review never indexes (amb #762); an import Python cannot run, through a module that is no package (`import a.b` beside `a.py`, however it is written) or past a first part the root it runs from holds as a module or a package, where adk-review binds the file the name's last parts reach; and an import from a package below a folder of no `__init__.py`, where adk-review also reaches another package's `__init__.py` on the way (amb #985). Under the run-path rule (0.4.0), where adk-review reads no configuration and follows no `sys.path` edit (amb #1150): a lone copy anywhere in the tree, which adk-review binds and codegraph reads as off the importer's run path ('a test reaches no dotted module one file alone holds off its run's path', 'no file reads a file that alone answers a name off its run's path', 'a script reaches no lone copy in a folder off its run's path', 'another project's install root is no answer'); two copies, of which codegraph takes the one on the importer's run path and adk-review neither ('a copy of a package in a folder off the importer's run path is no answer', 'of two copies, the one in a folder above the importer is its answer'); pytest's `pythonpath` ('pytest's pythonpath reaches a test, never a script'); and a `sys.path` edit ('a sys.path edit built from __file__ reaches its folder for the imports after it'). `callers` and `callees` are codegraph's alone: adk-review's runner reads `importers`, `symbols` and `members`, and its own `callers_of` is not held to them (amb #1150). A case may give `config`, configuration files' text by path, which codegraph's `build` takes as its `config` (0.4.0): an absolute import resolves only from the folders a run of its file puts on its path, those above it, the roots its configuration declares and those its own sys.path edits, or a conftest's above a test, build from `__file__`; a copy elsewhere in the tree is no answer. A case may also give `callers` and `callees` (codegraph 0.4.0, the call graph adk-review asked to have here): for a definition by its id, `callers` the ids of the definitions whose calls may run it, a module's own code by its path, as codegraph's `callers(id, tests=True)` reads them (each call reaching it, each call of a class whose `__init__` it is, each call on an object that dispatches to a member it overrides); `callees` the ids of the definitions the definition's calls reach directly, as `callees(id)` gives them, sorted, an unresolved call reaching none. A call is resolved through the file's imports and Python's scopes, never by a name matched across files. Each such case's `from` names a real call it stands for. A test's or a fixture's request of a pytest fixture is a call too (codegraph 0.4.0): `callers` of a fixture are the tests and fixtures whose parameters or `usefixtures` marks request it, a test module's path where an autouse fixture runs for its tests; each resolved as pytest 9.2 resolves it, nearest first (the class, the module, each conftest.py up), and each such case checked with pytest's `--fixtures-per-test`.",
+  "about": "Resolution cases shared by codegraph and adk-review's own resolver (adk_review/core/blast.py). They are binding semantics, adk-review's `_Tree.one`, not its blast radius `absolute`: an import resolves to the one file it names, and to none where several could be meant. Each tree gives a file's direct importers, tests included, and the definitions each file's imports reach, in the order of the file's imports. Both tools run this file; a difference is a finding for both. Each may also give `members`: for a class by its id, where each member named is defined, as codegraph's `lookup` reads it, every nearest definition up the class's bases, several where a diamond gives several, checked against CPython (adk-review's cases, amb #764). Known differences, each measured by adk-review and agreed (its runner's list, last confirmed at codegraph 0.4.1, amb #1170, #1202): in members, its single pick in a diamond, which is always one of codegraph's nearest definitions, so the runner holds it as agreeing (amb #764); the base's method where a method sets an attribute of that name on its object, as adk-review shows contracts and every such attribute it measured wrapped the method (amb #801), where lookup answers the attribute as CPython does; a nested class's base, which adk-review reads at module level (amb #791); a star import between a base and its class, where adk-review keeps the module's own base, as it follows no star (amb #744, #830); a star import between a base's import and its class, where adk-review keeps the import's, for the same reason, an import of the base made again after the class and a star chain four deep among them (amb #744, #879, #985); and a base the module defines after its class, where adk-review reads a base by the module's last binding of its name, and Python takes the binding in place when the class statement runs (amb #879). In symbols, a name passed on through a file not read, unknown to both, written '' here and none there; the import-then-star shape of two imports passing a name on differently (amb #744); and a name a module both defines and imports, where the definition is an except handler's fallback, whose import adk-review follows (amb #778, #827). In importers and symbols, a name only a star import may pass on, where adk-review follows no star: before a submodule, the submodule stands; after a definition, the module's own definition stands (amb #744, #825). In importers, a path git never lists, which adk-review never indexes (amb #762); an import Python cannot run, through a module that is no package (`import a.b` beside `a.py`, however it is written) or past a first part the root it runs from holds as a module or a package, where adk-review binds the file the name's last parts reach; and an import from a package below a folder of no `__init__.py`, where adk-review also reaches another package's `__init__.py` on the way (amb #985; the cases 'a plain module holds no submodule, by any import's form', 'library code's own root holds a dotted name's first part over another root's folder' and 'library code below a folder of no __init__.py reads its imports from any folder above'). Under the run-path rule (0.4.0), where adk-review reads no configuration and follows no `sys.path` edit (amb #1150): a lone copy anywhere in the tree, which adk-review binds and codegraph reads as off the importer's run path ('a test reaches no dotted module one file alone holds off its run's path', 'no file reads a file that alone answers a name off its run's path', 'a script reaches no lone copy in a folder off its run's path', 'another project's install root is no answer'); pytest's `pythonpath` ('pytest's pythonpath reaches a test, never a script', 'a regular package comes before a namespace portion of its name, in any order on the path', 'a regular package or a module on every run's path hides a namespace portion's file, which then answers no import', 'a file no test imports keeps its own runs: pytest's pythonpath is none of its roots', amb #1170, #1202); an install root its configuration declares ('a regular package an install puts on every run's path hides a script's own namespace copy', amb #1202); and a `sys.path` edit ('a sys.path edit built from __file__ reaches its folder for the imports after it'). `callers` and `callees` are codegraph's alone: adk-review's runner reads `importers`, `symbols` and `members`, and its own `callers_of` is not held to them (amb #1150). A case may give `config`, configuration files' text by path, which codegraph's `build` takes as its `config` (0.4.0): an absolute import resolves only from the folders a run of its file puts on its path, those above it, the roots its configuration declares (pytest's `pythonpath` for a test and for every file a test session imports, a uv workspace's installed members' for every member, codegraph 0.4.1, amb #1190) and those its own sys.path edits, or a conftest's above a test, build from `__file__`; a copy elsewhere in the tree is no answer. A case may also give `callers` and `callees` (codegraph 0.4.0, the call graph adk-review asked to have here): for a definition by its id, `callers` the ids of the definitions whose calls may run it, a module's own code by its path, as codegraph's `callers(id, tests=True)` reads them (each call reaching it, each call of a class whose `__init__` it is, each call on an object that dispatches to a member it overrides); `callees` the ids of the definitions the definition's calls reach directly, as `callees(id)` gives them, sorted, an unresolved call reaching none. A call is resolved through the file's imports and Python's scopes, never by a name matched across files. Each such case's `from` names a real call it stands for. A test's or a fixture's request of a pytest fixture is a call too (codegraph 0.4.0): `callers` of a fixture are the tests and fixtures whose parameters or `usefixtures` marks request it, a test module's path where an autouse fixture runs for its tests; each resolved as pytest 9.2 resolves it, nearest first (the class, the module, each conftest.py up), and each such case checked with pytest's `--fixtures-per-test`. A case may also give `head` and `broken` (codegraph's graph diff, adk-review's ask, amb #1179-#1181): `head` the files after a change, a text by path, null for a file deleted, any other file as `files` holds it; `moved`, where a file moved, its base path to its head path, as git's rename detection gives it (amb #1182), passed as `diff`'s `moved`, so a use or an import in it is matched under its head path; `broken` what `codegraph.diff(base, head, moved)` gives, holding only the lists the case checks: `uses`, each [path, user, name, kind, lost], and `imports`, each [path, module, name, bound, lost], broken, by the head's record and the definition or file it lost; `ambiguous`, the same rows after \"use\" or \"import\", where a candidate or the reach is gone and Python's answer turns on how the code runs; and `possibly`, each [path, user, name, line], the head's calls no graph resolves named like a removed definition. Each such case is checked against CPython 3.14 or pytest 9.2 at both sides: the base runs, and the head raises, or runs where nothing is broken. adk-review's runner reads the keys it knows, so these break nothing there.",
   "cases": [
     {
       "name": "a relative import and a src layout both reach the file, its project packaged",
@@ -1783,6 +1783,1256 @@
       },
       "callers": {
         "tests/conftest.py::x": []
+      }
+    },
+    {
+      "name": "an import of a submodule the tree does not hold runs every package here on the way",
+      "from": "adk-review's proposal P1, codegraph 0.4.1, against CPython 3.14 (`python app.py`, and `python -m pytest` from the top for the test): both pkg/__init__.py and pkg/fast/__init__.py run, then `_native`, compiled or not listed, loads or ModuleNotFoundError is raised; the import stays outside the repository, with both packages on the way; a real one: arjancodes-examples 2024/build_deploy_host_backend/skypulse/app/database/tables.py:2 `from app.database.engine import engine`, which runs app/__init__.py and app/database/__init__.py, no engine.py there (adk-review tests/test_catalog.py:405 `import adk_review.judge.rules as folder`, a folder of no __init__.py below two packages, the same way)",
+      "files": {
+        "pkg/__init__.py": "",
+        "pkg/fast/__init__.py": "",
+        "app.py": "from pkg.fast._native import encode\n",
+        "tests/test_app.py": "import pkg.fast._native\n"
+      },
+      "importers": {
+        "pkg/__init__.py": [
+          "app.py",
+          "tests/test_app.py"
+        ],
+        "pkg/fast/__init__.py": [
+          "app.py",
+          "tests/test_app.py"
+        ]
+      },
+      "symbols": {
+        "app.py": [
+          ""
+        ]
+      }
+    },
+    {
+      "name": "a regular package comes before a namespace portion of its name, in any order on the path",
+      "from": "codegraph 0.4.1, against CPython 3.14 and pytest 9.2, the study of codegraph against adk-review (scenario `namespace portion vs a regular package of the same name`): with `pythonpath = . lib` or `lib .`, pytest imports lib/ns/a.py, as Python takes a namespace portion (ns/, no __init__.py) only where no folder on the path holds a regular package or a module of the name; `python run.py` has the top alone on its path and imports ns/a.py; no real one: none in the eight repositories the study read",
+      "files": {
+        "ns/a.py": "",
+        "lib/ns/__init__.py": "",
+        "lib/ns/a.py": "",
+        "tests/test_n.py": "import ns.a\n",
+        "run.py": "import ns.a\n"
+      },
+      "config": {
+        "pytest.ini": "[pytest]\npythonpath = . lib\n"
+      },
+      "importers": {
+        "lib/ns/a.py": [
+          "tests/test_n.py"
+        ],
+        "lib/ns/__init__.py": [
+          "tests/test_n.py"
+        ],
+        "ns/a.py": [
+          "run.py"
+        ]
+      }
+    },
+    {
+      "name": "a regular package or a module on every run's path hides a namespace portion's file, which then answers no import",
+      "from": "codegraph 0.4.1, against CPython 3.14 and pytest 9.2: with `pythonpath = . lib` or `lib .`, pytest runs lib/ns/__init__.py and `from ns.a import X` raises ModuleNotFoundError, and runs lib/mod.py and `from mod.b import Y` raises (\"'mod' is not a package\"), as Python takes a namespace portion (ns/, mod/, no __init__.py) only where no folder on the path holds a regular package or a module of the name; `python run.py` has the top alone on its path and imports ns/a.py and mod/b.py; each read the portion's file for the test before; no real one: none in the eight repositories the study read, nor in the standard library or site-packages",
+      "files": {
+        "ns/a.py": "X = 1\n",
+        "lib/ns/__init__.py": "",
+        "mod/b.py": "Y = 1\n",
+        "lib/mod.py": "",
+        "tests/test_n.py": "from ns.a import X\nfrom mod.b import Y\n",
+        "run.py": "from ns.a import X\nfrom mod.b import Y\n"
+      },
+      "config": {
+        "pytest.ini": "[pytest]\npythonpath = . lib\n"
+      },
+      "importers": {
+        "ns/a.py": [
+          "run.py"
+        ],
+        "mod/b.py": [
+          "run.py"
+        ],
+        "lib/ns/__init__.py": [
+          "tests/test_n.py"
+        ]
+      },
+      "symbols": {
+        "tests/test_n.py": [
+          "",
+          ""
+        ],
+        "run.py": [
+          "ns/a.py::X",
+          "mod/b.py::Y"
+        ]
+      }
+    },
+    {
+      "name": "a script's own namespace copy answers its import before a regular package of the name in a folder above",
+      "from": "adk-review's release review, round 3 (amb #1174), codegraph 0.4.1, against CPython 3.14: `python services/b/main.py` puts services/b first on its path and not the top, so no regular `app` is on it and Python imports the namespace portion's services/b/app/repo.py; only a run with the top on its path (`-m services.b.main` from the top, an install) takes app/repo.py, the limit link.py names for a file in a folder no package holds, read as a script; no real one: none in the 20 repositories of the owner's workspace, nor in the standard library or site-packages",
+      "files": {
+        "app/__init__.py": "",
+        "app/repo.py": "def f(): ...\n",
+        "services/b/app/repo.py": "def f(): ...\n",
+        "services/b/main.py": "from app.repo import f\n"
+      },
+      "importers": {
+        "app/__init__.py": [],
+        "app/repo.py": [],
+        "services/b/app/repo.py": [
+          "services/b/main.py"
+        ]
+      },
+      "symbols": {
+        "services/b/main.py": [
+          "services/b/app/repo.py::f"
+        ]
+      }
+    },
+    {
+      "name": "a script's own namespace copy answers its import where the regular package above lacks the module",
+      "from": "adk-review's release review, round 3 (amb #1174), codegraph 0.4.1, against CPython 3.14: `python services/b/main.py` imports services/b/app/repo.py, the regular app/ above holding no repo.py and not being on the script's path (`-m services.b.main` from the top raises ModuleNotFoundError); its release candidate bound nothing; no real one: none in the 20 repositories of the owner's workspace, nor in the standard library or site-packages",
+      "files": {
+        "app/__init__.py": "",
+        "services/b/app/repo.py": "def f(): ...\n",
+        "services/b/main.py": "from app.repo import f\n"
+      },
+      "importers": {
+        "app/__init__.py": [],
+        "services/b/app/repo.py": [
+          "services/b/main.py"
+        ]
+      },
+      "symbols": {
+        "services/b/main.py": [
+          "services/b/app/repo.py::f"
+        ]
+      }
+    },
+    {
+      "name": "a regular package an install puts on every run's path hides a script's own namespace copy",
+      "from": "amb #1174, codegraph 0.4.1, against CPython 3.14: with the top installed (hatch's packages = [\"app\"]) ahead on the path, `python services/b/main.py` imports app/repo.py, as Python takes a namespace portion only where no folder on the path holds a regular package of its name (case 101's rule, from a script's own folder); no real one: none in the 20 repositories of the owner's workspace, nor in the standard library or site-packages",
+      "files": {
+        "app/__init__.py": "",
+        "app/repo.py": "def f(): ...\n",
+        "services/b/app/repo.py": "def f(): ...\n",
+        "services/b/main.py": "from app.repo import f\n"
+      },
+      "config": {
+        "pyproject.toml": "[project]\nname = \"app\"\n\n[build-system]\nrequires = [\"hatchling\"]\nbuild-backend = \"hatchling.build\"\n\n[tool.hatch.build.targets.wheel]\npackages = [\"app\"]\n"
+      },
+      "importers": {
+        "app/__init__.py": [
+          "services/b/main.py"
+        ],
+        "app/repo.py": [
+          "services/b/main.py"
+        ],
+        "services/b/app/repo.py": []
+      },
+      "symbols": {
+        "services/b/main.py": [
+          "app/repo.py::f"
+        ]
+      }
+    },
+    {
+      "name": "a name bound once to import_module of a literal is the module the string names, and its call the module's function",
+      "from": "adk-review, amb #1176, codegraph 0.4.1, against CPython 3.14: `handler` is `app.plugins.handler`, called from the module's code and from `go`; it read `external` in the function and the variable `run.py::plugins` at the module's top; adk-review tests/conftest.py:509-510, `git = importlib.import_module(\"adk_review.collect.git\")` then `git.collect_evidence(...)` in `gathered`",
+      "files": {
+        "app/__init__.py": "",
+        "app/plugins.py": "def handler(): ...\n",
+        "run.py": "import importlib\n\ndef go():\n    mod = importlib.import_module('app.plugins')\n    mod.handler()\n\nplugins = importlib.import_module('app.plugins')\nplugins.handler()\n"
+      },
+      "callees": {
+        "run.py": [
+          "app/plugins.py::handler"
+        ],
+        "run.py::go": [
+          "app/plugins.py::handler"
+        ]
+      },
+      "callers": {
+        "app/plugins.py::handler": [
+          "run.py",
+          "run.py::go"
+        ]
+      }
+    },
+    {
+      "name": "a call past the definition it reaches is no call of it: a function's member, a member a class's outside base defines, an attribute's method; what outside code runs is not followed",
+      "from": "codegraph 0.4.1, an outside report on it, against CPython 3.14 and pydantic 2.14.4: `in_the_working_tree.cache_clear` is `functools._lru_cache_wrapper.cache_clear` and the function's body does not run (its cache's misses stay 0); `Report.model_validate` is `pydantic.main.BaseModel.model_validate`, so `parse` never calls the class, though pydantic then runs the overridden `Report.__init__` from it, outside code codegraph does not follow, so `__init__`'s callers here are at least; `o.writer` is an `Agent`, not callable, and `Agent.run_async` is what `by_attribute` runs. Real calls: adk-review tests/test_portability.py:99, `conftest.in_the_working_tree.cache_clear()`; adk apps/app_04_review_gate/review_gate/synthesis/postprocess.py:45, `AspectReport.model_validate(...)`; adk apps/app_03_pr_reviewer/pr_review_orchestrator/agent.py:201, `self.final_writer.run_async(ctx)`",
+      "files": {
+        "agent.py": "class Agent:\n    def run_async(self):\n        pass\n",
+        "m.py": "import functools\n\n\n@functools.cache\ndef in_the_working_tree():\n    return frozenset()\n\n\ndef reset():\n    in_the_working_tree.cache_clear()\n\n\ndef listed():\n    return in_the_working_tree()\n",
+        "orch.py": "from agent import Agent\n\n\nclass Orch:\n    def __init__(self):\n        self.writer = Agent()\n\n    def by_attribute(self):\n        self.writer.run_async()\n",
+        "postprocess.py": "from schemas import Report\n\n\ndef parse():\n    return Report.model_validate({})\n\n\ndef make():\n    return Report(aspect='a')\n",
+        "schemas.py": "from pydantic import BaseModel\n\n\nclass Report(BaseModel):\n    aspect: str = ''\n\n    def __init__(self, **data):\n        super().__init__(**data)\n"
+      },
+      "callees": {
+        "m.py::listed": [
+          "m.py::in_the_working_tree"
+        ],
+        "m.py::reset": [],
+        "orch.py::Orch.by_attribute": [],
+        "postprocess.py::make": [
+          "schemas.py::Report"
+        ],
+        "postprocess.py::parse": []
+      },
+      "callers": {
+        "m.py::in_the_working_tree": [
+          "m.py::listed"
+        ],
+        "orch.py::Orch.writer": [],
+        "schemas.py::Report": [
+          "postprocess.py::make"
+        ],
+        "schemas.py::Report.__init__": [
+          "postprocess.py::make"
+        ]
+      }
+    },
+    {
+      "name": "an object an outside base's factory returns is of no class the code declares, so its method's call reaches none; the constructor's object is the class's",
+      "from": "codegraph 0.4.1, the fix of calls past a definition (it was read as an object the class's constructor made), against CPython 3.14 and pydantic 2.14.4: `Draft.model_validate({})` returns a `Draft`, and `Draft.summary` runs from `loaded` and `made` both; what an outside factory returns is not followed, never guessed, so `loaded`'s call is no caller here and the answer is at least. Real call: arjancodes-examples 2026/flexible/after.py:101, `BookingInput.model_validate(raw_data).to_domain()`, `to_domain` defined at line 62",
+      "files": {
+        "schemas.py": "from pydantic import BaseModel\n\n\nclass Draft(BaseModel):\n    files: list = []\n\n    def summary(self):\n        return len(self.files)\n",
+        "use.py": "from schemas import Draft\n\n\ndef loaded():\n    x = Draft.model_validate({})\n    return x.summary()\n\n\ndef made():\n    x = Draft()\n    return x.summary()\n"
+      },
+      "callees": {
+        "use.py::loaded": [],
+        "use.py::made": [
+          "schemas.py::Draft",
+          "schemas.py::Draft.summary"
+        ]
+      },
+      "callers": {
+        "schemas.py::Draft.summary": [
+          "use.py::made"
+        ]
+      }
+    },
+    {
+      "name": "pytest's pythonpath reaches the library code a test session imports, through the files it imports",
+      "from": "adk-review's measurement (amb #1190), the owner's approval of 2026-12-09, against pytest 9.2: pytest puts `pythonpath` on the path for the whole session, so tests/test_agent.py imports apps/app/agent.py, whose `from _shared import get_logger` binds src/_shared/__init__.py; `-m app.agent` from apps and `python apps/app/agent.py` raise ModuleNotFoundError; a real one: adk apps/app_03_pr_reviewer/pr_review_orchestrator/agent.py:51 `from _shared import get_logger`, which tests/test_app_03_orchestration.py:25 imports, with pyproject.toml:99 `pythonpath = [\"src\", \"apps\"]`, read as outside before (64 such imports in adk)",
+      "files": {
+        "src/_shared/__init__.py": "def get_logger():\n    pass\n",
+        "apps/app/__init__.py": "",
+        "apps/app/agent.py": "from _shared import get_logger\n",
+        "tests/test_agent.py": "from app import agent\n"
+      },
+      "config": {
+        "pyproject.toml": "[tool.pytest.ini_options]\npythonpath = [\"src\", \"apps\"]\n"
+      },
+      "importers": {
+        "src/_shared/__init__.py": [
+          "apps/app/agent.py"
+        ],
+        "apps/app/agent.py": [
+          "tests/test_agent.py"
+        ]
+      },
+      "symbols": {
+        "apps/app/agent.py": [
+          "src/_shared/__init__.py::get_logger"
+        ]
+      }
+    },
+    {
+      "name": "a file no test imports keeps its own runs: pytest's pythonpath is none of its roots",
+      "from": "adk-review's measurement (amb #1190), the owner's approval of 2026-12-09, against CPython 3.14 and pytest 9.2: the session imports tests/test_timestamp_utils.py and src/timestamp_utils.py alone, and `python -m src` and `-m src.commands` from the top raise ModuleNotFoundError at src/commands.py's `from timestamp_utils import update_timestamps`; a real one: arjancodes-examples 2025/simple-pytest/src/commands.py:33 `from timestamp_utils import update_timestamps`, with pyproject.toml:24 `pythonpath = \"src\"`, which only src/__main__.py imports",
+      "files": {
+        "src/__init__.py": "",
+        "src/__main__.py": "from src import commands\n",
+        "src/commands.py": "from timestamp_utils import update_timestamps\n",
+        "src/timestamp_utils.py": "def update_timestamps():\n    pass\n",
+        "tests/test_timestamp_utils.py": "from timestamp_utils import update_timestamps\n"
+      },
+      "config": {
+        "pyproject.toml": "[tool.pytest.ini_options]\npythonpath = \"src\"\n"
+      },
+      "importers": {
+        "src/timestamp_utils.py": [
+          "tests/test_timestamp_utils.py"
+        ]
+      },
+      "symbols": {
+        "src/commands.py": [
+          ""
+        ],
+        "tests/test_timestamp_utils.py": [
+          "src/timestamp_utils.py::update_timestamps"
+        ]
+      }
+    },
+    {
+      "name": "a uv workspace member's import of another member reads the roots of each member uv installs",
+      "from": "adk-review's measurement (amb #1190), the owner's approval of 2026-12-09, against uv 0.13.13 and CPython 3.14: uv locks core, which the root requires and which declares no build system, `editable`, builds it with setuptools and puts packages/core/src on the environment's path, so `uv run python packages/api/main.py` imports packages/core/src/core/news.py, as `python3.14 -E -s` does with packages/core/src inserted first; plain `python packages/api/main.py` raises ModuleNotFoundError; a real one: arjancodes-examples 2025/workspaces/packages/api/main.py:3 `from core.news import fetch_headlines`, with uv.lock:113 `source = { editable = \"packages/core\" }`, read as outside before (3 such imports)",
+      "files": {
+        "packages/core/src/core/news.py": "def fetch_headlines():\n    pass\n",
+        "packages/api/main.py": "from core.news import fetch_headlines\n"
+      },
+      "config": {
+        "pyproject.toml": "[project]\nname = \"uv_workspace\"\ndependencies = [\"core\"]\n\n[tool.uv.sources]\ncore = { workspace = true }\n\n[tool.uv.workspace]\nmembers = [\"packages/*\"]\n",
+        "packages/core/pyproject.toml": "[project]\nname = \"core\"\n",
+        "packages/api/pyproject.toml": "[project]\nname = \"api_example\"\n"
+      },
+      "importers": {
+        "packages/core/src/core/news.py": [
+          "packages/api/main.py"
+        ]
+      },
+      "symbols": {
+        "packages/api/main.py": [
+          "packages/core/src/core/news.py::fetch_headlines"
+        ]
+      }
+    },
+    {
+      "name": "a method renamed and still called through self is a broken use",
+      "from": "adk-review's prototype of the graph diff over codegraph 0.4.1's records (amb #1179), against CPython 3.14: the base's `A().run()` runs; the head's raises AttributeError: 'A' object has no attribute 'old'; it stands for codegraph's src/codegraph/model.py:390 at 080d6ca, `self.lookup(one.symbol, name)` in `Graph._runs`, which a rename of `Graph.lookup` alone breaks (checked so: AttributeError: 'Graph' object has no attribute 'lookup')",
+      "files": {
+        "a.py": "class A:\n    def old(self):\n        pass\n\n    def run(self):\n        self.old()\n"
+      },
+      "head": {
+        "a.py": "class A:\n    def new(self):\n        pass\n\n    def run(self):\n        self.old()\n"
+      },
+      "broken": {
+        "uses": [
+          [
+            "a.py",
+            "A.run",
+            "self.old",
+            "call",
+            "a.py::A.old"
+          ]
+        ],
+        "imports": [],
+        "possibly": []
+      }
+    },
+    {
+      "name": "a method renamed and still called on a parameter of its declared type is a broken use",
+      "from": "adk-review's prototype (amb #1179), against CPython 3.14: the base's `run(A())` runs; the head's raises AttributeError: 'A' object has no attribute 'old'; it stands for adk_review's adk_review/collect/change.py:689 at 63ce4e4, `tree.imports(path)` in `_bound(tree: Tree)`",
+      "files": {
+        "a.py": "class A:\n    def old(self):\n        pass\n",
+        "b.py": "from a import A\n\n\ndef run(a: A):\n    a.old()\n"
+      },
+      "head": {
+        "a.py": "class A:\n    def new(self):\n        pass\n"
+      },
+      "broken": {
+        "uses": [
+          [
+            "b.py",
+            "run",
+            "a.old",
+            "call",
+            "a.py::A.old"
+          ]
+        ],
+        "imports": [],
+        "possibly": []
+      }
+    },
+    {
+      "name": "a fixture renamed and still requested breaks each test that requests it",
+      "from": "adk-review's prototype (amb #1179), against pytest 9.2: at the base, `--fixtures-per-test` gives test_one and test_two old_db from conftest.py:4 and both pass; at the head both error at setup, fixture 'old_db' not found; it stands for adk_review's tests/conftest.py:962 at 63ce4e4, the `cli` fixture, requested by tests/test_catalog.py:62 and :145",
+      "files": {
+        "conftest.py": "import pytest\n\n\n@pytest.fixture\ndef old_db():\n    return 1\n",
+        "test_a.py": "def test_one(old_db):\n    assert old_db\n",
+        "test_b.py": "def test_two(old_db):\n    assert old_db\n"
+      },
+      "head": {
+        "conftest.py": "import pytest\n\n\n@pytest.fixture\ndef new_db():\n    return 1\n"
+      },
+      "broken": {
+        "uses": [
+          [
+            "test_a.py",
+            "test_one",
+            "old_db",
+            "fixture",
+            "conftest.py::old_db"
+          ],
+          [
+            "test_b.py",
+            "test_two",
+            "old_db",
+            "fixture",
+            "conftest.py::old_db"
+          ]
+        ],
+        "possibly": []
+      }
+    },
+    {
+      "name": "a base class renamed and still named through its module is a broken use",
+      "from": "adk-review's prototype (amb #1179), against CPython 3.14: the base's `import use` runs; the head's raises AttributeError: module 'mod' has no attribute 'Old'; it stands for adk_review's tests/test_tui.py:2927 at 63ce4e4, `class Watched(git_sync._Running)`",
+      "files": {
+        "mod.py": "class Old:\n    pass\n",
+        "use.py": "import mod\n\n\nclass C(mod.Old):\n    pass\n"
+      },
+      "head": {
+        "mod.py": "class New:\n    pass\n"
+      },
+      "broken": {
+        "uses": [
+          [
+            "use.py",
+            "C",
+            "mod.Old",
+            "base",
+            "mod.py::Old"
+          ]
+        ],
+        "imports": [],
+        "possibly": []
+      }
+    },
+    {
+      "name": "a name a star import passed on, renamed, is a broken use",
+      "from": "adk-review's prototype (amb #1179), against CPython 3.14: the base's `run()` runs; the head's raises NameError: name 'old' is not defined; no real call stands for it in codegraph's or adk_review's code, neither of which calls a name a star import passed on",
+      "files": {
+        "m.py": "def old():\n    pass\n",
+        "b.py": "from m import *\n\n\ndef run():\n    old()\n"
+      },
+      "head": {
+        "m.py": "def new():\n    pass\n"
+      },
+      "broken": {
+        "uses": [
+          [
+            "b.py",
+            "run",
+            "old",
+            "call",
+            "m.py::old"
+          ]
+        ],
+        "imports": [],
+        "possibly": []
+      }
+    },
+    {
+      "name": "an import of a renamed name is a broken import",
+      "from": "amb #1181: an import a rename breaks raises when its module is imported, before any use runs; against CPython 3.14, the head's `import b` raises ImportError: cannot import name 'old' from 'm'; it stands for codegraph's src/codegraph/model.py:15 at 080d6ca, `from .words import words_of`, which a rename of `words_of` alone breaks (checked so: ImportError: cannot import name 'words_of' from 'codegraph.words')",
+      "files": {
+        "m.py": "def old():\n    pass\n",
+        "b.py": "from m import old\n"
+      },
+      "head": {
+        "m.py": "def new():\n    pass\n"
+      },
+      "broken": {
+        "uses": [],
+        "imports": [
+          [
+            "b.py",
+            "m",
+            "old",
+            "old",
+            "m.py::old"
+          ]
+        ]
+      }
+    },
+    {
+      "name": "a function renamed and still called through its module is a broken use",
+      "from": "codegraph's graph diff: the head's use reaches only the module the definition was in, which binds the name no way (no definition, import or star of it), as `from m import old` does; against CPython 3.14, the head's `run()` raises AttributeError: module 'mod' has no attribute 'old'; it stands for codegraph's .github/skills/rag-benchmark/benchmark.py:225 at 080d6ca, `search.question(text)`",
+      "files": {
+        "mod.py": "def old():\n    pass\n",
+        "b.py": "import mod\n\n\ndef run():\n    mod.old()\n"
+      },
+      "head": {
+        "mod.py": "def new():\n    pass\n"
+      },
+      "broken": {
+        "uses": [
+          [
+            "b.py",
+            "run",
+            "mod.old",
+            "call",
+            "mod.py::old"
+          ]
+        ],
+        "imports": [],
+        "possibly": []
+      }
+    },
+    {
+      "name": "a function moved to another module breaks an import of its old place",
+      "from": "amb #1179 (a moved definition is removed where it was and added where it went), against CPython 3.14: the head's `import b` raises ModuleNotFoundError: No module named 'old'; it stands for adk_review's commit 93eff77f87, which moved scripts/copilot_login.py to adk_review/login.py and its tests' imports with it, which the diff reads as no break",
+      "files": {
+        "old.py": "def f():\n    pass\n",
+        "b.py": "from old import f\n"
+      },
+      "head": {
+        "old.py": null,
+        "new.py": "def f():\n    pass\n"
+      },
+      "broken": {
+        "uses": [],
+        "imports": [
+          [
+            "b.py",
+            "old",
+            "f",
+            "f",
+            "old.py::f"
+          ]
+        ],
+        "possibly": []
+      }
+    },
+    {
+      "name": "a method renamed where a base class still defines its name breaks nothing",
+      "from": "amb #1179 (a use whose reach moved to a definition that still exists is not broken), against CPython 3.14: `A().run()` runs at both; `type(A()).old` is A.old at the base and B.old at the head; it stands for adk_review's adk_review/core/rules.py:374 at 63ce4e4, `self.reads(path)` in `FileRule.hits`, which reaches the base's `AnyRule.reads`",
+      "files": {
+        "a.py": "class B:\n    def old(self):\n        pass\n\n\nclass A(B):\n    def old(self):\n        pass\n\n    def run(self):\n        self.old()\n"
+      },
+      "head": {
+        "a.py": "class B:\n    def old(self):\n        pass\n\n\nclass A(B):\n    def new(self):\n        pass\n\n    def run(self):\n        self.old()\n"
+      },
+      "broken": {
+        "uses": [],
+        "imports": [],
+        "possibly": []
+      }
+    },
+    {
+      "name": "lines moved by a blank line and a comment break nothing",
+      "from": "amb #1179 (uses and imports are matched with their lines ignored), against CPython 3.14: `run()` runs at both; it stands for codegraph's commit e97c5b6, the simplify pass over 0.4.1, whose moved lines the diff reads as no break",
+      "files": {
+        "m.py": "def f():\n    pass\n",
+        "b.py": "from m import f\n\n\ndef run():\n    f()\n"
+      },
+      "head": {
+        "m.py": "# moved down\n\ndef f():\n    pass\n",
+        "b.py": "# moved down too\n\nfrom m import f\n\n\ndef run():\n\n    f()\n"
+      },
+      "broken": {
+        "uses": [],
+        "imports": [],
+        "ambiguous": [],
+        "possibly": []
+      }
+    },
+    {
+      "name": "a call on an untyped parameter named like a removed method is possibly broken, never broken",
+      "from": "amb #1180 (possible callers in the core, listed apart in the diff), against CPython 3.14: the base's `make()` runs; the head's raises AttributeError: 'Repo' object has no attribute 'get_user'; the call's object is an untyped parameter, unresolved at both, so it is a lead, never a break; it stands for adk_review's adk_review/review.py:892 at 6db0277a73, `selected.claim_readers()`, possibly broken where that commit moved `Selection.claim_readers` up to its base `Catalog`: a lead only, as Selection inherits it and the call runs",
+      "files": {
+        "repo.py": "class Repo:\n    def get_user(self):\n        pass\n",
+        "service.py": "from repo import Repo\n\n\ndef load(repo):\n    return repo.get_user()\n\n\ndef make():\n    return load(Repo())\n"
+      },
+      "head": {
+        "repo.py": "class Repo:\n    def fetch_user(self):\n        pass\n"
+      },
+      "broken": {
+        "uses": [],
+        "imports": [],
+        "possibly": [
+          [
+            "service.py",
+            "load",
+            "repo.get_user",
+            5
+          ]
+        ]
+      }
+    },
+    {
+      "name": "an import two folders answered, one copy deleted, is listed apart as ambiguous, never broken",
+      "from": "amb #1180 (an ambiguous use or import goes in a list apart), against CPython 3.14: at the base, `python -m c.run` from a/b imports a/b/m.py and `python -m b.c.run` from a imports a/m.py; at the head the first raises ModuleNotFoundError: No module named 'm' and the second imports a/m.py, so whether the change breaks it depends on the run (the tree of the case 'two folders above the importer that both hold a name leave it ambiguous'); no real import stands for it in codegraph's or adk_review's history",
+      "files": {
+        "a/b/c/run.py": "import m\n",
+        "a/m.py": "",
+        "a/b/m.py": ""
+      },
+      "head": {
+        "a/b/m.py": null
+      },
+      "broken": {
+        "imports": [],
+        "ambiguous": [
+          [
+            "import",
+            "a/b/c/run.py",
+            "m",
+            "",
+            "m",
+            "a/b/m.py"
+          ]
+        ]
+      }
+    },
+    {
+      "name": "a renamed method a base outside the repository may define breaks nothing",
+      "from": "the graph diff's rule that a head use which may run another definition is not broken (amb #1179), against CPython 3.14: the head's `Store().first()` runs and returns None, as `self.get` runs dict's own `get`; read so wherever the head's use is outside the repository through a base there, Django's `models.Model.save` for a renamed `save` among them; it stands for adk_review's adk_review/core/rules.py:374 at 63ce4e4, `self.reads(path)`, a method called through self",
+      "files": {
+        "a.py": "class Store(dict):\n    def get(self, key):\n        return 1\n\n    def first(self):\n        return self.get(0)\n"
+      },
+      "head": {
+        "a.py": "class Store(dict):\n    def fetch(self, key):\n        return 1\n\n    def first(self):\n        return self.get(0)\n"
+      },
+      "broken": {
+        "uses": [],
+        "imports": [],
+        "possibly": []
+      }
+    },
+    {
+      "name": "a method renamed in a file git moved, still called there, is a broken use found through the moved map",
+      "from": "adk-review (amb #1182): a use in a moved file is matched under its head path, as git's rename detection gives it (here R076 svc.py to service.py); without the map the break has no counterpart and goes unreported. Against CPython 3.14, the base's `Service().run()` runs and the head's raises AttributeError: 'Service' object has no attribute 'get'. It stands for adk_review's commit 564a6d923c, which moved tui/adk_review_tui/ to tui/tui/, 345 definitions removed and added",
+      "files": {
+        "svc.py": "class Service:\n    def get(self):\n        pass\n\n    def run(self):\n        self.get()\n"
+      },
+      "head": {
+        "svc.py": null,
+        "service.py": "class Service:\n    def fetch(self):\n        pass\n\n    def run(self):\n        self.get()\n"
+      },
+      "moved": {
+        "svc.py": "service.py"
+      },
+      "broken": {
+        "uses": [
+          [
+            "service.py",
+            "Service.run",
+            "self.get",
+            "call",
+            "svc.py::Service.get"
+          ]
+        ],
+        "imports": [],
+        "possibly": []
+      }
+    },
+    {
+      "name": "an attribute renamed whose method is still called past it is a broken use",
+      "from": "the graph diff's pairing of a read with the call written the same, the two records codegraph makes of a call past the definition it reaches: at the head, `writer` gone, the read is no more and the call stays, resolved nowhere. Against CPython 3.14, the base's `A().go()` runs and the head's raises AttributeError: 'A' object has no attribute 'writer'. It stands for adk's apps/app_03_pr_reviewer/pr_review_orchestrator/agent.py:201, `self.final_writer.run_async(ctx)`",
+      "files": {
+        "a.py": "class Writer:\n    def run(self):\n        pass\n\n\nclass A:\n    def __init__(self):\n        self.writer = Writer()\n\n    def go(self):\n        self.writer.run()\n"
+      },
+      "head": {
+        "a.py": "class Writer:\n    def run(self):\n        pass\n\n\nclass A:\n    def __init__(self):\n        self.out = Writer()\n\n    def go(self):\n        self.writer.run()\n"
+      },
+      "broken": {
+        "uses": [
+          [
+            "a.py",
+            "A.go",
+            "self.writer.run",
+            "call",
+            "a.py::A.writer"
+          ]
+        ],
+        "imports": [],
+        "possibly": []
+      }
+    },
+    {
+      "name": "a module variable renamed whose method is still called past it is a broken use",
+      "from": "the graph diff's pairing of a read with the call written the same: the head's call reaches only module a.py, which binds `AGENT` no way. Against CPython 3.14, the base's `go()` runs and the head's raises AttributeError: module 'a' has no attribute 'AGENT'. It stands for adk_review's adk_review/collect/change.py:276 at 63ce4e4, `SUBMODULE.search(...)`, a call past a variable adk_review/collect/diff.py defines",
+      "files": {
+        "a.py": "class Agent:\n    def run(self):\n        pass\n\n\nAGENT = Agent()\n",
+        "b.py": "import a\n\n\ndef go():\n    a.AGENT.run()\n"
+      },
+      "head": {
+        "a.py": "class Agent:\n    def run(self):\n        pass\n\n\nRUNNER = Agent()\n"
+      },
+      "broken": {
+        "uses": [
+          [
+            "b.py",
+            "go",
+            "a.AGENT.run",
+            "call",
+            "a.py::AGENT"
+          ]
+        ],
+        "imports": [],
+        "possibly": []
+      }
+    },
+    {
+      "name": "a function renamed whose attribute is still called past it is a broken use",
+      "from": "the graph diff's pairing of a read with the call written the same: the head's call reaches only module a.py, which binds `f` no way. Against CPython 3.14, the base's `go()` runs (`functools.cache` gives `f` its `cache_clear`) and the head's raises AttributeError: module 'a' has no attribute 'f'. It stands for adk_review's tests/test_portability.py:99, `conftest.in_the_working_tree.cache_clear()`",
+      "files": {
+        "a.py": "import functools\n\n\n@functools.cache\ndef f():\n    return 1\n",
+        "b.py": "import a\n\n\ndef go():\n    a.f.cache_clear()\n"
+      },
+      "head": {
+        "a.py": "import functools\n\n\n@functools.cache\ndef g():\n    return 1\n"
+      },
+      "broken": {
+        "uses": [
+          [
+            "b.py",
+            "go",
+            "a.f.cache_clear",
+            "call",
+            "a.py::f"
+          ]
+        ],
+        "imports": [],
+        "possibly": []
+      }
+    },
+    {
+      "name": "a dotted string mock.patch takes is a read of the definition it replaces, never a call of it",
+      "from": "adk-review, amb #1180 (the shape, a read, amb #1187), codegraph 0.4.1, against CPython 3.14: `mock.patch(\"shop.checkout.fetch_rate\")` replaces `shop.pricing.fetch_rate`, the function checkout.py imports and `total` calls (`temp_original` is `shop.pricing.fetch_rate`), and the test passes; the test reads it and never calls it, so `total` alone is its caller. Real patch: netlens tests/test_classify_stage.py:46, `patch(\"netlens.stages.classify.classify_device\", ...)`, which src/netlens/stages/classify.py imports from netlens.classify.engine (line 12) and calls (line 39)",
+      "files": {
+        "shop/__init__.py": "",
+        "shop/pricing.py": "def fetch_rate():\n    return 1.0\n",
+        "shop/checkout.py": "from shop.pricing import fetch_rate\n\n\ndef total(n):\n    return n * fetch_rate()\n",
+        "tests/test_checkout.py": "from unittest import mock\n\nfrom shop.checkout import total\n\n\n@mock.patch(\"shop.checkout.fetch_rate\", return_value=2.0)\ndef test_total(rate):\n    assert total(3) == 6.0\n"
+      },
+      "reads": {
+        "tests/test_checkout.py::test_total": {
+          "shop.checkout.fetch_rate": [
+            [
+              "local",
+              "shop/pricing.py::fetch_rate"
+            ]
+          ]
+        }
+      },
+      "callers": {
+        "shop/pricing.py::fetch_rate": [
+          "shop/checkout.py::total"
+        ]
+      }
+    },
+    {
+      "name": "monkeypatch.setattr of a dotted string reads the module variable it names",
+      "from": "adk-review, amb #1180, #1187, codegraph 0.4.1, against CPython 3.14 and pytest 9.2: `monkeypatch` is pytest's own (`--fixtures-per-test`: _pytest/monkeypatch.py), `setattr(\"shop.config._YAML_PATH\", value)` takes its target from the string and replaces the module's `_YAML_PATH`, and the test passes. Real patch: netlens tests/test_bluetooth_control_primitives.py:126, `monkeypatch.setattr(\"netlens.bluetooth.control_primitives._YAML_PATH\", bad_yaml)`, the variable src/netlens/bluetooth/control_primitives.py defines at line 55",
+      "files": {
+        "shop/__init__.py": "",
+        "shop/config.py": "from pathlib import Path\n\n_YAML_PATH = Path(\"shop.yaml\")\n\n\ndef load():\n    return _YAML_PATH.name\n",
+        "tests/test_config.py": "from shop.config import load\n\n\ndef test_load(monkeypatch, tmp_path):\n    monkeypatch.setattr(\"shop.config._YAML_PATH\", tmp_path / \"bad.yaml\")\n    assert load() == \"bad.yaml\"\n"
+      },
+      "reads": {
+        "tests/test_config.py::test_load": {
+          "shop.config._YAML_PATH": [
+            [
+              "local",
+              "shop/config.py::_YAML_PATH"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "name": "patch.object reads the member it names on a class, or on a module a test function imports",
+      "from": "adk-review, amb #1180, #1187, codegraph 0.4.1, against CPython 3.14: `patch.object(Cart, \"save\")` replaces `shop.cart.Cart.save`, which `checkout` calls through `self`, and `patch.object(audit, \"render\")`, `audit` imported in the test, replaces `shop.audit.render`; both tests pass; neither test is a caller. Real patch: netlens tests/test_cli_audit.py:39, `patch.object(audit, \"run_audit_with_dashboard\", scan_mock)` after `from netlens.cli import audit` in the test (line 31); no `patch.object` of a class's method is in netlens or ruview",
+      "files": {
+        "shop/__init__.py": "",
+        "shop/cart.py": "class Cart:\n    def save(self):\n        return \"db\"\n\n    def checkout(self):\n        return self.save()\n",
+        "shop/audit.py": "def render():\n    return \"real\"\n\n\ndef run():\n    return render()\n",
+        "tests/test_cart.py": "from unittest.mock import patch\n\nfrom shop.cart import Cart\n\n\ndef test_checkout():\n    with patch.object(Cart, \"save\", return_value=\"mocked\"):\n        assert Cart().checkout() == \"mocked\"\n\n\ndef test_audit():\n    from shop import audit\n\n    with patch.object(audit, \"render\", return_value=\"mocked\"):\n        assert audit.run() == \"mocked\"\n"
+      },
+      "reads": {
+        "tests/test_cart.py::test_audit": {
+          "audit.render": [
+            [
+              "local",
+              "shop/audit.py::render"
+            ]
+          ]
+        },
+        "tests/test_cart.py::test_checkout": {
+          "Cart.save": [
+            [
+              "local",
+              "shop/cart.py::Cart.save"
+            ]
+          ]
+        }
+      },
+      "callers": {
+        "shop/audit.py::render": [
+          "shop/audit.py::run"
+        ],
+        "shop/cart.py::Cart.save": [
+          "shop/cart.py::Cart.checkout"
+        ]
+      }
+    },
+    {
+      "name": "a patch whose target was renamed or moved is kept as an unresolved read, as entering the patch raises",
+      "from": "adk-review, amb #1180, #1187, codegraph 0.4.1, against CPython 3.14: entering each patch raises AttributeError: `<module 'shop.pricing'> does not have the attribute 'fetch_rate'`, `<class 'shop.cart.Cart'> does not have the attribute 'save'`, and `module 'shop' has no attribute 'old_pricing'`; each read is kept, unresolved, never dropped, so a comparison of the graphs before and after the change finds it broken. Real patch: netlens tests/test_fingerprint_banner.py:31 at 4eb9241^, `patch(\"netlens.security._http_client.httpx.AsyncClient\", ...)`, whose module 4eb9241 moved to netlens/net/http.py, changing the patch with it",
+      "files": {
+        "shop/__init__.py": "",
+        "shop/pricing.py": "def fetch_rate_v2():\n    return 1.0\n",
+        "shop/cart.py": "class Cart:\n    def persist(self):\n        return \"db\"\n",
+        "tests/test_stale.py": "from unittest import mock\n\n\n@mock.patch(\"shop.pricing.fetch_rate\")\ndef test_rate(rate):\n    pass\n\n\n@mock.patch(\"shop.cart.Cart.save\")\ndef test_save(save):\n    pass\n\n\n@mock.patch(\"shop.old_pricing.fetch_rate\")\ndef test_moved(rate):\n    pass\n"
+      },
+      "reads": {
+        "tests/test_stale.py::test_moved": {
+          "shop.old_pricing.fetch_rate": [
+            [
+              "unresolved",
+              ""
+            ]
+          ]
+        },
+        "tests/test_stale.py::test_rate": {
+          "shop.pricing.fetch_rate": [
+            [
+              "unresolved",
+              ""
+            ]
+          ]
+        },
+        "tests/test_stale.py::test_save": {
+          "shop.cart.Cart.save": [
+            [
+              "unresolved",
+              ""
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "name": "monkeypatch.setattr on an object reads the member it names, unresolved where renamed",
+      "from": "adk-review, amb #1180, #1187, codegraph 0.4.1, against CPython 3.14 and pytest 9.2: `monkeypatch` is pytest's own (`--fixtures-per-test`: _pytest/monkeypatch.py); `setattr(pricing, \"fetch_rate\", ...)` replaces `shop.pricing.fetch_rate`, which `total` calls, and `setattr(Cart, \"save\", ...)` replaces `shop.cart.Cart.save`, which `checkout` calls through `self`, and both tests pass; `setattr(pricing, \"fetch_rate_v1\", ...)` raises AttributeError, `<module 'shop.pricing'> has no attribute 'fetch_rate_v1'`, so the read is kept, unresolved; no test is a caller. Real patches: adk-review tests/conftest.py:1045, `monkeypatch.setattr(FakeModel, \"generate_content_async\", recorded)` in the fixture `asked`, the class at line 200 defining the method at line 210; adk-review tests/test_failures.py:1207, `monkeypatch.setattr(push, \"review\", reviewed)`; netlens tests/test_cli_exploit.py:79, `monkeypatch.setattr(exploit, \"load_exploit_allowlist\", lambda: [])`",
+      "files": {
+        "shop/__init__.py": "",
+        "shop/pricing.py": "def fetch_rate():\n    return 1.0\n\n\ndef total(n):\n    return n * fetch_rate()\n",
+        "shop/cart.py": "class Cart:\n    def save(self):\n        return \"db\"\n\n    def checkout(self):\n        return self.save()\n",
+        "tests/test_monkey.py": "from shop import pricing\nfrom shop.cart import Cart\n\n\ndef test_rate(monkeypatch):\n    monkeypatch.setattr(pricing, \"fetch_rate\", lambda: 2.0)\n    assert pricing.total(3) == 6.0\n\n\ndef test_save(monkeypatch):\n    monkeypatch.setattr(Cart, \"save\", lambda self: \"mocked\")\n    assert Cart().checkout() == \"mocked\"\n\n\ndef test_renamed(monkeypatch):\n    monkeypatch.setattr(pricing, \"fetch_rate_v1\", lambda: 0.0)\n"
+      },
+      "reads": {
+        "tests/test_monkey.py::test_rate": {
+          "pricing.fetch_rate": [
+            [
+              "local",
+              "shop/pricing.py::fetch_rate"
+            ]
+          ]
+        },
+        "tests/test_monkey.py::test_renamed": {
+          "pricing.fetch_rate_v1": [
+            [
+              "unresolved",
+              ""
+            ]
+          ]
+        },
+        "tests/test_monkey.py::test_save": {
+          "Cart.save": [
+            [
+              "local",
+              "shop/cart.py::Cart.save"
+            ]
+          ]
+        }
+      },
+      "callers": {
+        "shop/cart.py::Cart.save": [
+          "shop/cart.py::Cart.checkout"
+        ],
+        "shop/pricing.py::fetch_rate": [
+          "shop/pricing.py::total"
+        ]
+      }
+    },
+    {
+      "name": "a definition removed where a star import from outside may bind its name is possibly broken, never broken",
+      "from": "review round 1 of 0.4.1, against CPython 3.14: the base's `main()` runs app.py's own `join` and returns 'a'; the head's runs `os.path.join` through the star and returns 'a/b', and a name `os.path` lacks raises NameError: what a module outside binds is not read, so the use is a lead, never a break; it stands for arjancodes-examples 2022/quick_tips_shorts/09_wildcard_imports/before.py:6 at 792ffaf, `choices(ascii_uppercase, k=length)`, names only its star imports from `random` and `string` bind",
+      "files": {
+        "app.py": "from os.path import *\n\n\ndef join(a, b):\n    return a\n\n\ndef main():\n    return join(\"a\", \"b\")\n"
+      },
+      "head": {
+        "app.py": "from os.path import *\n\n\ndef main():\n    return join(\"a\", \"b\")\n"
+      },
+      "broken": {
+        "uses": [],
+        "imports": [],
+        "possibly": [
+          [
+            "app.py",
+            "main",
+            "join",
+            5
+          ]
+        ]
+      }
+    },
+    {
+      "name": "a patch told to create its target or not to raise reads it, and breaks nothing where the target is renamed",
+      "from": "review round 1 of 0.4.1, against pytest 9.2 and CPython 3.14: both tests pass at the base and at the head, `old` renamed, as `create=True` makes the missing attribute and `raising=False` lets it be; without them the head's raise AttributeError: <module 'pkg.lib'> does not have the attribute 'old', and 'module' object at pkg.lib has no attribute 'old'. Only the target's last part: a module or class before it missing still raises. It stands for netlens tests/test_cli_doctor.py:80 at d4b55ef, `patch(\"netlens.cli.doctor.os.geteuid\", return_value=0, create=True)`, a name Windows' `os` lacks",
+      "files": {
+        "pkg/__init__.py": "",
+        "pkg/lib.py": "def old():\n    pass\n",
+        "tests/test_a.py": "from unittest import mock\n\n\ndef test_a():\n    with mock.patch(\"pkg.lib.old\", create=True):\n        pass\n\n\ndef test_b(monkeypatch):\n    monkeypatch.setattr(\"pkg.lib.old\", 1, raising=False)\n"
+      },
+      "reads": {
+        "tests/test_a.py::test_a": {
+          "pkg.lib.old": [
+            [
+              "local",
+              "pkg/lib.py::old"
+            ]
+          ]
+        },
+        "tests/test_a.py::test_b": {
+          "pkg.lib.old": [
+            [
+              "local",
+              "pkg/lib.py::old"
+            ]
+          ]
+        }
+      },
+      "head": {
+        "pkg/lib.py": "def new():\n    pass\n"
+      },
+      "broken": {
+        "uses": [],
+        "imports": [],
+        "possibly": []
+      }
+    },
+    {
+      "name": "a use a change binds by an import of a module outside the repository is never broken",
+      "from": "adk-review's measurement (amb #1204), against CPython 3.14: the base's `joined('a', 'b')` runs its own `cache` and `SEP`, the head's `functools.cache` and `os.sep`, both returning 'a/b'; where the module outside lacks the name, the import raises (ImportError: cannot import name 'nothing_here' from 'functools'), never the use. It stands for adk_spec adk_spec/workspace/graph.py:108 at e5f11a60c1, a use of `PYTHON` once that commit replaced the module's own `PYTHON = (\".py\", \".pyi\")` with `from codegraph.extract import PYTHON`",
+      "files": {
+        "graph.py": "SEP = \"/\"\n\n\ndef cache(f):\n    return f\n\n\n@cache\ndef joined(a, b):\n    return a + SEP + b\n"
+      },
+      "head": {
+        "graph.py": "from functools import cache\nfrom os import sep as SEP\n\n\n@cache\ndef joined(a, b):\n    return a + SEP + b\n"
+      },
+      "broken": {
+        "uses": [],
+        "imports": [],
+        "possibly": []
+      }
+    },
+    {
+      "name": "a class renamed alone breaks its own name, never each member read on an object of it",
+      "from": "adk-review's measurement (amb #1204), against CPython 3.14: the base's `index(Workspace())` runs; at the head, `class Workspace` renamed `Workspace_x` and nothing else, `from ws import Workspace` raises ImportError: cannot import name 'Workspace' from 'ws', and the renamed class's object still holds `graphs` and `load`, so a member read on it is no break of its own. The parameter's annotation `workspace: Workspace` is no break either: 3.14 defers it, and with the import taken out, `index(Workspace_x())` is defined and called, the annotation's name bound nowhere (review round 3 of 0.4.1, CPython 3.14). `workspace.load()`, left out as a member of the removed class that `Workspace_x` still defines, is a lead, as the head's `possible_callers` of `Workspace.load` holds it (review round 3 of 0.4.1). It stands for codegraph src/codegraph_rag/calls.py:129 at 3b19aae, `workspace.graphs.items()` in `UseIndex.__init__(self, workspace: Workspace)`, one of the 32 member reads adk-review's planted rename of `Workspace` listed",
+      "files": {
+        "ws.py": "class Workspace:\n    def __init__(self):\n        self.graphs = {}\n\n    def load(self):\n        pass\n",
+        "calls.py": "from ws import Workspace\n\n\ndef index(workspace: Workspace):\n    workspace.load()\n    return workspace.graphs.items()\n"
+      },
+      "head": {
+        "ws.py": "class Workspace_x:\n    def __init__(self):\n        self.graphs = {}\n\n    def load(self):\n        pass\n"
+      },
+      "broken": {
+        "uses": [],
+        "imports": [
+          [
+            "calls.py",
+            "ws",
+            "Workspace",
+            "Workspace",
+            "ws.py::Workspace"
+          ]
+        ],
+        "possibly": [
+          [
+            "calls.py",
+            "index",
+            "workspace.load",
+            5
+          ]
+        ]
+      }
+    },
+    {
+      "name": "an annotation in a function's body is never broken, as Python never evaluates a local variable's",
+      "from": "adk-review's measurement (amb #1204), against CPython 3.14: the base's and the head's `build()` both run and return ({}, 1), `class Words` renamed `Terms`, as CPython never evaluates `built: dict[str, search.Words] = {}`, a bare `pending: search.Words` or `self.words: search.Words = 1` in a function's body. It stands for codegraph src/codegraph_rag/workspace.py:235 at 3b19aae, `built: dict[str, tuple[Graph, search.Words]] = {}`, broken under adk-review's planted rename of `search.Words`",
+      "files": {
+        "search.py": "class Words:\n    pass\n",
+        "workspace.py": "import search\n\n\nclass Box:\n    def __init__(self):\n        self.words: search.Words = 1\n\n\ndef build():\n    built: dict[str, search.Words] = {}\n    pending: search.Words\n    return built, Box().words\n"
+      },
+      "head": {
+        "search.py": "class Terms:\n    pass\n"
+      },
+      "broken": {
+        "uses": [],
+        "imports": [],
+        "possibly": []
+      }
+    },
+    {
+      "name": "a member written through the name of the class the change removes is broken, one read on an object of it never",
+      "from": "Review round 2 of 0.4.1, against CPython 3.14: the base's `a.f()`, `b.g()` and `c.h()` each return 1; at the head, `class Workspace` renamed `Space`, `a.f()` raises NameError: name 'Workspace' is not defined, `b.g()` AttributeError: module 'a' has no attribute 'Workspace', and `import c` ImportError: cannot import name 'Workspace' from 'a', the alias's break, its `W.make()` left out. It stands for codegraph src/codegraph_rag/workspace.py:241 at afa31db, `Workspace.open(self.root, previous=previous)` in `Opener`, written through the class's own name",
+      "files": {
+        "a.py": "class Workspace:\n    @classmethod\n    def make(cls):\n        return 1\n\n\ndef f():\n    return Workspace.make()\n",
+        "b.py": "import a\n\n\ndef g():\n    return a.Workspace.make()\n",
+        "c.py": "from a import Workspace as W\n\n\ndef h():\n    return W.make()\n"
+      },
+      "head": {
+        "a.py": "class Space:\n    @classmethod\n    def make(cls):\n        return 1\n\n\ndef f():\n    return Workspace.make()\n"
+      },
+      "broken": {
+        "uses": [
+          [
+            "a.py",
+            "f",
+            "Workspace.make",
+            "call",
+            "a.py::Workspace.make"
+          ],
+          [
+            "b.py",
+            "g",
+            "a.Workspace.make",
+            "call",
+            "a.py::Workspace.make"
+          ]
+        ],
+        "imports": [
+          [
+            "c.py",
+            "a",
+            "Workspace",
+            "W",
+            "a.py::Workspace"
+          ]
+        ],
+        "possibly": []
+      }
+    },
+    {
+      "name": "a star import binds no member of an object, so a method lost under it stays broken, and a name of the module's top it may bind is a lead",
+      "from": "Review round 2 of 0.4.1, against CPython 3.14: the base's `Map().run()` returns 1 and `main()` 2; at the head, `load` renamed `load_map` and `class Box` renamed `Crate`, `Map().run()` raises AttributeError: 'Map' object has no attribute 'load', as without the star, since `from os.path import *` binds names at the module's top alone, and `main()` raises NameError: name 'Box' is not defined, where `os.path` lacks `Box` and a star from another module may bind it: a lead. It stands for arjancodes-examples 2022/code_roast_tower_defense/after/TowerDefense.py:146 at 792ffaf, `self.loadMap(\"LeoMap\")` in `Map.__init__`, under `from tkinter import *`",
+      "files": {
+        "a.py": "from os.path import *\n\n\nclass Map:\n    def load(self):\n        return 1\n\n    def run(self):\n        return self.load()\n\n\nclass Box:\n    @staticmethod\n    def make():\n        return 2\n\n\ndef main():\n    return Box.make()\n"
+      },
+      "head": {
+        "a.py": "from os.path import *\n\n\nclass Map:\n    def load_map(self):\n        return 1\n\n    def run(self):\n        return self.load()\n\n\nclass Crate:\n    @staticmethod\n    def make():\n        return 2\n\n\ndef main():\n    return Box.make()\n"
+      },
+      "broken": {
+        "uses": [
+          [
+            "a.py",
+            "Map.run",
+            "self.load",
+            "call",
+            "a.py::Map.load"
+          ]
+        ],
+        "imports": [],
+        "possibly": [
+          [
+            "a.py",
+            "main",
+            "Box.make",
+            19
+          ]
+        ]
+      }
+    },
+    {
+      "name": "a file git moved that the head lists unparsed removes none of its definitions, and nothing that reached one is broken or a lead",
+      "from": "Review round 2 of 0.4.1: a.py moved to c.py, whose `lazy import json` CPython 3.14 cannot parse, had `a.py::f` removed and the star's `f()` called possibly broken, where the same edit without the move removes nothing. Against CPython: the base's `b.run()` and `d.run()` return 1; at the head, CPython 3.14 raises SyntaxError at `import c` (the file listed unparsed, its own break), and CPython 3.15 runs both, returning 1, as `f` is still there. It stands for adk_review tui/tui/__main__.py:5 at 564a6d9, `from . import run`, whose module git moved from tui/adk_review_tui/__init__.py",
+      "files": {
+        "a.py": "def f():\n    return 1\n",
+        "b.py": "from a import *\n\n\ndef run():\n    return f()\n",
+        "d.py": "from a import f\n\n\ndef run():\n    return f()\n"
+      },
+      "head": {
+        "a.py": null,
+        "c.py": "lazy import json\n\n\ndef f():\n    return 1\n",
+        "b.py": "from c import *\n\n\ndef run():\n    return f()\n",
+        "d.py": "from c import f\n\n\ndef run():\n    return f()\n"
+      },
+      "moved": {
+        "a.py": "c.py"
+      },
+      "broken": {
+        "uses": [],
+        "imports": [],
+        "possibly": []
+      }
+    },
+    {
+      "name": "an annotation of a module's own variable is never broken, as Python evaluates it only where the module's annotations are read",
+      "from": "Review round 2 of 0.4.1, against CPython 3.14: the base's and the head's `nowhere()` both return ('unresolved', ''), `Reach` renamed `Reached`, as under 3.14's deferred annotations `NOWHERE: Reach = ...` and a bare `seen: Reach` at a module's top raise only where `__annotations__` is read (`typing.get_type_hints` raises NameError there); a dataclass's field so annotated runs too, a class body's annotation stays broken, as pydantic evaluates those. It stands for codegraph src/codegraph/link.py:1109 at afa31db, `_NOWHERE: _Reach = (\"unresolved\", \"\", \"\", (), False)`, `_Reach` a type alias of the module",
+      "files": {
+        "a.py": "Reach = tuple\n\nNOWHERE: Reach = (\"unresolved\", \"\")\nseen: Reach\n\n\ndef nowhere():\n    return NOWHERE\n"
+      },
+      "head": {
+        "a.py": "Reached = tuple\n\nNOWHERE: Reach = (\"unresolved\", \"\")\nseen: Reach\n\n\ndef nowhere():\n    return NOWHERE\n"
+      },
+      "broken": {
+        "uses": [],
+        "imports": [],
+        "possibly": []
+      }
+    },
+    {
+      "name": "a member read on an object of a class here that no longer defines it is broken, called or not",
+      "from": "Review round 2 of 0.4.1, against CPython 3.14: the base's `C().run()`, `b.use(C())` and `b.make()` each return {1}; at the head, the cached property `tests` renamed `test_paths`, each raises AttributeError: 'C' object has no attribute 'tests', through `self`, a declared type and a constructor's object alike. The head's graph keeps such a read, unresolved, where it kept none, so the base's had nothing to pair with. It stands for codegraph src/codegraph/model.py:282 at afa31db, `one.path not in self._tests`, a read of the cached property `Graph._tests`",
+      "files": {
+        "a.py": "from functools import cached_property\n\n\nclass C:\n    @cached_property\n    def tests(self):\n        return {1}\n\n    def run(self):\n        return self.tests\n",
+        "b.py": "from a import C\n\n\ndef use(c: C):\n    return c.tests\n\n\ndef make():\n    made = C()\n    return made.tests\n"
+      },
+      "head": {
+        "a.py": "from functools import cached_property\n\n\nclass C:\n    @cached_property\n    def test_paths(self):\n        return {1}\n\n    def run(self):\n        return self.tests\n"
+      },
+      "broken": {
+        "uses": [
+          [
+            "a.py",
+            "C.run",
+            "self.tests",
+            "read",
+            "a.py::C.tests"
+          ],
+          [
+            "b.py",
+            "make",
+            "made.tests",
+            "read",
+            "a.py::C.tests"
+          ],
+          [
+            "b.py",
+            "use",
+            "c.tests",
+            "read",
+            "a.py::C.tests"
+          ]
+        ],
+        "imports": [],
+        "possibly": []
+      }
+    },
+    {
+      "name": "a name a module's own __getattr__ may answer, read from outside it, is a lead and its import ambiguous, one read inside it still broken",
+      "from": "Review round 3 of 0.4.1, against CPython 3.14: the base's `b.run()` returns (1, 1) and `m.main()` 1; at the head, `def old` renamed `new` and kept by a module `__getattr__` (PEP 562) that returns it, `b.run()` still returns (1, 1), as Python asks it for `old` at `from m import old` and `m.old`, and `m.main()` raises NameError: name 'old' is not defined, as a bare name inside the module never asks it. What `__getattr__` returns is not read, so the import is listed apart and each use read through it is a lead. It stands for CPython's Lib/calendar.py:46 in 3.14, `def __getattr__(name)`, which keeps `calendar.January` and `February` answering after their rename to `JANUARY` and `FEBRUARY`, and for adk_review's adk_review/__init__.py:14 at 63ce4e4, whose `__getattr__` answers `agent`",
+      "files": {
+        "m.py": "def old():\n    return 1\n\n\ndef main():\n    return old()\n",
+        "b.py": "from m import old\nimport m\n\n\ndef run():\n    return old(), m.old()\n"
+      },
+      "head": {
+        "m.py": "def new():\n    return 1\n\n\ndef main():\n    return old()\n\n\ndef __getattr__(name):\n    if name == 'old':\n        return new\n    raise AttributeError(name)\n"
+      },
+      "broken": {
+        "uses": [
+          [
+            "m.py",
+            "main",
+            "old",
+            "call",
+            "m.py::old"
+          ]
+        ],
+        "imports": [],
+        "ambiguous": [
+          [
+            "import",
+            "b.py",
+            "m",
+            "old",
+            "old",
+            "m.py::old"
+          ]
+        ],
+        "possibly": [
+          [
+            "b.py",
+            "run",
+            "m.old",
+            6
+          ],
+          [
+            "b.py",
+            "run",
+            "old",
+            6
+          ]
+        ]
+      }
+    },
+    {
+      "name": "an annotation in a function's signature is never broken, as Python 3.14 defers it, a call in its body still is",
+      "from": "Review round 3 of 0.4.1, against CPython 3.14: the base's `b.f(1)` returns 1 and `b.g()` an `a.T`; at the head, `class T` renamed `U`, `b.f(1)` still returns 1, as 3.14 defers a parameter's and a return's annotation and nothing reads them, and `b.g()` raises AttributeError: module 'a' has no attribute 'T' at its call `a.T()`, its own parameter's annotation no break. It stands for codegraph src/codegraph/delta.py:98 at 5db0644, `def diff(base: Graph, head: Graph, moved: Mapping[str, str] | None = None) -> Delta`, whose annotations a rename of `Graph` alone left broken",
+      "files": {
+        "a.py": "class T:\n    pass\n",
+        "b.py": "import a\n\n\ndef f(x: a.T) -> a.T:\n    return x\n\n\ndef g(y: a.T = None):\n    return a.T()\n"
+      },
+      "head": {
+        "a.py": "class U:\n    pass\n"
+      },
+      "broken": {
+        "uses": [
+          [
+            "b.py",
+            "g",
+            "a.T",
+            "call",
+            "a.py::T"
+          ]
+        ],
+        "imports": [],
+        "ambiguous": [],
+        "possibly": []
+      }
+    },
+    {
+      "name": "a member no class at the head defines, read on an object of a class the change removes, is broken",
+      "from": "Review round 3 of 0.4.1, against CPython 3.14: the base's `b.f(a.Workspace())` returns 1; at the head, `class Workspace` renamed `Space` and its `graphs` removed at once, `b.f(a.Space())` raises AttributeError: 'Space' object has no attribute 'graphs', as no class there defines `graphs`; the parameter's annotation is deferred, no break. A member read on an object of a removed class is left out only where a class at the head defines it, or the removed class had a base outside, which may. It stands for codegraph src/codegraph_rag/query.py:654 at 3b19aae, `workspace.history(repo)` in `_changed_with(workspace: Workspace, ...)`, broken where `Workspace` is renamed and its `history` dropped in one change",
+      "files": {
+        "a.py": "class Workspace:\n    def graphs(self):\n        return 1\n",
+        "b.py": "import a\n\n\ndef f(w: a.Workspace):\n    return w.graphs()\n"
+      },
+      "head": {
+        "a.py": "class Space:\n    def other(self):\n        return 1\n"
+      },
+      "broken": {
+        "uses": [
+          [
+            "b.py",
+            "f",
+            "w.graphs",
+            "call",
+            "a.py::Workspace.graphs"
+          ]
+        ],
+        "imports": [],
+        "ambiguous": [],
+        "possibly": []
+      }
+    },
+    {
+      "name": "an import a deleted local copy answered that the standard library now answers is never broken, another outside still is",
+      "from": "Review round 3 of 0.4.1, against CPython 3.14: at the base, `import a` and `import b` run against the local json.py and six.py; at the head, both deleted, `import a` runs against the standard library's json (`a.json.__file__` is the library's own, json.py's at the base), and `import b` raises ModuleNotFoundError: No module named 'six'. An install of the same name would answer it, which diff does not read: the rule's named limit. It stands for codegraph src/codegraph/model.py:6 at 5db0644, `import json`, which a json.py beside it would answer, and its deletion leave running",
+      "files": {
+        "a.py": "import json\nfrom json import dumps\n",
+        "json.py": "def dumps():\n    pass\n",
+        "b.py": "from six import moves\n",
+        "six.py": "moves = 1\n"
+      },
+      "head": {
+        "json.py": null,
+        "six.py": null
+      },
+      "broken": {
+        "uses": [],
+        "imports": [
+          [
+            "b.py",
+            "six",
+            "moves",
+            "moves",
+            "six.py::moves"
+          ]
+        ],
+        "ambiguous": [],
+        "possibly": []
       }
     }
   ]
