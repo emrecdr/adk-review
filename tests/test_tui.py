@@ -5266,17 +5266,31 @@ class TestWhatTheBranchsReviewFound:
     """What an independent review of the branch reproduced on the screen, each held here."""
 
     @pytest.mark.asyncio
-    async def test_an_address_pasted_while_another_repository_loads_is_kept_for_none(self, tmp_path: Path) -> None:
+    async def test_an_address_pasted_while_another_repository_loads_is_kept_for_none(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         """Reproduced by review: after a pick the repository is the new one while the branch and the field are
         still the last one's, for the whole fetch. A paste then was kept as the new repository's, under the last
-        one's branch, and the field was emptied when the load ended."""
+        one's branch, and the field was emptied when the load ended. The second repository's listing is held until
+        the screen has read the paste: seen in one run of eight, a slow one, the listing ended first."""
         pytest.importorskip("textual")
+        import asyncio
         import json
 
         from textual.widgets import Input
 
+        from tui import app as screen
         from tui import config
 
+        pasted, in_a_thread = asyncio.Event(), asyncio.to_thread
+
+        async def held(call: object, /, *args: object, **kwargs: object) -> object:
+            read = await in_a_thread(call, *args, **kwargs)
+            if getattr(call, "__name__", "") == "list_branches" and Path(str(args[0])).name == "b_billing":
+                await pasted.wait()
+            return read
+
+        monkeypatch.setattr(screen.asyncio, "to_thread", held)
         app = _two_repositories(tmp_path)
         async with app.run_test(size=(140, 45)) as pilot:
             await _wait_for_branches(app, pilot)
@@ -5285,7 +5299,12 @@ class TestWhatTheBranchsReviewFound:
             app._on_project_chosen(billing, picked=False)
             field = app.query_one("#pr-url", Input)
             field.value = PR_ADDRESS  # typed before the new repository's branches are listed
-            await pilot.pause()
+            for _ in range(200):  # until the screen has read the paste, its listing held
+                await pilot.pause()
+                if app._address_read == PR_ADDRESS:
+                    break
+            assert app._listing_for is billing, "the paste was read while the listing still ran"
+            pasted.set()
             await _wait_for_branches(app, pilot)
             await app.workers.wait_for_complete()
             await pilot.pause()
