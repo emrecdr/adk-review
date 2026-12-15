@@ -348,6 +348,22 @@ def test_a_reply_the_schema_refuses_fails_that_lane_alone(demo_repo, fake_provid
     assert f"### {model_check('tests')}\n" in out and f"### {model_check('complexity')}\n" in out, out
 
 
+def test_a_guideline_that_calls_a_tool_it_was_not_given_fails_at_once(
+    demo_repo, fake_provider, cli, capsys, asked
+) -> None:
+    """Found by an outside audit and reproduced: a guideline is given no tool, and a model that called one anyway was
+    answered "not found" by ADK and asked again, each call billed, up to the run's 500. Now that call is the
+    guideline's own error at once, after one call, and the others answer."""
+    call = types.FunctionCall(name="read_file", args={"path": "src/payments/charge.py"})
+    fake_provider.calls_when("security defects and unsafe patterns", call)
+    assert run_review(cli, demo_repo, "--no-verify") == 3
+    out = capsys.readouterr().out
+    failed = f"### {model_check('security')} — FAILED: SCHEMA_MISMATCH: the reply did not match the schema: the model"
+    assert f"{failed} called a tool that it was not given" in out, out
+    assert sum("security defects and unsafe patterns" in instruction for instruction, _turns in asked) == 1
+    assert f"### {model_check('tests')}\n" in out and f"### {model_check('complexity')}\n" in out, out
+
+
 def test_litellms_banner_is_turned_off_where_the_copilot_arm_is_built(monkeypatch) -> None:
     """LiteLLM prints a red "Give Feedback" banner on stdout with every error it maps. The arm it serves, and only
     that arm, imports it and turns the banner off as it is imported, its model built after: measured at the top of a

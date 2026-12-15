@@ -444,10 +444,13 @@ def _as_one_tool_call(llm_request: Any) -> Any:
 def _answer_of(response: Any) -> Any:
     """`response` with its call of `ANSWER_TOOL` read back as the answer's text, the JSON its schema checks, any prose
     beside it dropped and a thought kept. A response with no such call, an error or a reply in prose, is left as it
-    is, and the schema's check refuses it as before."""
+    is, and the schema's check refuses it as before. Each call is read back, one a line, so two different answers
+    are two, asked for again as in words, and the same answer twice is one: read by an outside audit, the first call
+    alone stood for the answer, and `{"findings": []}` before a blocker read as "found nothing"."""
     parts = _parts(response)
     calls = [part.function_call for part in parts if part.function_call and part.function_call.name == ANSWER_TOOL]
-    return _with_text(response, json.dumps(calls[0].args or {}, ensure_ascii=False)) if calls else response
+    answers = "\n".join(json.dumps(call.args or {}, ensure_ascii=False) for call in calls)
+    return _with_text(response, answers) if calls else response
 
 
 def _litellm():  # unannotated: a checker then knows the module and its typed flags, where `ModuleType` names none

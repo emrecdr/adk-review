@@ -224,6 +224,15 @@ class ReportProviderErrors(BasePlugin):
         if llm_response.partial:  # a streamed piece, under `adk web`'s Token Streaming: the whole answer follows it
             return None
         schema = self.schemas.get(callback_context.agent_name)
+        parts = (llm_response.content.parts if llm_response.content is not None else None) or []
+        if schema is not None and any(part.function_call for part in parts):
+            # An agent asked for a response schema is given no tool. Read by an outside audit and reproduced: ADK
+            # answered such a call "not found" and asked again, each call billed, up to the run's 500.
+            return LlmResponse(
+                error_code="SCHEMA_MISMATCH",
+                error_message=mismatch("the model called a tool that it was not given"),
+                usage_metadata=llm_response.usage_metadata,
+            )
         text = extract_text_from_content(llm_response.content) if schema is not None else ""
         if schema is None or not text.strip():
             return None  # nothing ADK would validate

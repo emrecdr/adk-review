@@ -14,7 +14,7 @@ import hashlib
 from collections import defaultdict
 from collections.abc import Mapping
 from dataclasses import dataclass
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 
 import codegraph
 from codegraph.config import NAMES
@@ -81,7 +81,8 @@ def built(resolved: dict, tree: Tree | None, files: list[Entry], *, whole: bool)
 
 
 def _built(resolved: dict, tree: Tree, files: list[Entry]) -> CodeMap:
-    config = base_files(resolved, {path for path in tree.paths if PurePosixPath(path).name in NAMES})
+    # Read by an outside audit: looked for by the head's paths, a `pytest.ini` the change deleted was never read.
+    config = base_files(resolved, (), named=NAMES)
     head_texts = {path: text for path, text in tree.sources.items() if path.endswith(".py")}
     facts = {
         path: codegraph.facts_of(path, text, module)

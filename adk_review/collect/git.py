@@ -25,7 +25,7 @@ import tempfile
 import tomllib
 import uuid
 from collections import Counter
-from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Collection, Generator, Iterable, Iterator, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path, PurePosixPath
 from types import MappingProxyType
@@ -174,7 +174,7 @@ _STOPPED = False
 
 
 @contextlib.contextmanager
-def started(argv: list[str], **options: Any) -> Iterator[subprocess.Popen[Any]]:
+def started(argv: list[str], **options: Any) -> Generator[subprocess.Popen[Any]]:
     """`argv` started as `subprocess.Popen` starts it with `options`, and held while it runs, for `stop_programs` to
     end: the one way the collector starts a program, which a test holds it to."""
     with subprocess.Popen(argv, **options) as process:
@@ -899,19 +899,23 @@ def _indexes_of(path: str, text: str | None) -> list[str]:
     return [url for url in found if isinstance(url, str) and url.lower().startswith("https://")]
 
 
-def base_files(resolved: dict, paths: Collection[str]) -> dict[str, str]:
-    """Each of `paths` the base holds as a file, its text as git holds it, from one listing of the base's tree and one
+def base_files(resolved: dict, paths: Collection[str], named: Collection[str] = ()) -> dict[str, str]:
+    """Each of `paths`, and each file whose name is one of `named`, the base holds as a file: by name, so a file the
+    change deleted or moved is still read, as the code map reads the base's configuration. Its text as git holds it,
+    from one listing of the base's tree and one
     `cat-file --batch`: a link, whose text is the path it names, a binary file, a submodule and a path the base lacks
     are left out, and so is one past the caps the head's read keeps, `_budgeted`'s. Read by review: rebuilt from the
     diff the rules read, which shows a form feed and a lone `\\r` as escapes and drops CRLF's `\\r`, the base was not
     the file git holds, and a link made a file was rebuilt as the one line it names; and read with no cap, a 4 MB file
     the head's read left out was type-checked whole. Listed whole, never by pathspec, so no number of paths can outgrow
     a command line."""
-    wanted = set(paths)
-    if not wanted:
+    wanted, names = set(paths), set(named)
+    if not wanted and not names:
         return {}
     listing = _tree_listed(resolved["repo"], resolved["merge_base"])
-    blobs, _unread = _budgeted(blob for blob in _plain(listing) if blob[0] in wanted)
+    blobs, _unread = _budgeted(
+        blob for blob in _plain(listing) if blob[0] in wanted or PurePosixPath(blob[0]).name in names
+    )
     texts = _blobs(resolved, [sha for _path, sha in blobs])
     return {
         path: text

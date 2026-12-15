@@ -606,6 +606,26 @@ class TestRetriesOnBothArms:
         # A stray brace and quote before the answer leave the answer whole.
         assert fitted(Review, f'Each finding is {{"file: path}} and so on. {answer}') == (answer, "")
 
+    def test_two_different_calls_of_the_answer_tool_are_two_answers_never_the_first(self) -> None:
+        """Found by an outside audit and reproduced: Claude's answer comes as a call of the answer tool, and of two
+        calls the first was read, so `{"findings": []}` before a blocker read as "found nothing". Two different
+        answers are a misfit, asked again, as in words; the same answer twice is one."""
+        from google.adk.models.llm_response import LlmResponse
+        from google.genai import types
+
+        from adk_review.core.findings import Review
+        from adk_review.judge.config import ANSWER_TOOL, _answer_of, fitted
+
+        def called(*answers: dict) -> str:
+            calls = [types.Part(function_call=types.FunctionCall(name=ANSWER_TOOL, args=one)) for one in answers]
+            read = _answer_of(LlmResponse(content=types.Content(role="model", parts=calls)))
+            return "".join(part.text for part in read.content.parts if part.text)
+
+        answer = {"findings": [{**CANNED_REVIEW["findings"][0], "line": 24}]}
+        assert fitted(Review, called({"findings": []}, answer)) == (None, "the reply held more than one answer")
+        assert Review.model_validate_json(fitted(Review, called(answer, answer))[0]) == Review.model_validate(answer)
+        assert Review.model_validate_json(called(answer)) == Review.model_validate(answer), "one call, as before"
+
     @pytest.mark.asyncio
     async def test_a_second_call_that_fails_hands_on_the_first_reply_and_its_tokens(
         self, monkeypatch, tmp_path: Path

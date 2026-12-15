@@ -351,16 +351,18 @@ with one sentence that names the tool. A GPT model is still asked through `respo
 
 Every Copilot model's reply is then read the same way, whatever its form: a tool call, a JSON answer, or JSON in a fence
 or after words of the model's own. A field is never renamed or guessed. The answer is the largest object the reply
-holds, and a reply that holds two different answers, an example and the answer, is no answer. A reply that still does
-not fit its schema is asked for once more, with the schema's own words, such as `Field required at findings.0.file`, and
-the reply itself, cut at 20,000 characters. That is one more call, billed as any other, and the JSON's `usage` counts
-both. Its tokens count toward `--max-tokens` once it answers, so that one call can pass the ceiling. The second call
-runs within the first call's 180 seconds, and is sent only where the time left is at least what the first took. A second
-misfit, or a second call that fails, is that check's `SCHEMA_MISMATCH`, named in the report with the kind of error a
-failed call met; a call that fails is counted as attempted. A rate limit on the second call stops the review as any 429
-does, and that check's first call is then not counted. A reply cut short is not asked again, since it would be cut
-again. `--record` keeps the first reply beside the answer, under `asked_again`; `--debug-log` shows the answer alone.
-Gemini holds its answer to the schema as it writes, so its replies need none of this.
+holds, and a reply that holds two different answers, an example and the answer, or two calls of the answer tool, is no
+answer. A reply that still does not fit its schema is asked for once more, with the schema's own words, such as `Field
+required at findings.0.file`, and the reply itself, cut at 20,000 characters. That is one more call, billed as any
+other, and the JSON's `usage` counts both. Its tokens count toward `--max-tokens` once it answers, so that one call can
+pass the ceiling. The second call runs within the first call's 180 seconds, and is sent only where the time left is at
+least what the first took. A second misfit, or a second call that fails, is that check's `SCHEMA_MISMATCH`, named in the
+report with the kind of error a failed call met; a call that fails is counted as attempted. On either arm, a check is
+given no tool, so a model that calls one is that check's `SCHEMA_MISMATCH` at once, after that one call. A rate limit on
+the second call stops the review as any 429 does, and that check's first call is then not counted. A reply cut short is
+not asked again, since it would be cut again. `--record` keeps the first reply beside the answer, under `asked_again`;
+`--debug-log` shows the answer alone. Gemini holds its answer to the schema as it writes, so its replies need none of
+this.
 
 For example, a stronger model for `correctness` alone, the rest on Copilot's default:
 
@@ -724,15 +726,16 @@ package whole, an import of the old name reads the other service's copy, and `ca
 lacks the name.
 
 The code map, which `broken-uses` reads and which shows the guidelines who uses what the change touched, reads the
-project's own configuration where it says which folders a file imports from: pytest's `pythonpath`, a packaged
-project's install roots (setuptools', hatch's, poetry's and uv_build's settings, else `src` where it holds Python), and
-a uv workspace's members, in `pyproject.toml`, `setup.cfg`, `setup.py`, `tox.ini`, `pytest.ini` or `pytest.toml`. It
-reads each as the merge base holds it, as text, and never runs one: a branch cannot change how its own imports are read
-for its review. A folder no configuration puts on the path is not guessed: where a test imports `payments.charge` from
-a `src` folder, and the project is not packaged and sets no `pythonpath`, the import reads as one from outside the
-project, and a break through it is not named. Where codegraph fails, `broken-uses` is a hole, exit 3, and the
-guidelines are shown the calls the reviewer's own reading finds. That reading runs beside the map too: codegraph does
-not follow an object to its class through an assignment, `bill = Billing()`, which the reviewer does.
+project's own configuration where it says which folders a file imports from: pytest's `pythonpath`, a packaged project's
+install roots (setuptools', hatch's, poetry's and uv_build's settings, else `src` where it holds Python), and a uv
+workspace's members, in `pyproject.toml`, `setup.cfg`, `setup.py`, `tox.ini`, `pytest.ini` or `pytest.toml`. It reads
+each as the merge base holds it, as text, and never runs one: a branch cannot change how its own imports are read for
+its review, not even by deleting or moving the file. A folder no configuration puts on the path is not guessed: where a
+test imports `payments.charge` from a `src` folder, and the project is not packaged and sets no `pythonpath`, the import
+reads as one from outside the project, and a break through it is not named. Where codegraph fails, `broken-uses` is a
+hole, exit 3, and the guidelines are shown the calls the reviewer's own reading finds. That reading runs beside the map
+too: codegraph does not follow an object to its class through an assignment, `bill = Billing()`, which the reviewer
+does.
 
 The workflow rules, `pinned-actions` and `script-injection`, read a workflow line by line, as YAML is written: a key
 with its value on its line, or on the line under it, plain or as a block. A spelling written only to hide the value

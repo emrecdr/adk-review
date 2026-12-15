@@ -64,6 +64,24 @@ def test_the_configuration_is_read_at_the_merge_base(tmp_path: Path) -> None:
     assert imported.target == "src/pkg/m.py"
 
 
+def test_a_configuration_file_the_change_deletes_is_still_read_at_the_merge_base(tmp_path: Path, cli) -> None:
+    """Found by an outside audit and reproduced: the base's configuration was looked for by the head's paths, so a
+    change that deleted `pytest.ini` beside a rename read no `pythonpath`, and the test's broken import and call went
+    unnamed, under `--path` too."""
+    before = {
+        "pytest.ini": "[pytest]\npythonpath = custom_lib\n",
+        "custom_lib/helper.py": "def calc():\n    return 1\n",
+        "tests/test_helper.py": "from helper import calc\n\n\ndef test_calc():\n    assert calc() == 1\n",
+    }
+    repo = branched(tmp_path, before, {"custom_lib/helper.py": "def calc_v2():\n    return 1\n"})
+    _git_in(repo, "rm", "-q", "pytest.ini")
+    _git_in(repo, "commit", "-qm", "drop the configuration")
+    for scope in ((), ("--path", "custom_lib")):
+        code, report = _checked(cli, repo, "--head", "change", "--base", "main", *scope)
+        found = [(file, line) for file, line, _title in _found(report)]
+        assert (code, found) == (1, [("tests/test_helper.py", 1), ("tests/test_helper.py", 5)]), scope
+
+
 def test_nothing_is_mapped_where_no_python_file_changed_or_under_all(tmp_path: Path) -> None:
     repo = branched(tmp_path, {"a.py": "A = 1\n", "README.md": "one\n"}, {"README.md": "two\n"})
     assert _built(_evidence(repo)) is None
