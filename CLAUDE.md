@@ -287,7 +287,9 @@ call that only may run it, through an override or one of several classes, said t
 one step further outside tests, and the tests that reach it, beside every call `collect/change.py`'s `call_sites`
 finds, as codegraph follows no type a union of two classes declares; its `callers_of` alone where codegraph built no
 map) and each definition an
-added line calls or overrides (`callees_of`), and heading the report,
+added line calls, reads as a property or overrides (`callees_text`: the map's calls and reads, each that only may run
+it said to, beside the overrides `callees_of` finds, which reads every call alone where codegraph built no map), and
+heading the report,
 never read by the verdict), and fences around every untrusted section the guidelines, the verifiers and the chat's
 verdict read (`judge/agents.py`: two marker lines carrying a nonce drawn once a process, a second one, no guideline
 shown it, where a guideline's own words are read, a reminder after them, the content never escaped so a quote still

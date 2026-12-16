@@ -10,7 +10,7 @@ import functools
 import re
 import weakref
 from collections import defaultdict
-from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from pathlib import PurePosixPath
 from typing import Literal
 
@@ -747,7 +747,9 @@ _DEFINITIONS = (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)
 type _Defined = tuple[str, _Definition]
 
 
-def callees_of(tree: Tree | None, files: list[Entry]) -> str:
+def callees_of(
+    tree: Tree | None, files: list[Entry], calls: Iterable[tuple[str, int, str, str, _Defined]] | None = None
+) -> str:
     """Each project function, class or parent method a line the change added calls or overrides, as the head defines
     it outside the lines the diff shows: the contract a guideline weighs a call against, the other way from
     `callers_of`. Read by an outside audit and reproduced: a branch indexed `find_user(uid)["name"]`, where `find_user`
@@ -761,14 +763,17 @@ def callees_of(tree: Tree | None, files: list[Entry]) -> str:
     name in its own module, and into a method of the class an object is of and its parents, where a line says the
     class, as `_classes_of` reads it; never through what a call returns, nor a name the calling function binds itself,
     nor to a definition a test file holds or whose lines shown the diff shows already, nor one in a file holding a
-    private key, named there and never shown."""
+    private key, named there and never shown. `calls`, where the code map gives them, take the place of the calls
+    this reading finds, and its overrides stay."""
     if tree is None:
         return ""
     bound, seen = _bound(tree), _shown(files)
     relied: list[tuple[str, int, str, str, _Defined]] = []
     for item in files:
         if item["path"].endswith(".py") and item["added_at"] and (module := _module_of(tree, item["path"])):
-            relied += _relied_on(tree, item["path"], module, item["added_at"], bound)
+            found = _relied_on(tree, item["path"], module, item["added_at"], bound)
+            relied += found if calls is None else [one for one in found if one[2] == "overrides"]
+    relied += calls or ()
     chosen: dict[tuple[str, int], tuple[str, str, str, str, ast.AST]] = {}
     # The source's calls first, which correctness and security judge, then the tests'.
     for path, _line, verb, label, (file, node) in sorted(relied, key=lambda site: (is_test(site[0]), *site[:2])):
@@ -1011,7 +1016,7 @@ def _module_of(tree: Tree, path: str) -> ast.Module | None:
 
 def _definition_shown(tree: Tree, path: str, verb: str, label: str, file: str, node: ast.AST) -> str:
     """One definition as the guidelines read it: its first `CALLEE_LINES` lines, numbered as the head numbers them."""
-    named = f"- `{squash(path)}` {verb} `{label}()`, defined in `{squash(file)}`"
+    named = f"- `{squash(path)}` {verb} `{label}{'' if verb == 'reads' else '()'}`, defined in `{squash(file)}`"
     if holds_private_key(tree.sources[file]):
         return f"{named}, a file that holds a private key: not shown"
     assert isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef)

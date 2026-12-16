@@ -498,3 +498,50 @@ def test_a_class_method_s_call_of_cls_may_create_a_subclass(tmp_path: Path) -> N
     sub = "\n\nclass Sub(Base):\n    def __init__(self):\n        self.n = {}\n"
     text = _callers(branched(tmp_path, {"shapes.py": base + sub.format(1)}, {"shapes.py": base + sub.format(2)}))
     assert "- `shapes.py` may create `Sub` from `shapes.py`:" in text, text
+
+
+def test_an_added_call_on_an_object_a_function_declares_it_returns_shows_the_method_it_runs(tmp_path: Path) -> None:
+    """The reviewer's own reading follows no call's return: measured over 308 commits, the map's calls showed 136
+    definitions more in 71 of them, this shape among them."""
+    lib = "class Repo:\n    def save(self):\n        return None\n\n\ndef open_repo() -> Repo:\n    return Repo()\n"
+    use = "from lib import open_repo\n\n\ndef run():\n    return {}\n"
+    repo = branched(tmp_path, {"lib.py": lib, "use.py": use.format(1)}, {"use.py": use.format("open_repo().save()")})
+    callees = _evidence(repo)["callees"]
+    assert "- `use.py` calls `Repo.save()`, defined in `lib.py`:" in callees, callees
+    assert "   3 |         return None" in callees, callees
+
+
+def test_an_added_read_of_a_property_shows_its_getter(tmp_path: Path) -> None:
+    box = "class Box:\n    @property\n    def size(self):\n        return None\n"
+    use = "from box import Box\n\n\ndef grow(box: Box):\n    return {}\n"
+    repo = branched(tmp_path, {"box.py": box, "use.py": use.format(1)}, {"use.py": use.format("box.size + 1")})
+    callees = _evidence(repo)["callees"]
+    assert "- `use.py` reads `Box.size`, defined in `box.py`:" in callees, callees
+
+
+def test_a_parameter_named_as_a_module_another_function_imports_is_never_followed(tmp_path: Path) -> None:
+    """Measured on a real test file: `audit` in `_invoke` is its own parameter, which the reviewer's own reading took
+    for the module `_patched` imports, and showed `audit_command` as a definition the call runs."""
+    lib = "def audit_command(**kwargs):\n    return kwargs\n"
+    use = "def _patched():\n    import audit\n\n    return audit\n\n\ndef _invoke(audit, **kwargs):\n    return {}\n"
+    repo = branched(
+        tmp_path, {"audit.py": lib, "use.py": use.format(1)}, {"use.py": use.format("audit.audit_command(**kwargs)")}
+    )
+    assert "audit_command" not in _evidence(repo)["callees"]
+
+
+def test_the_callees_are_read_as_before_where_the_map_cannot_answer(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A query of the map that raises is read as a failed build is: the reviewer's own reading answers."""
+    lib = "def helper():\n    return None\n"
+    use = "from lib import helper\n\n\ndef run():\n    return {}\n"
+    repo = branched(tmp_path, {"lib.py": lib, "use.py": use.format(1)}, {"use.py": use.format("helper()")})
+
+    def broken(*_: object) -> list:
+        raise RuntimeError("codegraph failed")
+
+    monkeypatch.setattr(_module("codemap"), "_calls", broken)
+    evidence = _evidence(repo)
+    assert evidence["callees"] == _module("change").callees_of(evidence["tree"], evidence["files"])
+    assert "- `use.py` calls `helper()`, defined in `lib.py`:" in evidence["callees"]

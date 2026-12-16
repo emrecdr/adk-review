@@ -94,9 +94,11 @@ applyTo: "adk_review/**"
   that it did not add or edit (`collect/codemap.py`'s `uses_text`, from codegraph's map of the head, beside every
   call `call_sites` finds, or `callers_of` alone where no map was built,
   fenced,
-  capped at `CALLERS_CAP_CHARS`) and each definition an added line calls or overrides (`callees_of`, capped at
-  `CALLEES_CAP_CHARS`), the report shows it under the verdict, the verdict never reads it. Where the head was
-  not read whole, every count the report prints is a floor and says so; the tree is dropped from the evidence before the
+  capped at `CALLERS_CAP_CHARS`) and each definition an added line calls, reads as a property or overrides
+  (`callees_text`, the map's calls and reads beside `callees_of`'s overrides, or `callees_of` alone where no map was
+  built, capped at `CALLEES_CAP_CHARS`), the report shows it under the verdict, the verdict never reads it. Where the
+  head was not read whole, every count the report prints is a floor and says so; the tree is dropped from the evidence
+  before the
   model calls. The head is read whole only when a tree rule needs it for the change (`needs_head`) or a guideline runs;
   otherwise the report shows no radius, neither a hole nor a leaf.
 - Every untrusted section a guideline, a verifier or the chat's verdict reads goes through `fenced(label, inside)` in

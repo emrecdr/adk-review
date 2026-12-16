@@ -41,7 +41,6 @@ from .change import (
     BINARY_UNREAD,
     KEY_UNREAD,
     POINTER_UNREAD,
-    callees_of,
     lfs_pointer,
     no_change,
     pastable,
@@ -1384,14 +1383,15 @@ def gather(
     tree = tree_at_head(resolved, listing, third_party, changed, files) if read else None
     if guidelines:
         _links_unread(files, excluded, lambda path: in_review(path, scan, third_party))
-    # Who uses the changed code, as the guidelines read it: from the code map where codegraph built one, kept on the
-    # evidence for the rule that reads it too; else as `callers_of` reads it. Imported here: the map reads this module.
-    callers, mapped = "", None
+    # Who uses the changed code, and what the added lines call, as the guidelines read them: from the code map where
+    # codegraph built one, kept on the evidence for the rule that reads it too; else as `callers_of` and `callees_of`
+    # read them. Imported here: the map reads this module.
+    callers, callees, mapped = "", "", None
     if guidelines:
-        from .codemap import built, callers_text
+        from .codemap import built, callees_text, callers_text
 
         mapped = built(resolved, tree, files, whole=base is None)
-        callers = callers_text(mapped, tree, files)
+        callers, callees = callers_text(mapped, tree, files), callees_text(mapped, tree, files)
     return {
         "status": "success",
         "preflight": resolved,
@@ -1399,7 +1399,7 @@ def gather(
         "diff": block,
         "blast": radius(tree, files, read=read, asked=guidelines),
         "callers": callers,
-        "callees": callees_of(tree, files) if guidelines else "",
+        "callees": callees,
         "tree": tree,
         **({"codemap": mapped} if guidelines else {}),
         "whole": base is None,
