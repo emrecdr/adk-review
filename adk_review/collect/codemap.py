@@ -162,20 +162,26 @@ def broken(evidence: Evidence) -> dict[str, list[Diagnostic]] | str:
     sources = tree.sources if tree is not None else {}
     delta = codegraph.diff(mapped.base, mapped.head, mapped.moved)
     held = {symbol.id for symbol in mapped.head.symbols}
-    said: list[tuple[str, int, str, str]] = []
-    for use in delta.broken_uses:
-        verb, gone = _VERBS.get(use.head.kind, "uses"), _gone(use.lost, mapped.moved, held)
-        said.append((use.head.path, use.head.line, "broken-use", f"this line {verb} {gone}"))
-    for imported in delta.broken_imports:
-        gone = _gone(imported.lost, mapped.moved, held)
-        said.append((imported.head.path, imported.head.line, "broken-import", f"this import names {gone}"))
-    said += [(misfit.use.path, misfit.use.line, "misfit", _misfit(misfit)) for misfit in delta.misfits]
-    for missing in delta.missing_imports:
-        message = f"this import names `{missing.name}`, which {_module(missing)} does not define"
-        said.append((missing.path, missing.line, "missing-import", message))
+
+    def gone(lost: str) -> str:
+        return _gone(lost, mapped.moved, held)
+
+    said = [
+        *(
+            (one.head, "broken-use", f"this line {_VERBS.get(one.head.kind, 'uses')} {gone(one.lost)}")
+            for one in delta.broken_uses
+        ),
+        *((one.head, "broken-import", f"this import names {gone(one.lost)}") for one in delta.broken_imports),
+        *((one.use, "misfit", _misfit(one)) for one in delta.misfits),
+        *(
+            (one, "missing-import", f"this import names `{one.name}`, which `{one.target}` does not define")
+            for one in delta.missing_imports
+        ),
+    ]
+    texts = {at.path: lines_of(sources.get(at.path, "")) for at, _code, _message in said}
     found: dict[str, list[Diagnostic]] = {}
-    for path, line, code, message in sorted(said):
-        lines = lines_of(sources.get(path, ""))
+    for path, line, code, message in sorted((at.path, at.line, code, message) for at, code, message in said):
+        lines = texts[path]
         source = lines[line - 1] if 0 < line <= len(lines) else ""
         found.setdefault(path, []).append(Diagnostic(line=line, source=source, code=code, message=message, known=False))
     return found
@@ -183,14 +189,14 @@ def broken(evidence: Evidence) -> dict[str, list[Diagnostic]] | str:
 
 def _misfit(one: codegraph.Misfit) -> str:
     """A call whose arguments cannot fit the definition it runs, as CPython's TypeError says why."""
-    path, _, qualname = one.symbol.partition("::")
     said = _MISFITS.get(one.why, "this call cannot run {target}")
-    return said.format(target=f"`{qualname}` of `{path}`", name=one.name)
+    return said.format(target=_named(one.symbol), name=one.name)
 
 
-def _module(one: codegraph.Import) -> str:
-    """The module an import names, by its file where codegraph found one."""
-    return f"`{one.target}`" if one.target else f"the module `{one.module}`"
+def _named(identifier: str) -> str:
+    """A definition by its name and file, `path::qualname`, or a module by its file, as a finding names it."""
+    path, by_name, qualname = identifier.partition("::")
+    return f"`{qualname}` of `{path}`" if by_name else f"the module `{path}`"
 
 
 def _gone(lost: str, moved: Mapping[str, str], held: Collection[str]) -> str:
@@ -198,7 +204,7 @@ def _gone(lost: str, moved: Mapping[str, str], held: Collection[str]) -> str:
     only where the moved file holds the definition at the head, `held` naming each the head holds. Read by review: a
     function renamed in a moved file was said to be moved there."""
     path, by_name, qualname = lost.partition("::")
-    named = f"`{qualname}` of `{path}`" if by_name else f"the module `{path}`"
+    named = _named(lost)
     if path in moved and (not by_name or f"{moved[path]}::{qualname}" in held):
         return f"{named}, which the change moved to `{moved[path]}`"
     return f"{named}, which the change removed"
@@ -217,7 +223,8 @@ def callers_text(mapped: CodeMap | str | None, tree: Tree | None, files: list[En
 
 def uses_text(mapped: CodeMap, tree: Tree, files: list[Entry]) -> str:
     """Who uses each definition the change touched, as the guidelines and the verifier read it: the calls, a class's
-    creation where its `__init__` changed, the decorations and the pytest fixtures' requests, the source's before the
+    creation where its `__init__` changed, a property's reads, the decorations and the pytest fixtures' requests, one
+    a line, each that only may run it said to, the source's before the
     tests', the first `change.CALLS_SHOWN` with the lines around them and the rest by file and line; their callers one
     step further, outside tests; and the test files that reach it. A use on a line the change added is the diff's to
     show. A use in a file that holds a private key is named by its line, never shown. Every definition's shown uses
@@ -327,8 +334,9 @@ def _uses(
         held = found.get(key := (use.path, use.line))
         if held is None or (_may(held, symbol) and not _may(use, symbol)):
             found[key] = use
+    for path, line in ours:
+        found.setdefault((path, line), _call(definitions.get(path, []), symbol, path, line))
     users = [*found.values()]
-    users += [_call(definitions.get(path, []), symbol, path, line) for path, line in ours if (path, line) not in found]
     if not users:
         return [], []
     hidden = {path for path in {use.path for use in users} if keyed(path)}
@@ -358,21 +366,23 @@ def _uses(
 
 
 def _may(use: codegraph.Use, symbol: codegraph.Symbol) -> bool:
-    """Whether `use` may run `symbol` and need not: it reaches a member of one of several classes, or a method that
-    `symbol` overrides, which runs instead only where the object is of the overriding class."""
+    """Whether `use` may run `symbol` and need not: it reaches a member of one of several classes, or, dispatched, a
+    definition `symbol` overrides or a class whose subclass `symbol` makes, which runs only where the object is of
+    that class. Read by a simplify pass: `cls()` in a class method read as a sure creation of each subclass."""
     if not use.symbol:  # one of its candidates
         return True
-    made = symbol.qualname.rpartition(".")[2] in ("__init__", "__new__")
-    return use.dispatch and use.symbol != symbol.id and not made
+    return use.dispatch and use.symbol not in (symbol.id, symbol.id.rpartition(".")[0])
 
 
 def _call(held: Iterable[codegraph.Symbol], symbol: codegraph.Symbol, path: str, line: int) -> codegraph.Use:
     """A call `callers_of` found and codegraph did not, as a use of `symbol` by the innermost definition `held` in its
-    file around it."""
+    file around it: one that may run it, as `symbol` is then one of the classes a type hint names."""
     inner = _innermost(held, line)
     user = inner.qualname if inner is not None else ""
     name = symbol.qualname.rpartition(".")[2]
-    return codegraph.Use(path=path, user=user, line=line, name=name, kind="call", status="local", symbol=symbol.id)
+    return codegraph.Use(
+        path=path, user=user, line=line, name=name, kind="call", status="local", candidates=(symbol.id,)
+    )
 
 
 def _shown(tree: Tree, symbol: codegraph.Symbol, use: codegraph.Use) -> str:
@@ -385,7 +395,7 @@ def _shown(tree: Tree, symbol: codegraph.Symbol, use: codegraph.Use) -> str:
         verb = f"decorates with `{symbol.qualname}`"
     elif use.kind == "read":  # a property's, which runs its getter (codegraph 0.5.0)
         verb = f"{'may read' if may else 'reads'} `{symbol.qualname}`"
-    elif name in ("__init__", "__new__") and owner and use.symbol != symbol.id:
+    elif name in ("__init__", "__new__") and owner and symbol.id not in (use.symbol, *use.candidates):
         verb = f"{'may create' if may else 'creates'} `{owner}`"
     else:
         verb = f"{'may call' if may else 'calls'} `{symbol.qualname}()`"

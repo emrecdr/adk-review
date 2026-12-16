@@ -79,8 +79,8 @@ def _guarded(tree: Tree, path: str, found: Sequence[Diagnostic]) -> tuple[set[in
     review: such an import was said to fail, where its fallback runs; and by an outside audit, a call below it in the
     same `try` was named."""
     module = tree.module(path) if path in tree.parsed else None
-    if not isinstance(module, ast.Module):  # a file that does not parse holds no import to guard
-        return set(), set()
+    if not isinstance(module, ast.Module) or all(item.code not in IMPORTS for item in found):
+        return set(), set()  # a file that does not parse, or where no import is named, has no import to leave alone
     guarded = {
         line
         for node, held in guarded_imports(module)

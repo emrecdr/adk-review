@@ -474,3 +474,27 @@ def test_a_use_through_an_object_codegraph_follows_to_its_class_is_shown(tmp_pat
     text = _callers(branched(tmp_path, {"box.py": box.format(1), "use.py": use}, {"box.py": box.format(2)}))
     assert "- `use.py` reads `Box.size` from `box.py`:" in text, text
     assert "   5 |     return box.size + 1" in text and "   8 | X = make().size" in text, text
+
+
+def test_a_call_only_the_reviewer_s_own_reading_finds_is_said_once_and_may_run_it(tmp_path: Path) -> None:
+    """Read by a simplify pass: a call through a type hint naming two classes, which codegraph 0.5.0 does not follow and
+    the reviewer's own reading does, read as a sure call, and twice where two calls share its line."""
+    billing = "class Billing:\n    def charge(self, x):\n        return {}\n\n\n"
+    billing += "class Card:\n    def charge(self, x):\n        return x\n"
+    use = "from billing import Billing, Card\n\n\ndef pay(bill: Billing | Card):\n"
+    use += "    return bill.charge(1) + bill.charge(2)\n"
+    text = _callers(
+        branched(tmp_path, {"billing.py": billing.format("x"), "use.py": use}, {"billing.py": billing.format(0)})
+    )
+    assert text.count("- `use.py` may call `Billing.charge()` from `billing.py`:") == 1, text
+    assert "calls `Billing.charge()`" not in text, text
+
+
+def test_a_class_method_s_call_of_cls_may_create_a_subclass(tmp_path: Path) -> None:
+    """Read by a simplify pass: `cls()` in `Base.make` runs `Sub.__init__` only where `Sub.make()` was called, and it
+    read as a sure creation of `Sub`."""
+    base = "class Base:\n    def __init__(self):\n        self.n = 0\n\n"
+    base += "    @classmethod\n    def make(cls):\n        return cls()\n"
+    sub = "\n\nclass Sub(Base):\n    def __init__(self):\n        self.n = {}\n"
+    text = _callers(branched(tmp_path, {"shapes.py": base + sub.format(1)}, {"shapes.py": base + sub.format(2)}))
+    assert "- `shapes.py` may create `Sub` from `shapes.py`:" in text, text
