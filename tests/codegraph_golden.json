@@ -1,5 +1,5 @@
 {
-  "about": "Resolution cases shared by codegraph and adk-review's own resolver (adk_review/core/blast.py). They are binding semantics, adk-review's `_Tree.one`, not its blast radius `absolute`: an import resolves to the one file it names, and to none where several could be meant. Each tree gives a file's direct importers, tests included, and the definitions each file's imports reach, in the order of the file's imports. Both tools run this file; a difference is a finding for both. Each may also give `members`: for a class by its id, where each member named is defined, as codegraph's `lookup` reads it, every nearest definition up the class's bases, several where a diamond gives several, checked against CPython (adk-review's cases, amb #764). Known differences, each measured by adk-review and agreed (its runner's list, last confirmed at codegraph 0.4.1, amb #1170, #1202): in members, its single pick in a diamond, which is always one of codegraph's nearest definitions, so the runner holds it as agreeing (amb #764); the base's method where a method sets an attribute of that name on its object, as adk-review shows contracts and every such attribute it measured wrapped the method (amb #801), where lookup answers the attribute as CPython does; a nested class's base, which adk-review reads at module level (amb #791); a star import between a base and its class, where adk-review keeps the module's own base, as it follows no star (amb #744, #830); a star import between a base's import and its class, where adk-review keeps the import's, for the same reason, an import of the base made again after the class and a star chain four deep among them (amb #744, #879, #985); and a base the module defines after its class, where adk-review reads a base by the module's last binding of its name, and Python takes the binding in place when the class statement runs (amb #879). In symbols, a name passed on through a file not read, unknown to both, written '' here and none there; the import-then-star shape of two imports passing a name on differently (amb #744); and a name a module both defines and imports, where the definition is an except handler's fallback, whose import adk-review follows (amb #778, #827). In importers and symbols, a name only a star import may pass on, where adk-review follows no star: before a submodule, the submodule stands; after a definition, the module's own definition stands (amb #744, #825). In importers, a path git never lists, which adk-review never indexes (amb #762); an import Python cannot run, through a module that is no package (`import a.b` beside `a.py`, however it is written) or past a first part the root it runs from holds as a module or a package, where adk-review binds the file the name's last parts reach; and an import from a package below a folder of no `__init__.py`, where adk-review also reaches another package's `__init__.py` on the way (amb #985; the cases 'a plain module holds no submodule, by any import's form', 'library code's own root holds a dotted name's first part over another root's folder' and 'library code below a folder of no __init__.py reads its imports from any folder above'). Under the run-path rule (0.4.0), where adk-review reads no configuration and follows no `sys.path` edit (amb #1150): a lone copy anywhere in the tree, which adk-review binds and codegraph reads as off the importer's run path ('a test reaches no dotted module one file alone holds off its run's path', 'no file reads a file that alone answers a name off its run's path', 'a script reaches no lone copy in a folder off its run's path', 'another project's install root is no answer'); pytest's `pythonpath` ('pytest's pythonpath reaches a test, never a script', 'a regular package comes before a namespace portion of its name, in any order on the path', 'a regular package or a module on every run's path hides a namespace portion's file, which then answers no import', 'a file no test imports keeps its own runs: pytest's pythonpath is none of its roots', amb #1170, #1202); an install root its configuration declares ('a regular package an install puts on every run's path hides a script's own namespace copy', amb #1202); and a `sys.path` edit ('a sys.path edit built from __file__ reaches its folder for the imports after it'). `callers` and `callees` are codegraph's alone: adk-review's runner reads `importers`, `symbols` and `members`, and its own `callers_of` is not held to them (amb #1150). A case may give `config`, configuration files' text by path, which codegraph's `build` takes as its `config` (0.4.0): an absolute import resolves only from the folders a run of its file puts on its path, those above it, the roots its configuration declares (pytest's `pythonpath` for a test and for every file a test session imports, a uv workspace's installed members' for every member, codegraph 0.4.1, amb #1190) and those its own sys.path edits, or a conftest's above a test, build from `__file__`; a copy elsewhere in the tree is no answer. A case may also give `callers` and `callees` (codegraph 0.4.0, the call graph adk-review asked to have here): for a definition by its id, `callers` the ids of the definitions whose calls may run it, a module's own code by its path, as codegraph's `callers(id, tests=True)` reads them (each call reaching it, each call of a class whose `__init__` it is, each call on an object that dispatches to a member it overrides); `callees` the ids of the definitions the definition's calls reach directly, as `callees(id)` gives them, sorted, an unresolved call reaching none. A call is resolved through the file's imports and Python's scopes, never by a name matched across files. Each such case's `from` names a real call it stands for. A test's or a fixture's request of a pytest fixture is a call too (codegraph 0.4.0): `callers` of a fixture are the tests and fixtures whose parameters or `usefixtures` marks request it, a test module's path where an autouse fixture runs for its tests; each resolved as pytest 9.2 resolves it, nearest first (the class, the module, each conftest.py up), and each such case checked with pytest's `--fixtures-per-test`. A case may also give `head` and `broken` (codegraph's graph diff, adk-review's ask, amb #1179-#1181): `head` the files after a change, a text by path, null for a file deleted, any other file as `files` holds it; `moved`, where a file moved, its base path to its head path, as git's rename detection gives it (amb #1182), passed as `diff`'s `moved`, so a use or an import in it is matched under its head path; `broken` what `codegraph.diff(base, head, moved)` gives, holding only the lists the case checks: `uses`, each [path, user, name, kind, lost], and `imports`, each [path, module, name, bound, lost], broken, by the head's record and the definition or file it lost; `ambiguous`, the same rows after \"use\" or \"import\", where a candidate or the reach is gone and Python's answer turns on how the code runs; and `possibly`, each [path, user, name, line], the head's calls no graph resolves named like a removed definition. Each such case is checked against CPython 3.14 or pytest 9.2 at both sides: the base runs, and the head raises, or runs where nothing is broken. adk-review's runner reads the keys it knows, so these break nothing there.",
+  "about": "Resolution cases shared by codegraph and adk-review's own resolver (adk_review/core/blast.py). They are binding semantics, adk-review's `_Tree.one`, not its blast radius `absolute`: an import resolves to the one file it names, and to none where several could be meant. Each tree gives a file's direct importers, tests included, and the definitions each file's imports reach, in the order of the file's imports. Both tools run this file; a difference is a finding for both. Each may also give `members`: for a class by its id, where each member named is defined, as codegraph's `lookup` reads it, every nearest definition up the class's bases, several where a diamond gives several, checked against CPython (adk-review's cases, amb #764). Known differences, each measured by adk-review and agreed (its runner's list, last confirmed at codegraph 0.5.0, amb #1170, #1202, #1283): in members, its single pick in a diamond, which is always one of codegraph's nearest definitions, so the runner holds it as agreeing (amb #764); the base's method where a method sets an attribute of that name on its object, as adk-review shows contracts and every such attribute it measured wrapped the method (amb #801), where lookup answers the attribute as CPython does; a nested class's base, which adk-review reads at module level (amb #791); a star import between a base and its class, where adk-review keeps the module's own base, as it follows no star (amb #744, #830); a star import between a base's import and its class, where adk-review keeps the import's, for the same reason, an import of the base made again after the class and a star chain four deep among them (amb #744, #879, #985); and a base the module defines after its class, where adk-review reads a base by the module's last binding of its name, and Python takes the binding in place when the class statement runs (amb #879); and a class made inside a function, which adk-review's resolver does not read, so it finds no member where codegraph gives the one CPython runs (case 169, amb #1280). In symbols, a name passed on through a file not read, unknown to both, written '' here and none there; the import-then-star shape of two imports passing a name on differently (amb #744); and a name a module both defines and imports, where the definition is an except handler's fallback, whose import adk-review follows (amb #778, #827). In importers and symbols, a name only a star import may pass on, where adk-review follows no star: before a submodule, the submodule stands; after a definition, the module's own definition stands (amb #744, #825). In importers, a path git never lists, which adk-review never indexes (amb #762); and a `.pyi` stub, as adk-review indexes `.py` files alone, so a stub is no module an import names there and the stub's importers are none (case 192, amb #1290); an import Python cannot run, through a module that is no package (`import a.b` beside `a.py`, however it is written) or past a first part the root it runs from holds as a module or a package, where adk-review binds the file the name's last parts reach; and an import from a package below a folder of no `__init__.py`, where adk-review also reaches another package's `__init__.py` on the way (amb #985; the cases 'a plain module holds no submodule, by any import's form', 'library code's own root holds a dotted name's first part over another root's folder' and 'library code below a folder of no __init__.py reads its imports from any folder above'). Under the run-path rule (0.4.0), where adk-review reads no configuration and follows no `sys.path` edit (amb #1150): a lone copy anywhere in the tree, which adk-review binds and codegraph reads as off the importer's run path ('a test reaches no dotted module one file alone holds off its run's path', 'no file reads a file that alone answers a name off its run's path', 'a script reaches no lone copy in a folder off its run's path', 'another project's install root is no answer'); pytest's `pythonpath` ('pytest's pythonpath reaches a test, never a script', 'a regular package comes before a namespace portion of its name, in any order on the path', 'a regular package or a module on every run's path hides a namespace portion's file, which then answers no import', 'a file no test imports keeps its own runs: pytest's pythonpath is none of its roots', amb #1170, #1202); an install root its configuration declares ('a regular package an install puts on every run's path hides a script's own namespace copy', amb #1202); and a `sys.path` edit ('a sys.path edit built from __file__ reaches its folder for the imports after it'). `callers` and `callees` are codegraph's alone: adk-review's runner reads `importers`, `symbols` and `members`, and its own `callers_of` is not held to them (amb #1150). A case may give `config`, configuration files' text by path, which codegraph's `build` takes as its `config` (0.4.0): an absolute import resolves only from the folders a run of its file puts on its path, those above it, the roots its configuration declares (pytest's `pythonpath` for a test and for every file a test session imports, a uv workspace's installed members' for every member, codegraph 0.4.1, amb #1190) and those its own sys.path edits, or a conftest's above a test, build from `__file__`; a copy elsewhere in the tree is no answer. A case may also give `callers` and `callees` (codegraph 0.4.0, the call graph adk-review asked to have here): for a definition by its id, `callers` the ids of the definitions whose calls may run it, a module's own code by its path, as codegraph's `callers(id, tests=True)` reads them (each call reaching it, each call of a class whose `__init__` it is, each call on an object that dispatches to a member it overrides); `callees` the ids of the definitions the definition's calls reach directly, as `callees(id)` gives them, sorted, an unresolved call reaching none, an ambiguous one each of its candidates where they are definitions (codegraph 0.5.0: an object of one of several classes). A call is resolved through the file's imports and Python's scopes, never by a name matched across files. Each such case's `from` names a real call it stands for. A test's or a fixture's request of a pytest fixture is a call too (codegraph 0.4.0): `callers` of a fixture are the tests and fixtures whose parameters or `usefixtures` marks request it, a test module's path where an autouse fixture runs for its tests; each resolved as pytest 9.2 resolves it, nearest first (the class, the module, each conftest.py up), and each such case checked with pytest's `--fixtures-per-test`. A case may also give `head` and `broken` (codegraph's graph diff, adk-review's ask, amb #1179-#1181): `head` the files after a change, a text by path, null for a file deleted, any other file as `files` holds it; `moved`, where a file moved, its base path to its head path, as git's rename detection gives it (amb #1182), passed as `diff`'s `moved`, so a use or an import in it is matched under its head path; `broken` what `codegraph.diff(base, head, moved)` gives, holding only the lists the case checks: `uses`, each [path, user, name, kind, lost], and `imports`, each [path, module, name, bound, lost], broken, by the head's record and the definition or file it lost; `ambiguous`, the same rows after \"use\" or \"import\", where a candidate or the reach is gone and Python's answer turns on how the code runs; and `possibly`, each [path, user, name, line], the head's calls no graph resolves named like a removed definition. Each such case is checked against CPython 3.14 or pytest 9.2 at both sides: the base runs, and the head raises, or runs where nothing is broken. adk-review's runner reads the keys it knows, so these break nothing there.",
   "cases": [
     {
       "name": "a relative import and a src layout both reach the file, its project packaged",
@@ -1965,7 +1965,7 @@
     },
     {
       "name": "a call past the definition it reaches is no call of it: a function's member, a member a class's outside base defines, an attribute's method; what outside code runs is not followed",
-      "from": "codegraph 0.4.1, an outside report on it, against CPython 3.14 and pydantic 2.14.4: `in_the_working_tree.cache_clear` is `functools._lru_cache_wrapper.cache_clear` and the function's body does not run (its cache's misses stay 0); `Report.model_validate` is `pydantic.main.BaseModel.model_validate`, so `parse` never calls the class, though pydantic then runs the overridden `Report.__init__` from it, outside code codegraph does not follow, so `__init__`'s callers here are at least; `o.writer` is an `Agent`, not callable, and `Agent.run_async` is what `by_attribute` runs. Real calls: adk-review tests/test_portability.py:99, `conftest.in_the_working_tree.cache_clear()`; adk apps/app_04_review_gate/review_gate/synthesis/postprocess.py:45, `AspectReport.model_validate(...)`; adk apps/app_03_pr_reviewer/pr_review_orchestrator/agent.py:201, `self.final_writer.run_async(ctx)`",
+      "from": "codegraph 0.4.1, an outside report on it, against CPython 3.14 and pydantic 2.14.4: `in_the_working_tree.cache_clear` is `functools._lru_cache_wrapper.cache_clear` and the function's body does not run (its cache's misses stay 0); `Report.model_validate` is `pydantic.main.BaseModel.model_validate`, so `parse` never calls the class, though pydantic then runs the overridden `Report.__init__` from it, outside code codegraph does not follow, so `__init__`'s callers here are at least; `o.writer` is an `Agent`, not callable, and `Agent.run_async` is what `by_attribute` runs. Real calls: adk-review tests/test_portability.py:99, `conftest.in_the_working_tree.cache_clear()`; adk apps/app_04_review_gate/review_gate/synthesis/postprocess.py:45, `AspectReport.model_validate(...)`; adk apps/app_03_pr_reviewer/pr_review_orchestrator/agent.py:201, `self.final_writer.run_async(ctx)` Since codegraph 0.5.0 (item 1, amb #1214/#1215): `self.writer = Agent()` in every method that sets it gives the attribute the class Agent, so by_attribute's call reaches Agent.run_async, as CPython runs it; the call is still no call of the attribute, `callers` of Orch.writer empty",
       "files": {
         "agent.py": "class Agent:\n    def run_async(self):\n        pass\n",
         "m.py": "import functools\n\n\n@functools.cache\ndef in_the_working_tree():\n    return frozenset()\n\n\ndef reset():\n    in_the_working_tree.cache_clear()\n\n\ndef listed():\n    return in_the_working_tree()\n",
@@ -1978,7 +1978,9 @@
           "m.py::in_the_working_tree"
         ],
         "m.py::reset": [],
-        "orch.py::Orch.by_attribute": [],
+        "orch.py::Orch.by_attribute": [
+          "agent.py::Agent.run_async"
+        ],
         "postprocess.py::make": [
           "schemas.py::Report"
         ],
@@ -3033,6 +3035,1375 @@
         ],
         "ambiguous": [],
         "possibly": []
+      }
+    },
+    {
+      "name": "a Databricks notebook's lines IPython runs are set aside, and its imports and definitions read",
+      "from": "codegraph 0.5.0, adk-review's code map (amb #1214/#1215), against CPython 3.14: load.py as given raises SyntaxError at line 2, `%pip install requests`, where report.py imports it, and codegraph 0.4.1 listed it unparsed, every definition in it lost; with each line the parser refuses that opens with `%` or `!` set aside as adk-review's core/blast.py `parse` sets it aside (at the margin a comment, in a block `pass`, every line keeping its number), report.py runs: `daily` is `load.daily`, `load.total` is `pkg.repo.total`, and it prints 2. It stands for adk_review tests/test_rules.py:3027 at 63ce4e4, a notebook whose `%pip` line hid `from pkg.repo import total` and the call of it the change broke",
+      "files": {
+        "pkg/__init__.py": "",
+        "pkg/repo.py": "def total(n, rate=1):\n    return n * rate\n",
+        "load.py": "# Databricks notebook source\n%pip install requests\nfrom pkg.repo import total\n\n# COMMAND ----------\n%run ./other\n!ls\n\n\ndef daily(rows):\n    !echo counting\n    return total(len(rows))\n",
+        "report.py": "from load import daily\n\nprint(daily([1, 2]))\n"
+      },
+      "importers": {
+        "pkg/repo.py": [
+          "load.py"
+        ],
+        "load.py": [
+          "report.py"
+        ]
+      },
+      "symbols": {
+        "load.py": [
+          "pkg/repo.py::total"
+        ],
+        "report.py": [
+          "load.py::daily"
+        ]
+      },
+      "callers": {
+        "pkg/repo.py::total": [
+          "load.py::daily"
+        ],
+        "load.py::daily": [
+          "report.py"
+        ]
+      }
+    },
+    {
+      "name": "a test file's override runs only for a call some file leads its object to",
+      "from": "codegraph 0.5.0, adk-review's code map (amb #1214/#1215), against CPython 3.14 and pytest 9.2: a run of both test files, with a profile of every `add` called, shows `create` running `FakeRepository.add` and `test_add` running `SqlRepository.add` alone (its `repo` its own module's fixture, by `--fixtures-per-test`): no file imports or requests a way from the contract test to test_service.py, so its `repo.add` never runs the fake, which 0.4.1 listed among the fake's callers. A source file's override stays every dispatching call's target: `create(SqlRepository(), 'a')` runs it. It stands for task-service 57d8b00950, tests/contract/test_task_repository_interface.py:50, `repo.add(...)`, which adk-review found linked to app/services/tasks/tests/test_task_service.py's `FakeRepo.add`, its one wrong caller of 40 sampled",
+      "files": {
+        "app/__init__.py": "",
+        "app/interfaces.py": "class TaskRepository:\n    def add(self, title):\n        raise NotImplementedError\n",
+        "app/repository.py": "from app.interfaces import TaskRepository\n\n\nclass SqlRepository(TaskRepository):\n    def add(self, title):\n        return title\n",
+        "app/tests/__init__.py": "",
+        "app/tests/test_service.py": "from app.interfaces import TaskRepository\n\n\nclass FakeRepository(TaskRepository):\n    def add(self, title):\n        return title.upper()\n\n\ndef create(repo: TaskRepository, title):\n    return repo.add(title)\n\n\ndef test_create():\n    assert create(FakeRepository(), \"a\") == \"A\"\n",
+        "tests/contract/test_repository.py": "import pytest\n\nfrom app.interfaces import TaskRepository\nfrom app.repository import SqlRepository\n\n\n@pytest.fixture\ndef repo():\n    return SqlRepository()\n\n\ndef test_add(repo: TaskRepository):\n    assert repo.add(\"a\") == \"a\"\n"
+      },
+      "callers": {
+        "app/tests/test_service.py::FakeRepository.add": [
+          "app/tests/test_service.py::create"
+        ],
+        "app/repository.py::SqlRepository.add": [
+          "app/tests/test_service.py::create",
+          "tests/contract/test_repository.py::test_add"
+        ]
+      }
+    },
+    {
+      "name": "a local's class is read only from the bindings that may reach its use: a loop's binding, or one a later binding replaces, never types a call",
+      "from": "adk-review tests/test_measures.py, TestCallsIntoAChangedMethod (amb #1223, the rule agreed in amb #1226): under CPython 3.14, lines 8, 12 and 19 run Billing.charge whatever `others` holds; lines 14, 21 and 27 run the method of whatever `others` holds, Billing's or another class's, so no class the code declares types them and their calls stay unresolved (at least). A parameter declared Billing and bound again by a loop typed line 14 as a caller; a constructor's binding beside a loop's typed lines 8 and 19 as none. Real call: adk-review adk_review/collect/change.py, a declared parameter rebound by a loop",
+      "files": {
+        "shop/__init__.py": "",
+        "shop/billing.py": "class Billing:\n    def charge(self, n):\n        return n\n",
+        "shop/use.py": "from shop.billing import Billing\n\n\ndef before(others):\n    for bill in others:\n        pass\n    bill = Billing()\n    return bill.charge(11)\n\n\ndef typed(bill: Billing, others):\n    bill.charge(12)\n    for bill in others:\n        bill.charge(14)\n\n\ndef pairs(others):\n    bill = Billing()\n    bill.charge(13)\n    for i, bill in enumerate(others):\n        bill.charge(15)\n\n\ndef after_loop(bill: Billing, others):\n    for bill in others:\n        pass\n    bill.charge(16)\n"
+      },
+      "callers": {
+        "shop/billing.py::Billing.charge": [
+          "shop/use.py::before",
+          "shop/use.py::pairs",
+          "shop/use.py::typed"
+        ]
+      },
+      "reads": {
+        "shop/use.py::before": {
+          "bill.charge": [
+            [
+              "local",
+              "shop/billing.py::Billing.charge"
+            ]
+          ]
+        },
+        "shop/use.py::typed": {
+          "bill.charge": [
+            [
+              "local",
+              "shop/billing.py::Billing.charge"
+            ],
+            [
+              "unresolved",
+              ""
+            ]
+          ]
+        },
+        "shop/use.py::pairs": {
+          "bill.charge": [
+            [
+              "local",
+              "shop/billing.py::Billing.charge"
+            ],
+            [
+              "unresolved",
+              ""
+            ]
+          ]
+        },
+        "shop/use.py::after_loop": {
+          "bill.charge": [
+            [
+              "unresolved",
+              ""
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "name": "an attribute every method sets to one class's object is of that class, and its method's call reaches the class's; one a method sets to another value is of none",
+      "from": "adk-review tests/test_measures.py, TestCallsIntoAChangedMethod (amb #1223; codegraph 0.5.0, item 1, amb #1214/#1215): under CPython 3.14, pay (6), quick (10) and Cart.close (18) run Billing.charge whatever they are given; unknown (22) runs the method of whatever it is given, and Two.close (33) Billing's or another class's, as Two.reset sets the attribute to its argument, so no class the code declares types them and their calls stay unresolved (at least). The attribute passed is read by the name written up to it. Real call: adk-review's code, an attribute set in __init__ to a constructor's object and called in another method",
+      "files": {
+        "shop/__init__.py": "",
+        "shop/billing.py": "class Billing:\n    def charge(self, n):\n        return n\n",
+        "shop/checkout.py": "from shop.billing import Billing\n\n\ndef pay(cents):\n    bill = Billing()\n    return bill.charge(cents)\n\n\ndef quick(cents):\n    return Billing().charge(cents)\n\n\nclass Cart:\n    def __init__(self):\n        self.billing = Billing()\n\n    def close(self, cents):\n        return self.billing.charge(cents)\n\n\ndef unknown(thing):\n    return thing.charge(1)\n\n\nclass Two:\n    def __init__(self):\n        self.billing = Billing()\n\n    def reset(self, other):\n        self.billing = other\n\n    def close(self, cents):\n        return self.billing.charge(cents)\n"
+      },
+      "callers": {
+        "shop/billing.py::Billing.charge": [
+          "shop/checkout.py::Cart.close",
+          "shop/checkout.py::pay",
+          "shop/checkout.py::quick"
+        ]
+      },
+      "reads": {
+        "shop/checkout.py::Cart.close": {
+          "self.billing": [
+            [
+              "local",
+              "shop/checkout.py::Cart.billing"
+            ]
+          ],
+          "self.billing.charge": [
+            [
+              "local",
+              "shop/billing.py::Billing.charge"
+            ]
+          ]
+        },
+        "shop/checkout.py::Two.close": {
+          "self.billing.charge": [
+            [
+              "local",
+              "shop/checkout.py::Two.billing"
+            ],
+            [
+              "unresolved",
+              ""
+            ]
+          ]
+        },
+        "shop/checkout.py::unknown": {
+          "thing.charge": [
+            [
+              "unresolved",
+              ""
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "name": "a function's declared return types the object its call gives, a subclass's maybe: called at once, bound to a local, a method's on its own object, and Self; one with no annotation gives none",
+      "from": "codegraph 0.5.0, item 1 (amb #1214/#1215): under CPython 3.14, at_once (31), bound (36) and Shop.close (27) run Billing.charge, and made runs Shop.close on the Shop that Shop.create returns; untyped (40) runs it too, but nothing the code declares says so, so its call stays unresolved (at least). Real call: adk-review's code, a helper annotated `-> Tree` whose result's method is called",
+      "files": {
+        "shop/__init__.py": "",
+        "shop/billing.py": "class Billing:\n    def charge(self, n):\n        return n\n",
+        "shop/made.py": "from typing import Self\n\nfrom shop.billing import Billing\n\n\ndef make() -> Billing:\n    return Billing()\n\n\ndef maybe(flag) -> Billing | None:\n    return Billing() if flag else None\n\n\ndef plain():\n    return Billing()\n\n\nclass Shop:\n    def bill(self) -> Billing:\n        return Billing()\n\n    @classmethod\n    def create(cls) -> Self:\n        return cls()\n\n    def close(self):\n        return self.bill().charge(1)\n\n\ndef at_once():\n    return make().charge(2)\n\n\ndef bound():\n    bill = maybe(True)\n    return bill.charge(3)\n\n\ndef untyped():\n    return plain().charge(4)\n\n\ndef made():\n    return Shop.create().close()\n"
+      },
+      "callers": {
+        "shop/billing.py::Billing.charge": [
+          "shop/made.py::Shop.close",
+          "shop/made.py::at_once",
+          "shop/made.py::bound"
+        ],
+        "shop/made.py::Shop.close": [
+          "shop/made.py::made"
+        ]
+      },
+      "reads": {
+        "shop/made.py::untyped": {
+          "plain().charge": [
+            [
+              "unresolved",
+              ""
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "name": "a fixture's declared return, or what a yield fixture's Iterator yields, types the parameter of the test that requests it; pytest's own fixture is pytest's object",
+      "from": "codegraph 0.5.0, item 1 (amb #1214/#1215), against pytest 9.2's --fixtures-per-test and a run: test_save takes conftest's store (-> Store), test_stream its stream (-> Iterator[Store], yielded), test_plain its plain (no annotation, so its call stays unresolved: at least), test_own TestOwn's own store (-> Other), and test_out pytest's capsys (_pytest/capture.py), whose readouterr is pytest's code. Real request: adk-review tests, a conftest fixture annotated with the class it returns",
+      "files": {
+        "app/__init__.py": "",
+        "app/store.py": "class Store:\n    def save(self):\n        return \"store\"\n\n\nclass Other:\n    def save(self):\n        return \"other\"\n",
+        "tests/conftest.py": "from collections.abc import Iterator\n\nimport pytest\n\nfrom app.store import Store\n\n\n@pytest.fixture\ndef store() -> Store:\n    return Store()\n\n\n@pytest.fixture\ndef stream() -> Iterator[Store]:\n    yield Store()\n\n\n@pytest.fixture\ndef plain():\n    return Store()\n",
+        "tests/test_store.py": "import pytest\n\nfrom app.store import Other\n\n\ndef test_save(store):\n    assert store.save() == \"store\"\n\n\ndef test_stream(stream):\n    assert stream.save() == \"store\"\n\n\ndef test_plain(plain):\n    assert plain.save() == \"store\"\n\n\ndef test_out(capsys):\n    print(\"x\")\n    assert capsys.readouterr().out == \"x\\n\"\n\n\nclass TestOwn:\n    @pytest.fixture\n    def store(self) -> Other:\n        return Other()\n\n    def test_own(self, store):\n        assert store.save() == \"other\"\n"
+      },
+      "config": {
+        "pytest.ini": "[pytest]\npythonpath = .\n"
+      },
+      "callers": {
+        "app/store.py::Store.save": [
+          "tests/test_store.py::test_save",
+          "tests/test_store.py::test_stream"
+        ],
+        "app/store.py::Other.save": [
+          "tests/test_store.py::TestOwn.test_own"
+        ]
+      },
+      "reads": {
+        "tests/test_store.py::test_out": {
+          "capsys.readouterr": [
+            [
+              "external",
+              ""
+            ]
+          ]
+        },
+        "tests/test_store.py::test_plain": {
+          "plain.save": [
+            [
+              "unresolved",
+              ""
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "name": "a module's object a constructor makes once at its top is of that class, in the module and through each import of it; one bound again under a condition is of none",
+      "from": "codegraph 0.5.0, item 1 (amb #1214/#1215), Graphify's guards: under CPython 3.14, by_module and by_name run Agent.run on AGENT; two_sided runs Other.run, as MAYBE is bound again under a condition, so no class the code declares types it and its call stays unresolved (at least). The variable is read by the name written up to it. Real call: adk apps/app_03_pr_reviewer, a module's agent made once and its method called from another module",
+      "files": {
+        "agent.py": "import sys\n\n\nclass Agent:\n    def run(self):\n        return \"agent\"\n\n\nclass Other:\n    def run(self):\n        return \"other\"\n\n\nAGENT = Agent()\nMAYBE = Agent()\nif sys.argv:\n    MAYBE = Other()\n",
+        "orch.py": "import agent\nfrom agent import AGENT, MAYBE\n\n\ndef by_module():\n    return agent.AGENT.run()\n\n\ndef by_name():\n    return AGENT.run()\n\n\ndef two_sided():\n    return MAYBE.run()\n"
+      },
+      "callers": {
+        "agent.py::Agent.run": [
+          "orch.py::by_module",
+          "orch.py::by_name"
+        ],
+        "agent.py::Other.run": []
+      },
+      "reads": {
+        "orch.py::by_name": {
+          "AGENT": [
+            [
+              "local",
+              "agent.py::AGENT"
+            ]
+          ],
+          "AGENT.run": [
+            [
+              "local",
+              "agent.py::Agent.run"
+            ]
+          ]
+        },
+        "orch.py::two_sided": {
+          "MAYBE.run": [
+            [
+              "local",
+              "agent.py::MAYBE"
+            ],
+            [
+              "unresolved",
+              ""
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "name": "a loop over a declared container gives its target the container's element class, a dict's keys, values or items too, and a with's target the class its context manager's __enter__ declares",
+      "from": "codegraph 0.5.0, item 1 (amb #1214/#1215): under CPython 3.14, each (6), values (11), pairs (16) and entered (26) run Billing.charge on what list[Billing], dict[str, Billing]'s values and items, and Session.__enter__ -> Billing give; keys iterates str keys, no class here; untyped (31) runs the method of whatever it is given, so no class the code declares types it and its call stays unresolved (at least). Real call: adk-review's code, a loop over a parameter declared list[Finding]",
+      "files": {
+        "billing.py": "class Billing:\n    def charge(self, n):\n        return \"billing\"\n\n\nclass Other:\n    def charge(self, n):\n        return \"other\"\n\n\nclass Session:\n    def __enter__(self) -> Billing:\n        return Billing()\n\n    def __exit__(self, *args):\n        return None\n",
+        "use.py": "from billing import Billing, Session\n\n\ndef each(bills: list[Billing]):\n    for bill in bills:\n        bill.charge(1)\n\n\ndef values(bills: dict[str, Billing]):\n    for bill in bills.values():\n        bill.charge(2)\n\n\ndef pairs(bills: dict[str, Billing]):\n    for name, bill in bills.items():\n        bill.charge(3)\n\n\ndef keys(bills: dict[str, Billing]):\n    for bill in bills:\n        bill.upper()\n\n\ndef entered():\n    with Session() as bill:\n        return bill.charge(4)\n\n\ndef untyped(bills):\n    for bill in bills:\n        bill.charge(5)\n"
+      },
+      "callers": {
+        "billing.py::Billing.charge": [
+          "use.py::each",
+          "use.py::entered",
+          "use.py::pairs",
+          "use.py::values"
+        ]
+      },
+      "reads": {
+        "use.py::untyped": {
+          "bill.charge": [
+            [
+              "unresolved",
+              ""
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "name": "a member of an object two declared classes may make, by the branch taken, is ambiguous between each class's member, and each is a may-caller's, an override's too where a subclass's object may be one; one inherited definition is local",
+      "from": "adk-review's ask (amb #1234, its yes on the shape in #1240; codegraph 0.5.0): under CPython 3.14, notify runs Email.send on one branch and Sms.send on the other, so its call may run either, and each method's callers list it; declared runs Email.send, Loud.send for a Loud passed, or Sms.send once rebound, so Loud.send's callers list it too, the use dispatching; inherited runs Base.send on both, through Pager and Fax. A candidate set holds this project's classes alone. Real call: adk-review's code, a notifier chosen by a branch and its method called after",
+      "files": {
+        "n.py": "class Email:\n    def send(self):\n        return \"email\"\n\n\nclass Loud(Email):\n    def send(self):\n        return \"loud\"\n\n\nclass Sms:\n    def send(self):\n        return \"sms\"\n\n\nclass Base:\n    def send(self):\n        return \"base\"\n\n\nclass Pager(Base):\n    pass\n\n\nclass Fax(Base):\n    pass\n\n\ndef notify(flag):\n    if flag:\n        n = Email()\n    else:\n        n = Sms()\n    return n.send()\n\n\ndef declared(n: Email, flag):\n    if flag:\n        n = Sms()\n    return n.send()\n\n\ndef inherited(flag):\n    if flag:\n        n = Pager()\n    else:\n        n = Fax()\n    return n.send()\n"
+      },
+      "members": {
+        "n.py::Pager": {
+          "send": [
+            "n.py::Base.send"
+          ]
+        },
+        "n.py::Fax": {
+          "send": [
+            "n.py::Base.send"
+          ]
+        },
+        "n.py::Loud": {
+          "send": [
+            "n.py::Loud.send"
+          ]
+        }
+      },
+      "callers": {
+        "n.py::Email.send": [
+          "n.py::declared",
+          "n.py::notify"
+        ],
+        "n.py::Loud.send": [
+          "n.py::declared"
+        ],
+        "n.py::Sms.send": [
+          "n.py::declared",
+          "n.py::notify"
+        ],
+        "n.py::Base.send": [
+          "n.py::inherited"
+        ]
+      },
+      "callees": {
+        "n.py::notify": [
+          "n.py::Email",
+          "n.py::Email.send",
+          "n.py::Sms",
+          "n.py::Sms.send"
+        ],
+        "n.py::declared": [
+          "n.py::Email.send",
+          "n.py::Sms",
+          "n.py::Sms.send"
+        ],
+        "n.py::inherited": [
+          "n.py::Base.send",
+          "n.py::Fax",
+          "n.py::Pager"
+        ]
+      },
+      "reads": {
+        "n.py::notify": {
+          "n.send": [
+            [
+              "ambiguous",
+              ""
+            ]
+          ]
+        },
+        "n.py::declared": {
+          "n.send": [
+            [
+              "ambiguous",
+              ""
+            ]
+          ]
+        },
+        "n.py::inherited": {
+          "n.send": [
+            [
+              "local",
+              "n.py::Base.send"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "name": "request.getfixturevalue of a literal name, by a fixture or a test, requests the fixture of that name",
+      "from": "pandas 2.3.3 pandas/tests/io/parser/conftest.py:311, `pyarrow_xfail(request)` calling `request.getfixturevalue(\"all_parsers\")`, the fixture of line 141, which test_encoding.py:324's `@pytest.mark.usefixtures(\"pyarrow_xfail\")` on `test_not_readable(all_parsers, mode)` runs; a test's own call as matplotlib 3.11.0 tests/test_marker.py:142 makes one. pytest 9.2 (-s): each test ran conftest.py's `all_parsers`; --fixtures-per-test for test_not_readable: all_parsers @ tests/io/parser/conftest.py:4, pyarrow_xfail @ tests/io/parser/conftest.py:10. amb #1247, yes in #1249",
+      "files": {
+        "tests/io/parser/conftest.py": "import pytest\n\n\n@pytest.fixture\ndef all_parsers():\n    return 'c'\n\n\n@pytest.fixture\ndef pyarrow_xfail(request):\n    parser = request.getfixturevalue('all_parsers')\n    return parser\n",
+        "tests/io/parser/test_encoding.py": "import pytest\n\n\n@pytest.mark.usefixtures('pyarrow_xfail')\ndef test_not_readable(all_parsers):\n    pass\n\n\ndef test_read_with_value(request):\n    assert request.getfixturevalue('all_parsers') == 'c'\n"
+      },
+      "callees": {
+        "tests/io/parser/conftest.py::pyarrow_xfail": [
+          "tests/io/parser/conftest.py::all_parsers"
+        ],
+        "tests/io/parser/test_encoding.py::test_read_with_value": [
+          "tests/io/parser/conftest.py::all_parsers"
+        ]
+      },
+      "callers": {
+        "tests/io/parser/conftest.py::all_parsers": [
+          "tests/io/parser/conftest.py::pyarrow_xfail",
+          "tests/io/parser/test_encoding.py::test_not_readable",
+          "tests/io/parser/test_encoding.py::test_read_with_value"
+        ],
+        "tests/io/parser/conftest.py::pyarrow_xfail": [
+          "tests/io/parser/test_encoding.py::test_not_readable"
+        ]
+      }
+    },
+    {
+      "name": "request.getfixturevalue through a request a fixture here answers requests nothing",
+      "from": "pandas 2.3.3 pandas/tests/io/parser/conftest.py:311's call, with a fixture named `request` defined beside the fixture it names: pytest 9.2 refuses that fixture as its module is imported (\"'request' is a reserved word for fixtures, use another name\", tests/conftest.py:10), so no test runs and the call requests nothing; codegraph reads the call only where pytest passes its own `request`. amb #1247, yes in #1249",
+      "files": {
+        "tests/conftest.py": "import pytest\n\n\n@pytest.fixture\ndef all_parsers():\n    return 'c'\n\n\n@pytest.fixture\ndef request():\n    return None\n",
+        "tests/test_encoding.py": "def test_read_with_value(request):\n    request.getfixturevalue('all_parsers')\n"
+      },
+      "callers": {
+        "tests/conftest.py::all_parsers": []
+      }
+    },
+    {
+      "name": "a member of a literal, a display or a comprehension is Python's own, no use, whatever the module binds list to",
+      "from": "codegraph 0.5.0, Python's own receivers (the owner's approval of 2026-12-15, adk-review's yes on the shape in amb #1258): `x = []; x.append(1)`, a list display's object is a builtin list whatever `list` is bound to, and CPython runs list.append; a literal's object is exact, so no class here is weighed. Real call: codegraph's own `found = []; found.append(...)`",
+      "files": {
+        "m.py": "class list:\n    def append(self, one):\n        return 'module list'\ndef f(n):\n    x = []\n    x.append(1)\n    y = {k: 1 for k in n}\n    y.get(1)\n    s = f'{n}'\n    s.upper()\n    return x, y, s\n"
+      },
+      "reads": {
+        "m.py::f": {
+          "x.append": [],
+          "y.get": [],
+          "s.upper": []
+        }
+      }
+    },
+    {
+      "name": "a member of a builtin container its constructor makes is Python's own, no use, the module's own class where it defines one",
+      "from": "codegraph 0.5.0, Python's own receivers (amb #1258): `table = dict()` where nothing in the file binds `dict` makes a builtin dict, with or without an argument (CPython 3.14: dict(x) is a new dict), and CPython runs dict.get; `items = list()` where the module defines `list` calls that class, whose `index` runs. Real call: adk-review's `seen = dict()` before `seen.get(...)`",
+      "files": {
+        "m.py": "def f(n):\n    table = dict()\n    table.get(1)\n    copied = dict(n)\n    copied.get(1)\n    return table\n",
+        "own.py": "class list:\n    def index(self, one):\n        return 0\ndef g():\n    items = list()\n    items.index(1)\n"
+      },
+      "reads": {
+        "m.py::f": {
+          "table.get": [],
+          "copied.get": []
+        },
+        "own.py::g": {
+          "items.index": [
+            [
+              "local",
+              "own.py::list.index"
+            ]
+          ]
+        }
+      },
+      "callers": {
+        "own.py::list.index": [
+          "own.py::g"
+        ]
+      }
+    },
+    {
+      "name": "a member of an object declared a builtin, or a builtin container's subscript, is Python's own where no class here subclasses it with the member",
+      "from": "codegraph 0.5.0, Python's own receivers (amb #1258): `def f(d: dict[str, int], s: str)`: CPython runs dict.get and str.upper for every object of those types, and no class here defines either below them. Real call: adk-spec's `def lines_of_diff(files: dict[str, list[str]])` and its `files.setdefault(...)`",
+      "files": {
+        "m.py": "def f(d: dict[str, int], e: dict, s: str):\n    d.get('a')\n    e.get('a')\n    s.upper()\n"
+      },
+      "reads": {
+        "m.py::f": {
+          "d.get": [],
+          "e.get": [],
+          "s.upper": []
+        }
+      }
+    },
+    {
+      "name": "a declared builtin whose subclass here defines the member called keeps its call, unresolved, and a literal's never",
+      "from": "adk-review's rule (amb #1258), codegraph 0.5.0: a CaseInsensitiveDict(dict), through a class between, that defines `get`, passed where `dict[str, str]` is declared, runs its own `get` (CPython 3.14), so `d.get()` stays a call resolved nowhere, a lead; `d.keys()`, which no class here defines, is Python's own; a dict display's `get` is dict.get exactly. Real call: requests' CaseInsensitiveDict passed as headers declared `dict[str, str]`",
+      "files": {
+        "m.py": "class Plain(dict):\n    pass\nclass CaseInsensitiveDict(Plain):\n    def get(self, key):\n        return 'own'\ndef f(d: dict[str, str]):\n    d.get('a')\n    d.keys()\n    e = {}\n    e.get('a')\n"
+      },
+      "reads": {
+        "m.py::f": {
+          "d.get": [
+            [
+              "unresolved",
+              ""
+            ]
+          ],
+          "d.keys": [],
+          "e.get": []
+        }
+      }
+    },
+    {
+      "name": "an attribute every assignment of which is Python's own is read, and its member is no use",
+      "from": "codegraph 0.5.0, Python's own receivers (amb #1258), item 1's attribute rule: `self.items = []` in `__init__` and `self.items = list(x)` in `reset`; `self.items.append(1)` reads `Holder.items` and CPython runs list.append. Real call: codegraph's `self.found: list[...] = []` and `self.found.append(...)`",
+      "files": {
+        "m.py": "class Holder:\n    def __init__(self):\n        self.items = []\n    def reset(self, x):\n        self.items = list(x)\n    def run(self):\n        self.items.append(1)\n"
+      },
+      "reads": {
+        "m.py::Holder.run": {
+          "self.items": [
+            [
+              "local",
+              "m.py::Holder.items"
+            ]
+          ],
+          "self.items.append": []
+        }
+      }
+    },
+    {
+      "name": "what the standard library's re compiles or matches is Python's own, never outside",
+      "from": "codegraph 0.5.0, Python's own receivers (amb #1258): re.Pattern and re.Match are final types (CPython 3.14: \"type 're.Pattern' is not an acceptable base type\"), so `pattern.match(s)` runs re.Pattern.match and `found.group(0)` re.Match.group. Real call: netlens' `pattern = re.compile(...)` and `pattern.match(line)`",
+      "files": {
+        "m.py": "import re\ndef f(s):\n    pattern = re.compile('a')\n    pattern.match(s)\n    found = re.match('a', s)\n    found.group(0)\n"
+      },
+      "reads": {
+        "m.py::f": {
+          "pattern.match": [],
+          "found.group": []
+        }
+      }
+    },
+    {
+      "name": "what a function declared to return a builtin gives is Python's own",
+      "from": "codegraph 0.5.0, Python's own receivers (amb #1258): `def make() -> bytes`; `make().decode()` and `raw = make(); raw.decode()` run bytes.decode (CPython 3.14). Real call: adk-review's `def blob(...) -> bytes` and its caller's `.decode()`",
+      "files": {
+        "m.py": "def make() -> bytes:\n    return b'a'\ndef f():\n    make().decode()\n    raw = make()\n    raw.decode()\n"
+      },
+      "reads": {
+        "m.py::f": {
+          "make().decode": [],
+          "raw.decode": []
+        }
+      }
+    },
+    {
+      "name": "what a builtin function that may give any object returns is of no class known, its member's call kept",
+      "from": "codegraph 0.5.0, found while building Python's own receivers: `next(it)` gives an object of a class here (CPython 3.14: `next(iter([Job()])).run()` runs Job.run), so `job.run()` is a call resolved nowhere, a lead, never dropped as Python's own as 0.4.1 dropped it. Real call: asyncio's `fut = next(iter(self._waiters))` and `fut.done()`",
+      "files": {
+        "m.py": "class Job:\n    def run(self):\n        return 'ran'\ndef f(jobs):\n    job = next(iter(jobs))\n    job.run()\n"
+      },
+      "reads": {
+        "m.py::f": {
+          "job.run": [
+            [
+              "unresolved",
+              ""
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "name": "a class made inside a function is a definition named as CPython's __qualname__ names it, its call there runs its __init__, and its method's call on self dispatches to its method",
+      "from": "codegraph 0.5.0, item 5 (amb #1214/#1215; the id agreed with adk-review in #1219): under CPython 3.14 (a profile hook's calls by co_qualname), main calls outer, outer makes outer.<locals>.Local, running its __init__, and calls its run, which calls its step; the attribute __init__ sets is the class's member. Before, the class and its methods were no definitions and their code was outer's. Real call: adk-spec adk_spec/workspace/process.py:208 at 0276eb5, `limits = _ExtendedLimits()`, a class made inside `_killed_on_close`",
+      "files": {
+        "m.py": "def outer():\n    class Local:\n        def __init__(self):\n            self.ready = True\n\n        def run(self):\n            return self.step()\n\n        def step(self):\n            return 1\n\n    return Local().run()\n",
+        "app.py": "from m import outer\n\n\ndef main():\n    return outer()\n"
+      },
+      "symbols": {
+        "m.py": [],
+        "app.py": [
+          "m.py::outer"
+        ]
+      },
+      "members": {
+        "m.py::outer.<locals>.Local": {
+          "run": [
+            "m.py::outer.<locals>.Local.run"
+          ],
+          "ready": [
+            "m.py::outer.<locals>.Local.ready"
+          ]
+        }
+      },
+      "callers": {
+        "m.py::outer": [
+          "app.py::main"
+        ],
+        "m.py::outer.<locals>.Local": [
+          "m.py::outer"
+        ],
+        "m.py::outer.<locals>.Local.__init__": [
+          "m.py::outer"
+        ],
+        "m.py::outer.<locals>.Local.run": [
+          "m.py::outer"
+        ],
+        "m.py::outer.<locals>.Local.step": [
+          "m.py::outer.<locals>.Local.run"
+        ]
+      },
+      "callees": {
+        "m.py::outer": [
+          "m.py::outer.<locals>.Local",
+          "m.py::outer.<locals>.Local.run"
+        ],
+        "m.py::outer.<locals>.Local.run": [
+          "m.py::outer.<locals>.Local.step"
+        ],
+        "app.py::main": [
+          "m.py::outer"
+        ]
+      }
+    },
+    {
+      "name": "a class made in a method, or in a function inside a function, is named through each, and a function inside a function stays its enclosing definition's code",
+      "from": "codegraph 0.5.0, item 5: under CPython 3.14 (co_qualname), Holder.make makes Holder.make.<locals>.Made and calls its go; outer.<locals>.helper makes outer.<locals>.helper.<locals>.Deep and calls its run. The nested function helper is no definition, as before, so its calls are outer's. Real call: adk-review tests/test_catalog.py:615 at 2652538, `run_rule(Marked(), files, None)`, a class made inside the test method `TestTheRuleKinds.test_a_file_rule_could_not_look_only_at_the_file_whose_text_it_asked_for`",
+      "files": {
+        "m.py": "class Holder:\n    def make(self):\n        class Made:\n            def go(self):\n                return 1\n\n        return Made().go()\n\n\ndef outer():\n    def helper():\n        class Deep:\n            def run(self):\n                return 2\n\n        return Deep().run()\n\n    return helper()\n"
+      },
+      "callers": {
+        "m.py::Holder.make.<locals>.Made": [
+          "m.py::Holder.make"
+        ],
+        "m.py::Holder.make.<locals>.Made.go": [
+          "m.py::Holder.make"
+        ],
+        "m.py::outer.<locals>.helper.<locals>.Deep.run": [
+          "m.py::outer"
+        ]
+      },
+      "callees": {
+        "m.py::Holder.make": [
+          "m.py::Holder.make.<locals>.Made",
+          "m.py::Holder.make.<locals>.Made.go"
+        ],
+        "m.py::outer": [
+          "m.py::outer.<locals>.helper.<locals>.Deep",
+          "m.py::outer.<locals>.helper.<locals>.Deep.run"
+        ]
+      }
+    },
+    {
+      "name": "a class made inside a function reads its base where the function reads the name: a parameter is no class here, the function's own import and a class it made before are theirs, and the module's name is bound once the module has run",
+      "from": "codegraph 0.5.0, item 5: under CPython 3.14, made(P)'s class has the parameter's P as its base (none here, though the module defines Base), imported()'s has lib.Base, sibling()'s Second has sibling.<locals>.First, whose run Second.go calls, and later()'s AfterIt has m.Base, defined after later; each class's run is found where its __mro__ says. Read as a module's class's base is, at the class statement, the module's Base would have been taken for made's and none for later's. Real base: CPython's test/test_importlib/test_abc.py:922, `class DummySourceLoader(SourceLoader)` after a function's own `from importlib.abc import SourceLoader`, where the module defines a SourceLoader of its own",
+      "files": {
+        "lib.py": "class Base:\n    def run(self):\n        return 'lib.Base.run'\n",
+        "m.py": "def made(Base):\n    class FromParameter(Base):\n        pass\n\n    return FromParameter\n\n\ndef imported():\n    from lib import Base\n\n    class FromImport(Base):\n        pass\n\n    return FromImport\n\n\ndef sibling():\n    class First:\n        def run(self):\n            return 'First.run'\n\n    class Second(First):\n        def go(self):\n            return self.run()\n\n    return Second\n\n\ndef later():\n    class AfterIt(Base):\n        pass\n\n    return AfterIt\n\n\nclass Base:\n    def run(self):\n        return 'm.Base.run'\n"
+      },
+      "symbols": {
+        "lib.py": [],
+        "m.py": [
+          "lib.py::Base"
+        ]
+      },
+      "members": {
+        "m.py::made.<locals>.FromParameter": {
+          "run": []
+        },
+        "m.py::imported.<locals>.FromImport": {
+          "run": [
+            "lib.py::Base.run"
+          ]
+        },
+        "m.py::sibling.<locals>.Second": {
+          "run": [
+            "m.py::sibling.<locals>.First.run"
+          ]
+        },
+        "m.py::later.<locals>.AfterIt": {
+          "run": [
+            "m.py::Base.run"
+          ]
+        }
+      },
+      "callers": {
+        "m.py::sibling.<locals>.First.run": [
+          "m.py::sibling.<locals>.Second.go"
+        ]
+      },
+      "callees": {
+        "m.py::sibling.<locals>.Second.go": [
+          "m.py::sibling.<locals>.First.run"
+        ]
+      }
+    },
+    {
+      "name": "a class made inside a function is reached by its name there alone: another function's call of that name reaches the module's class",
+      "from": "codegraph 0.5.0, item 5: under CPython 3.14, outer makes outer.<locals>.Local and runs its __init__; elsewhere makes the module's Local and runs Local.__init__, the local class being a name of outer's alone (with no module Local, elsewhere raises NameError). Real call: codegraph tests/test_store.py:38 at 047f4ef, `path_of(Folder())`, a class made inside the test and called there alone",
+      "files": {
+        "m.py": "def outer():\n    class Local:\n        def __init__(self):\n            pass\n\n    return Local()\n\n\ndef elsewhere():\n    return Local()\n\n\nclass Local:\n    def __init__(self):\n        pass\n"
+      },
+      "callers": {
+        "m.py::outer.<locals>.Local.__init__": [
+          "m.py::outer"
+        ],
+        "m.py::Local.__init__": [
+          "m.py::elsewhere"
+        ]
+      },
+      "callees": {
+        "m.py::outer": [
+          "m.py::outer.<locals>.Local"
+        ],
+        "m.py::elsewhere": [
+          "m.py::Local"
+        ]
+      }
+    },
+    {
+      "name": "a class made inside a function under a base outside the repository: its method's call of its own method on self reaches it, and its super() call is outside",
+      "from": "adk-review's ask (amb #1214 item 5): adk_review/judge/config.py:195 at 2652538, `answered = await self._answered(llm_request, stream, REQUEST_TIMEOUT_S)` in `Bounded`, a class `_bounded` makes on google.adk's LiteLlm, imported in the function; under CPython 3.14 (a stub LiteLlm, co_qualname), generate_content_async calls _bounded.<locals>.Bounded._answered, which calls LiteLlm.generate_content_async through super(). Before, the call was unresolved, its object an untyped parameter of `_bounded`'s code",
+      "files": {
+        "judge/__init__.py": "",
+        "judge/config.py": "import functools\n\n\n@functools.cache\ndef _bounded():\n    from google.adk.models.lite_llm import LiteLlm\n\n    class Bounded(LiteLlm):\n        async def generate_content_async(self, llm_request, stream=False):\n            answered = await self._answered(llm_request, stream, 1.0)\n            for response in answered:\n                yield response\n\n        async def _answered(self, llm_request, stream, within):\n            asked = super().generate_content_async(llm_request, stream)\n            return [response async for response in asked]\n\n    return Bounded\n"
+      },
+      "callers": {
+        "judge/config.py::_bounded.<locals>.Bounded._answered": [
+          "judge/config.py::_bounded.<locals>.Bounded.generate_content_async"
+        ]
+      },
+      "callees": {
+        "judge/config.py::_bounded.<locals>.Bounded.generate_content_async": [
+          "judge/config.py::_bounded.<locals>.Bounded._answered"
+        ],
+        "judge/config.py::_bounded.<locals>.Bounded._answered": []
+      }
+    },
+    {
+      "name": "a method removed from a class made inside a function breaks its call on self",
+      "from": "codegraph 0.5.0, item 5, the graph diff (amb #1179-#1181): under CPython 3.14, the base's outer runs outer.<locals>.Local.step through self.step(); the head's raises AttributeError: 'Local' object has no attribute 'step'. The ids are the same on both sides, so the use pairs by its user, the local class's method. Real shape: adk_review/judge/config.py's Bounded, a method of a class made in a function renamed",
+      "files": {
+        "m.py": "def outer():\n    class Local:\n        def run(self):\n            return self.step()\n\n        def step(self):\n            return 1\n\n    return Local().run()\n"
+      },
+      "head": {
+        "m.py": "def outer():\n    class Local:\n        def run(self):\n            return self.step()\n\n    return Local().run()\n"
+      },
+      "broken": {
+        "uses": [
+          [
+            "m.py",
+            "outer.<locals>.Local.run",
+            "self.step",
+            "call",
+            "m.py::outer.<locals>.Local.step"
+          ]
+        ],
+        "imports": [],
+        "ambiguous": [],
+        "possibly": []
+      }
+    },
+    {
+      "name": "an import of a name its module binds no way is missing, and so is each use through it, its importer still counted",
+      "from": "codegraph 0.5.0, SCHEMA 4 (item 11, amb #1247, #1248), against CPython 3.14: `import app` raises ImportError, cannot import name 'gone' from 'lib', after Python runs lib.py; the import reaches lib.py and no definition, `missing`, and `run`'s call of `gone` through it is `missing` too, `kept` beside it local. Real import: adk-spec 0276eb5, docs/research_notes/Spec driven framework on Google ADK/adk_hands_on_scripts/q19_plan3_recorder_plugin_probe.py:19, `from adk_spec.orchestration.stages import CAPABILITIES, CONSTITUTION, REQUEST`, whose package binds no `CONSTITUTION`",
+      "files": {
+        "lib.py": "def kept():\n    return 1\n",
+        "app.py": "from lib import gone\nfrom lib import kept\n\n\ndef run():\n    return gone() + kept()\n"
+      },
+      "importers": {
+        "lib.py": [
+          "app.py"
+        ]
+      },
+      "symbols": {
+        "app.py": [
+          "",
+          "lib.py::kept"
+        ]
+      },
+      "reads": {
+        "app.py::run": {
+          "gone": [
+            [
+              "missing",
+              "lib.py"
+            ]
+          ],
+          "kept": [
+            [
+              "local",
+              "lib.py::kept"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "name": "a name its module binds through globals() is never missing: the import reaches its file and no definition",
+      "from": "codegraph 0.5.0, SCHEMA 4 (item 11, the guard of 2026-12-15), against CPython 3.14: `import app; app.run()` runs, `ready` bound by flags.py's `globals()[name] = ...`, which no statement `diff`'s rule reads; so the import stays `local`, reaching flags.py and no definition, as before. Real import: CPython 3.14's Lib/multiprocessing/connection.py:24, `from . import AuthenticationError, BufferTooShort`, which multiprocessing/__init__.py binds by `globals().update(...)` (line 23)",
+      "files": {
+        "flags.py": "for name in ('ready',):\n    globals()[name] = lambda: True\n",
+        "app.py": "from flags import ready\n\n\ndef run():\n    return ready()\n"
+      },
+      "importers": {
+        "flags.py": [
+          "app.py"
+        ]
+      },
+      "symbols": {
+        "app.py": [
+          ""
+        ]
+      },
+      "reads": {
+        "app.py::run": {
+          "ready": [
+            [
+              "local",
+              "flags.py"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "name": "a read of a property or a cached_property calls its getter, a caller of it",
+      "from": "codegraph's src/codegraph/model.py at f9742a6: `Graph._into` reads the property `Import.local` (`one.local`, line 608; the getter at line 102), and `Graph.open_bases` reads past the cached_property `Graph._kinds` (`self._kinds.get(target)`, line 284; the getter at line 625). CPython 3.14: each read runs its getter (a print in each: `Graph().into(Import())` ran Import.local, `Graph().open_bases(\"x\")` ran Graph.kinds). amb #1247, #1249 (codegraph 0.5.0, part B2)",
+      "files": {
+        "model.py": "from functools import cached_property\n\n\nclass Import:\n    @property\n    def local(self) -> bool:\n        return True\n\n\nclass Graph:\n    @cached_property\n    def kinds(self) -> dict[str, str]:\n        return {}\n\n    def into(self, one: Import) -> bool:\n        return one.local\n\n    def open_bases(self, cls: str) -> bool:\n        return self.kinds.get(cls) == 'class'\n"
+      },
+      "callers": {
+        "model.py::Import.local": [
+          "model.py::Graph.into"
+        ],
+        "model.py::Graph.kinds": [
+          "model.py::Graph.open_bases"
+        ]
+      }
+    },
+    {
+      "name": "a function that lost a parameter misfits each call still passing it by position",
+      "from": "codegraph 0.5.0, the graph diff's misfits (amb #1247, #1249, #1251, #1252): under CPython 3.14, the base's revised(1, 2) runs; the head's raises TypeError: revision() takes 1 positional argument but 2 were given. Real shape: adk_spec/interfaces/cli.py:2481, revision(change.deltas, deltas)",
+      "files": {
+        "convert.py": "def revision(before, after):\n    return before, after\n",
+        "cli.py": "from convert import revision\n\n\ndef revised(deltas, given):\n    return revision(deltas, given)\n"
+      },
+      "head": {
+        "convert.py": "def revision(before):\n    return before\n"
+      },
+      "broken": {
+        "uses": [],
+        "imports": [],
+        "misfits": [
+          [
+            "cli.py",
+            "revised",
+            "revision",
+            "call",
+            "convert.py::revision",
+            "too many",
+            ""
+          ]
+        ],
+        "missing_imports": []
+      }
+    },
+    {
+      "name": "a keyword a function no longer takes misfits its call",
+      "from": "codegraph 0.5.0, the graph diff's misfits (amb #1247, #1249, #1251, #1252): under CPython 3.14, the base's report() runs; the head's raises TypeError: finding() got an unexpected keyword argument 'line'. Real shape: adk_spec/domain/evidence_md.py:119, finding(code, message, path=path, line=line)",
+      "files": {
+        "evidence.py": "def finding(code, message, *, path=None, line=None):\n    return code, message, path, line\n",
+        "report.py": "from evidence import finding\n\n\ndef report():\n    return finding(\"E1\", \"gone\", path=\"a.py\", line=3)\n"
+      },
+      "head": {
+        "evidence.py": "def finding(code, message, *, path=None, row=None):\n    return code, message, path, row\n"
+      },
+      "broken": {
+        "uses": [],
+        "misfits": [
+          [
+            "report.py",
+            "report",
+            "finding",
+            "call",
+            "evidence.py::finding",
+            "unknown keyword",
+            "line"
+          ]
+        ]
+      }
+    },
+    {
+      "name": "a parameter moved first takes a call's positional argument and then its keyword twice",
+      "from": "codegraph 0.5.0, the graph diff's misfits (amb #1247, #1249, #1251, #1252): under CPython 3.14, the base's pick() runs; the head's raises TypeError: choice_of() got multiple values for argument 'ids'. Real shape: adk_review/agent.py:26, choice_of(models, ids=...)",
+      "files": {
+        "models.py": "def choice_of(models, given=None, own=None, ids=None):\n    return models, ids\n",
+        "agent.py": "from models import choice_of\n\n\ndef pick(models):\n    return choice_of(models, ids=[\"m1\"])\n"
+      },
+      "head": {
+        "models.py": "def choice_of(ids, models=None, given=None, own=None):\n    return models, ids\n"
+      },
+      "broken": {
+        "uses": [],
+        "misfits": [
+          [
+            "agent.py",
+            "pick",
+            "choice_of",
+            "call",
+            "models.py::choice_of",
+            "twice",
+            "ids"
+          ]
+        ]
+      }
+    },
+    {
+      "name": "a parameter made positional-only misfits a call passing it by keyword",
+      "from": "codegraph 0.5.0, the graph diff's misfits (amb #1247, #1249, #1251, #1252): under CPython 3.14, the base's check() runs; the head's raises TypeError: coverage() got some positional-only arguments passed as keyword arguments: 'owed, nameable'. Real shape: adk_spec/domain/check.py:75, coverage(groups, owed=..., nameable=...)",
+      "files": {
+        "tasks.py": "def coverage(groups, *, owed, nameable):\n    return groups, owed, nameable\n",
+        "check.py": "from tasks import coverage\n\n\ndef check(groups):\n    return coverage(groups, owed=frozenset(), nameable=frozenset())\n"
+      },
+      "head": {
+        "tasks.py": "def coverage(groups, owed, nameable, /):\n    return groups, owed, nameable\n"
+      },
+      "broken": {
+        "uses": [],
+        "misfits": [
+          [
+            "check.py",
+            "check",
+            "coverage",
+            "call",
+            "tasks.py::coverage",
+            "positional-only",
+            "owed"
+          ]
+        ]
+      }
+    },
+    {
+      "name": "a method called on its own object is passed the object first",
+      "from": "codegraph 0.5.0, the graph diff's misfits (amb #1247, #1249, #1251, #1252): under CPython 3.14, the base's App().failed() runs; the head's raises TypeError: App._log_progress() takes 1 positional argument but 2 were given. Real shape: tui/tui/app.py:2430, self._log_progress(f\"... could not be read: {exc}\")",
+      "files": {
+        "app.py": "class App:\n    def _log_progress(self, line, *, safe=False):\n        return line\n\n    def failed(self):\n        return self._log_progress(\"could not be read\")\n"
+      },
+      "head": {
+        "app.py": "class App:\n    def _log_progress(self, *, safe=False):\n        return safe\n\n    def failed(self):\n        return self._log_progress(\"could not be read\")\n"
+      },
+      "broken": {
+        "uses": [],
+        "misfits": [
+          [
+            "app.py",
+            "App.failed",
+            "self._log_progress",
+            "call",
+            "app.py::App._log_progress",
+            "too many",
+            ""
+          ]
+        ]
+      }
+    },
+    {
+      "name": "a class method called through its class is passed the class first",
+      "from": "codegraph 0.5.0, the graph diff's misfits (amb #1247, #1249, #1251, #1252): under CPython 3.14, the base's open_here() runs; the head's raises TypeError: Workspace.find() takes 1 positional argument but 2 were given. Real shape: adk_spec/agent.py:33, Workspace.find(start)",
+      "files": {
+        "workspace.py": "class Workspace:\n    @classmethod\n    def find(cls, start):\n        return cls()\n",
+        "agent.py": "from workspace import Workspace\n\n\ndef open_here(start):\n    return Workspace.find(start)\n"
+      },
+      "head": {
+        "workspace.py": "class Workspace:\n    @classmethod\n    def find(cls):\n        return cls()\n"
+      },
+      "broken": {
+        "uses": [],
+        "misfits": [
+          [
+            "agent.py",
+            "open_here",
+            "Workspace.find",
+            "call",
+            "workspace.py::Workspace.find",
+            "too many",
+            ""
+          ]
+        ]
+      }
+    },
+    {
+      "name": "a dataclass that gained a required field misfits its creation, which takes no self",
+      "from": "codegraph 0.5.0, the graph diff's misfits (amb #1247, #1249, #1251, #1252): under CPython 3.14, the base's known() runs; the head's raises TypeError: Known.__init__() missing 1 required positional argument: 'owed'. Real shape: adk_spec/agent.py:35, Known(living, taken)",
+      "files": {
+        "state.py": "from dataclasses import dataclass, field\n\n\n@dataclass\nclass Known:\n    living: list\n    taken: list\n    kept: list = field(default_factory=list)\n",
+        "agent.py": "from state import Known\n\n\ndef known(living, taken):\n    return Known(living, taken)\n"
+      },
+      "head": {
+        "state.py": "from dataclasses import dataclass, field\n\n\n@dataclass\nclass Known:\n    living: list\n    taken: list\n    owed: list\n    kept: list = field(default_factory=list)\n"
+      },
+      "broken": {
+        "uses": [],
+        "misfits": [
+          [
+            "agent.py",
+            "known",
+            "Known",
+            "call",
+            "state.py::Known",
+            "missing",
+            "owed"
+          ]
+        ]
+      }
+    },
+    {
+      "name": "a call on a declared object that an override still takes is no misfit",
+      "from": "codegraph 0.5.0, the graph diff's misfits (amb #1247, #1249, #1251, #1252): an object declared Rule may be a Strict, whose check still takes the call (a misfit only where it fits none it may run, adk-review's yes in amb #1252); under CPython 3.14 the head's judge(Strict()) runs and judge(Rule()) raises TypeError: Rule.check() takes 3 positional arguments but 5 were given, so which raises turns on the object. Real shape: adk_review/core/rules.py's Rule.check, overridden by each rule (adk_review/judge/rules/named_secrets.py:110)",
+      "files": {
+        "rules.py": "class Rule:\n    def check(self, path, line, number, extra):\n        return False\n\n\nclass Strict(Rule):\n    def check(self, path, line, number, extra):\n        return True\n\n\ndef judge(rule: Rule):\n    return rule.check(\"a.py\", \"x = 1\", 3, 4)\n"
+      },
+      "head": {
+        "rules.py": "class Rule:\n    def check(self, path, line):\n        return False\n\n\nclass Strict(Rule):\n    def check(self, path, line, *rest):\n        return True\n\n\ndef judge(rule: Rule):\n    return rule.check(\"a.py\", \"x = 1\", 3, 4)\n"
+      },
+      "broken": {
+        "uses": [],
+        "misfits": []
+      }
+    },
+    {
+      "name": "a class left abstract by a new abstract method of its base misfits its creation",
+      "from": "codegraph 0.5.0, the graph diff's misfits (amb #1247, #1249, #1251, #1252): under CPython 3.14, the base's make() runs; the head's raises TypeError: Can't instantiate abstract class NamedSecrets without an implementation for abstract method 'explain'. Real shape: adk_review/core/rules.py's Rule(AnyRule(ABC)), and tests/test_rules.py:83, NamedSecrets()",
+      "files": {
+        "rules.py": "from abc import ABC, abstractmethod\n\n\nclass AnyRule(ABC):\n    @abstractmethod\n    def hits(self, files):\n        ...\n\n\nclass Rule(AnyRule):\n    @abstractmethod\n    def check(self, path, line):\n        ...\n\n    def hits(self, files):\n        return [one for one in files if self.check(one, \"\")]\n",
+        "named_secrets.py": "from rules import Rule\n\n\nclass NamedSecrets(Rule):\n    def check(self, path, line):\n        return False\n\n\ndef make():\n    return NamedSecrets()\n"
+      },
+      "head": {
+        "rules.py": "from abc import ABC, abstractmethod\n\n\nclass AnyRule(ABC):\n    @abstractmethod\n    def hits(self, files):\n        ...\n\n\nclass Rule(AnyRule):\n    @abstractmethod\n    def check(self, path, line):\n        ...\n\n    @abstractmethod\n    def explain(self):\n        ...\n\n    def hits(self, files):\n        return [one for one in files if self.check(one, \"\")]\n"
+      },
+      "broken": {
+        "uses": [],
+        "misfits": [
+          [
+            "named_secrets.py",
+            "make",
+            "NamedSecrets",
+            "call",
+            "named_secrets.py::NamedSecrets",
+            "abstract",
+            "explain"
+          ]
+        ]
+      }
+    },
+    {
+      "name": "an import of a name its module binds no way, added by the change, is a missing import",
+      "from": "codegraph 0.5.0, the graph diff's missing imports (amb #1248): under CPython 3.14, the base's import of cli runs; the head's raises ImportError: cannot import name 'outside' from 'paths'. Real shape: adk_spec/workspace/paths.py's inside, imported by name",
+      "files": {
+        "paths.py": "def inside(path):\n    return path\n",
+        "cli.py": "from paths import inside\n"
+      },
+      "head": {
+        "cli.py": "from paths import inside, outside\n"
+      },
+      "broken": {
+        "uses": [],
+        "imports": [],
+        "missing_imports": [
+          [
+            "cli.py",
+            "paths",
+            "outside",
+            "outside"
+          ]
+        ]
+      }
+    },
+    {
+      "name": "an import the change breaks by removing its name is broken, never missing as well",
+      "from": "codegraph 0.5.0, the graph diff's missing imports (amb #1248): under CPython 3.14, the base's import of cli runs; the head's raises ImportError: cannot import name 'inside' from 'paths'. The import lost paths.py::inside, which broken_imports says; missing_imports leaves it. Real shape: adk_spec/workspace/paths.py's inside, imported by name",
+      "files": {
+        "paths.py": "def inside(path):\n    return path\n",
+        "cli.py": "from paths import inside\n"
+      },
+      "head": {
+        "paths.py": "def within(path):\n    return path\n"
+      },
+      "broken": {
+        "uses": [],
+        "imports": [
+          [
+            "cli.py",
+            "paths",
+            "inside",
+            "inside",
+            "paths.py::inside"
+          ]
+        ],
+        "missing_imports": []
+      }
+    },
+    {
+      "name": "a method looked up on its class is passed no object, and one looked up on an object is: the two calls read apart",
+      "from": "codegraph 0.5.0, Use.on (amb #1271) and the graph diff's misfits: under CPython 3.14 the base's Rotating(\"f\", \"a\") runs; the head's runs Handler.__init__(self, filename, mode), its encoding dropped, which fits only unbound (on \"class\": bound, it would take four), then raises TypeError: Handler.emit() takes 2 positional arguments but 3 were given at self.emit(\"opened\", 1), which misfits only bound (on \"object\"). Real shape: CPython 3.14's Lib/logging/handlers.py:161, BaseRotatingHandler.__init__(self, filename, mode, ...)",
+      "files": {
+        "handlers.py": "class Handler:\n    def __init__(self, filename, mode=\"a\", encoding=None):\n        self.filename = filename\n\n    def emit(self, record, level=0):\n        return record\n\n\nclass Rotating(Handler):\n    def __init__(self, filename, mode):\n        Handler.__init__(self, filename, mode)\n        self.emit(\"opened\", 1)\n"
+      },
+      "head": {
+        "handlers.py": "class Handler:\n    def __init__(self, filename, mode=\"a\"):\n        self.filename = filename\n\n    def emit(self, record):\n        return record\n\n\nclass Rotating(Handler):\n    def __init__(self, filename, mode):\n        Handler.__init__(self, filename, mode)\n        self.emit(\"opened\", 1)\n"
+      },
+      "broken": {
+        "uses": [],
+        "misfits": [
+          [
+            "handlers.py",
+            "Rotating.__init__",
+            "self.emit",
+            "call",
+            "handlers.py::Handler.emit",
+            "too many",
+            ""
+          ]
+        ]
+      }
+    },
+    {
+      "name": "a parameter pytest_generate_tests may fill is of no class, the call through it unresolved, its fixture's class never",
+      "from": "review round 1 of 0.5.0 (adk-review's ask, the fixture typing of item 1): conftest.py's `client` fixture declares `-> Client`, and its `pytest_generate_tests` calls `metafunc.parametrize(\"client\", [Fake()])`; pytest 9.2 passes the test Fake(), so `client.get()` runs Fake.get, never Client.get. A hook may parametrize any name, so the parameter is of no class: the call stays unresolved, a lead. Real call: pytest's own docs' `pytest_generate_tests` parametrizing a fixture's name",
+      "files": {
+        "app.py": "class Client:\n    def get(self):\n        return 'Client'\n\n\nclass Fake:\n    def get(self):\n        return 'Fake'\n",
+        "conftest.py": "import pytest\nfrom app import Client, Fake\n\n\n@pytest.fixture\ndef client() -> Client:\n    return Client()\n\n\ndef pytest_generate_tests(metafunc):\n    if 'client' in metafunc.fixturenames:\n        metafunc.parametrize('client', [Fake()])\n",
+        "test_one.py": "def test_get(client):\n    assert client.get() == 'Fake'\n"
+      },
+      "callers": {
+        "app.py::Client.get": []
+      },
+      "reads": {
+        "test_one.py::test_get": {
+          "client.get": [
+            [
+              "unresolved",
+              ""
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "name": "a fixture a stored fixture call marks requests the fixtures its parameters name and types them as any fixture's",
+      "from": "review round 1 of 0.5.0, the simplify pass's drift: `module_fixture = pytest.fixture(scope='module')`, then `@module_fixture`, makes a fixture; pytest 9.2's --fixtures-per-test lists `client` and `service` for the test, `service` requests `client`, and `client.get()` in `service` and in the test runs Client.get, and applying `@module_fixture` calls the stored marker, a callee of `service`. Real call: a conftest.py that stores `pytest.fixture(scope=\"session\")` for its many session fixtures",
+      "files": {
+        "app.py": "class Client:\n    def get(self):\n        return 'Client'\n\n\nclass Fake:\n    def get(self):\n        return 'Fake'\n",
+        "conftest.py": "import pytest\nfrom app import Client\n\nmodule_fixture = pytest.fixture(scope='module')\n\n\n@module_fixture\ndef client() -> Client:\n    return Client()\n\n\n@module_fixture\ndef service(client) -> str:\n    return client.get()\n",
+        "test_four.py": "def test_service(service, client):\n    assert service == 'Client'\n    assert client.get() == 'Client'\n"
+      },
+      "callers": {
+        "app.py::Client.get": [
+          "conftest.py::service",
+          "test_four.py::test_service"
+        ],
+        "conftest.py::client": [
+          "conftest.py::service",
+          "test_four.py::test_service"
+        ]
+      },
+      "callees": {
+        "conftest.py::service": [
+          "app.py::Client.get",
+          "conftest.py::client",
+          "conftest.py::module_fixture"
+        ]
+      }
+    },
+    {
+      "name": "a fixture a plain module defines is weighed by each test module that imports it, a parametrize of its parameter's name there leaving it of no class",
+      "from": "review round 2 of 0.5.0, finding 1: helpers.py defines `client() -> Client` and `service(client)`, test_x.py imports both by name and parametrizes `client` with Fake() on a test requesting `service`; pytest 9.2 passes it Fake(), so `client.get()` in `service` runs Fake.get. The fixture serves each file that reaches its own by imports, so the parameter is of no class there. Real call: a tests/helpers.py of shared fixtures imported by name into test modules",
+      "files": {
+        "app.py": "class Client:\n    def get(self):\n        return 'Client'\n\n\nclass Fake:\n    def get(self):\n        return 'Fake'\n",
+        "helpers.py": "import pytest\nfrom app import Client\n\n\n@pytest.fixture\ndef client() -> Client:\n    return Client()\n\n\n@pytest.fixture\ndef service(client):\n    return client.get()\n",
+        "test_x.py": "import pytest\nfrom app import Fake\nfrom helpers import client, service\n\n\n@pytest.mark.parametrize('client', [Fake()])\ndef test_a(service):\n    assert service == 'Fake'\n"
+      },
+      "callers": {
+        "app.py::Client.get": []
+      },
+      "reads": {
+        "helpers.py::service": {
+          "client.get": [
+            [
+              "unresolved",
+              ""
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "name": "a name a package's __init__.py binds no way is never missing: a submodule not listed may answer it",
+      "from": "review round 1 of 0.5.0 (round 2 finding 6), against CPython 3.14: with `pkg/_speedups` present only compiled, as a `.pyc` beside `pkg/__init__.py` and never listed, `import app; app.run()` runs, as Python tries the name a package lacks as its submodule; the import reaches the package's file and no definition, `local`, never `missing`. Real import: site-packages' cffi/cparser.py:5, `from . import _pycparser as pycparser`, a copy some cffi builds ship beside its `__init__.py`",
+      "files": {
+        "pkg/__init__.py": "",
+        "app.py": "from pkg import _speedups\n\n\ndef run():\n    return _speedups\n"
+      },
+      "importers": {
+        "pkg/__init__.py": [
+          "app.py"
+        ]
+      },
+      "symbols": {
+        "app.py": [
+          ""
+        ]
+      },
+      "reads": {
+        "app.py::run": {
+          "_speedups": [
+            [
+              "local",
+              "pkg/__init__.py"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "name": "a name a stub does not declare is never missing: the compiled module it stands for may define it",
+      "from": "review round 1 of 0.5.0 (round 2 finding 6), against CPython 3.14: `m.pyi` declares `a` alone, and `m` present only compiled defines `b` too, so `import app; app.run()` runs; the import reaches the stub and no definition, `local`, never `missing`. Real shape: a compiled extension shipped with a `.pyi` beside it, as cryptography's `hazmat/bindings/_rust` in site-packages is",
+      "files": {
+        "m.pyi": "def a() -> int: ...\n",
+        "app.py": "from m import b\n\n\ndef run():\n    return b()\n"
+      },
+      "importers": {
+        "m.pyi": [
+          "app.py"
+        ]
+      },
+      "symbols": {
+        "app.py": [
+          ""
+        ]
+      },
+      "reads": {
+        "app.py::run": {
+          "b": [
+            [
+              "local",
+              "m.pyi"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "name": "a name a module's top binds by a loop or a with is never missing",
+      "from": "review round 1 of 0.5.0 (round 2 finding 6), against CPython 3.14: `import app; print(app.run())` prints `(2, True)`, loopmod.py binding `VALUE` by its `for` and `HANDLE` by its `with ... as`; each import reaches loopmod.py and no definition, `local`, never `missing`. Real import of the rule's other half, a name a function binds through `global`: CPython 3.14's compileall.py:94, `from concurrent.futures import ProcessPoolExecutor`, which concurrent/futures/__init__.py binds in `__getattr__` (lines 50-55)",
+      "files": {
+        "loopmod.py": "import os\n\nfor VALUE in (1, 2):\n    pass\nwith open(os.devnull) as HANDLE:\n    pass\n",
+        "app.py": "from loopmod import VALUE, HANDLE\n\n\ndef run():\n    return VALUE, HANDLE is not None\n"
+      },
+      "importers": {
+        "loopmod.py": [
+          "app.py"
+        ]
+      },
+      "symbols": {
+        "app.py": [
+          "",
+          ""
+        ]
+      },
+      "reads": {
+        "app.py::run": {
+          "HANDLE": [
+            [
+              "local",
+              "loopmod.py"
+            ]
+          ],
+          "VALUE": [
+            [
+              "local",
+              "loopmod.py"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "name": "a name a module answers by an imported __getattr__ is never missing",
+      "from": "review round 1 of 0.5.0 (round 2 finding 6), against CPython 3.14: `import app; app.run()` gives `ANYTHING`, pkg/mod.py's `__getattr__` taken from pkg/_lazy.py by `from ._lazy import __getattr__` answering the name (PEP 562), as a defined one does; the import reaches pkg/mod.py and no definition, `local`, never `missing`",
+      "files": {
+        "pkg/__init__.py": "",
+        "pkg/_lazy.py": "def __getattr__(name):\n    return name.upper()\n",
+        "pkg/mod.py": "from ._lazy import __getattr__\n",
+        "app.py": "from pkg.mod import anything\n\n\ndef run():\n    return anything\n"
+      },
+      "importers": {
+        "pkg/mod.py": [
+          "app.py"
+        ]
+      },
+      "symbols": {
+        "app.py": [
+          ""
+        ]
+      },
+      "reads": {
+        "app.py::run": {
+          "anything": [
+            [
+              "local",
+              "pkg/mod.py"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "name": "a name a module binds only through a class body's global is never missing",
+      "from": "review round 3 of 0.5.0, against CPython 3.14: `import app; print(app.run())` prints 1, m.py binding `G` at its top through `class C`'s `global G` and assignment as the class body runs; the import reaches m.py and no definition, `local`, never `missing`, as a function's `global` reads (the walk read a class body's `global` names as the class's own before)",
+      "files": {
+        "m.py": "class C:\n    global G\n    G = 1\n",
+        "app.py": "from m import G\n\n\ndef run():\n    return G\n"
+      },
+      "importers": {
+        "m.py": [
+          "app.py"
+        ]
+      },
+      "symbols": {
+        "app.py": [
+          ""
+        ]
+      },
+      "reads": {
+        "app.py::run": {
+          "G": [
+            [
+              "local",
+              "m.py"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "name": "a call or an import the change adds past the base's count of the same is the change's, its pair never the base's last",
+      "from": "codegraph 0.5.0, review round 3 of 0.5.0, the graph diff's misfits and missing imports (amb #1247, #1248): under CPython 3.14 the head's second f(x, y, z) raises TypeError: f() takes 2 positional arguments but 3 were given, beside the base's misfit f(1, 2, 3), and b() raises ImportError: cannot import name 'gone' from 'lib', beside the base's a(); each is the change's, one to one. Real shape: adk_spec/interfaces/cli.py:2481, revision(change.deltas, deltas), called again",
+      "files": {
+        "lib.py": "def kept():\n    pass\n",
+        "calls.py": "def f(a, b):\n    return a\n\n\ndef g():\n    f(1, 2, 3)\n",
+        "imports.py": "def a():\n    from lib import gone\n"
+      },
+      "head": {
+        "calls.py": "def f(a, b):\n    return a\n\n\ndef g():\n    f(1, 2, 3)\n    f(x, y, z)\n\n\nx = y = z = 0\n",
+        "imports.py": "def a():\n    from lib import gone\n\n\ndef b():\n    from lib import gone\n"
+      },
+      "broken": {
+        "uses": [],
+        "imports": [],
+        "misfits": [
+          [
+            "calls.py",
+            "g",
+            "f",
+            "call",
+            "calls.py::f",
+            "too many",
+            ""
+          ]
+        ],
+        "missing_imports": [
+          [
+            "imports.py",
+            "lib",
+            "gone",
+            "gone"
+          ]
+        ]
       }
     }
   ]

@@ -20,7 +20,7 @@ from adk_review.core import blast
 from adk_review.core.rules import Tree
 
 #: The codegraph commit the copy is of.
-GOLDEN_FROM = "80b1c20 (codegraph 0.4.1)"
+GOLDEN_FROM = "2847af6 (codegraph 0.5.0)"
 GOLDEN = json.loads((Path(__file__).parent / "codegraph_golden.json").read_text(encoding="utf-8"))
 #: Each case adk-review reads otherwise by agreement, and why: as the golden file's `about` names them.
 KNOWN = {
@@ -91,6 +91,15 @@ KNOWN = {
     ),
     "a file no test imports keeps its own runs: pytest's pythonpath is none of its roots": (
         "adk-review reads no project's configuration, pytest's pythonpath among it (amb #1190)"
+    ),
+    # codegraph 0.5.0's: a class a function makes, and a stub standing for a compiled module.
+    (
+        "a class made inside a function reads its base where the function reads the name: a parameter is no class"
+        " here, the function's own import and a class it made before are theirs, and the module's name is bound once"
+        " the module has run"
+    ): "adk-review reads no class made inside a function (amb #1280)",
+    "a name a stub does not declare is never missing: the compiled module it stands for may define it": (
+        "adk-review indexes Python files alone: a stub is no module an import names (amb #1290)"
     ),
 }
 #: Each member adk-review answers otherwise by agreement, with its answer: the base's method where a method sets the
