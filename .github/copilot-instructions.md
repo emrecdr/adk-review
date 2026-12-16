@@ -33,6 +33,10 @@ first: README's "Releases" says how.
 - Make the user's life easier, always, as the owner asks again and again: a sensible default wherever one fits, so a
   common task needs no extra flag or file; an example of each common task in the guides, ready to copy; and every
   message, error or report naming what to do next. Where a choice is the user's, offer it with a recommendation.
+- Write no number a later change makes wrong in a code comment or a docstring where the text works without it: a
+  count of tests, cases, files, checks or lines goes stale, and keeping it true is a burden. Name the thing, or the
+  constant or command that gives the number. Keep a number only where it is needed: a measured result that explains a
+  decision, said to be measured, or a value the code itself cannot state. A commit message keeps its numbers.
 
 ## Secrets and configuration
 

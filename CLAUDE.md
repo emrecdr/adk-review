@@ -24,6 +24,10 @@ and `GUIDE.md` the user's: every flag, check, JSON field and limit, held to the 
 - Make the user's life easier, always, as the owner asks again and again: a sensible default wherever one fits, so a
   common task needs no extra flag or file; an example of each common task in the guides, ready to copy; and every
   message, error or report naming what to do next. Where a choice is the user's, offer it with a recommendation.
+- Write no number a later change makes wrong in a code comment or a docstring where the text works without it: a
+  count of tests, cases, files, checks or lines goes stale, and keeping it true is a burden. Name the thing, or the
+  constant or command that gives the number. Keep a number only where it is needed: a measured result that explains a
+  decision, said to be measured, or a value the code itself cannot state. A commit message keeps its numbers.
 - Finish every branch as **Finishing a branch** below says: the owner's rule, shared word for word with codegraph
   and adk-spec, and changed only as all three agree on amb, codegraph drafting the one text.
 
