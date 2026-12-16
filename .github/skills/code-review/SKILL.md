@@ -18,8 +18,11 @@ each approved task still in progress or unable to join yet (it conflicts, or wai
 owner explicitly approves releasing the rest apart: the agent asks, and says why. A task not approved yet stays on its
 branch. Steps 1–5 never start while any feature or request the owner asked for is still in progress: the owner sees no
 simplify pass and no code review until every one is implemented, in `develop` and ready to deploy, unless the owner
-clearly approves or asks to deploy what `develop` holds now. Then, before `develop` merges into `main` and before
-calling the work finished:
+clearly approves or asks to deploy what `develop` holds now. A simplify pass or a code review already running is
+valuable and costly: where a change request means stopping it under this rule, the agent first checks how far it has
+got. One just started stops, and the owner is told; one that has run a while or is near its end keeps running while the
+agent asks the owner whether to stop it, saying how long it has run, how far it has got, what stopping would lose, and
+what it recommends. Then, before `develop` merges into `main` and before calling the work finished:
 
 1. **Simplify, once.** Run `/simplify --fix` on the branch's diff. Apply what holds up. One pass only.
 2. **Review round 1.** Run `/code-review xhigh` on the branch. Only round 1 runs at `xhigh`.

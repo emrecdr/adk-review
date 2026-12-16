@@ -8,8 +8,11 @@ description: One cleanup pass over a branch's diff before it merges - reuse, sim
 <!-- shared word for word by codegraph, adk-spec and adk-review, front matter and title too; changed only together -->
 Run it once per branch, over all of the branch's tasks, on `git diff main...HEAD` and any changes not yet committed.
 Never while any feature or request the owner asked for is still in progress: only once every one is implemented, in
-`develop` and ready to deploy, or when the owner clearly approves or asks to deploy what `develop` holds now. It is no
-bug hunt, which is `.github/skills/code-review`: every change it makes leaves what the code does as it was.
+`develop` and ready to deploy, or when the owner clearly approves or asks to deploy what `develop` holds now. Once
+running, it stops for a change request only if it has just started, and the owner is told; one that has run a while or
+is near its end keeps running while the agent asks the owner whether to stop it, saying how long it has run, how far it
+has got, what stopping would lose, and what it recommends. It is no bug hunt, which is `.github/skills/code-review`:
+every change it makes leaves what the code does as it was.
 
 Step 1 of the owner's rule, which `.github/skills/code-review` holds word for word, for an agent without Claude
 Code's `/simplify`.
