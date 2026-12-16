@@ -4405,6 +4405,137 @@
           ]
         ]
       }
+    },
+    {
+      "name": "a member of an object a declared union of classes names is ambiguous between each class's member, each a may-caller's, an override's too; one class twice is that class",
+      "from": "adk-review's ask (amb #1294), its probe as written: under CPython 3.14, pay runs Billing.charge, Card.charge or Loud.charge as the object passed is, and so does optional, whose Optional[Union[Billing, Card]] typing evaluates to Billing | Card | None; same's Billing | Billing evaluates to Billing itself, so its call runs Billing.charge, or Loud.charge for a Loud passed. A declared union is read as its classes bound on two branches are (case 156). Real call: adk-review's test of its own callers, a payment taken by a parameter declared as one of two classes",
+      "files": {
+        "pay.py": "from typing import Optional, Union\n\n\nclass Billing:\n    def charge(self, n):\n        return \"billing\"\n\n\nclass Loud(Billing):\n    def charge(self, n):\n        return \"loud\"\n\n\nclass Card:\n    def charge(self, n):\n        return \"card\"\n\n\ndef pay(bill: Billing | Card):\n    return bill.charge(1)\n\n\ndef optional(bill: Optional[Union[Billing, Card]]):\n    if bill is None:\n        return None\n    return bill.charge(1)\n\n\ndef same(bill: Billing | Billing):\n    return bill.charge(1)\n"
+      },
+      "members": {
+        "pay.py::Loud": {
+          "charge": [
+            "pay.py::Loud.charge"
+          ]
+        }
+      },
+      "callers": {
+        "pay.py::Billing.charge": [
+          "pay.py::optional",
+          "pay.py::pay",
+          "pay.py::same"
+        ],
+        "pay.py::Card.charge": [
+          "pay.py::optional",
+          "pay.py::pay"
+        ],
+        "pay.py::Loud.charge": [
+          "pay.py::optional",
+          "pay.py::pay",
+          "pay.py::same"
+        ]
+      },
+      "callees": {
+        "pay.py::pay": [
+          "pay.py::Billing.charge",
+          "pay.py::Card.charge"
+        ],
+        "pay.py::optional": [
+          "pay.py::Billing.charge",
+          "pay.py::Card.charge"
+        ],
+        "pay.py::same": [
+          "pay.py::Billing.charge"
+        ]
+      },
+      "reads": {
+        "pay.py::pay": {
+          "bill.charge": [
+            [
+              "ambiguous",
+              ""
+            ]
+          ]
+        },
+        "pay.py::optional": {
+          "bill.charge": [
+            [
+              "ambiguous",
+              ""
+            ]
+          ]
+        },
+        "pay.py::same": {
+          "bill.charge": [
+            [
+              "local",
+              "pay.py::Billing.charge"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "name": "a patch of a member none of an object's classes defines is kept unresolved, as on one class's object; one told to let the member be builds",
+      "from": "Review rounds 1 and 2 of codegraph 0.5.1, against CPython 3.14 and pytest 9.2: n is an Email on one run and an Sms on the other, neither defines `missing`, so `monkeypatch.setattr(n, \"missing\", 1)` raises AttributeError on both (the test's `pytest.raises` passes), and the target is kept, unresolved, for a comparison of two graphs to find (amb #1180), where 0.5.0 left no record; `raising=False` sets `gone` on either and runs, no use, where 0.5.1's first fix raised IndexError in build, and the read of `n.gone` after it is unresolved, as a read of a member no class here defines is (an assignment from outside, a patch's among them, is not read, a named limit). Real patch: adk-review's own tests patch an object's method by name with monkeypatch.setattr",
+      "files": {
+        "n.py": "class Email:\n    def send(self):\n        return \"email\"\n\n\nclass Sms:\n    def send(self):\n        return \"sms\"\n",
+        "tests/test_n.py": "import pytest\n\nfrom n import Email, Sms\n\n\n@pytest.mark.parametrize(\"flag\", [True, False])\ndef test_missing(monkeypatch, flag):\n    if flag:\n        n = Email()\n    else:\n        n = Sms()\n    with pytest.raises(AttributeError):\n        monkeypatch.setattr(n, \"missing\", 1)\n    monkeypatch.setattr(n, \"gone\", 1, raising=False)\n    assert n.gone == 1\n"
+      },
+      "reads": {
+        "tests/test_n.py::test_missing": {
+          "n.missing": [
+            [
+              "unresolved",
+              ""
+            ]
+          ],
+          "n.gone": [
+            [
+              "unresolved",
+              ""
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "name": "a member of an object of a declared union one class of which may answer it through __getattr__ is of no class known; a union variable made one class is that class",
+      "from": "Review rounds 3 and 5 of codegraph 0.5.1, against CPython 3.14: f(A()) runs A.go and f(Lazy()) runs what Lazy.__getattr__ returns, so f's call may run either and reads no class, never A.go as certain, and A.go's callers do not list it (at least: unresolved); g's `y: A | B = A()` holds an A, as a type checker narrows on assignment, so g runs A.go alone and B.go's callers do not list it. Real shape: a proxy beside a plain class in one annotation, as pydantic's DataclassProxy and unittest.mock's Mock are",
+      "files": {
+        "m.py": "class A:\n    def go(self):\n        return \"a\"\n\n\nclass B:\n    def go(self):\n        return \"b\"\n\n\nclass Lazy:\n    def __getattr__(self, name):\n        return lambda: \"lazy\"\n\n\ndef f(x: A | Lazy):\n    return x.go()\n\n\ndef g():\n    y: A | B = A()\n    return y.go()\n"
+      },
+      "callers": {
+        "m.py::A.go": [
+          "m.py::g"
+        ],
+        "m.py::B.go": []
+      },
+      "callees": {
+        "m.py::f": [],
+        "m.py::g": [
+          "m.py::A",
+          "m.py::A.go"
+        ]
+      },
+      "reads": {
+        "m.py::f": {
+          "x.go": [
+            [
+              "unresolved",
+              ""
+            ]
+          ]
+        },
+        "m.py::g": {
+          "y.go": [
+            [
+              "local",
+              "m.py::A.go"
+            ]
+          ]
+        }
+      }
     }
   ]
 }

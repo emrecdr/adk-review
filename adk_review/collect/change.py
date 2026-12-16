@@ -358,18 +358,10 @@ def callers_of(tree: Tree | None, files: list[Entry]) -> str:
     what it relied on. A call is followed through an import as `Tree.imports` binds it, and on where a file only passes
     the name on, as a package's `__init__.py` does, and into a method through an object whose class a line says, as
     `_method_calls` reads it."""
-    if tree is None:
+    if tree is None or not (touched := _touched(tree, files)):
         return ""
-    sites = call_sites(tree, files)
+    sites = dict(_sites(tree, touched, {item["path"]: item["added_at"] for item in files}))
     return "\n".join(_calls_shown(tree, file, function, sites[file, function]) for file, function in sorted(sites))
-
-
-def call_sites(tree: Tree, files: list[Entry]) -> dict[tuple[str, str], list[tuple[str, int]]]:
-    """Each call `callers_of` shows, by the touched function's file and name, `Class.method` for a method: the code
-    map's uses are shown with those it lacks, as codegraph 0.5.0 follows no type a union of two classes declares."""
-    if not (touched := _touched(tree, files)):
-        return {}
-    return dict(_sites(tree, touched, {item["path"]: item["added_at"] for item in files}))
 
 
 def changed_lines(item: Entry) -> set[int]:

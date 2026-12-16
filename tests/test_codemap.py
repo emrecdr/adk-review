@@ -476,9 +476,9 @@ def test_a_use_through_an_object_codegraph_follows_to_its_class_is_shown(tmp_pat
     assert "   5 |     return box.size + 1" in text and "   8 | X = make().size" in text, text
 
 
-def test_a_call_only_the_reviewer_s_own_reading_finds_is_said_once_and_may_run_it(tmp_path: Path) -> None:
-    """Read by a simplify pass: a call through a type hint naming two classes, which codegraph 0.5.0 does not follow and
-    the reviewer's own reading does, read as a sure call, and twice where two calls share its line."""
+def test_a_call_through_a_type_hint_naming_two_classes_is_said_once_and_may_run_it(tmp_path: Path) -> None:
+    """Read by a simplify pass: a call through a type hint naming two classes read as a sure call, and twice where two
+    calls share its line."""
     billing = "class Billing:\n    def charge(self, x):\n        return {}\n\n\n"
     billing += "class Card:\n    def charge(self, x):\n        return x\n"
     use = "from billing import Billing, Card\n\n\ndef pay(bill: Billing | Card):\n"
@@ -488,6 +488,18 @@ def test_a_call_only_the_reviewer_s_own_reading_finds_is_said_once_and_may_run_i
     )
     assert text.count("- `use.py` may call `Billing.charge()` from `billing.py`:") == 1, text
     assert "calls `Billing.charge()`" not in text, text
+
+
+def test_a_call_through_a_type_hint_naming_a_class_that_answers_any_name_is_no_call_of_the_other_s_method(
+    tmp_path: Path,
+) -> None:
+    """codegraph's golden case: `Lazy` answers any name through `__getattr__`, so `x.go()` may run what it returns
+    and never surely `A.go`, and codegraph lists no caller of `A.go` there."""
+    lib = "class A:\n    def go(self):\n        return {}\n\n\nclass Lazy:\n    def __getattr__(self, name):\n"
+    lib += "        return lambda: 'lazy'\n"
+    use = "from lib import A, Lazy\n\n\ndef f(x: A | Lazy):\n    return x.go()\n"
+    text = _callers(branched(tmp_path, {"lib.py": lib.format(1), "use.py": use}, {"lib.py": lib.format(2)}))
+    assert "use.py" not in text, text
 
 
 def test_a_class_method_s_call_of_cls_may_create_a_subclass(tmp_path: Path) -> None:

@@ -1569,16 +1569,27 @@ class TestCallsIntoAChangedMethod:
         )
         assert "bill.charge(1)" in callers, callers
 
-    def test_a_type_hint_of_any_length_is_read_and_ends_no_review(self, tmp_path: Path, monkeypatch) -> None:
+    def test_a_type_hint_of_any_length_ends_no_review_and_is_read_where_no_map_was_built(
+        self, tmp_path: Path, monkeypatch
+    ) -> None:
         """Read by review, and reproduced: a union of 1,200 members in a file the change left alone, which Python
-        parses, raised a RecursionError as its members were read, and the review ended unfinished, exit 3."""
+        parses, raised a RecursionError as its members were read, and the review ended unfinished, exit 3. codegraph
+        reads a union of no more nodes than its `PARTS`; the reviewer's own reading, where no map was built, reads it
+        whole."""
+        from adk_review.collect import codemap
+
         many = " | ".join(["Billing"] * 1200)
         typed = f"from shop.billing import Billing\n\n\ndef pay(bill: {many}):\n    return bill.charge(1)\n\n\n"
         typed += f"def owe(bill: '{many}'):\n    return bill.charge(2)\n"
-        changed = self.BILLING.replace("self.total += cents\n", "self.total += cents * 2\n")
-        callers = self._callers(
-            tmp_path, monkeypatch, {"shop/billing.py": self.BILLING, "shop/use.py": typed}, {"shop/billing.py": changed}
-        )
+        files = {"shop/billing.py": self.BILLING, "shop/use.py": typed}
+        changed = {"shop/billing.py": self.BILLING.replace("self.total += cents\n", "self.total += cents * 2\n")}
+        self._callers(tmp_path / "mapped", monkeypatch, files, changed)
+
+        def broken(*_args: object) -> str:
+            raise RuntimeError("codegraph failed")
+
+        monkeypatch.setattr(codemap, "uses_text", broken)
+        callers = self._callers(tmp_path / "unmapped", monkeypatch, files, changed)
         assert "bill.charge(1)" in callers and "bill.charge(2)" in callers, callers
 
     def test_a_call_on_a_name_each_branch_assigns_its_own_class_reaches_both(self, tmp_path: Path, monkeypatch) -> None:

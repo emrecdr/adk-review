@@ -287,20 +287,12 @@ def uses_text(mapped: CodeMap, tree: Tree, files: list[Entry]) -> str:
     takes those first: measured over 328 commits, with each definition's lines together a cut at 12,000 characters
     took 270 of the calls the reviewer's own reading showed, and 87 in this order."""
     added = {item["path"]: _spanned(tree, item["path"], item["added_at"]) for item in files if item["added_at"]}
-    # Today's calls of each definition the map reads as changed, with the map's: codegraph 0.5.0 follows no type a
-    # union of two classes declares, `bill: Billing | Card`, which `callers_of` follows to each. Measured over 308
-    # commits, the map held all 4,160 calls today's reading found, so this adds only such a call. Never today's
-    # touched definitions: read by review, a removed line placed by the line before it read deleting `g` as a change
-    # of `f` above it.
-    ours = change.call_sites(tree, files)
     changed = _changed(mapped, files)
-    definitions = _definitions(mapped.head)
     keyed = functools.cache(lambda path: holds_private_key(tree.sources.get(path, "")))
     shown: list[str] = []
     named: list[str] = []
     for symbol in sorted(changed.values(), key=lambda symbol: (symbol.path, symbol.first)):
-        sites = ours.get((symbol.path, symbol.qualname), [])
-        first, rest = _uses(mapped.head, tree, symbol, added, sites, keyed, definitions)
+        first, rest = _uses(mapped.head, tree, symbol, added, keyed)
         shown += first
         named += rest
     return "\n".join(shown + named)
@@ -372,11 +364,9 @@ def _uses(
     tree: Tree,
     symbol: codegraph.Symbol,
     added: Mapping[str, frozenset[int]],
-    ours: list[tuple[str, int]],
     keyed: Callable[[str], bool],
-    definitions: Mapping[str, list[codegraph.Symbol]],
 ) -> tuple[list[str], list[str]]:
-    """One changed definition's users, `ours` among them, one step further and its tests, as `uses_text` says: the
+    """One changed definition's users, one step further and its tests, as `uses_text` says: the
     uses shown with the lines around them, and apart, the lines that name the rest by file and line. Each use through
     an object codegraph follows is shown: measured over 308 commits, codegraph 0.5.0 found 322 that today's reading
     did not, and each sampled was real."""
@@ -389,8 +379,6 @@ def _uses(
         held = found.get(key := (use.path, use.line))
         if held is None or (_may(held, symbol) and not _may(use, symbol)):
             found[key] = use
-    for path, line in ours:
-        found.setdefault((path, line), _call(definitions.get(path, []), symbol, path, line))
     users = [*found.values()]
     if not users:
         return [], []
@@ -427,17 +415,6 @@ def _may(use: codegraph.Use, symbol: codegraph.Symbol) -> bool:
     if not use.symbol:  # one of its candidates
         return True
     return use.dispatch and use.symbol not in (symbol.id, symbol.id.rpartition(".")[0])
-
-
-def _call(held: Iterable[codegraph.Symbol], symbol: codegraph.Symbol, path: str, line: int) -> codegraph.Use:
-    """A call `callers_of` found and codegraph did not, as a use of `symbol` by the innermost definition `held` in its
-    file around it: one that may run it, as `symbol` is then one of the classes a type hint names."""
-    inner = _innermost(held, line)
-    user = inner.qualname if inner is not None else ""
-    name = symbol.qualname.rpartition(".")[2]
-    return codegraph.Use(
-        path=path, user=user, line=line, name=name, kind="call", status="local", candidates=(symbol.id,)
-    )
 
 
 def _shown(tree: Tree, symbol: codegraph.Symbol, use: codegraph.Use) -> str:
