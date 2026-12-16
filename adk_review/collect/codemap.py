@@ -10,6 +10,7 @@ imports resolve for its review. codegraph reads in it what pytest and the projec
 from __future__ import annotations
 
 import ast
+import contextlib
 import functools
 import hashlib
 from collections import defaultdict
@@ -42,7 +43,7 @@ USES_LISTED = 10
 FURTHER_SHOWN = 5
 #: The test files named as reaching one changed definition, through its users and pytest's fixtures.
 TESTS_NAMED = 10
-#: The definitions a changed line is read as touching: the innermost function, method or class around it.
+#: The definitions a changed line is read as touching, the innermost around it, and a call may run.
 _DEFINITIONS = ("function", "method", "class")
 #: How a line uses a name, by codegraph's kind of use, as a finding says it.
 _VERBS = {
@@ -228,20 +229,19 @@ def callees_text(mapped: CodeMap | str | None, tree: Tree | None, files: list[En
     reading showed, and 136 more in 71 commits, a property's getter, a method through an object a declared return
     gives, a class made among them; the two it lacked were the reading's error, a parameter taken for the module another
     function imports."""
+    calls = None
     if isinstance(mapped, CodeMap) and tree is not None:
-        try:
-            return change.callees_of(tree, files, _calls(mapped, tree, files))
-        except Exception:  # noqa: BLE001 -- codegraph's failure, read as a failed build is
-            pass
-    return change.callees_of(tree, files)
+        with contextlib.suppress(Exception):  # codegraph's failure, read as a failed build is
+            calls = _calls(mapped, tree, files)
+    return change.callees_of(tree, files, calls)
 
 
-def _calls(mapped: CodeMap, tree: Tree, files: list[Entry]) -> list[tuple[str, int, str, str, tuple[str, _Node]]]:
+def _calls(mapped: CodeMap, tree: Tree, files: list[Entry]) -> list[change._Relied]:
     """Each project function, class or method a call on a line the change added runs, each that only may run among
     them said to, and each method a line it added reads, a property's getter, by the map, as `callees_of` takes them."""
     added = {item["path"]: set(item["added_at"]) for item in files if item["path"].endswith(".py") and item["added_at"]}
     symbols = {symbol.id: symbol for symbol in mapped.head.symbols}
-    found: list[tuple[str, int, str, str, tuple[str, _Node]]] = []
+    found: list[change._Relied] = []
     for use in mapped.head.uses:
         lines = added.get(use.path)
         if (
@@ -252,26 +252,22 @@ def _calls(mapped: CodeMap, tree: Tree, files: list[Entry]) -> list[tuple[str, i
             continue
         for target in (use.symbol,) if use.symbol else use.candidates:
             symbol = symbols.get(target)
-            if symbol is None or symbol.kind not in (("method",) if use.kind == "read" else _CALLED):
+            if symbol is None or symbol.kind not in (("method",) if use.kind == "read" else _DEFINITIONS):
                 continue
             if (node := _node(tree, symbol)) is not None:
-                verb = "reads" if use.kind == "read" else "calls" if use.symbol else "may call"
+                may = _may(use, symbol)
+                verb = ("may read" if may else "reads") if use.kind == "read" else ("may call" if may else "calls")
                 found.append((use.path, use.line, verb, symbol.qualname, (symbol.path, node)))
     return found
 
 
-#: What a call may run, by the kind of its definition.
-_CALLED = ("function", "method", "class")
-
-type _Node = ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef
-
-
-def _node(tree: Tree, symbol: codegraph.Symbol) -> _Node | None:
+def _node(tree: Tree, symbol: codegraph.Symbol) -> change._Definition | None:
     """`symbol`'s definition as the head's module holds it; None where the head did not read or parse its file."""
-    module = change._module_of(tree, symbol.path)
+    if (module := change._module_of(tree, symbol.path)) is None:
+        return None
     name = symbol.qualname.rpartition(".")[2]
-    for node in ast.walk(module) if module is not None else ():
-        if isinstance(node, _Node.__value__) and node.name == name and symbol.first <= node.lineno <= symbol.head:
+    for node in ast.walk(module):
+        if isinstance(node, change._DEFINITIONS) and node.name == name and symbol.first <= node.lineno <= symbol.head:
             return node
     return None
 

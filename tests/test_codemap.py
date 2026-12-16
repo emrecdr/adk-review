@@ -531,6 +531,17 @@ def test_an_added_read_of_a_property_shows_its_getter(tmp_path: Path) -> None:
     assert "- `use.py` reads `Box.size`, defined in `box.py`:" in callees, callees
 
 
+def test_an_added_read_through_a_type_hint_naming_two_classes_may_read_each_getter(tmp_path: Path) -> None:
+    """Read by a simplify pass: the read was said to read each class's property surely, where the callers say it may."""
+    box = "class Box:\n    @property\n    def size(self):\n        return None\n\n\n"
+    box += "class Bag:\n    @property\n    def size(self):\n        return 0\n"
+    use = "from box import Bag, Box\n\n\ndef grow(box: Box | Bag):\n    return {}\n"
+    repo = branched(tmp_path, {"box.py": box, "use.py": use.format(1)}, {"use.py": use.format("box.size + 1")})
+    callees = _evidence(repo)["callees"]
+    assert "- `use.py` may read `Box.size`, defined in `box.py`:" in callees, callees
+    assert "- `use.py` may read `Bag.size`, defined in `box.py`:" in callees, callees
+
+
 def test_a_parameter_named_as_a_module_another_function_imports_is_never_followed(tmp_path: Path) -> None:
     """Measured on a real test file: `audit` in `_invoke` is its own parameter, which the reviewer's own reading took
     for the module `_patched` imports, and showed `audit_command` as a definition the call runs."""

@@ -360,8 +360,8 @@ def callers_of(tree: Tree | None, files: list[Entry]) -> str:
     `_method_calls` reads it."""
     if tree is None or not (touched := _touched(tree, files)):
         return ""
-    sites = dict(_sites(tree, touched, {item["path"]: item["added_at"] for item in files}))
-    return "\n".join(_calls_shown(tree, file, function, sites[file, function]) for file, function in sorted(sites))
+    sites = _sites(tree, touched, {item["path"]: item["added_at"] for item in files})
+    return "\n".join(_calls_shown(tree, file, function, found) for (file, function), found in sorted(sites.items()))
 
 
 def changed_lines(item: Entry) -> set[int]:
@@ -737,11 +737,11 @@ type _Definition = ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef
 type _Binding = _Definition | ast.Import | ast.ImportFrom | Literal[False]
 _DEFINITIONS = (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)
 type _Defined = tuple[str, _Definition]
+#: What an added line relies on, as `callees_of` shows it: `(path, line, verb, label, definition)`.
+type _Relied = tuple[str, int, str, str, _Defined]
 
 
-def callees_of(
-    tree: Tree | None, files: list[Entry], calls: Iterable[tuple[str, int, str, str, _Defined]] | None = None
-) -> str:
+def callees_of(tree: Tree | None, files: list[Entry], calls: Iterable[_Relied] | None = None) -> str:
     """Each project function, class or parent method a line the change added calls or overrides, as the head defines
     it outside the lines the diff shows: the contract a guideline weighs a call against, the other way from
     `callers_of`. Read by an outside audit and reproduced: a branch indexed `find_user(uid)["name"]`, where `find_user`
@@ -750,8 +750,8 @@ def callees_of(
     the correctness guideline named 12 of 15 with them, 3 without, and the correct branch drew no finding with them,
     three false majors without; neither side named a parent's return contract an override broke. On Gemini
     (`gemini-3.5-flash-lite`), one run each, it named 5 of 5 with them, the broken contract among them, 1 without,
-    and the correct branch drew no finding either way. A call is
-    followed through an import as `Tree.imports` binds it, on where a file only passes the name on, by its own
+    and the correct branch drew no finding either way. This reading
+    follows a call through an import as `Tree.imports` binds it, on where a file only passes the name on, by its own
     name in its own module, and into a method of the class an object is of and its parents, where a line says the
     class, as `_classes_of` reads it; never through what a call returns, nor a name the calling function binds itself,
     nor to a definition a test file holds or whose lines shown the diff shows already, nor one in a file holding a
@@ -760,11 +760,10 @@ def callees_of(
     if tree is None:
         return ""
     bound, seen = _bound(tree), _shown(files)
-    relied: list[tuple[str, int, str, str, _Defined]] = []
+    relied: list[_Relied] = []
     for item in files:
         if item["path"].endswith(".py") and item["added_at"] and (module := _module_of(tree, item["path"])):
-            found = _relied_on(tree, item["path"], module, item["added_at"], bound)
-            relied += found if calls is None else [one for one in found if one[2] == "overrides"]
+            relied += _relied_on(tree, item["path"], module, item["added_at"], bound, calls=calls is None)
     relied += calls or ()
     chosen: dict[tuple[str, int], tuple[str, str, str, str, ast.AST]] = {}
     # The source's calls first, which correctness and security judge, then the tests'.
@@ -798,15 +797,23 @@ def _first_lines(node: ast.AST) -> range:
 
 
 def _relied_on(
-    tree: Tree, path: str, module: ast.Module, added: Collection[int], bound: Callable[[str], Mapping]
-) -> list[tuple[str, int, str, str, _Defined]]:
-    """What the lines `added` of `path` call or override, each as `(path, line, verb, label, definition)`."""
-    scopes = _Scopes(module)
+    tree: Tree,
+    path: str,
+    module: ast.Module,
+    added: Collection[int],
+    bound: Callable[[str], Mapping],
+    *,
+    calls: bool = True,
+) -> list[_Relied]:
+    """What the lines `added` of `path` override, and call unless `calls` is false."""
+    scopes = _Scopes(module) if calls else None
     lines = set(added)
-    found = []
+    found: list[_Relied] = []
     for node in ast.walk(module):
-        if isinstance(node, ast.Call) and not lines.isdisjoint(
-            range(node.lineno, (node.end_lineno or node.lineno) + 1)
+        if (
+            scopes is not None
+            and isinstance(node, ast.Call)
+            and not lines.isdisjoint(range(node.lineno, (node.end_lineno or node.lineno) + 1))
         ):
             name = _origin(node.func)
             if name and "." not in name and name in scopes.own_names(node):
@@ -1008,7 +1015,7 @@ def _module_of(tree: Tree, path: str) -> ast.Module | None:
 
 def _definition_shown(tree: Tree, path: str, verb: str, label: str, file: str, node: ast.AST) -> str:
     """One definition as the guidelines read it: its first `CALLEE_LINES` lines, numbered as the head numbers them."""
-    named = f"- `{squash(path)}` {verb} `{label}{'' if verb == 'reads' else '()'}`, defined in `{squash(file)}`"
+    named = f"- `{squash(path)}` {verb} `{label}{'' if 'read' in verb else '()'}`, defined in `{squash(file)}`"
     if holds_private_key(tree.sources[file]):
         return f"{named}, a file that holds a private key: not shown"
     assert isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef)
