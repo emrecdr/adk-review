@@ -768,7 +768,10 @@ def callees_of(tree: Tree | None, files: list[Entry], calls: Iterable[_Relied] |
     chosen: dict[tuple[str, int], tuple[str, str, str, str, ast.AST]] = {}
     # The source's calls first, which correctness and security judge, then the tests'.
     for path, _line, verb, label, (file, node) in sorted(relied, key=lambda site: (is_test(site[0]), *site[:2])):
-        if (file, node.lineno) in chosen or set(_first_lines(node)) <= seen.get(file, set()) or is_test(file):
+        if held := chosen.get((file, node.lineno)):
+            if not held[1].startswith("may ") or verb.startswith("may "):
+                continue  # read by review: a line that only may call it was kept where a later one surely does
+        elif set(_first_lines(node)) <= seen.get(file, set()) or is_test(file):
             continue
         chosen[file, node.lineno] = (path, verb, label, file, node)
     # Only those shown are rendered, each file read for a key once: read by review, 3,000 called were 13 s.

@@ -95,37 +95,43 @@ def imports_in(code: ast.AST | str) -> list[tuple[int, str]]:
 
 #: What an `except` names where it keeps an import that fails from raising.
 _CATCHES_IMPORT = frozenset({"ImportError", "ModuleNotFoundError", "Exception", "BaseException"})
+#: Those that catch an import of a name its module lacks: Python raises ImportError, never ModuleNotFoundError.
+_CATCHES_NAME = _CATCHES_IMPORT - {"ModuleNotFoundError"}
 
 
-def guarded_imports(module: ast.Module) -> Iterator[tuple[ast.Import | ast.ImportFrom, bool]]:
-    """Each import in the module, and whether a `try` around it catches the `ImportError` it would raise: its
-    fallback runs, and the import fails nothing."""
+def guarded_imports(module: ast.Module, *, names: bool = False) -> Iterator[tuple[ast.Import | ast.ImportFrom, bool]]:
+    """Each import in the module, and whether a `try` around it catches the `ImportError` it would raise, of a name
+    its module lacks where `names` is true: its fallback runs, and the import fails nothing."""
     stack: list[tuple[ast.AST, bool]] = [(module, False)]
     while stack:
         node, guarded = stack.pop()
         if isinstance(node, ast.Import | ast.ImportFrom):
             yield node, guarded
         elif isinstance(node, ast.Try | ast.TryStar):
-            catches = guarded or any(_catches_import(handler.type) for handler in node.handlers)
+            catches = guarded or any(_catches_import(handler.type, names) for handler in node.handlers)
             stack.extend((part, catches) for part in node.body)
             stack.extend((part, guarded) for part in [*node.handlers, *node.orelse, *node.finalbody])
         else:
             stack.extend((child, guarded) for child in ast.iter_child_nodes(node))
 
 
-def import_guards(module: ast.Module) -> list[tuple[int, int]]:
-    """The first and the last line of each `try` body whose `except` catches the `ImportError` an import raises."""
+def import_guards(module: ast.Module, *, names: bool = False) -> list[tuple[int, int]]:
+    """The first and the last line of each `try` body whose `except` catches the `ImportError` an import raises, of a
+    name its module lacks where `names` is true."""
     return [
         (node.body[0].lineno, node.body[-1].end_lineno or node.body[-1].lineno)
         for node in ast.walk(module)
-        if isinstance(node, ast.Try | ast.TryStar) and any(_catches_import(handler.type) for handler in node.handlers)
+        if isinstance(node, ast.Try | ast.TryStar)
+        and any(_catches_import(handler.type, names) for handler in node.handlers)
     ]
 
 
-def _catches_import(kind: ast.expr | None) -> bool:
-    """Whether an `except` naming `kind`, none for a bare one, catches an import that fails."""
+def _catches_import(kind: ast.expr | None, names: bool = False) -> bool:
+    """Whether an `except` naming `kind`, none for a bare one, catches an import that fails, of a name its module
+    lacks where `names` is true."""
+    caught = _CATCHES_NAME if names else _CATCHES_IMPORT
     parts = kind.elts if isinstance(kind, ast.Tuple) else [kind]
-    return any(part is None or name_of(part).rsplit(".", 1)[-1] in _CATCHES_IMPORT for part in parts)
+    return any(part is None or name_of(part).rsplit(".", 1)[-1] in caught for part in parts)
 
 
 def defined(module: ast.Module) -> set[str]:

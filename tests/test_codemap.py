@@ -568,3 +568,61 @@ def test_the_callees_are_read_as_before_where_the_map_cannot_answer(
     evidence = _evidence(repo)
     assert evidence["callees"] == _module("change").callees_of(evidence["tree"], evidence["files"])
     assert "- `use.py` calls `helper()`, defined in `lib.py`:" in evidence["callees"]
+
+
+def test_a_guard_catching_module_not_found_alone_leaves_an_import_of_a_missing_name_named(tmp_path: Path, cli) -> None:
+    """Read by review, and run: Python raises ImportError for a name a module lacks, never ModuleNotFoundError, so
+    such a guard does not catch it and the import still fails."""
+    guard = "try:\n    from lib import {0}\nexcept ModuleNotFoundError:\n    {0} = None\n"
+    before = {"lib.py": "def a():\n    return 1\n", "old.py": guard.format("a"), "safe.py": "X = 1\n"}
+    after = {"lib.py": "def b():\n    return 1\n", "safe.py": "X = 1\n" + guard.format("gone")}
+    found = _found(_checked(cli, branched(tmp_path, before, after))[1])
+    assert sorted((file, line) for file, line, _title in found) == [("old.py", 2), ("safe.py", 3)], found
+
+
+def test_an_added_decorator_call_shows_the_function_it_calls(tmp_path: Path) -> None:
+    """Read by review: codegraph records `@retry(3)` as a decorator, not a call, and the map's calls lost it."""
+    lib = "def retry(times):\n    def wrap(f):\n        return f\n\n    return wrap\n"
+    use = "from lib import retry\n\n\n{}def run():\n    return 1\n"
+    repo = branched(tmp_path, {"lib.py": lib, "use.py": use.format("")}, {"use.py": use.format("@retry(3)\n")})
+    callees = _evidence(repo)["callees"]
+    assert "- `use.py` calls `retry()`, defined in `lib.py`:" in callees, callees
+
+
+def test_an_added_reference_to_a_plain_method_is_no_read_of_a_getter(tmp_path: Path) -> None:
+    """Read by review: a method passed on, which the line never runs, was said to be read as a property is."""
+    lib = "class Billing:\n    def charge(self, x):\n        return x\n"
+    use = "from lib import Billing\n\n\ndef run(b: Billing):\n    return {}\n"
+    repo = branched(
+        tmp_path, {"lib.py": lib, "use.py": use.format(1)}, {"use.py": use.format("list(map(b.charge, [1]))")}
+    )
+    callees = _evidence(repo)["callees"]
+    assert "Billing.charge" not in callees, callees
+
+
+def test_a_definition_one_added_line_surely_calls_is_said_to_be_called_where_another_only_may(tmp_path: Path) -> None:
+    """Read by review: the first line's `may call` was kept, though a later added line calls it surely."""
+    billing = "class Billing:\n    def charge(self, x):\n        return x\n\n\n"
+    billing += "class Card:\n    def charge(self, x):\n        return x\n"
+    use = "from billing import Billing, Card\n\n\ndef pay(bill: Billing | Card):\n"
+    body = "    a = bill.charge(1)\n    b = Billing().charge(2)\n    return a + b\n"
+    repo = branched(tmp_path, {"billing.py": billing, "use.py": use + "    return 0\n"}, {"use.py": use + body})
+    callees = _evidence(repo)["callees"]
+    assert "- `use.py` calls `Billing.charge()`, defined in `billing.py`:" in callees, callees
+    assert "may call `Billing.charge()`" not in callees, callees
+
+
+def test_a_module_many_added_calls_reach_is_read_for_its_definitions_once(tmp_path: Path, monkeypatch) -> None:
+    """Read by review, and measured: each call's definition was found by a walk of its whole module, 19.6 s for
+    8,000 calls into 4,000 functions."""
+    lib = "".join(f"def f{i}():\n    return {i}\n\n\n" for i in range(20))
+    use = "from lib import " + ", ".join(f"f{i}" for i in range(20)) + "\n\n\ndef run():\n"
+    calls = "".join(f"    f{i}()\n" for i in range(20))
+    repo = branched(
+        tmp_path, {"lib.py": lib, "use.py": use + "    return 0\n"}, {"use.py": use + calls + "    return 0\n"}
+    )
+    change, read = _module("change"), []
+    real = change._module_of
+    monkeypatch.setattr(change, "_module_of", lambda tree, path: read.append(path) or real(tree, path))
+    _evidence(repo)
+    assert read.count("lib.py") <= 1, read

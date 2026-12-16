@@ -14,7 +14,9 @@ from ..rule_helpers import PER_FILE, Diagnostic, Entry, Hit, Tree, TreeRule, gua
 #: The statuses under which a change can take a name away: a file modified, retyped, moved or removed.
 TAKES_AWAY = ("M", "T", "R", "D")
 #: The codes of a finding at an import, which a `try` catching ImportError may guard.
-IMPORTS = ("broken-import", "missing-import")
+IMPORTS = ("broken-import", "broken-module-import", "missing-import")
+#: Those of a name its module lacks, removed or never defined: Python raises ImportError, never ModuleNotFoundError.
+NAMED = ("broken-import", "missing-import")
 
 
 class BrokenUses(TreeRule):
@@ -74,23 +76,30 @@ class BrokenUses(TreeRule):
 
 
 def _guarded(tree: Tree, path: str, found: Sequence[Diagnostic]) -> tuple[set[int], set[int]]:
-    """Each line of an import in `path` that a `try` catching `ImportError` guards, and each line after one of them
-    `found` names, to the end of the innermost such `try` around it, which never runs once the import fails. Read by
-    review: such an import was said to fail, where its fallback runs; and by an outside audit, a call below it in the
-    same `try` was named."""
+    """Each line of an import `found` names in `path` that a `try` guards, catching the `ImportError` it raises, and
+    each line after it to the end of the innermost such `try` around it, which never runs once the import fails. Read
+    by review: such an import was said to fail, where its fallback runs; by an outside audit, a call below it in the
+    same `try` was named; and by review, run, `except ModuleNotFoundError` was read as catching an import of a name its
+    module lacks, which raises ImportError. Known limit: `from pkg import mod` of a module the change removed raises
+    ImportError too, and such a guard is still read as catching it."""
     module = tree.module(path) if path in tree.parsed else None
     if not isinstance(module, ast.Module) or all(item.code not in IMPORTS for item in found):
         return set(), set()  # a file that does not parse, or where no import is named, has no import to leave alone
-    guarded = {
-        line
-        for node, held in guarded_imports(module)
-        if held
-        for line in (node.lineno, *(alias.lineno for alias in node.names))
-    }
-    bodies = import_guards(module)
+    guarded: set[int] = set()
     never_run: set[int] = set()
-    for failed in {item.line for item in found if item.code in IMPORTS and item.line in guarded}:
-        around = [(first, last) for first, last in bodies if first <= failed <= last]
-        if around:
-            never_run |= set(range(failed + 1, min(around, key=lambda body: body[1] - body[0])[1] + 1))
+    for names in (False, True):
+        lines = {
+            line
+            for node, held in guarded_imports(module, names=names)
+            if held
+            for line in (node.lineno, *(alias.lineno for alias in node.names))
+        }
+        bodies = import_guards(module, names=names)
+        for failed in {item.line for item in found if item.code in IMPORTS and (item.code in NAMED) == names}:
+            if failed not in lines:
+                continue
+            guarded.add(failed)
+            around = [(first, last) for first, last in bodies if first <= failed <= last]
+            if around:
+                never_run |= set(range(failed + 1, min(around, key=lambda body: body[1] - body[0])[1] + 1))
     return guarded, never_run

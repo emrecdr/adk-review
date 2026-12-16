@@ -1,7 +1,8 @@
 """The code map: codegraph's graph of the change's base and of its head, built once a review from what the review
 read already, the head's texts and parses and the base's texts of the files the change touched, with the project's
 configuration as the merge base held it. The one module that imports codegraph. What reads it: the `broken-uses` rule,
-through the tool adapter `broken`, and the calls the guidelines and the verifier are shown, `uses_text`.
+through the tool adapter `broken`, and what the guidelines and the verifier are shown: the uses of what the change
+touched, `uses_text`, and what its added lines call, `callees_text`.
 
 The configuration is the merge base's for both graphs, read as text and never run: a branch cannot change how its own
 imports resolve for its review. codegraph reads in it what pytest and the project's layout put on a file's path.
@@ -172,7 +173,14 @@ def broken(evidence: Evidence) -> dict[str, list[Diagnostic]] | str:
             (one.head, "broken-use", f"this line {_VERBS.get(one.head.kind, 'uses')} {gone(one.lost)}")
             for one in delta.broken_uses
         ),
-        *((one.head, "broken-import", f"this import names {gone(one.lost)}") for one in delta.broken_imports),
+        *(
+            (
+                one.head,
+                "broken-import" if "::" in one.lost else "broken-module-import",
+                f"this import names {gone(one.lost)}",
+            )
+            for one in delta.broken_imports
+        ),
         *((one.use, "misfit", _misfit(one)) for one in delta.misfits),
         *(
             (one, "missing-import", f"this import names `{one.name}`, which `{one.target}` does not define")
@@ -237,39 +245,53 @@ def callees_text(mapped: CodeMap | str | None, tree: Tree | None, files: list[En
 
 
 def _calls(mapped: CodeMap, tree: Tree, files: list[Entry]) -> list[change._Relied]:
-    """Each project function, class or method a call on a line the change added runs, each that only may run among
-    them said to, and each method a line it added reads, a property's getter, by the map, as `callees_of` takes them."""
+    """Each project function, class or method a call or a decorator on a line the change added runs, each that only
+    may run among them said to, and each property's getter a line it added reads, by the map, as `callees_of` takes
+    them. Each module is read once for its definitions: read by review, and measured, a walk of the whole module for
+    each call took 19.6 s for 8,000 calls into 4,000 functions."""
     added = {item["path"]: set(item["added_at"]) for item in files if item["path"].endswith(".py") and item["added_at"]}
     symbols = {symbol.id: symbol for symbol in mapped.head.symbols}
+    held = functools.cache(lambda path: _definitions_in(tree, path))
     found: list[change._Relied] = []
     for use in mapped.head.uses:
         lines = added.get(use.path)
         if (
             not lines
-            or use.kind not in ("call", "read")
+            or use.kind not in ("call", "decorator", "read")
             or lines.isdisjoint(range(use.line, max(use.line, use.last) + 1))
         ):
             continue
+        read = use.kind == "read"
         for target in (use.symbol,) if use.symbol else use.candidates:
             symbol = symbols.get(target)
-            if symbol is None or symbol.kind not in (("method",) if use.kind == "read" else _DEFINITIONS):
+            if symbol is None or not (_GETTERS & set(symbol.marks) if read else symbol.kind in _DEFINITIONS):
                 continue
-            if (node := _node(tree, symbol)) is not None:
+            if (node := _node(held(symbol.path), symbol)) is not None:
                 may = _may(use, symbol)
-                verb = ("may read" if may else "reads") if use.kind == "read" else ("may call" if may else "calls")
+                verb = ("may read" if may else "reads") if read else ("may call" if may else "calls")
                 found.append((use.path, use.line, verb, symbol.qualname, (symbol.path, node)))
     return found
 
 
-def _node(tree: Tree, symbol: codegraph.Symbol) -> change._Definition | None:
-    """`symbol`'s definition as the head's module holds it; None where the head did not read or parse its file."""
-    if (module := change._module_of(tree, symbol.path)) is None:
-        return None
+#: The marks of a method a read runs, its getter, as codegraph's `callees` reads them.
+_GETTERS = frozenset({"property", "cached_property"})
+
+
+def _definitions_in(tree: Tree, path: str) -> dict[str, list[change._Definition]]:
+    """Each function, method and class the head's module `path` defines, by its name; none where the head did not
+    read or parse its file."""
+    module = change._module_of(tree, path)
+    named: defaultdict[str, list[change._Definition]] = defaultdict(list)
+    for node in ast.walk(module) if module is not None else ():
+        if isinstance(node, change._DEFINITIONS):
+            named[node.name].append(node)
+    return named
+
+
+def _node(named: Mapping[str, list[change._Definition]], symbol: codegraph.Symbol) -> change._Definition | None:
+    """`symbol`'s definition among its module's, `named`, or None."""
     name = symbol.qualname.rpartition(".")[2]
-    for node in ast.walk(module):
-        if isinstance(node, change._DEFINITIONS) and node.name == name and symbol.first <= node.lineno <= symbol.head:
-            return node
-    return None
+    return next((node for node in named.get(name, ()) if symbol.first <= node.lineno <= symbol.head), None)
 
 
 def uses_text(mapped: CodeMap, tree: Tree, files: list[Entry]) -> str:

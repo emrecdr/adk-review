@@ -741,9 +741,10 @@ project's tests still run. Such a finding is false where the new configuration p
 folder no configuration puts on the path is not guessed: where a test imports `payments.charge` from a `src` folder, and
 the project is not packaged and sets no `pythonpath`, the import reads as one from outside the project, and a break
 through it is not named. Where codegraph fails, `broken-uses` is a hole, exit 3, and the guidelines are shown the calls
-the reviewer's own reading finds. A call through a type hint naming two classes, `bill: Billing | Card`, may run either
-class's method, and is shown so. codegraph follows no such hint on a function's return, an attribute or a module
-variable.
+the reviewer's own reading finds, which reads a call through a type hint naming two classes as a call of each. From the
+map, a call through such a hint, `bill: Billing | Card`, is shown as one that may run either class's method. codegraph
+follows no such hint on a function's return, an attribute or a module variable. Nor does it follow a name bound two
+ways, such as an import with a fallback, `except ImportError: helper = None`: a call of it is shown to no guideline.
 
 The workflow rules, `pinned-actions` and `script-injection`, read a workflow line by line, as YAML is written: a key
 with its value on its line, or on the line under it, plain or as a block. A spelling written only to hide the value
