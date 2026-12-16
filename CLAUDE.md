@@ -57,7 +57,9 @@ what it recommends. Then, before `develop` merges into `main` and before calling
    - **Round 2** runs only if round 1 found at least one major, with `/code-review high`.
    - **Round 3** runs only if round 2 found **two or more** majors, with `/code-review high`.
    - Otherwise, fix every valid finding of the last round and finish there.
-   - **Never run a fourth round.**
+   - **Round 4, then round 5,** run only where the round before found a major that the previous round's own fixes
+     caused: code review alone, with `/code-review high`, over those fixes alone.
+   - **Never run a sixth round.**
 6. **Gate and merge.** Run lint, the type check and the full test suite, then commit, push and wait for CI on all
    platforms. Merge `develop` into `main` only when CI is green.
 7. **Clean up** once `main` holds the work: delete each merged feature branch, here and on `origin`, with its worktree,
