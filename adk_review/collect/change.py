@@ -366,7 +366,7 @@ def callers_of(tree: Tree | None, files: list[Entry]) -> str:
 
 def call_sites(tree: Tree, files: list[Entry]) -> dict[tuple[str, str], list[tuple[str, int]]]:
     """Each call `callers_of` shows, by the touched function's file and name, `Class.method` for a method: the code
-    map's calls are shown beside them, so no call this reads is lost where codegraph reads no object's class."""
+    map's uses are shown with those it lacks, as codegraph 0.5.0 follows no type a union of two classes declares."""
     if not (touched := _touched(tree, files)):
         return {}
     return dict(_sites(tree, touched, {item["path"]: item["added_at"] for item in files}))

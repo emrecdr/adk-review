@@ -1664,7 +1664,8 @@ class TestCallsIntoAChangedMethod:
             {"shop/senders.py": senders, "shop/use.py": use},
             {"shop/senders.py": senders.replace("return to\n", "return [to]\n")},
         )
-        assert "calls `Email.send()`" in callers and "calls `Sms.send()`" in callers, callers
+        # `sender` is an Email or an Sms, so the call may run either (codegraph 0.5.0's candidates).
+        assert "may call `Email.send()`" in callers and "may call `Sms.send()`" in callers, callers
         assert callers.count("sender.send(to)") == 2, callers
 
 

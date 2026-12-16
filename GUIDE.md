@@ -183,7 +183,7 @@ up; `--explain ID` names which. The checks, as `--list-checks` prints them:
 <!-- checks: the output of `uv run python -m adk_review.review --list-checks`; a test holds it so -->
 | id | kind | severity | profiles | what | where |
 |---|---|---|---|---|---|
-| `rule.broken-uses` | tree rule | major | default, default-rules, rules-only, full, code-review, demo | code the change left alone still uses a name the change removed | `judge/rules/broken_uses.py` |
+| `rule.broken-uses` | tree rule | major | default, default-rules, rules-only, full, code-review, demo | a use the change breaks: a name it removed, a name its module lacks, or arguments that do not fit | `judge/rules/broken_uses.py` |
 | `rule.callers` | tree rule | major | default, default-rules, rules-only, full, code-review, demo | a call does not fit the function it calls | `judge/rules/callers.py` |
 | `rule.cognitive-complexity` | file rule | minor | rules-only, full, simplify, demo | a function this change made hard to follow | `judge/rules/cognitive_complexity.py` |
 | `rule.demo-derives-from` | tree rule | major | demo | a class does not derive from the parent its name promises | `judge/rules/demo_derives_from.py` |
@@ -265,8 +265,12 @@ default profile: name it with `--check rule.types`, or run `rules-only` or `full
 class or a module renamed, moved or removed, and a call, a read, a base class, a decorator, a type, an import or a pytest
 fixture's request that reached it at the base and reaches nothing at the head. It reads a map of the base and one of
 the head that codegraph builds from the files the review read, each import resolved as Python and pytest would run the
-file, and its finding names what the change removed, or where the change moved a module. It reads tests too: a test
-that still imports or patches a renamed function, or asks for a renamed fixture, fails in the project's own run.
+file, and its finding names what the change removed, or where the change moved a module. It also names a call whose
+arguments cannot fit what it runs, as Python's TypeError would say why: too many, a required parameter missing, a
+keyword the definition does not take, one given twice or a positional-only one by keyword, or an abstract class made.
+And it names an import of a name its plain module defines no way, unless a `try` that catches ImportError guards it.
+Each is named only where the base did not hold it so. It reads tests too: a test that still imports or patches a
+renamed function, or asks for a renamed fixture, fails in the project's own run.
 Measured on 154 renames and moves planted in eight projects, a review under `default-rules` named 93% of the places a
 break reached, where it named 36% before this rule, and no false finding more. Over 1,797 real commits, an earlier build
 named three breaks, one of them false, a shape codegraph has fixed since. It does not name a call through an object whose class no line states,
@@ -444,7 +448,7 @@ models, with the login or the key a review uses.
 | Sent to the model | What |
 |---|---|
 | The change | Git's diff of each file a guideline reads, a Python file it modifies widened to the function or class around each hunk, up to `--diff-cap`, the files left out named |
-| Around the change | Each changed file's blast radius, the paths of the files that import it; each use of a function, method or class the change touched, a call, a class's creation, a decorator or a pytest fixture's request, the first few with a few lines around them and the rest by file and line, the calls one step further outside tests by file and line, and the paths of the test files that reach it; and the first lines of each project function, class or parent method an added line calls or overrides |
+| Around the change | Each changed file's blast radius, the paths of the files that import it; each use of a function, method or class the change touched, a call, a class's creation, a decorator or a pytest fixture's request, a call that only may run it, through an override or one of several classes, said to, the first few with a few lines around them and the rest by file and line, the calls one step further outside tests by file and line, and the paths of the test files that reach it; and the first lines of each project function, class or parent method an added line calls or overrides |
 | To `guideline.requirements` | The work items given with `--work-items`, as text, fenced as the change is; no other guideline but `guideline.intent`, which reads their acceptance criteria as claims, and no verifier is shown them |
 | To `guideline.intent` | The claims the pull request's title and description, given with `--pull-request`, and the work items' acceptance criteria make, numbered, fenced as the change is; no other guideline and no verifier is shown them |
 | To the second model, unless `--no-verify` | Each finding, with its title, reason and quote, whether its fix is wanted, and the parts of the change in the files that hold findings, never its suggested change or code |
@@ -738,7 +742,7 @@ folder no configuration puts on the path is not guessed: where a test imports `p
 the project is not packaged and sets no `pythonpath`, the import reads as one from outside the project, and a break
 through it is not named. Where codegraph fails, `broken-uses` is a hole, exit 3, and the guidelines are shown the calls
 the reviewer's own reading finds. That reading runs beside the map too: codegraph does not follow an object to its class
-through an assignment, `bill = Billing()`, which the reviewer does.
+where a type hint names two, `bill: Billing | Card`, which the reviewer does.
 
 The workflow rules, `pinned-actions` and `script-injection`, read a workflow line by line, as YAML is written: a key
 with its value on its line, or on the line under it, plain or as a block. A spelling written only to hide the value

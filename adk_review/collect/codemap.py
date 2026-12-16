@@ -54,6 +54,15 @@ _VERBS = {
     "import": "imports",
     "fixture": "requests the fixture",
 }
+#: What a call whose arguments cannot fit does, by codegraph's reason, as CPython's TypeError says it.
+_MISFITS = {
+    "too many": "this call gives {target} more positional arguments than it takes",
+    "missing": "this call gives {target} no value for its parameter `{name}`",
+    "unknown keyword": "this call gives {target} the keyword `{name}`, which it does not take",
+    "twice": "this call gives {target} its parameter `{name}` twice",
+    "positional-only": "this call gives {target} its positional-only parameter `{name}` by keyword",
+    "abstract": "this call creates {target}, which leaves the method `{name}` abstract",
+}
 
 
 @dataclass(frozen=True)
@@ -141,9 +150,11 @@ def identity() -> str:
 
 
 def broken(evidence: Evidence) -> dict[str, list[Diagnostic]] | str:
-    """The `codegraph-diff` tool: each use and each import at the head that reached, at the base, a definition or a
-    module the head no longer holds, by its path at the head, or why the map could not be built. A use codegraph reads
-    as ambiguous, or as possibly broken by a name it cannot resolve, is not named: measured, those were mostly noise."""
+    """The `codegraph-diff` tool, by path at the head, or why the map could not be built: each use and each import at
+    the head that reached, at the base, a definition or a module the head no longer holds; each call whose arguments
+    cannot fit what it runs, and each import of a name its module binds no way, that the base did not hold so. A use
+    codegraph reads as ambiguous, or as possibly broken by a name it cannot resolve, is not named: measured, those were
+    mostly noise."""
     mapped = code_map(evidence)
     if not isinstance(mapped, CodeMap):
         return mapped or {}
@@ -151,23 +162,35 @@ def broken(evidence: Evidence) -> dict[str, list[Diagnostic]] | str:
     sources = tree.sources if tree is not None else {}
     delta = codegraph.diff(mapped.base, mapped.head, mapped.moved)
     held = {symbol.id for symbol in mapped.head.symbols}
+    said: list[tuple[str, int, str, str]] = []
+    for use in delta.broken_uses:
+        verb, gone = _VERBS.get(use.head.kind, "uses"), _gone(use.lost, mapped.moved, held)
+        said.append((use.head.path, use.head.line, "broken-use", f"this line {verb} {gone}"))
+    for imported in delta.broken_imports:
+        gone = _gone(imported.lost, mapped.moved, held)
+        said.append((imported.head.path, imported.head.line, "broken-import", f"this import names {gone}"))
+    said += [(misfit.use.path, misfit.use.line, "misfit", _misfit(misfit)) for misfit in delta.misfits]
+    for missing in delta.missing_imports:
+        message = f"this import names `{missing.name}`, which {_module(missing)} does not define"
+        said.append((missing.path, missing.line, "missing-import", message))
     found: dict[str, list[Diagnostic]] = {}
-    said = [
-        *(
-            (one.head.path, one.head.line, "broken-use", f"this line {_VERBS.get(one.head.kind, 'uses')}", one.lost)
-            for one in delta.broken_uses
-        ),
-        *(
-            (one.head.path, one.head.line, "broken-import", "this import names", one.lost)
-            for one in delta.broken_imports
-        ),
-    ]
-    for path, line, code, opening, lost in sorted(said):
+    for path, line, code, message in sorted(said):
         lines = lines_of(sources.get(path, ""))
         source = lines[line - 1] if 0 < line <= len(lines) else ""
-        message = f"{opening} {_gone(lost, mapped.moved, held)}"
         found.setdefault(path, []).append(Diagnostic(line=line, source=source, code=code, message=message, known=False))
     return found
+
+
+def _misfit(one: codegraph.Misfit) -> str:
+    """A call whose arguments cannot fit the definition it runs, as CPython's TypeError says why."""
+    path, _, qualname = one.symbol.partition("::")
+    said = _MISFITS.get(one.why, "this call cannot run {target}")
+    return said.format(target=f"`{qualname}` of `{path}`", name=one.name)
+
+
+def _module(one: codegraph.Import) -> str:
+    """The module an import names, by its file where codegraph found one."""
+    return f"`{one.target}`" if one.target else f"the module `{one.module}`"
 
 
 def _gone(lost: str, moved: Mapping[str, str], held: Collection[str]) -> str:
@@ -202,10 +225,11 @@ def uses_text(mapped: CodeMap, tree: Tree, files: list[Entry]) -> str:
     takes those first: measured over 328 commits, with each definition's lines together a cut at 12,000 characters
     took 270 of the calls the reviewer's own reading showed, and 87 in this order."""
     added = {item["path"]: _spanned(tree, item["path"], item["added_at"]) for item in files if item["added_at"]}
-    # Today's calls of each definition the map reads as changed, beside the map's: codegraph reads no class an
-    # assignment or a type hint gives an object yet, and `callers_of` follows `bill = Billing()` to `bill.charge()`.
-    # Never today's touched definitions: read by review, a removed line placed by the line before it read deleting `g`
-    # as a change of `f` above it.
+    # Today's calls of each definition the map reads as changed, with the map's: codegraph 0.5.0 follows no type a
+    # union of two classes declares, `bill: Billing | Card`, which `callers_of` follows to each. Measured over 308
+    # commits, the map held all 4,160 calls today's reading found, so this adds only such a call. Never today's
+    # touched definitions: read by review, a removed line placed by the line before it read deleting `g` as a change
+    # of `f` above it.
     ours = change.call_sites(tree, files)
     changed = _changed(mapped, files)
     definitions = _definitions(mapped.head)
@@ -291,17 +315,20 @@ def _uses(
     definitions: Mapping[str, list[codegraph.Symbol]],
 ) -> tuple[list[str], list[str]]:
     """One changed definition's users, `ours` among them, one step further and its tests, as `uses_text` says: the
-    uses shown with the lines around them, and apart, the lines that name the rest by file and line."""
-    # A call through a named object, `bill.charge()`, as `callers_of` reads it: codegraph keeps a parameter's declared
-    # class where a loop binds the name again (measured on today's tests), and reads no assignment's class yet.
-    sites = dict.fromkeys(ours)
-    users = [
-        use
-        for use in head.callers(symbol.id, tests=True)
-        if use.line not in added.get(use.path, ()) and (not _on_an_object(use) or (use.path, use.line) in sites)
-    ]
-    found = {(use.path, use.line) for use in users}
-    users += [_call(definitions.get(path, []), symbol, path, line) for path, line in sites if (path, line) not in found]
+    uses shown with the lines around them, and apart, the lines that name the rest by file and line. Each use through
+    an object codegraph follows is shown: measured over 308 commits, codegraph 0.5.0 found 322 that today's reading
+    did not, and each sampled was real."""
+    # One use a line: codegraph 0.5.0 keeps two calls apart where their arguments differ, `f(1) + f(x=2)`, and a line
+    # that surely runs `symbol` says so where another call on it only may.
+    found: dict[tuple[str, int], codegraph.Use] = {}
+    for use in head.callers(symbol.id, tests=True):
+        if use.line in added.get(use.path, ()):
+            continue
+        held = found.get(key := (use.path, use.line))
+        if held is None or (_may(held, symbol) and not _may(use, symbol)):
+            found[key] = use
+    users = [*found.values()]
+    users += [_call(definitions.get(path, []), symbol, path, line) for path, line in ours if (path, line) not in found]
     if not users:
         return [], []
     hidden = {path for path in {use.path for use in users} if keyed(path)}
@@ -330,9 +357,13 @@ def _uses(
     return [_shown(tree, symbol, use) for use in shown], lines
 
 
-def _on_an_object(use: codegraph.Use) -> bool:
-    """Whether a use dispatches through an object a name holds, other than the method's own `self` or `cls`."""
-    return use.dispatch and use.name.partition(".")[0] not in ("self", "cls")
+def _may(use: codegraph.Use, symbol: codegraph.Symbol) -> bool:
+    """Whether `use` may run `symbol` and need not: it reaches a member of one of several classes, or a method that
+    `symbol` overrides, which runs instead only where the object is of the overriding class."""
+    if not use.symbol:  # one of its candidates
+        return True
+    made = symbol.qualname.rpartition(".")[2] in ("__init__", "__new__")
+    return use.dispatch and use.symbol != symbol.id and not made
 
 
 def _call(held: Iterable[codegraph.Symbol], symbol: codegraph.Symbol, path: str, line: int) -> codegraph.Use:
@@ -347,14 +378,17 @@ def _call(held: Iterable[codegraph.Symbol], symbol: codegraph.Symbol, path: str,
 def _shown(tree: Tree, symbol: codegraph.Symbol, use: codegraph.Use) -> str:
     """One use with the lines around it, numbered as the head numbers them, as `callers_of` shows a call."""
     owner, _, name = symbol.qualname.rpartition(".")
+    may = _may(use, symbol)
     if use.kind == "fixture":
         verb = f"requests the fixture `{use.name}`"
     elif use.kind == "decorator":
         verb = f"decorates with `{symbol.qualname}`"
+    elif use.kind == "read":  # a property's, which runs its getter (codegraph 0.5.0)
+        verb = f"{'may read' if may else 'reads'} `{symbol.qualname}`"
     elif name in ("__init__", "__new__") and owner and use.symbol != symbol.id:
-        verb = f"creates `{owner}`"
+        verb = f"{'may create' if may else 'creates'} `{owner}`"
     else:
-        verb = f"calls `{symbol.qualname}()`"
+        verb = f"{'may call' if may else 'calls'} `{symbol.qualname}()`"
     numbered = change.numbered_around(tree, use.path, use.line)
     return f"- `{squash(use.path)}` {verb} from `{squash(symbol.path)}`:\n{numbered}"
 
@@ -365,8 +399,6 @@ def _further(
     """The callers, outside tests, of each definition outside tests that uses the changed one, `symbol`: one step
     further, by file and line, at most `FURTHER_SHOWN`, the rest counted, each naming `symbol`. Read by review: all
     come after every definition's shown calls, and with two definitions changed, a line named neither."""
-    # codegraph's calls through an object are kept here: `_uses` keeps one only where today's reading finds it too,
-    # and today's reads no step further. Measured, the calls that filter drops were real, 25 of 25 sampled.
     known = {(use.path, use.line) for use in users}
     found: list[tuple[codegraph.Use, str]] = []
     for user in dict.fromkeys(use.user_id for use in users if use.user and not is_test(use.path)):

@@ -192,7 +192,8 @@ names a tool, its diagnostics by path (`tree.diagnostics`: `radius-types` names 
 head's tree and the base's, what is new in a file or on a line the change left alone, or on an added line another
 file's change breaks or calling another file's function with arguments it does not take, or any function with too
 many or too few; `broken-uses` names `codegraph-diff`, codegraph's diff of the code map, each use the change left alone
-of a name it removed or moved); the head is read whole only
+of a name it removed or moved, and each call whose arguments cannot fit what it runs or import of a name its module
+defines no way that the base did not hold so); the head is read whole only
 where a tree
 rule's `needs_head(files)` or a guideline asks, `callers` asking only where a function that was there before changed its
 parameters, or the change removed a name a module defined or moved or removed a module, `radius-types` wherever the
@@ -278,9 +279,11 @@ findings by severity, counted and never graded; never read by the verdict), each
 (`core/blast.py`: an import graph parsed from the head commit, an import several copies answer bound to the one in a
 folder above the importer where exactly one is, shown to the guidelines as `{blast?}` with each use of
 a function, method or class the change touched that it did not add or edit, from the code map
-(`collect/codemap.py`'s `uses_text`: calls, a class's creation, decorators and fixtures' requests, source before tests,
+(`collect/codemap.py`'s `uses_text`: calls, a class's creation, decorators and fixtures' requests, one use a line, a
+call that only may run it, through an override or one of several classes, said to, source before tests,
 one step further outside tests, and the tests that reach it, beside every call `collect/change.py`'s `call_sites`
-finds; its `callers_of` alone where codegraph built no map) and each definition an
+finds, as codegraph follows no type a union of two classes declares; its `callers_of` alone where codegraph built no
+map) and each definition an
 added line calls or overrides (`callees_of`), and heading the report,
 never read by the verdict), and fences around every untrusted section the guidelines, the verifiers and the chat's
 verdict read (`judge/agents.py`: two marker lines carrying a nonce drawn once a process, a second one, no guideline

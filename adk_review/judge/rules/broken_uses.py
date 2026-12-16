@@ -1,6 +1,6 @@
-"""Code the change left alone that still uses a name the change removed or moved, as codegraph's diff of the code map
-reads it: a call, a read, a base class, a decorator, a type, an import or a pytest fixture that reached a definition
-or a module at the base and reaches nothing at the head.
+"""Code the change breaks, as codegraph's diff of the code map reads it: a call, a read, a base class, a decorator, a
+type, an import or a pytest fixture that reached a definition or a module at the base and reaches nothing at the head; a
+call whose arguments cannot fit what it runs; and an import of a name its module binds no way.
 """
 
 from __future__ import annotations
@@ -13,21 +13,27 @@ from ..rule_helpers import PER_FILE, Diagnostic, Entry, Hit, Tree, TreeRule, gua
 
 #: The statuses under which a change can take a name away: a file modified, retyped, moved or removed.
 TAKES_AWAY = ("M", "T", "R", "D")
+#: The codes of a finding at an import, which a `try` catching ImportError may guard.
+IMPORTS = ("broken-import", "missing-import")
 
 
 class BrokenUses(TreeRule):
-    """codegraph builds a graph of the base and one of the head, from the texts the review read, each import resolved
-    as Python and pytest would run the file, with the project's configuration as the merge base held it. A use is
-    broken where it reached a definition or a module at the base and the head holds it no more: a function or a
-    method renamed and still called, through an import or `self`; a class's base or decorator gone; a module moved
-    and still imported by its old name, the finding naming where it went; a pytest fixture renamed and still
-    requested, in a test's parameters or `usefixtures`. Measured on 154 planted renames and moves over eight projects:
-    a review under `default-rules` named 93% of the sites a break reached, 36% before this rule, and no false finding
-    more; over 1,797 real commits, an earlier build named three breaks, one false, a shape codegraph has fixed since.
-    Known limits: a call through an object of a type the code does not state, `repo.get_user()`, is read by
+    """codegraph builds a graph of the base and one of the head, from the texts the review read, each import resolved as
+    Python and pytest would run the file, with the project's configuration as the merge base held it. A use is broken
+    where it reached a definition or a module at the base and the head holds it no more: a function or a method renamed
+    and still called, through an import or `self`; a class's base or decorator gone; a module moved and still imported
+    by its old name, the finding naming where it went; a pytest fixture renamed and still requested, in a test's
+    parameters or `usefixtures`. A call is broken where its arguments cannot fit what it runs, as CPython's TypeError
+    says why: too many, a required parameter missing, a keyword the definition does not take, a parameter given twice or
+    a positional-only one by keyword, or an abstract class created; an import is, where its plain module binds the name
+    no way. Each of those only where the base did not hold it so. Measured on 154 planted renames and moves over eight
+    projects: a review under `default-rules` named 93% of the sites a break reached, 36% before this rule, and no false
+    finding more; over 1,797 real commits, an earlier build named three breaks, one false, a shape codegraph has fixed
+    since. Known limits: a call through an object of a type the code does not state, `repo.get_user()`, is read by
     `radius-types` alone; a use codegraph reads as ambiguous, or one it cannot resolve whose name matches, is not named;
-    a file the head's read left out is a floor, never a removal; a branch that moves its source folder and updates the
-    configuration to match is read by the merge base's, so its imports of the moved code read as broken; an import a
+    a file the head's read left out is a floor, never a removal; a change that adds Python files alone builds no map, so
+    a call there that does not fit is read by `radius-types` alone; a branch that moves its source folder and updates
+    the configuration to match is read by the merge base's, so its imports of the moved code read as broken; an import a
     `try` guards against `ImportError` is left alone, as `callers` leaves it, since its fallback runs; and code loaded
     by name, `getattr` or a string `importlib` does not name, is invisible to it."""
 
@@ -35,9 +41,9 @@ class BrokenUses(TreeRule):
     severity = "major"
     #: A fixture and a patch target live in tests, and a test the change breaks fails in the project's own run.
     reads_tests = True
-    title = "code the change left alone still uses a name the change removed"
-    fix = "Change each use to the name the change gave it, or keep the old name."
-    why = "This code fails when it runs, since the name it uses is gone."
+    title = "a use the change breaks: a name it removed, a name its module lacks, or arguments that do not fit"
+    fix = "Change each use to a name that exists and arguments that fit, or keep the old code."
+    why = "This code fails when it runs, since what it uses is not there or takes other arguments."
     tool = "codegraph-diff"
 
     def needs_head(self, files: list[Entry]) -> bool:
@@ -56,11 +62,11 @@ class BrokenUses(TreeRule):
             found = [
                 item
                 for item in found
-                if item.line not in never_run and (item.code != "broken-import" or item.line not in guarded)
+                if item.line not in never_run and (item.code not in IMPORTS or item.line not in guarded)
             ]
             hits += [Hit(path, item.line, item.source, title=item.message) for item in found[:PER_FILE]]
             if rest := found[PER_FILE:]:
-                title = f"{len(rest)} more uses in this file of names the change removed, not listed"
+                title = f"{len(rest)} more uses in this file that the change breaks, not listed"
                 kinds = Counter(item.code for item in rest)
                 listed = ", ".join(f"{kind} x{count}" for kind, count in kinds.most_common())
                 hits.append(Hit(path, None, listed, title=title))
@@ -83,7 +89,7 @@ def _guarded(tree: Tree, path: str, found: Sequence[Diagnostic]) -> tuple[set[in
     }
     bodies = import_guards(module)
     never_run: set[int] = set()
-    for failed in {item.line for item in found if item.code == "broken-import" and item.line in guarded}:
+    for failed in {item.line for item in found if item.code in IMPORTS and item.line in guarded}:
         around = [(first, last) for first, last in bodies if first <= failed <= last]
         if around:
             never_run |= set(range(failed + 1, min(around, key=lambda body: body[1] - body[0])[1] + 1))

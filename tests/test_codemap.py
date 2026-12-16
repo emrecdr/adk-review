@@ -401,3 +401,76 @@ def test_every_shown_use_comes_before_any_line_the_cut_may_take(tmp_path: Path) 
     ]
     assert len(shown) >= 2 and extra, text
     assert max(shown) < min(extra), text
+
+
+def test_two_calls_on_one_line_show_the_line_once(tmp_path: Path) -> None:
+    """codegraph 0.5.0 keeps each call's arguments, so two calls of one function on a line, `f(1) + f(x=2)`, are two
+    records, and the line was shown twice."""
+    before = {
+        "lib.py": "def f(x=0):\n    return x\n",
+        "user.py": "from lib import f\n\n\ndef a():\n    return f(1) + f(x=2)\n",
+    }
+    text = _callers(branched(tmp_path, before, {"lib.py": "def f(x=0):\n    return x * 2\n"}))
+    assert text.count("calls `f()` from `lib.py`") == 1, text
+
+
+def test_a_call_that_may_run_an_override_says_it_may(tmp_path: Path) -> None:
+    """codegraph 0.5.0 lists a call through `self` under each method overriding the one it reaches, as a subclass's
+    object may run it: such a call may run the changed override, and never surely does."""
+    shapes = (
+        "class Shape:\n    def area(self):\n        return 0\n\n    def show(self):\n        return self.area()\n\n\n"
+    )
+    square = "class Square(Shape):\n    def area(self):\n        return {}\n"
+    text = _callers(
+        branched(tmp_path, {"shapes.py": shapes + square.format(1)}, {"shapes.py": shapes + square.format(4)})
+    )
+    assert "- `shapes.py` may call `Square.area()` from `shapes.py`:" in text, text
+    assert "   6 |         return self.area()" in text, text
+
+
+def test_a_call_the_change_left_alone_that_no_longer_fits_is_named(tmp_path: Path, cli) -> None:
+    """codegraph 0.5.0 reads each definition's parameters: a call that gives a changed function too few arguments,
+    too many, or a keyword it no longer takes, raises TypeError where it runs."""
+    use = "from lib import f\n\n\ndef g():\n    return f(1, key=2)\n\n\ndef h():\n    return f(1)\n"
+    before = {"lib.py": "def f(a, key=0):\n    return a\n", "user.py": use}
+    repo = branched(tmp_path, before, {"lib.py": "def f(a, b, *, flag=0):\n    return a + b\n"})
+    code, report = _checked(cli, repo)
+    assert code == 1
+    assert _found(report) == [
+        ("user.py", 5, "broken-uses: this call gives `f` of `lib.py` the keyword `key`, which it does not take"),
+        ("user.py", 9, "broken-uses: this call gives `f` of `lib.py` no value for its parameter `b`"),
+    ], report["findings"]
+
+
+def test_an_import_of_a_name_its_module_never_defined_is_named_unless_a_try_guards_it(tmp_path: Path, cli) -> None:
+    """codegraph 0.5.0 reads an import of a name a plain module binds no way as missing: it raises ImportError when
+    the module is imported, before any use of it runs. A `try` that catches ImportError runs its fallback instead."""
+    guarded = "try:\n    from lib import gone\nexcept ImportError:\n    gone = None\n"
+    before = {"lib.py": "def a():\n    return 1\n", "app.py": "from lib import a\n", "safe.py": "X = 1\n"}
+    repo = branched(tmp_path, before, {"app.py": "from lib import a, gone\n", "safe.py": "X = 1\n" + guarded})
+    code, report = _checked(cli, repo)
+    assert code == 1
+    assert _found(report) == [("app.py", 1, "broken-uses: this import names `gone`, which `lib.py` does not define")]
+
+
+def test_a_read_of_a_changed_property_is_said_to_read_it(tmp_path: Path) -> None:
+    """codegraph 0.5.0 lists each read of a property as a caller of its getter, as reading it runs the getter: the
+    line reads the property, and calls nothing by its name."""
+    box = "class Box:\n    @property\n    def size(self):\n        return {}\n\n"
+    box += "    def total(self):\n        return self.size + 1\n"
+    text = _callers(branched(tmp_path, {"box.py": box.format(1)}, {"box.py": box.format(2)}))
+    assert "- `box.py` reads `Box.size` from `box.py`:" in text, text
+    assert "   7 |         return self.size + 1" in text, text
+
+
+def test_a_use_through_an_object_codegraph_follows_to_its_class_is_shown(tmp_path: Path) -> None:
+    """Measured over 308 commits: codegraph 0.5.0 held every call the reviewer's own reading found, and of the uses
+    through an object that only it found, which were hidden, every one sampled was real. A parameter's declared class
+    and a function's return are followed, and a property read so is shown."""
+    box = (
+        "class Box:\n    @property\n    def size(self):\n        return {}\n\n\ndef make() -> Box:\n    return Box()\n"
+    )
+    use = "from box import Box, make\n\n\ndef total(box: Box):\n    return box.size + 1\n\n\nX = make().size\n"
+    text = _callers(branched(tmp_path, {"box.py": box.format(1), "use.py": use}, {"box.py": box.format(2)}))
+    assert "- `use.py` reads `Box.size` from `box.py`:" in text, text
+    assert "   5 |     return box.size + 1" in text and "   8 | X = make().size" in text, text
