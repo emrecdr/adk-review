@@ -3350,6 +3350,15 @@ class TestTheCallersRule:
         for sentence in [Callers.why, *(text for hit in (taken, read, moved) for text in (hit.why, hit.fix))]:
             assert len(sentence.split()) <= 20 and ";" not in sentence, sentence  # ASD-STE100, as the rule's own are
 
+    def test_a_guard_catching_module_not_found_alone_leaves_an_import_of_a_missing_name_named(self) -> None:
+        """Read by review: Python raises ImportError for a name its module lacks, never ModuleNotFoundError."""
+        files = {
+            "pkg/__init__.py": "",
+            "pkg/repo.py": "def get(uid):\n    return uid\n",
+            "pkg/uses.py": "try:\n    from pkg.repo import gone\nexcept ModuleNotFoundError:\n    gone = None\n",
+        }
+        assert [found[:2] for found in self.found(files)] == [("pkg/uses.py", 2)]
+
     def test_a_missing_name_that_may_be_there_at_run_time_is_left_alone(self) -> None:
         """Each way a module can hold a name no statement of it binds, and each use a guard keeps from raising."""
         files = {

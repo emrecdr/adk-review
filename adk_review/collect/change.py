@@ -769,8 +769,10 @@ def callees_of(tree: Tree | None, files: list[Entry], calls: Iterable[_Relied] |
     # The source's calls first, which correctness and security judge, then the tests'.
     for path, _line, verb, label, (file, node) in sorted(relied, key=lambda site: (is_test(site[0]), *site[:2])):
         if held := chosen.get((file, node.lineno)):
-            if not held[1].startswith("may ") or verb.startswith("may "):
-                continue  # read by review: a line that only may call it was kept where a later one surely does
+            # Read by review: a line that only may call it was kept where a later one surely does; a source's line
+            # stays before a test's.
+            if not held[1].startswith("may ") or verb.startswith("may ") or is_test(path) > is_test(held[0]):
+                continue
         elif set(_first_lines(node)) <= seen.get(file, set()) or is_test(file):
             continue
         chosen[file, node.lineno] = (path, verb, label, file, node)

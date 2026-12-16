@@ -192,7 +192,8 @@ class _Gone:
         }
         if not taken:
             return found
-        for node, guarded in guarded_imports(module):
+        # A name its module lacks raises ImportError, which `except ModuleNotFoundError` does not catch.
+        for node, guarded in guarded_imports(module, names=True):
             if not isinstance(node, ast.ImportFrom):
                 continue
             for alias in node.names:

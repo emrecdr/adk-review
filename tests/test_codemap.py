@@ -626,3 +626,59 @@ def test_a_module_many_added_calls_reach_is_read_for_its_definitions_once(tmp_pa
     monkeypatch.setattr(change, "_module_of", lambda tree, path: read.append(path) or real(tree, path))
     _evidence(repo)
     assert read.count("lib.py") <= 1, read
+
+
+def test_a_guard_catching_module_not_found_leaves_an_import_from_a_removed_module_alone(tmp_path: Path, cli) -> None:
+    """Read by review, and run: `from pkg.mod import name` raises ModuleNotFoundError where the change removed
+    `pkg/mod.py`, which such a guard catches. The same import with no guard stays named."""
+    guard = "try:\n    from pkg.mod import name\nexcept ModuleNotFoundError:\n    name = None\n"
+    before = {
+        "pkg/__init__.py": "",
+        "pkg/mod.py": "def name():\n    return 1\n",
+        "app.py": guard,
+        "plain.py": "from pkg.mod import name\n",
+    }
+    repo = branched(tmp_path, before, {"pkg/other.py": "X = 1\n"})
+    _git_in(repo, "rm", "-q", "pkg/mod.py")
+    _git_in(repo, "commit", "-qm", "remove")
+    found = _found(_checked(cli, repo)[1])
+    assert [(file, line) for file, line, _title in found] == [("plain.py", 1)], found
+
+
+def test_a_call_expected_to_raise_type_error_is_no_broken_use(tmp_path: Path, cli) -> None:
+    """Read by review, and run: a test that checks a call raises TypeError was named a major break, and so was a call
+    in a `try` whose `except` catches it, where the fallback runs. A call outside both stays named."""
+    head = "import pytest\n\nfrom lib import g\n"
+    added = (
+        "\n\ndef test_g():\n    with pytest.raises(TypeError):\n        g(1, 2)\n"
+        "\n\ndef test_h():\n    try:\n        g(1, 2)\n    except TypeError:\n        pass\n"
+        "\n\ndef test_i():\n    g(1, 2)\n"
+    )
+    before = {"lib.py": "def g(a):\n    return a\n", "tests/test_g.py": head}
+    found = _found(_checked(cli, branched(tmp_path, before, {"tests/test_g.py": head + added}))[1])
+    assert [(file, line) for file, line, _title in found] == [("tests/test_g.py", 19)], found
+
+
+def test_a_source_line_that_may_call_a_definition_is_kept_over_a_test_that_surely_calls_it(tmp_path: Path) -> None:
+    """Read by review: a test's sure call took the place of the source's line, which correctness and security judge."""
+    billing = "class Billing:\n    def charge(self, x):\n        return x\n\n\n"
+    billing += "class Card:\n    def charge(self, x):\n        return x\n"
+    use = "from billing import Billing, Card\n\n\ndef pay(bill: Billing | Card):\n"
+    test = "from billing import Billing\n\n\ndef test_pay():\n"
+    before = {"billing.py": billing, "use.py": use + "    return 0\n", "tests/test_pay.py": test + "    assert True\n"}
+    after = {
+        "use.py": use + "    return bill.charge(1)\n",
+        "tests/test_pay.py": test + "    assert Billing().charge(2)\n",
+    }
+    callees = _evidence(branched(tmp_path, before, after))["callees"]
+    assert "- `use.py` may call `Billing.charge()`, defined in `billing.py`:" in callees, callees
+
+
+def test_a_use_one_step_further_says_it_reads_a_property(tmp_path: Path) -> None:
+    """Read by review: a read of a property that calls the changed function was said to call the property."""
+    acct = (
+        "def fee():\n    return {}\n\n\nclass Account:\n    @property\n    def balance(self):\n        return fee()\n"
+    )
+    report = "from acct import Account\n\n\ndef render(acct: Account):\n    return acct.balance\n"
+    text = _callers(branched(tmp_path, {"acct.py": acct.format(1), "report.py": report}, {"acct.py": acct.format(2)}))
+    assert "in `render` reads `Account.balance`" in text, text

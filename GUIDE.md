@@ -268,7 +268,9 @@ the head that codegraph builds from the files the review read, each import resol
 file, and its finding names what the change removed, or where the change moved a module. It also names a call whose
 arguments cannot fit what it runs, as Python's TypeError would say why: too many, a required parameter missing, a
 keyword the definition does not take, one given twice or a positional-only one by keyword, or an abstract class made.
-And it names an import of a name its plain module defines no way, unless a `try` that catches ImportError guards it.
+A call a test expects to raise TypeError, `with pytest.raises(TypeError)`, or a `try` catches it, is left alone. And
+it names an import of a name its plain module defines no way, unless a `try` that catches ImportError guards it:
+`except ModuleNotFoundError` does not, since Python raises ImportError for a name a module lacks.
 Each is named only where the base did not hold it so. It reads tests too: a test that still imports or patches a
 renamed function, or asks for a renamed fixture, fails in the project's own run.
 Measured on 154 renames and moves planted in eight projects, a review under `default-rules` named 93% of the places a

@@ -9,7 +9,17 @@ import ast
 from collections import Counter
 from collections.abc import Sequence
 
-from ..rule_helpers import PER_FILE, Diagnostic, Entry, Hit, Tree, TreeRule, guarded_imports, import_guards
+from ..rule_helpers import (
+    PER_FILE,
+    Diagnostic,
+    Entry,
+    Hit,
+    Tree,
+    TreeRule,
+    guarded_imports,
+    import_guards,
+    name_of,
+)
 
 #: The statuses under which a change can take a name away: a file modified, retyped, moved or removed.
 TAKES_AWAY = ("M", "T", "R", "D")
@@ -17,6 +27,8 @@ TAKES_AWAY = ("M", "T", "R", "D")
 IMPORTS = ("broken-import", "broken-module-import", "missing-import")
 #: Those of a name its module lacks, removed or never defined: Python raises ImportError, never ModuleNotFoundError.
 NAMED = ("broken-import", "missing-import")
+#: What a test or an `except` names where it expects the TypeError a call that cannot fit raises.
+_EXPECTS_TYPE = frozenset({"TypeError", "Exception", "BaseException"})
 
 
 class BrokenUses(TreeRule):
@@ -36,7 +48,8 @@ class BrokenUses(TreeRule):
     a file the head's read left out is a floor, never a removal; a change that adds Python files alone builds no map, so
     a call there that does not fit is read by `radius-types` alone; a branch that moves its source folder and updates
     the configuration to match is read by the merge base's, so its imports of the moved code read as broken; an import a
-    `try` guards against `ImportError` is left alone, as `callers` leaves it, since its fallback runs; and code loaded
+    `try` guards against `ImportError` is left alone, as `callers` leaves it, since its fallback runs, and so is a call
+    a test expects to raise TypeError, `with pytest.raises(TypeError)`, or a `try` catches it; and code loaded
     by name, `getattr` or a string `importlib` does not name, is invisible to it."""
 
     id = "broken-uses"
@@ -61,10 +74,13 @@ class BrokenUses(TreeRule):
             if not self.reads(path):
                 continue
             guarded, never_run = _guarded(tree, path, found)
+            expected = _expected(tree, path) if any(item.code == "misfit" for item in found) else set()
             found = [
                 item
                 for item in found
-                if item.line not in never_run and (item.code not in IMPORTS or item.line not in guarded)
+                if item.line not in never_run
+                and (item.code not in IMPORTS or item.line not in guarded)
+                and (item.code != "misfit" or item.line not in expected)
             ]
             hits += [Hit(path, item.line, item.source, title=item.message) for item in found[:PER_FILE]]
             if rest := found[PER_FILE:]:
@@ -73,6 +89,40 @@ class BrokenUses(TreeRule):
                 listed = ", ".join(f"{kind} x{count}" for kind, count in kinds.most_common())
                 hits.append(Hit(path, None, listed, title=title))
         return hits
+
+
+def _expected(tree: Tree, path: str) -> set[int]:
+    """Each line in `path` where a call's TypeError is expected: inside a `with` that asks for it, `pytest.raises` or
+    `assertRaises`, or a `try` body an `except` of it guards. Read by review, and run: a test checking that a call
+    raises TypeError was named a major break."""
+    module = tree.module(path) if path in tree.parsed else None
+    lines: set[int] = set()
+    for node in ast.walk(module) if isinstance(module, ast.Module) else ():
+        if isinstance(node, ast.With | ast.AsyncWith):
+            expects = any(_asks_for_type_error(item.context_expr) for item in node.items)
+        elif isinstance(node, ast.Try | ast.TryStar):
+            expects = any(_names_type_error(handler.type) for handler in node.handlers)
+        else:
+            continue
+        if expects:
+            lines |= set(range(node.body[0].lineno, (node.body[-1].end_lineno or node.body[-1].lineno) + 1))
+    return lines
+
+
+def _asks_for_type_error(context: ast.expr) -> bool:
+    """Whether a `with` item is `pytest.raises(...)` or `self.assertRaises(...)` of TypeError."""
+    return (
+        isinstance(context, ast.Call)
+        and name_of(context.func).rsplit(".", 1)[-1] in ("raises", "assertRaises")
+        and bool(context.args)
+        and _names_type_error(context.args[0])
+    )
+
+
+def _names_type_error(kind: ast.expr | None) -> bool:
+    """Whether an exception named `kind`, none for a bare `except`, or a tuple of them, catches TypeError."""
+    parts = kind.elts if isinstance(kind, ast.Tuple) else [kind]
+    return any(part is None or name_of(part).rsplit(".", 1)[-1] in _EXPECTS_TYPE for part in parts)
 
 
 def _guarded(tree: Tree, path: str, found: Sequence[Diagnostic]) -> tuple[set[int], set[int]]:

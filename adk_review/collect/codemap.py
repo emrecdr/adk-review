@@ -164,6 +164,9 @@ def broken(evidence: Evidence) -> dict[str, list[Diagnostic]] | str:
     sources = tree.sources if tree is not None else {}
     delta = codegraph.diff(mapped.base, mapped.head, mapped.moved)
     held = {symbol.id for symbol in mapped.head.symbols}
+    # An import of a name whose module the head still holds raises ImportError, and of one whose module is gone,
+    # ModuleNotFoundError: read by review, `from pkg.mod import name` of a removed module was read as the first.
+    files = {file.path for file in mapped.head.files}
 
     def gone(lost: str) -> str:
         return _gone(lost, mapped.moved, held)
@@ -176,7 +179,9 @@ def broken(evidence: Evidence) -> dict[str, list[Diagnostic]] | str:
         *(
             (
                 one.head,
-                "broken-import" if "::" in one.lost else "broken-module-import",
+                "broken-import"
+                if one.lost.partition("::")[0] in files and "::" in one.lost
+                else "broken-module-import",
                 f"this import names {gone(one.lost)}",
             )
             for one in delta.broken_imports
@@ -267,7 +272,7 @@ def _calls(mapped: CodeMap, tree: Tree, files: list[Entry]) -> list[change._Reli
             if symbol is None or not (_GETTERS & set(symbol.marks) if read else symbol.kind in _DEFINITIONS):
                 continue
             if (node := _node(held(symbol.path), symbol)) is not None:
-                may = _may(use, symbol)
+                may = _may(use, symbol.id)
                 verb = ("may read" if may else "reads") if read else ("may call" if may else "calls")
                 found.append((use.path, use.line, verb, symbol.qualname, (symbol.path, node)))
     return found
@@ -395,7 +400,7 @@ def _uses(
         if use.line in added.get(use.path, ()):
             continue
         held = found.get(key := (use.path, use.line))
-        if held is None or (_may(held, symbol) and not _may(use, symbol)):
+        if held is None or (_may(held, symbol.id) and not _may(use, symbol.id)):
             found[key] = use
     users = [*found.values()]
     if not users:
@@ -426,19 +431,29 @@ def _uses(
     return [_shown(tree, symbol, use) for use in shown], lines
 
 
-def _may(use: codegraph.Use, symbol: codegraph.Symbol) -> bool:
-    """Whether `use` may run `symbol` and need not: it reaches a member of one of several classes, or, dispatched, a
-    definition `symbol` overrides or a class whose subclass `symbol` makes, which runs only where the object is of
-    that class. Read by a simplify pass: `cls()` in a class method read as a sure creation of each subclass."""
+def _used(use: codegraph.Use, user: str) -> str:
+    """How `use` uses the definition `user`, by its id, as a line one step further names it: a read of a property or
+    a call, each that only may run it said so. Read by review: a property's read was said to call it."""
+    may, name = _may(use, user), user.partition("::")[2]
+    if use.kind == "read":
+        return f"{'may read' if may else 'reads'} `{name}`"
+    return f"{'may call' if may else 'calls'} `{name}()`"
+
+
+def _may(use: codegraph.Use, target: str) -> bool:
+    """Whether `use` may run the definition `target`, by its id, and need not: it reaches a member of one of several
+    classes, or, dispatched, a definition `target` overrides or a class whose subclass `target` makes, which runs only
+    where the object is of that class. Read by a simplify pass: `cls()` in a class method read as a sure creation of
+    each subclass."""
     if not use.symbol:  # one of its candidates
         return True
-    return use.dispatch and use.symbol not in (symbol.id, symbol.id.rpartition(".")[0])
+    return use.dispatch and use.symbol not in (target, target.rpartition(".")[0])
 
 
 def _shown(tree: Tree, symbol: codegraph.Symbol, use: codegraph.Use) -> str:
     """One use with the lines around it, numbered as the head numbers them, as `callers_of` shows a call."""
     owner, _, name = symbol.qualname.rpartition(".")
-    may = _may(use, symbol)
+    may = _may(use, symbol.id)
     if use.kind == "fixture":
         verb = f"requests the fixture `{use.name}`"
     elif use.kind == "decorator":
@@ -465,11 +480,11 @@ def _further(
         for use in head.callers(user):
             if (use.path, use.line) not in known and use.line not in added.get(use.path, ()):
                 known.add((use.path, use.line))
-                found.append((use, user.partition("::")[2]))
+                found.append((use, user))
     lines = [
         f"- one step further from `{symbol.qualname}`: `{squash(use.path)}:{use.line}` in "
-        f"`{use.user or 'the module'}` calls `{called}()`"
-        for use, called in found[:FURTHER_SHOWN]
+        f"`{use.user or 'the module'}` {_used(use, user)}"
+        for use, user in found[:FURTHER_SHOWN]
     ]
     if (more := len(found) - FURTHER_SHOWN) > 0:
         lines.append(f"- {more} more one step further from `{symbol.qualname}`, not shown")
