@@ -682,3 +682,61 @@ def test_a_use_one_step_further_says_it_reads_a_property(tmp_path: Path) -> None
     report = "from acct import Account\n\n\ndef render(acct: Account):\n    return acct.balance\n"
     text = _callers(branched(tmp_path, {"acct.py": acct.format(1), "report.py": report}, {"acct.py": acct.format(2)}))
     assert "in `render` reads `Account.balance`" in text, text
+
+
+def test_a_call_that_cannot_fit_stays_named_unless_a_test_expects_it_to_raise(tmp_path: Path, cli) -> None:
+    """Read by review, and run: every line of a `try` catching Exception was left alone, in source too, where the
+    `except` hides the TypeError, and every line of a `pytest.raises(TypeError)` block, a broken setup call among them.
+    The call a test expects to raise is the block's last statement."""
+    head = "import pytest\n\nfrom lib import g\n"
+    test = head + "\n\ndef test_g():\n    with pytest.raises(TypeError):\n        x = g(1, 2)\n        g(x, 3)\n"
+    app = "from lib import g\n\n\ndef run():\n    try:\n        return g(1, 2)\n"
+    app += "    except Exception:\n        return None\n"
+    app += "\n\ndef walk():\n    try:\n        return g(3, 4)\n    except TypeError:\n        return None\n"
+    before = {"lib.py": "def g(a):\n    return a\n", "tests/test_g.py": head, "app.py": "X = 1\n"}
+    found = _found(_checked(cli, branched(tmp_path, before, {"tests/test_g.py": test, "app.py": app}))[1])
+    assert [(file, line) for file, line, _title in found] == [("app.py", 6), ("app.py", 13), ("tests/test_g.py", 8)], (
+        found
+    )
+
+
+def test_a_call_a_test_expects_to_raise_type_error_in_any_spelling_is_no_broken_use(tmp_path: Path, cli) -> None:
+    """Read by review: `assertRaisesRegex` and pytest's `expected_exception` keyword ask for TypeError too."""
+    head = "import unittest\n\nimport pytest\n\nfrom lib import g\n"
+    added = "\n\nclass T(unittest.TestCase):\n    def test_g(self):\n"
+    added += "        with self.assertRaisesRegex(TypeError, 'one'):\n            g(1, 2)\n"
+    added += "\n\ndef test_h():\n    with pytest.raises(expected_exception=TypeError):\n        g(1, 2)\n"
+    before = {"lib.py": "def g(a):\n    return a\n", "tests/test_g.py": head}
+    assert _found(_checked(cli, branched(tmp_path, before, {"tests/test_g.py": head + added}))[1]) == []
+
+
+def test_a_guard_catching_module_not_found_leaves_an_import_from_a_package_left_without_its_init_named(
+    tmp_path: Path, cli
+) -> None:
+    """Read by review, and run: with `pkg/__init__.py` removed and `pkg/sub.py` kept, `pkg` is a namespace package,
+    and `from pkg import name` raises ImportError, which such a guard does not catch."""
+    guard = "try:\n    from pkg import name\nexcept ModuleNotFoundError:\n    name = None\n"
+    before = {"pkg/__init__.py": "def name():\n    return 1\n", "pkg/sub.py": "X = 1\n", "app.py": guard}
+    repo = branched(tmp_path, before, {"pkg/sub.py": "X = 2\n"})
+    _git_in(repo, "rm", "-q", "pkg/__init__.py")
+    _git_in(repo, "commit", "-qm", "remove")
+    found = _found(_checked(cli, repo)[1])
+    assert [(file, line) for file, line, _title in found] == [("app.py", 2)], found
+
+
+def test_a_guard_around_two_imports_on_one_line_is_read_for_each(tmp_path: Path, cli) -> None:
+    """Read by review, and run: `except ModuleNotFoundError` catches the import from the removed module, and its line
+    hid the other import's ImportError."""
+    guard = "try:\n    from pkg.mod import name; from pkg.other import keep\n"
+    guard += "except ModuleNotFoundError:\n    name = keep = None\n"
+    before = {
+        "pkg/__init__.py": "",
+        "pkg/mod.py": "def name():\n    return 1\n",
+        "pkg/other.py": "def keep():\n    return 1\n",
+        "app.py": guard,
+    }
+    repo = branched(tmp_path, before, {"pkg/other.py": "def kept():\n    return 1\n"})
+    _git_in(repo, "rm", "-q", "pkg/mod.py")
+    _git_in(repo, "commit", "-qm", "remove")
+    found = _found(_checked(cli, repo)[1])
+    assert [(file, line) for file, line, _title in found] == [("app.py", 2)], found

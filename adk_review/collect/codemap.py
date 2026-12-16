@@ -164,9 +164,7 @@ def broken(evidence: Evidence) -> dict[str, list[Diagnostic]] | str:
     sources = tree.sources if tree is not None else {}
     delta = codegraph.diff(mapped.base, mapped.head, mapped.moved)
     held = {symbol.id for symbol in mapped.head.symbols}
-    # An import of a name whose module the head still holds raises ImportError, and of one whose module is gone,
-    # ModuleNotFoundError: read by review, `from pkg.mod import name` of a removed module was read as the first.
-    files = {file.path for file in mapped.head.files}
+    paths = tree.paths if tree is not None else frozenset(file.path for file in mapped.head.files)
 
     def gone(lost: str) -> str:
         return _gone(lost, mapped.moved, held)
@@ -180,7 +178,7 @@ def broken(evidence: Evidence) -> dict[str, list[Diagnostic]] | str:
             (
                 one.head,
                 "broken-import"
-                if one.lost.partition("::")[0] in files and "::" in one.lost
+                if "::" in one.lost and _found(one.lost.partition("::")[0], paths)
                 else "broken-module-import",
                 f"this import names {gone(one.lost)}",
             )
@@ -199,6 +197,16 @@ def broken(evidence: Evidence) -> dict[str, list[Diagnostic]] | str:
         source = lines[line - 1] if 0 < line <= len(lines) else ""
         found.setdefault(path, []).append(Diagnostic(line=line, source=source, code=code, message=message, known=False))
     return found
+
+
+def _found(path: str, paths: frozenset[str]) -> bool:
+    """Whether Python still finds the module the file `path` held among the head's `paths`: the file, or a folder of
+    its name, which imports as a namespace package. An import of a name such a module lacks raises ImportError, and
+    of a module Python finds no more, ModuleNotFoundError. Read by review, and run: `from pkg.mod import name` of a
+    removed module was read as the first, and `from pkg import name` once `pkg/__init__.py` was removed beside
+    `pkg/sub.py` as the second."""
+    folder = path.removesuffix("__init__.py").rstrip("/") if path.endswith("__init__.py") else path.removesuffix(".py")
+    return path in paths or any(one.startswith(f"{folder}/") for one in paths)
 
 
 def _misfit(one: codegraph.Misfit) -> str:

@@ -18,6 +18,7 @@ from ..rule_helpers import (
     TreeRule,
     guarded_imports,
     import_guards,
+    is_test,
     name_of,
 )
 
@@ -27,8 +28,8 @@ TAKES_AWAY = ("M", "T", "R", "D")
 IMPORTS = ("broken-import", "broken-module-import", "missing-import")
 #: Those of a name its module lacks, removed or never defined: Python raises ImportError, never ModuleNotFoundError.
 NAMED = ("broken-import", "missing-import")
-#: What a test or an `except` names where it expects the TypeError a call that cannot fit raises.
-_EXPECTS_TYPE = frozenset({"TypeError", "Exception", "BaseException"})
+#: The `with` items a test asks for an exception with: pytest's and unittest's.
+_RAISES = ("raises", "assertRaises", "assertRaisesRegex")
 
 
 class BrokenUses(TreeRule):
@@ -49,7 +50,7 @@ class BrokenUses(TreeRule):
     a call there that does not fit is read by `radius-types` alone; a branch that moves its source folder and updates
     the configuration to match is read by the merge base's, so its imports of the moved code read as broken; an import a
     `try` guards against `ImportError` is left alone, as `callers` leaves it, since its fallback runs, and so is a call
-    a test expects to raise TypeError, `with pytest.raises(TypeError)`, or a `try` catches it; and code loaded
+    a test expects to raise TypeError, the last statement in `with pytest.raises(TypeError)`; and code loaded
     by name, `getattr` or a string `importlib` does not name, is invisible to it."""
 
     id = "broken-uses"
@@ -79,7 +80,7 @@ class BrokenUses(TreeRule):
                 item
                 for item in found
                 if item.line not in never_run
-                and (item.code not in IMPORTS or item.line not in guarded)
+                and (item.code not in IMPORTS or (item.line, item.code in NAMED) not in guarded)
                 and (item.code != "misfit" or item.line not in expected)
             ]
             hits += [Hit(path, item.line, item.source, title=item.message) for item in found[:PER_FILE]]
@@ -92,50 +93,53 @@ class BrokenUses(TreeRule):
 
 
 def _expected(tree: Tree, path: str) -> set[int]:
-    """Each line in `path` where a call's TypeError is expected: inside a `with` that asks for it, `pytest.raises` or
-    `assertRaises`, or a `try` body an `except` of it guards. Read by review, and run: a test checking that a call
-    raises TypeError was named a major break."""
+    """The lines of each call in `path` a test expects to raise TypeError: the last statement of a `with` that asks
+    for it, `pytest.raises(TypeError)` or unittest's `assertRaises` and `assertRaisesRegex`, and in a test, of a `try`
+    whose `except` names TypeError. Read by review, and run: such a test was named a major break; and a setup call
+    above that statement, and a source's `except Exception`, which hides the TypeError, were left alone."""
     module = tree.module(path) if path in tree.parsed else None
     lines: set[int] = set()
     for node in ast.walk(module) if isinstance(module, ast.Module) else ():
         if isinstance(node, ast.With | ast.AsyncWith):
             expects = any(_asks_for_type_error(item.context_expr) for item in node.items)
         elif isinstance(node, ast.Try | ast.TryStar):
-            expects = any(_names_type_error(handler.type) for handler in node.handlers)
+            expects = is_test(path) and any(_names_type_error(handler.type) for handler in node.handlers)
         else:
             continue
         if expects:
-            lines |= set(range(node.body[0].lineno, (node.body[-1].end_lineno or node.body[-1].lineno) + 1))
+            last = node.body[-1]
+            lines |= set(range(last.lineno, (last.end_lineno or last.lineno) + 1))
     return lines
 
 
 def _asks_for_type_error(context: ast.expr) -> bool:
-    """Whether a `with` item is `pytest.raises(...)` or `self.assertRaises(...)` of TypeError."""
-    return (
-        isinstance(context, ast.Call)
-        and name_of(context.func).rsplit(".", 1)[-1] in ("raises", "assertRaises")
-        and bool(context.args)
-        and _names_type_error(context.args[0])
-    )
+    """Whether a `with` item asks for TypeError: `pytest.raises(TypeError)`, by position or as
+    `expected_exception`, or unittest's `assertRaises` or `assertRaisesRegex`."""
+    if not isinstance(context, ast.Call) or name_of(context.func).rsplit(".", 1)[-1] not in _RAISES:
+        return False
+    named = [keyword.value for keyword in context.keywords if keyword.arg == "expected_exception"]
+    return any(_names_type_error(kind) for kind in [*context.args[:1], *named])
 
 
 def _names_type_error(kind: ast.expr | None) -> bool:
-    """Whether an exception named `kind`, none for a bare `except`, or a tuple of them, catches TypeError."""
+    """Whether `kind`, an exception or a tuple of them, names TypeError itself: a wider one, Exception or a bare
+    `except`, may hide a break where no test expects it."""
     parts = kind.elts if isinstance(kind, ast.Tuple) else [kind]
-    return any(part is None or name_of(part).rsplit(".", 1)[-1] in _EXPECTS_TYPE for part in parts)
+    return any(part is not None and name_of(part).rsplit(".", 1)[-1] == "TypeError" for part in parts)
 
 
-def _guarded(tree: Tree, path: str, found: Sequence[Diagnostic]) -> tuple[set[int], set[int]]:
-    """Each line of an import `found` names in `path` that a `try` guards, catching the `ImportError` it raises, and
-    each line after it to the end of the innermost such `try` around it, which never runs once the import fails. Read
-    by review: such an import was said to fail, where its fallback runs; by an outside audit, a call below it in the
-    same `try` was named; and by review, run, `except ModuleNotFoundError` was read as catching an import of a name its
-    module lacks, which raises ImportError. Known limit: `from pkg import mod` of a module the change removed raises
-    ImportError too, and such a guard is still read as catching it."""
+def _guarded(tree: Tree, path: str, found: Sequence[Diagnostic]) -> tuple[set[tuple[int, bool]], set[int]]:
+    """Each line of an import `found` names in `path` that a `try` guards, catching the `ImportError` it raises, with
+    whether the import is of a name (`NAMED`), as two imports on one line may differ; and each line after it to the end
+    of the innermost such `try` around it, which never runs once the import fails. Read by review: such an import was
+    said to fail, where its fallback runs; by an outside audit, a call below it in the same `try` was named; and by
+    review, run, `except ModuleNotFoundError` was read as catching an import of a name its module lacks, which raises
+    ImportError. Known limit: `from pkg import mod` of a module the change removed raises ImportError too, and such a
+    guard is still read as catching it."""
     module = tree.module(path) if path in tree.parsed else None
     if not isinstance(module, ast.Module) or all(item.code not in IMPORTS for item in found):
         return set(), set()  # a file that does not parse, or where no import is named, has no import to leave alone
-    guarded: set[int] = set()
+    guarded: set[tuple[int, bool]] = set()
     never_run: set[int] = set()
     for names in (False, True):
         lines = {
@@ -148,7 +152,7 @@ def _guarded(tree: Tree, path: str, found: Sequence[Diagnostic]) -> tuple[set[in
         for failed in {item.line for item in found if item.code in IMPORTS and (item.code in NAMED) == names}:
             if failed not in lines:
                 continue
-            guarded.add(failed)
+            guarded.add((failed, names))
             around = [(first, last) for first, last in bodies if first <= failed <= last]
             if around:
                 never_run |= set(range(failed + 1, min(around, key=lambda body: body[1] - body[0])[1] + 1))
