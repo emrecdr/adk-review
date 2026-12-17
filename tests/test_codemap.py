@@ -799,3 +799,16 @@ def test_a_renamed_method_is_named_through_an_object_whose_class_codegraph_reads
         ("app.py", 11),
         ("tests/test_repo.py", 2),
     ], found
+
+
+def test_a_call_through_a_type_alias_or_a_returned_class_is_read_as_a_call_of_the_class(tmp_path: Path, cli) -> None:
+    """codegraph 0.5.3 reads `Alias = Repo` and a function's undeclared return of the class as the class: a call of
+    either that no longer fits what the change made `__init__` take was named nowhere before it, nor shown as a use."""
+    models = "class Repo:\n    def __init__(self{}):\n        self.n = 0\n\n\nAlias = Repo\n"
+    models += "\n\ndef kind():\n    return Repo\n"
+    use = "from models import Alias, kind\n\nK = kind()\n\n\ndef make():\n    return Alias()\n"
+    use += "\n\ndef other():\n    return K()\n"
+    repo = branched(tmp_path, {"models.py": models.format(""), "use.py": use}, {"models.py": models.format(", n")})
+    found = _found(_checked(cli, repo)[1])
+    assert [(file, line) for file, line, _title in found] == [("use.py", 7), ("use.py", 11)], found
+    assert "- `use.py` creates `Repo` from `models.py`:" in _callers(repo)

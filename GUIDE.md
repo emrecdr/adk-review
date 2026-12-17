@@ -280,13 +280,13 @@ Each is named only where the base did not hold it so. It reads tests too: a test
 renamed function, or asks for a renamed fixture, fails in the project's own run.
 Measured on 154 renames and moves planted in eight projects, a review under `default-rules` named 93% of the places a
 break reached, where it named 36% before this rule, and no false finding more. Over 1,797 real commits, an earlier build
-named three breaks, one of them false, a shape codegraph has fixed since. It reads an object's class from a type
-hint, `Annotated` among them, a class's call, a part of a tuple, or what a module's function or a fixture always
-returns. It does not name a call through an object whose class codegraph cannot read, such as what a method returns
-with no type hint, `store.repo().get_user()`, which `radius-types` reads; a use codegraph reads as ambiguous; or code
-that reaches a name through a string, `getattr` or `importlib`. A Python file the head's read left out is never read
-as removed: a use of it is not named. The map reads the project's configuration as the merge base holds it, as Limits
-says.
+named three breaks, one of them false, a shape codegraph has fixed since. It reads an object's class from a type hint,
+`Annotated` among them, a class's call, a call of a type alias of the class, `Alias = Repo`, a part of a tuple, or what
+a module's function or a fixture always returns, the class itself among them. It does not name a call through an object
+whose class codegraph cannot read, such as what a method returns with no type hint, `store.repo().get_user()`, which
+`radius-types` reads; a use codegraph reads as ambiguous; or code that reaches a name through a string, `getattr` or
+`importlib`. A Python file the head's read left out is never read as removed: a use of it is not named. The map reads
+the project's configuration as the merge base holds it, as Limits says.
 
 ## Configuration
 

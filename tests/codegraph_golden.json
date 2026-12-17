@@ -4604,7 +4604,7 @@
     },
     {
       "name": "Annotated declares the type it holds, and a type alias bound once at a module's top its class, here or through an import; a union alias each class; an alias that is the class itself makes its object when called",
-      "from": "The owner's approval of 2026-12-17 (Annotated and type aliases), against CPython 3.14: annotated, declared and handle run Repo.save, either runs Repo.save or Other.save as its object is, and typing.get_type_hints reads Annotated[Repo, 'x'], Alias, Dep and Explicit as Repo (it keeps the `type` statement's Stmt, which a type checker reads as Repo); made() returns ('repo', 'repo', 'repo'): Alias() and Dep() make a Repo and Alias.save is Repo.save, where Stmt() and Either() raise TypeError ('typing.TypeAliasType' object is not callable). A call of an alias reaches its variable, never the class (Alias and Dep among made's callees), a named limit. codegraph 0.5.1 read each declaration here as of no class. Real calls: the standard library's logging/config.py line 947, `dictConfigClass(config).configure()` after line 943's `dictConfigClass = DictConfigurator`; mcp 2.3.0's mcp/server/mcpserver/utilities/func_metadata.py line 146, `self.arg_model.model_validate(...)` on an attribute declared `Annotated[type[ArgModelBase], WithJsonSchema(None)]`; cryptography's hazmat/primitives/serialization/ssh.py line 1779, `private_key.public_key()` on a parameter declared by the union alias `SSHCertPrivateKeyTypes`",
+      "from": "The owner's approval of 2026-12-17 (Annotated and type aliases), against CPython 3.14: annotated, declared and handle run Repo.save, either runs Repo.save or Other.save as its object is, and typing.get_type_hints reads Annotated[Repo, 'x'], Alias, Dep and Explicit as Repo (it keeps the `type` statement's Stmt, which a type checker reads as Repo); made() returns ('repo', 'repo', 'repo'): Alias() and Dep() make a Repo and Alias.save is Repo.save, where Stmt() and Either() raise TypeError ('typing.TypeAliasType' object is not callable). A call of an alias that is the class itself is a call of the class, beside a read of the alias's variable (codegraph 0.5.3, the owner's approval of 2026-12-17: before it, Alias and Dep were made's callees, a named limit). codegraph 0.5.1 read each declaration here as of no class. Real calls: the standard library's logging/config.py line 947, `dictConfigClass(config).configure()` after line 943's `dictConfigClass = DictConfigurator`; mcp 2.3.0's mcp/server/mcpserver/utilities/func_metadata.py line 146, `self.arg_model.model_validate(...)` on an attribute declared `Annotated[type[ArgModelBase], WithJsonSchema(None)]`; cryptography's hazmat/primitives/serialization/ssh.py line 1779, `private_key.public_key()` on a parameter declared by the union alias `SSHCertPrivateKeyTypes`",
       "files": {
         "models.py": "from typing import Annotated, TypeAlias\n\n\nclass Repo:\n    def save(self):\n        return \"repo\"\n\n\nclass Other:\n    def save(self):\n        return \"other\"\n\n\nAlias = Repo\nDep = Annotated[Repo, \"dep\"]\nExplicit: TypeAlias = Repo\ntype Stmt = Repo\ntype Either = Repo | Other\n\n\ndef annotated(r: Annotated[Repo, \"x\"]):\n    return r.save()\n\n\ndef declared(a: Alias, d: Dep, e: Explicit, s: Stmt):\n    return a.save(), d.save(), e.save(), s.save()\n\n\ndef either(x: Either):\n    return x.save()\n\n\ndef made():\n    return Alias().save(), Dep().save(), Alias.save(Repo())\n",
         "service.py": "from models import Dep\n\n\ndef handle(d: Dep):\n    return d.save()\n"
@@ -4633,8 +4633,6 @@
           "models.py::Repo.save"
         ],
         "models.py::made": [
-          "models.py::Alias",
-          "models.py::Dep",
           "models.py::Repo",
           "models.py::Repo.save"
         ],
@@ -4834,6 +4832,161 @@
             [
               "local",
               "pkg/mod.py::f"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "name": "a call of a type alias that is the class itself is a call of the class, beside a read of the alias; a type statement's call reaches its variable",
+      "from": "codegraph 0.5.3, item 2 of its alias items (the owner's approval of 2026-12-17, the shape put to adk-review): `Alias()` is two records, a read of the alias's variable and the call of the class, as `Alias.create()` was already; before it, the call reached the variable alone. Against CPython 3.14: make() returns two Repo objects, the first with a == 2, each running models.Repo.__init__; Alias is Repo and Dep's __origin__ is Repo; broken() raises TypeError ('typing.TypeAliasType' object is not callable), so Stmt's call reaches its variable, as before. Real call: the standard library's typing.py line 2779, `Awaitable = _alias(collections.abc.Awaitable, 1)`, after line 2776's `_alias = _SpecialGenericAlias`",
+      "files": {
+        "models.py": "from typing import Annotated\n\n\nclass Repo:\n    def __init__(self, a=1):\n        self.a = a\n\n\nAlias = Repo\nDep = Annotated[Repo, \"dep\"]\ntype Stmt = Repo\n",
+        "service.py": "from models import Alias, Dep, Stmt\n\n\ndef make():\n    return Alias(a=2), Dep()\n\n\ndef broken():\n    return Stmt()\n"
+      },
+      "callers": {
+        "models.py::Repo": [
+          "service.py::make"
+        ],
+        "models.py::Repo.__init__": [
+          "service.py::make"
+        ]
+      },
+      "callees": {
+        "service.py::make": [
+          "models.py::Repo"
+        ],
+        "service.py::broken": [
+          "models.py::Stmt"
+        ]
+      },
+      "reads": {
+        "service.py::make": {
+          "Alias": [
+            [
+              "local",
+              "models.py::Alias"
+            ],
+            [
+              "local",
+              "models.py::Repo"
+            ]
+          ],
+          "Dep": [
+            [
+              "local",
+              "models.py::Dep"
+            ],
+            [
+              "local",
+              "models.py::Repo"
+            ]
+          ]
+        },
+        "service.py::broken": {
+          "Stmt": [
+            [
+              "local",
+              "models.py::Stmt"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "name": "a type alias of a type alias is read to its class, through an import too: its call makes the class's object, its member is the class's, and a parameter it declares is the class's object",
+      "from": "codegraph 0.5.3, item 3 of its alias items (the owner's approval of 2026-12-17): before it, an alias of an alias named no class, read one step deep. Against CPython 3.14: service.C is models.Repo; make() returns ('save', 'create'), C.create running Repo.create and C().save Repo.save; typing.get_type_hints(declared) reads c as Repo. Real calls: cryptography 51.0.1's hazmat/primitives/serialization/ssh.py lines 416 and 417, `private_numbers = dsa._DSAPrivateNumbers(x, public_numbers)` then `private_numbers.private_key()`, after hazmat/primitives/asymmetric/dsa.py line 197's `_DSAPrivateNumbers = DSAPrivateNumbers` and line 167's `DSAPrivateNumbers = rust_openssl.dsa.DSAPrivateNumbers`; and pytest 9.2.0's _pytest/compat.py line 38, `LEGACY_PATH(path)`, after line 32's `LEGACY_PATH = py.path. local` and _pytest/_py/path.py line 1475's `local = LocalPath`",
+      "files": {
+        "models.py": "class Repo:\n    def save(self):\n        return \"save\"\n\n    @classmethod\n    def create(cls):\n        return \"create\"\n\n\nAlias = Repo\nB = Alias\n",
+        "service.py": "import models\n\nC = models.B\n\n\ndef make():\n    return C().save(), C.create()\n\n\ndef declared(c: C):\n    return c.save()\n"
+      },
+      "callers": {
+        "models.py::Repo": [
+          "service.py::make"
+        ],
+        "models.py::Repo.save": [
+          "service.py::declared",
+          "service.py::make"
+        ],
+        "models.py::Repo.create": [
+          "service.py::make"
+        ]
+      },
+      "callees": {
+        "service.py::make": [
+          "models.py::Repo",
+          "models.py::Repo.create",
+          "models.py::Repo.save"
+        ],
+        "service.py::declared": [
+          "models.py::Repo.save"
+        ]
+      },
+      "reads": {
+        "service.py::make": {
+          "C": [
+            [
+              "local",
+              "models.py::Repo"
+            ],
+            [
+              "local",
+              "service.py::C"
+            ]
+          ],
+          "C.create": [
+            [
+              "local",
+              "models.py::Repo.create"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "name": "a function's undeclared return of a class here, or of a type alias of it, is the class itself, its member looked up on the class; a module variable a function's global binds again gives none",
+      "from": "codegraph 0.5.3, item 4 of its alias items (the owner's approval of 2026-12-17): before it, a function's undeclared return was read as an object alone, so kind().create() stayed unresolved. Against CPython 3.14: kind(), kind_alias() and kind_again() each return models.Repo itself and use() returns ('create', 'create', 'create'), kind().create running Repo.create, and made() returns a Repo, as `K = kind()` binds the class itself (review round 1 of 0.5.3: K() reached the variable K alone, where K.create() ran Repo.create); once rebind(Other) runs, kind_again().create() runs Other.create, so a module variable a function's global binds again gives no class, the guard of a type alias and a module's singleton (a class's own name a function binds again is read as the class, as a direct call of it is: review round 1 of 0.5.3 narrowed this case's words to a variable). No call of this shape is in the standard library, site-packages, adk-spec or adk-review (an AST scan for 0.5.3); the nearest real one is the case's kind_again: the standard library's logging/__init__.py line 1337, `getLoggerClass()` returning `_loggerClass`, which line 1854 binds to Logger and `setLoggerClass` binds again by `global`",
+      "files": {
+        "models.py": "class Repo:\n    @classmethod\n    def create(cls):\n        return \"create\"\n\n\nAlias = Repo\n",
+        "factory.py": "from models import Alias, Repo\n\n_kept = Repo\n\n\ndef kind():\n    return Repo\n\n\ndef kind_alias():\n    return Alias\n\n\ndef kind_again():\n    return _kept\n\n\ndef rebind(cls):\n    global _kept\n    _kept = cls\n\n\ndef use():\n    return kind().create(), kind_alias().create(), kind_again().create()\n\n\nK = kind()\n\n\ndef made():\n    return K()\n"
+      },
+      "callers": {
+        "models.py::Repo.create": [
+          "factory.py::use"
+        ],
+        "models.py::Repo": [
+          "factory.py::made"
+        ]
+      },
+      "callees": {
+        "factory.py::use": [
+          "factory.py::kind",
+          "factory.py::kind_again",
+          "factory.py::kind_alias",
+          "models.py::Repo.create"
+        ],
+        "factory.py::made": [
+          "models.py::Repo"
+        ]
+      },
+      "reads": {
+        "factory.py::use": {
+          "kind().create": [
+            [
+              "local",
+              "models.py::Repo.create"
+            ]
+          ],
+          "kind_alias().create": [
+            [
+              "local",
+              "models.py::Repo.create"
+            ]
+          ],
+          "kind_again().create": [
+            [
+              "unresolved",
+              ""
             ]
           ]
         }
