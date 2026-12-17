@@ -14,7 +14,7 @@ members = [
 
 [[package]]
 name = "adk-review"
-version = "2.2.0"
+version = "2.3.0"
 source = { editable = "." }
 dependencies = [
     { name = "codegraph-ast" },
@@ -51,7 +51,7 @@ dev = [
 
 [[package]]
 name = "adk-review-tui"
-version = "2.2.0"
+version = "2.3.0"
 source = { editable = "tui" }
 dependencies = [
     { name = "adk-review" },
