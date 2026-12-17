@@ -28,7 +28,7 @@ TAKES_AWAY = ("M", "T", "R", "D")
 IMPORTS = ("broken-import", "broken-module-import", "missing-import")
 #: Those of a name its module lacks, removed or never defined: Python raises ImportError, never ModuleNotFoundError.
 NAMED = ("broken-import", "missing-import")
-#: The `with` items a test asks for an exception with: pytest's and unittest's.
+#: The names of pytest's and unittest's calls a test asks for an exception with, as a `with` item or given a lambda.
 _RAISES = ("raises", "RaisesExc", "assertRaises", "assertRaisesRegex", "assertRaisesRegexp")
 
 
@@ -50,8 +50,9 @@ class BrokenUses(TreeRule):
     a call there that does not fit is read by `radius-types` alone; a branch that moves its source folder and updates
     the configuration to match is read by the merge base's, so its imports of the moved code read as broken; an import a
     `try` guards against `ImportError` is left alone, as `callers` leaves it, since its fallback runs, and so is a call
-    a test expects to raise TypeError, the last statement in `with pytest.raises(TypeError)` or, in a test, in a `try`
-    whose `except` names TypeError, or a lambda `assertRaises` is given; and code loaded
+    a test expects to raise TypeError, the last statement in `with pytest.raises(TypeError)` or in a `try` whose
+    `except` names TypeError, or a lambda `assertRaises` is given, and a call on the same line, since codegraph's
+    uses carry no column; and code loaded
     by name, `getattr` or a string `importlib` does not name, is invisible to it."""
 
     id = "broken-uses"
@@ -94,11 +95,13 @@ class BrokenUses(TreeRule):
 
 
 def _expected(tree: Tree, path: str) -> set[int]:
-    """The lines of each call in `path` a test expects to raise TypeError: the last statement before any that fails
-    the test, of a `with` that asks for it, `pytest.raises(TypeError)` or unittest's `assertRaises`, and in a test, of
-    a `try` whose `except` names TypeError; and a lambda such a call is given, `assertRaises(TypeError, lambda: ...)`.
+    """The lines of each call in the test `path` expects to raise TypeError: the last statement before any that
+    fails the test, of a `with` that asks for it, `pytest.raises(TypeError)` or unittest's `assertRaises`, or of a
+    `try` whose `except` names TypeError; and a lambda such a call is given, `assertRaises(TypeError, lambda: ...)`.
     Read by review, and run: such a test was named a major break; and a setup call above that statement, and a
-    source's `except Exception`, which hides the TypeError, were left alone."""
+    source's `except Exception` or helper named `raises`, which hide the TypeError, were left alone."""
+    if not is_test(path):
+        return set()
     module = tree.module(path) if path in tree.parsed else None
     found: list[ast.stmt | ast.expr] = []
     for node in ast.walk(module) if isinstance(module, ast.Module) else ():
@@ -106,7 +109,7 @@ def _expected(tree: Tree, path: str) -> set[int]:
             if isinstance(node, ast.With | ast.AsyncWith):
                 expects = any(_asks_for_type_error(item.context_expr) for item in node.items)
             else:
-                expects = is_test(path) and any(_names_type_error(handler.type) for handler in node.handlers)
+                expects = any(_names_type_error(handler.type) for handler in node.handlers)
             body = list(node.body)
             while len(body) > 1 and _fails(body[-1]):
                 body.pop()  # read by review: unittest's `try: call; self.fail()` ends on the fail
@@ -118,18 +121,20 @@ def _expected(tree: Tree, path: str) -> set[int]:
 
 def _fails(statement: ast.stmt) -> bool:
     """Whether `statement` only fails the test where the call above it did not raise: `self.fail(...)`,
-    `pytest.fail(...)`, `assert False` or a `raise`."""
+    `pytest.fail(...)`, `assert False` or `raise AssertionError`. Read by review: any method named `fail`, `job.fail()`,
+    was read so, and the broken setup call above it left alone."""
     if isinstance(statement, ast.Raise):
-        return True
+        raised = statement.exc.func if isinstance(statement.exc, ast.Call) else statement.exc
+        return raised is not None and name_of(raised) == "AssertionError"
     if isinstance(statement, ast.Assert):
         return isinstance(statement.test, ast.Constant) and not statement.test.value
     call = statement.value if isinstance(statement, ast.Expr) else None
-    return isinstance(call, ast.Call) and name_of(call.func).rsplit(".", 1)[-1] == "fail"
+    return isinstance(call, ast.Call) and name_of(call.func) in ("self.fail", "pytest.fail")
 
 
 def _asks_for_type_error(context: ast.expr) -> bool:
-    """Whether a `with` item asks for TypeError: `pytest.raises(TypeError)`, by position or as
-    `expected_exception`, or unittest's `assertRaises` or `assertRaisesRegex`."""
+    """Whether `context`, a `with` item or a call given a lambda, asks for TypeError: a call `_RAISES` names, given
+    TypeError by position or as `expected_exception`."""
     if not isinstance(context, ast.Call) or name_of(context.func).rsplit(".", 1)[-1] not in _RAISES:
         return False
     named = [keyword.value for keyword in context.keywords if keyword.arg == "expected_exception"]

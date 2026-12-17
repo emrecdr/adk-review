@@ -269,7 +269,9 @@ file, and its finding names what the change removed, or where the change moved a
 arguments cannot fit what it runs, as Python's TypeError would say why: too many, a required parameter missing, a
 keyword the definition does not take, one given twice or a positional-only one by keyword, or an abstract class made.
 A call a test expects to raise TypeError is left alone: the last statement in `with pytest.raises(TypeError)`, or in
-a test's `try` whose `except` names TypeError. And
+a test's `try` whose `except` names TypeError, before any `self.fail()`, `pytest.fail()`, `assert False` or `raise
+AssertionError`, and a lambda given to `assertRaises(TypeError, …)`. A call is matched by its line, so another call on
+that line is left alone too. And
 it names an import of a name its plain module defines no way, unless a `try` that catches ImportError guards it:
 `except ModuleNotFoundError` does not, since Python raises ImportError for a name a module lacks. Two imports joined
 by `;` on one line are each read against the guard, so the second is named even where the first's caught error stops

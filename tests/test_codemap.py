@@ -754,3 +754,21 @@ def test_a_call_a_test_expects_to_raise_before_it_fails_is_no_broken_use(tmp_pat
     added += "            self.fail('no TypeError')\n        except TypeError:\n            pass\n"
     before = {"lib.py": "def g(a):\n    return a\n", "tests/test_g.py": head}
     assert _found(_checked(cli, branched(tmp_path, before, {"tests/test_g.py": head + added}))[1]) == []
+
+
+def test_a_method_named_fail_is_the_call_a_test_expects_to_raise(tmp_path: Path, cli) -> None:
+    """Read by review: `job.fail()` was read as failing the test and skipped, so the broken setup call above it was
+    left alone. Only `self.fail`, `pytest.fail`, `assert False` and `raise AssertionError` fail the test."""
+    head = "import pytest\n\nfrom lib import g\n"
+    added = "\n\ndef test_g():\n    with pytest.raises(TypeError):\n        job = g(1, 2)\n        job.fail()\n"
+    before = {"lib.py": "def g(a):\n    return a\n", "tests/test_g.py": head}
+    found = _found(_checked(cli, branched(tmp_path, before, {"tests/test_g.py": head + added}))[1])
+    assert [(file, line) for file, line, _title in found] == [("tests/test_g.py", 8)], found
+
+
+def test_a_source_file_expects_no_type_error(tmp_path: Path, cli) -> None:
+    """Read by review: a source's call of a helper named `raises`, given TypeError and a lambda, hid a broken call."""
+    app = "from lib import g\n\n\ndef run(helper):\n    return helper.raises(TypeError, lambda: g(1, 2))\n"
+    before = {"lib.py": "def g(a):\n    return a\n", "app.py": "X = 1\n"}
+    found = _found(_checked(cli, branched(tmp_path, before, {"app.py": app}))[1])
+    assert [(file, line) for file, line, _title in found] == [("app.py", 5)], found
