@@ -772,3 +772,30 @@ def test_a_source_file_expects_no_type_error(tmp_path: Path, cli) -> None:
     before = {"lib.py": "def g(a):\n    return a\n", "app.py": "X = 1\n"}
     found = _found(_checked(cli, branched(tmp_path, before, {"app.py": app}))[1])
     assert [(file, line) for file, line, _title in found] == [("app.py", 5)], found
+
+
+def test_a_renamed_method_is_named_through_an_object_whose_class_codegraph_reads_from_its_source(
+    tmp_path: Path, cli
+) -> None:
+    """codegraph 0.5.2 reads an object's class from a module function's or a fixture's undeclared return, a part of a
+    tuple and `Annotated`: a call there of a method the change renamed was named nowhere before it."""
+    lib = "class Repo:\n    def {}(self, uid):\n        return uid\n\n\ndef make_repo():\n    return Repo()\n"
+    app = (
+        "from typing import Annotated\n\nfrom lib import Repo, make_repo\n\n\n"
+        "def run(given: Annotated[Repo, 'dependency']):\n    repo = make_repo()\n    first, second = Repo(), 2\n"
+        "    repo.get_user(1)\n    first.get_user(second)\n    return given.get_user(3)\n"
+    )
+    conftest = "import pytest\n\nfrom lib import Repo\n\n\n@pytest.fixture\ndef repo():\n    return Repo()\n"
+    before = {
+        "lib.py": lib.format("get_user"),
+        "app.py": app,
+        "tests/conftest.py": conftest,
+        "tests/test_repo.py": "def test_get(repo):\n    assert repo.get_user(1) == 1\n",
+    }
+    found = _found(_checked(cli, branched(tmp_path, before, {"lib.py": lib.format("fetch_user")}))[1])
+    assert [(file, line) for file, line, _title in found] == [
+        ("app.py", 9),
+        ("app.py", 10),
+        ("app.py", 11),
+        ("tests/test_repo.py", 2),
+    ], found

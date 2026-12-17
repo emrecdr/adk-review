@@ -1217,15 +1217,16 @@ runs from.
   class: `self`, the class, or a local or a `self` attribute a type hint or a project class's call says the class of,
   every assignment read, never a loop's, a comprehension's or a lambda's own variable, and the method up every base,
   level by level, a name the class binds otherwise hiding its base's: Python's own order differs only where a later
-  base defines what an earlier base inherits, 3 of 1,170 lookups over ten codebases, none in project code. Measured
-  live on Copilot over four planted method changes, three runs each: with them the callers that break were named,
-  and a required
+  base defines what an earlier base inherits, 3 of 1,170 lookups over ten codebases, none in project code. Where
+  codegraph built a map, the guidelines read its callers, and it reads the class from more: a function's declared
+  return, what a module's function or a fixture always returns, a part of a tuple, and `Annotated`. Measured live on
+  Copilot over four planted method changes, three runs each: with them the callers that break were named, and a required
   parameter added was found as the TypeError every caller meets, 3 of 3, where without them it read as an unused
   parameter, 3 of 3; a branch that kept the behaviour drew nothing either way, on both arms. They read too the first
-  twenty lines of each project function,
-  class or parent method an added line calls or overrides, and of each property it reads, eight at most, unless the
-  diff shows each of those lines: the contract a call relies on, as codegraph's map of the head resolves each call, a
-  method through an object a declared return gives among them, and each that only may run it said to; each override,
+  twenty lines of each project function, class or parent method an added line calls or overrides, and of each property
+  it reads, eight at most, unless the diff shows each of those lines: the contract a call relies on, as codegraph's map
+  of the head resolves each call, a method through an object whose class a return, a fixture, a part of a tuple or
+  `Annotated` gives among them, and each that only may run it said to; each override,
   and every call where no map was built, followed through an import, its own module, or an object whose class a line
   says. Measured over 308 commits, the map's calls held 1,554 of the 1,556 definitions the reviewer's own reading
   showed, and 136 more in 71 commits; the two it lacked were that reading's error. Measured live on Copilot over five

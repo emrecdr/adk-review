@@ -2,8 +2,8 @@
 attribute, a parameter or a type the change altered, in a file it left alone or on a line of a changed file it kept;
 and a call the change added whose arguments do not fit another file's function, touched or not, or that gives any
 function too many or too few. `types` reads each
-changed file alone, a name it imports read as `Any`, and `callers` reads no types, so a call through an object,
-`repo.get_user(3)`, is read here or nowhere.
+changed file alone, a name it imports read as `Any`, `callers` reads no types, and `broken-uses` only the classes
+codegraph reads, so a call through any other object, `store.repo().get_user(3)`, is read here or nowhere.
 """
 
 from __future__ import annotations

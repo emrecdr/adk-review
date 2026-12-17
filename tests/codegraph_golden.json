@@ -3203,8 +3203,8 @@
       }
     },
     {
-      "name": "a function's declared return types the object its call gives, a subclass's maybe: called at once, bound to a local, a method's on its own object, and Self; one with no annotation gives none",
-      "from": "codegraph 0.5.0, item 1 (amb #1214/#1215): under CPython 3.14, at_once (31), bound (36) and Shop.close (27) run Billing.charge, and made runs Shop.close on the Shop that Shop.create returns; untyped (40) runs it too, but nothing the code declares says so, so its call stays unresolved (at least). Real call: adk-review's code, a helper annotated `-> Tree` whose result's method is called",
+      "name": "a function's declared return types the object its call gives, a subclass's maybe: called at once, bound to a local, a method's on its own object, and Self; one with no annotation, what its returns give",
+      "from": "codegraph 0.5.0, item 1 (amb #1214/#1215): under CPython 3.14, at_once (31), bound (36) and Shop.close (27) run Billing.charge, and made runs Shop.close on the Shop that Shop.create returns; untyped (40) runs it too, but nothing the code declares says so, so its call stays unresolved (at least). Real call: adk-review's code, a helper annotated `-> Tree` whose result's method is called. Since the owner's approval of 2026-12-17 (codegraph's next release, accuracy item 3), a function at the module's top with no return annotation gives what every return gives, so untyped's call runs Billing.charge, as CPython does.",
       "files": {
         "shop/__init__.py": "",
         "shop/billing.py": "class Billing:\n    def charge(self, n):\n        return n\n",
@@ -3214,7 +3214,8 @@
         "shop/billing.py::Billing.charge": [
           "shop/made.py::Shop.close",
           "shop/made.py::at_once",
-          "shop/made.py::bound"
+          "shop/made.py::bound",
+          "shop/made.py::untyped"
         ],
         "shop/made.py::Shop.close": [
           "shop/made.py::made"
@@ -3224,8 +3225,8 @@
         "shop/made.py::untyped": {
           "plain().charge": [
             [
-              "unresolved",
-              ""
+              "local",
+              "shop/billing.py::Billing.charge"
             ]
           ]
         }
@@ -3233,7 +3234,7 @@
     },
     {
       "name": "a fixture's declared return, or what a yield fixture's Iterator yields, types the parameter of the test that requests it; pytest's own fixture is pytest's object",
-      "from": "codegraph 0.5.0, item 1 (amb #1214/#1215), against pytest 9.2's --fixtures-per-test and a run: test_save takes conftest's store (-> Store), test_stream its stream (-> Iterator[Store], yielded), test_plain its plain (no annotation, so its call stays unresolved: at least), test_own TestOwn's own store (-> Other), and test_out pytest's capsys (_pytest/capture.py), whose readouterr is pytest's code. Real request: adk-review tests, a conftest fixture annotated with the class it returns",
+      "from": "codegraph 0.5.0, item 1 (amb #1214/#1215), against pytest 9.2's --fixtures-per-test and a run: test_save takes conftest's store (-> Store), test_stream its stream (-> Iterator[Store], yielded), test_plain its plain (no annotation, so its call stays unresolved: at least), test_own TestOwn's own store (-> Other), and test_out pytest's capsys (_pytest/capture.py), whose readouterr is pytest's code. Real request: adk-review tests, a conftest fixture annotated with the class it returns. Since the owner's approval of 2026-12-17 (codegraph's next release, accuracy item 3), a function at the module's top with no return annotation gives what every return gives and a fixture with none what it returns, so test_plain's call runs Store.save, as pytest does.",
       "files": {
         "app/__init__.py": "",
         "app/store.py": "class Store:\n    def save(self):\n        return \"store\"\n\n\nclass Other:\n    def save(self):\n        return \"other\"\n",
@@ -3245,6 +3246,7 @@
       },
       "callers": {
         "app/store.py::Store.save": [
+          "tests/test_store.py::test_plain",
           "tests/test_store.py::test_save",
           "tests/test_store.py::test_stream"
         ],
@@ -3264,8 +3266,8 @@
         "tests/test_store.py::test_plain": {
           "plain.save": [
             [
-              "unresolved",
-              ""
+              "local",
+              "app/store.py::Store.save"
             ]
           ]
         }
@@ -4532,6 +4534,306 @@
             [
               "local",
               "m.py::A.go"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "name": "a tuple given a display of as many parts binds each part to its element, as an assignment of its own would; the flow replaces a binding before it and joins one on another branch",
+      "from": "The owner's approval of 2026-12-17 (tuple unpacking), against CPython 3.14: Holder(Repo()).go() returns ('repo', 'run') and pair() ('repo', 'run'), as `a, b = Repo(), Other()` binds a to the Repo and b to the Other, a method's attributes too, a declared parameter among the values; pick(True) returns 'repo' and pick(False) 'other', so the binding before the statement is replaced where it runs and joins it on the other branch. codegraph 0.5.1 read each part as bound otherwise, of no class, so none of these calls resolved. Real call: adk-review's adk_review/judge/rules/callers.py line 125, `imports.bound(path)` after `imports, gone = _Imports(tree, changed), _Gone(tree)` on line 122 (and codegraph's src/codegraph/reach.py line 203, `heads.touched(...)` after line 200's `heads, bases = _Read(...), _Read(...)`)",
+      "files": {
+        "m.py": "class Repo:\n    def save(self):\n        return \"repo\"\n\n\nclass Other:\n    def save(self):\n        return \"other\"\n\n    def run(self):\n        return \"run\"\n\n\nclass Holder:\n    def __init__(self, repo: Repo):\n        self.repo, self.other = repo, Other()\n\n    def go(self):\n        return self.repo.save(), self.other.run()\n\n\ndef pair():\n    a, b = Repo(), Other()\n    return a.save(), b.run()\n\n\ndef pick(flag):\n    a = Other()\n    if flag:\n        a, b = Repo(), Other()\n    return a.save()\n"
+      },
+      "callers": {
+        "m.py::Repo.save": [
+          "m.py::Holder.go",
+          "m.py::pair",
+          "m.py::pick"
+        ],
+        "m.py::Other.save": [
+          "m.py::pick"
+        ],
+        "m.py::Other.run": [
+          "m.py::Holder.go",
+          "m.py::pair"
+        ]
+      },
+      "callees": {
+        "m.py::pair": [
+          "m.py::Other",
+          "m.py::Other.run",
+          "m.py::Repo",
+          "m.py::Repo.save"
+        ],
+        "m.py::pick": [
+          "m.py::Other",
+          "m.py::Other.save",
+          "m.py::Repo",
+          "m.py::Repo.save"
+        ],
+        "m.py::Holder.go": [
+          "m.py::Other.run",
+          "m.py::Repo.save"
+        ]
+      },
+      "reads": {
+        "m.py::pick": {
+          "a.save": [
+            [
+              "ambiguous",
+              ""
+            ]
+          ]
+        },
+        "m.py::Holder.go": {
+          "self.repo.save": [
+            [
+              "local",
+              "m.py::Repo.save"
+            ]
+          ],
+          "self.other.run": [
+            [
+              "local",
+              "m.py::Other.run"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "name": "Annotated declares the type it holds, and a type alias bound once at a module's top its class, here or through an import; a union alias each class; an alias that is the class itself makes its object when called",
+      "from": "The owner's approval of 2026-12-17 (Annotated and type aliases), against CPython 3.14: annotated, declared and handle run Repo.save, either runs Repo.save or Other.save as its object is, and typing.get_type_hints reads Annotated[Repo, 'x'], Alias, Dep and Explicit as Repo (it keeps the `type` statement's Stmt, which a type checker reads as Repo); made() returns ('repo', 'repo', 'repo'): Alias() and Dep() make a Repo and Alias.save is Repo.save, where Stmt() and Either() raise TypeError ('typing.TypeAliasType' object is not callable). A call of an alias reaches its variable, never the class (Alias and Dep among made's callees), a named limit. codegraph 0.5.1 read each declaration here as of no class. Real calls: the standard library's logging/config.py line 947, `dictConfigClass(config).configure()` after line 943's `dictConfigClass = DictConfigurator`; mcp 2.3.0's mcp/server/mcpserver/utilities/func_metadata.py line 146, `self.arg_model.model_validate(...)` on an attribute declared `Annotated[type[ArgModelBase], WithJsonSchema(None)]`; cryptography's hazmat/primitives/serialization/ssh.py line 1779, `private_key.public_key()` on a parameter declared by the union alias `SSHCertPrivateKeyTypes`",
+      "files": {
+        "models.py": "from typing import Annotated, TypeAlias\n\n\nclass Repo:\n    def save(self):\n        return \"repo\"\n\n\nclass Other:\n    def save(self):\n        return \"other\"\n\n\nAlias = Repo\nDep = Annotated[Repo, \"dep\"]\nExplicit: TypeAlias = Repo\ntype Stmt = Repo\ntype Either = Repo | Other\n\n\ndef annotated(r: Annotated[Repo, \"x\"]):\n    return r.save()\n\n\ndef declared(a: Alias, d: Dep, e: Explicit, s: Stmt):\n    return a.save(), d.save(), e.save(), s.save()\n\n\ndef either(x: Either):\n    return x.save()\n\n\ndef made():\n    return Alias().save(), Dep().save(), Alias.save(Repo())\n",
+        "service.py": "from models import Dep\n\n\ndef handle(d: Dep):\n    return d.save()\n"
+      },
+      "callers": {
+        "models.py::Repo.save": [
+          "models.py::annotated",
+          "models.py::declared",
+          "models.py::either",
+          "models.py::made",
+          "service.py::handle"
+        ],
+        "models.py::Other.save": [
+          "models.py::either"
+        ]
+      },
+      "callees": {
+        "models.py::annotated": [
+          "models.py::Repo.save"
+        ],
+        "models.py::declared": [
+          "models.py::Repo.save"
+        ],
+        "models.py::either": [
+          "models.py::Other.save",
+          "models.py::Repo.save"
+        ],
+        "models.py::made": [
+          "models.py::Alias",
+          "models.py::Dep",
+          "models.py::Repo",
+          "models.py::Repo.save"
+        ],
+        "service.py::handle": [
+          "models.py::Repo.save"
+        ]
+      },
+      "reads": {
+        "models.py::either": {
+          "x.save": [
+            [
+              "ambiguous",
+              ""
+            ]
+          ]
+        },
+        "models.py::declared": {
+          "s.save": [
+            [
+              "local",
+              "models.py::Repo.save"
+            ]
+          ]
+        },
+        "models.py::made": {
+          "Alias.save": [
+            [
+              "local",
+              "models.py::Repo.save"
+            ]
+          ],
+          "Dep().save": [
+            [
+              "local",
+              "models.py::Repo.save"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "name": "import_module's result read as no one module is of no class known, never an object of a class outside; a call of a literal's result is a member of the module it names",
+      "from": "The owner's approval of 2026-12-17 (codegraph's next release, accuracy item 1), against CPython 3.14: given('plugins') runs app/plugins.py's handler, given('other') app/other.py's, chained() and Loader().go() app/plugins.py's; each read as an outside class's object's member was `external`. Real call: adk-review tests/test_engine.py:176, `importlib.import_module(\"adk_review.judge.config\").build_model()`",
+      "files": {
+        "app/__init__.py": "",
+        "app/plugins.py": "def handler():\n    return \"plugins\"\n",
+        "app/other.py": "def handler():\n    return \"other\"\n",
+        "run.py": "import importlib\n\n\ndef given(name):\n    mod = importlib.import_module(f\"app.{name}\")\n    return mod.handler()\n\n\ndef chained():\n    return importlib.import_module(\"app.plugins\").handler()\n\n\nclass Loader:\n    def __init__(self):\n        self.mod = importlib.import_module(\"app.plugins\")\n\n    def go(self):\n        return self.mod.handler()\n"
+      },
+      "callers": {
+        "app/plugins.py::handler": [
+          "run.py::chained"
+        ],
+        "app/other.py::handler": []
+      },
+      "reads": {
+        "run.py::given": {
+          "mod.handler": [
+            [
+              "unresolved",
+              ""
+            ]
+          ]
+        },
+        "run.py::chained": {
+          "importlib.import_module().handler": [
+            [
+              "local",
+              "app/plugins.py::handler"
+            ]
+          ]
+        },
+        "run.py::Loader.go": {
+          "self.mod.handler": [
+            [
+              "local",
+              "run.py::Loader.mod"
+            ],
+            [
+              "unresolved",
+              ""
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "name": "a standard library function that returns an object it is given gives the argument's class: typing.cast's declared type, copy.copy's and dataclasses.replace's object, closing's __enter__; a class here whose __copy__ may give another, and closing's own object, none of it",
+      "from": "The owner's approval of 2026-12-17 (codegraph's next release, accuracy item 2), against CPython 3.14: chained(Cfg()) runs Cfg.run three times, entered() once; copied() runs Cfg.run though its argument is an Own (Own.__copy__ returns a Cfg), so it reads no class; closed() raises AttributeError, a closing object having no run. Each read as an outside class's object was `external`. Real call: adk-review tui/tui/commands.py:68, `host = cast(\"_PaletteHost\", self.app)`, whose members the next lines read",
+      "files": {
+        "m.py": "import copy\nimport dataclasses\nimport typing\nfrom contextlib import closing\n\n\n@dataclasses.dataclass\nclass Cfg:\n    name: str = \"\"\n\n    def run(self):\n        return \"Cfg.run\"\n\n    def close(self):\n        pass\n\n\nclass Own:\n    def __copy__(self):\n        return Cfg()\n\n    def run(self):\n        return \"Own.run\"\n\n\ndef chained(x):\n    return typing.cast(\"Cfg\", x).run(), copy.copy(Cfg()).run(), dataclasses.replace(Cfg(), name=\"b\").run()\n\n\ndef copied():\n    return copy.copy(Own()).run()\n\n\ndef entered():\n    with closing(Cfg()) as one:\n        return one.run()\n\n\ndef closed():\n    return closing(Cfg()).run()\n"
+      },
+      "callers": {
+        "m.py::Cfg.run": [
+          "m.py::chained",
+          "m.py::entered"
+        ],
+        "m.py::Own.run": []
+      },
+      "reads": {
+        "m.py::chained": {
+          "typing.cast().run": [
+            [
+              "local",
+              "m.py::Cfg.run"
+            ]
+          ],
+          "copy.copy().run": [
+            [
+              "local",
+              "m.py::Cfg.run"
+            ]
+          ],
+          "dataclasses.replace().run": [
+            [
+              "local",
+              "m.py::Cfg.run"
+            ]
+          ]
+        },
+        "m.py::copied": {
+          "copy.copy().run": [
+            [
+              "unresolved",
+              ""
+            ]
+          ]
+        },
+        "m.py::entered": {
+          "one.run": [
+            [
+              "local",
+              "m.py::Cfg.run"
+            ]
+          ]
+        },
+        "m.py::closed": {
+          "closing().run": [
+            [
+              "external",
+              ""
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "name": "a function at the module's top with no return annotation gives the class every return gives, a fixture with none what it returns, a module where it returns import_module of a literal; a decorator not read gives none",
+      "from": "The owner's approval of 2026-12-17 (codegraph's next release, accuracy item 3), against CPython 3.14 and pytest 9.2's --fixtures-per-test (test_it takes conftest's repo and cli): use() runs Repo.save, pkg.mod.f and, through wrap, Other.save; test_it runs Repo.save and pkg.mod.f. Real request: adk-review tests/conftest.py:962, the `cli` fixture returning `load_command(monkeypatch)`, which returns `importlib.import_module(\"adk_review.review\")` bound to a local (tests/conftest.py:956-958)",
+      "files": {
+        "pkg/__init__.py": "",
+        "pkg/mod.py": "def f():\n    return \"mod.f\"\n",
+        "m.py": "import importlib\n\n\nclass Repo:\n    def save(self):\n        return \"Repo.save\"\n\n\nclass Other:\n    def save(self):\n        return \"Other.save\"\n\n\ndef make():\n    return Repo()\n\n\ndef load():\n    module = importlib.import_module(\"pkg.mod\")\n    return module\n\n\ndef wrap(function):\n    return lambda: Other()\n\n\n@wrap\ndef wrapped():\n    return Repo()\n\n\ndef use():\n    return make().save(), load().f(), wrapped().save()\n",
+        "tests/conftest.py": "import pytest\n\nfrom m import load, make\n\n\n@pytest.fixture\ndef repo():\n    return make()\n\n\n@pytest.fixture\ndef cli():\n    return load()\n",
+        "tests/test_it.py": "def test_it(repo, cli):\n    assert repo.save() == \"Repo.save\"\n    assert cli.f() == \"mod.f\"\n"
+      },
+      "callers": {
+        "m.py::Repo.save": [
+          "m.py::use",
+          "tests/test_it.py::test_it"
+        ],
+        "m.py::Other.save": [],
+        "pkg/mod.py::f": [
+          "m.py::use",
+          "tests/test_it.py::test_it"
+        ]
+      },
+      "reads": {
+        "m.py::use": {
+          "make().save": [
+            [
+              "local",
+              "m.py::Repo.save"
+            ]
+          ],
+          "load().f": [
+            [
+              "local",
+              "pkg/mod.py::f"
+            ]
+          ],
+          "wrapped().save": [
+            [
+              "unresolved",
+              ""
+            ]
+          ]
+        },
+        "tests/test_it.py::test_it": {
+          "repo.save": [
+            [
+              "local",
+              "m.py::Repo.save"
+            ]
+          ],
+          "cli.f": [
+            [
+              "local",
+              "pkg/mod.py::f"
             ]
           ]
         }

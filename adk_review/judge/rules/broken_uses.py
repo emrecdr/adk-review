@@ -44,16 +44,16 @@ class BrokenUses(TreeRule):
     no way. Each of those only where the base did not hold it so. Measured on 154 planted renames and moves over eight
     projects: a review under `default-rules` named 93% of the sites a break reached, 36% before this rule, and no false
     finding more; over 1,797 real commits, an earlier build named three breaks, one false, a shape codegraph has fixed
-    since. Known limits: a call through an object of a type the code does not state, `repo.get_user()`, is read by
-    `radius-types` alone; a use codegraph reads as ambiguous, or one it cannot resolve whose name matches, is not named;
-    a file the head's read left out is a floor, never a removal; a change that adds Python files alone builds no map, so
-    a call there that does not fit is read by `radius-types` alone; a branch that moves its source folder and updates
-    the configuration to match is read by the merge base's, so its imports of the moved code read as broken; an import a
-    `try` guards against `ImportError` is left alone, as `callers` leaves it, since its fallback runs, and so is a call
-    a test expects to raise TypeError, the last statement in `with pytest.raises(TypeError)` or in a `try` whose
-    `except` names TypeError, or a lambda `assertRaises` is given, and a call on the same line, since codegraph's
-    uses carry no column; and code loaded
-    by name, `getattr` or a string `importlib` does not name, is invisible to it."""
+    since. Known limits: a call through an object whose class codegraph cannot read, such as what a method returns with
+    no type hint, `store.repo().get_user()`, is read by `radius-types` alone; a use codegraph reads as ambiguous, or one
+    it cannot resolve whose name matches, is not named; a file the head's read left out is a floor, never a removal; a
+    change that adds Python files alone builds no map, so a call there that does not fit is read by `radius-types`
+    alone; a branch that moves its source folder and updates the configuration to match is read by the merge base's, so
+    its imports of the moved code read as broken; an import a `try` guards against `ImportError` is left alone, as
+    `callers` leaves it, since its fallback runs, and so is a call a test expects to raise TypeError, the last statement
+    in `with pytest.raises(TypeError)` or in a `try` whose `except` names TypeError, or a lambda `assertRaises` is
+    given, and a call on the same line, since codegraph's uses carry no column; and code loaded by name, `getattr` or a
+    string `importlib` does not name, is invisible to it."""
 
     id = "broken-uses"
     severity = "major"
