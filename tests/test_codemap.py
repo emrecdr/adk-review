@@ -701,11 +701,15 @@ def test_a_call_that_cannot_fit_stays_named_unless_a_test_expects_it_to_raise(tm
 
 
 def test_a_call_a_test_expects_to_raise_type_error_in_any_spelling_is_no_broken_use(tmp_path: Path, cli) -> None:
-    """Read by review: `assertRaisesRegex` and pytest's `expected_exception` keyword ask for TypeError too."""
+    """Read by review: `assertRaisesRegex`, its older `assertRaisesRegexp`, pytest's `expected_exception` keyword and
+    `RaisesExc` ask for TypeError too, and so does `assertRaises` given the call in a lambda."""
     head = "import unittest\n\nimport pytest\n\nfrom lib import g\n"
     added = "\n\nclass T(unittest.TestCase):\n    def test_g(self):\n"
     added += "        with self.assertRaisesRegex(TypeError, 'one'):\n            g(1, 2)\n"
+    added += "        with self.assertRaisesRegexp(TypeError, 'one'):\n            g(1, 2)\n"
+    added += "        self.assertRaises(TypeError, lambda: g(1, 2))\n"
     added += "\n\ndef test_h():\n    with pytest.raises(expected_exception=TypeError):\n        g(1, 2)\n"
+    added += "    with pytest.RaisesExc(TypeError):\n        g(1, 2)\n"
     before = {"lib.py": "def g(a):\n    return a\n", "tests/test_g.py": head}
     assert _found(_checked(cli, branched(tmp_path, before, {"tests/test_g.py": head + added}))[1]) == []
 
@@ -725,9 +729,9 @@ def test_a_guard_catching_module_not_found_leaves_an_import_from_a_package_left_
 
 
 def test_a_guard_around_two_imports_on_one_line_is_read_for_each(tmp_path: Path, cli) -> None:
-    """Read by review, and run: `except ModuleNotFoundError` catches the import from the removed module, and its line
-    hid the other import's ImportError."""
-    guard = "try:\n    from pkg.mod import name; from pkg.other import keep\n"
+    """Read by review, and run: the first import raises ImportError, which `except ModuleNotFoundError` does not
+    catch, and the second's guarded error hid it."""
+    guard = "try:\n    from pkg.other import keep; from pkg.mod import name\n"
     guard += "except ModuleNotFoundError:\n    name = keep = None\n"
     before = {
         "pkg/__init__.py": "",
@@ -740,3 +744,13 @@ def test_a_guard_around_two_imports_on_one_line_is_read_for_each(tmp_path: Path,
     _git_in(repo, "commit", "-qm", "remove")
     found = _found(_checked(cli, repo)[1])
     assert [(file, line) for file, line, _title in found] == [("app.py", 2)], found
+
+
+def test_a_call_a_test_expects_to_raise_before_it_fails_is_no_broken_use(tmp_path: Path, cli) -> None:
+    """Read by review, and run: unittest's `try: call; self.fail()`, `except TypeError`, was named a major break, the
+    `fail` being the block's last statement."""
+    head = "import unittest\n\nfrom lib import g\n"
+    added = "\n\nclass T(unittest.TestCase):\n    def test_g(self):\n        try:\n            g(1, 2)\n"
+    added += "            self.fail('no TypeError')\n        except TypeError:\n            pass\n"
+    before = {"lib.py": "def g(a):\n    return a\n", "tests/test_g.py": head}
+    assert _found(_checked(cli, branched(tmp_path, before, {"tests/test_g.py": head + added}))[1]) == []

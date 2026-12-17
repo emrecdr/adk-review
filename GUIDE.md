@@ -271,7 +271,9 @@ keyword the definition does not take, one given twice or a positional-only one b
 A call a test expects to raise TypeError is left alone: the last statement in `with pytest.raises(TypeError)`, or in
 a test's `try` whose `except` names TypeError. And
 it names an import of a name its plain module defines no way, unless a `try` that catches ImportError guards it:
-`except ModuleNotFoundError` does not, since Python raises ImportError for a name a module lacks.
+`except ModuleNotFoundError` does not, since Python raises ImportError for a name a module lacks. Two imports joined
+by `;` on one line are each read against the guard, so the second is named even where the first's caught error stops
+the line before it runs.
 Each is named only where the base did not hold it so. It reads tests too: a test that still imports or patches a
 renamed function, or asks for a renamed fixture, fails in the project's own run.
 Measured on 154 renames and moves planted in eight projects, a review under `default-rules` named 93% of the places a
