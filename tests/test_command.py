@@ -243,7 +243,7 @@ class TestWhatAReviewCovers:
         own = sorted((f["file"], f["severity"]) for f in data["findings"] if f["title"].startswith(named))
         assert code == 1 and own == [(name, "major") for name in sorted(shapes)], (data["findings"], old)
         assert [(f["file"], f["evidence"]) for f in old] == [
-            ("alone.py", "S106 (hardcoded-password-func-arg) x1 on line 4")
+            ("alone.py", "S106 (hardcoded-password-argument) x1 on line 4")
         ], old
 
     def test_a_script_with_no_suffix_is_set_against_its_base_too(self, cli, tmp_path: Path, capsys) -> None:
@@ -345,7 +345,7 @@ class TestWhatAReviewCovers:
         _code, data = reviewed(cli, repo)
         capsys.readouterr()
         assert not any("PLR0913" in f["title"] for f in data["findings"]), data["findings"]
-        assert "PLR0913 (too-many-arguments) x2" in str(data["old_findings"]), data["old_findings"]
+        assert "PLR0913 (too-many-parameters) x2" in str(data["old_findings"]), data["old_findings"]
 
     def test_where_the_base_cannot_be_read_what_lies_on_untouched_lines_still_counts(
         self, cli, tmp_path: Path, capsys, monkeypatch
