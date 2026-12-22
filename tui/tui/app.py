@@ -129,6 +129,7 @@ from .options import (
     format_cli_command,
     load_profile_options,
     make_output_dir,
+    models_line,
     parse_csv_checks,
     parse_csv_paths,
     parse_diff_cap,
@@ -1287,6 +1288,8 @@ class AdkReviewTuiApp(App[int]):
             self.query_one("#cli-preview", Static).update(str(exc))
             return
         self.query_one("#cli-preview", Static).update(format_cli_command(argv))
+        # On the bar's own frame, beside the button that spends it: no row more, and there while every panel is docked.
+        self.query_one("#cmd-bar").border_title = literal(models_line(sel, argv))
 
     def _update_selection_summary(self, sel: ReviewSelection) -> None:
         """The one-line summary of the choices, shown while every panel is open: the dock carries them once one is

@@ -19,6 +19,7 @@ from adk_review.core.profiles import DEFAULT, expanded
 from adk_review.core.verdict import EXIT_CLEAN, EXIT_FINDINGS
 from adk_review.deliver.report import read_previous, windows_word
 from adk_review.judge.catalog import CONFIG, Catalog, Selection, catalog, load_config, select
+from adk_review.judge.settings import model_name, own_models, provider
 
 from .config import BASELINES_DIR, CACHE_DIR, OUTPUTS_DIR, write_atomic
 
@@ -314,6 +315,24 @@ def _selection(sel: ReviewSelection) -> Selection | None:
         return select(*read, sel.profile or DEFAULT, [c.strip() for c in sel.checks if c.strip()])
     except ValueError:
         return None
+
+
+def models_line(sel: ReviewSelection, argv: Sequence[str]) -> str:
+    """What the review `sel` runs, by the command `argv`, would call, named before it runs as its report names it
+    after: the model and its arm, and each role whose model is its own, or that it calls none; nothing where the
+    reviewer would refuse the checks. A guideline the review leaves off, for no work item or no claim given, is not
+    named, and the verifier only where it may be asked, by `--verify` or of the findings `--previous` carries."""
+    if (chosen := _selection(sel)) is None:
+        return ""
+    if not sel.work_items:
+        chosen = chosen.without_work_items()
+        chosen = chosen if sel.pull_request else chosen.without_claims()
+    if not chosen.guidelines:
+        return "No model call"
+    asked = "--verify" in argv or ("--previous" in argv and sel.mode != "staged")
+    roles = [*(["verifier"] if asked and chosen.finders() else []), *(one.id for one in chosen.guidelines)]
+    own = own_models(roles, {one.id: one.models for one in chosen.guidelines})
+    return f"Model: {model_name()} on {provider()}{own}"
 
 
 def _output_dir(sel: ReviewSelection) -> Path:

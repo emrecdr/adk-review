@@ -146,6 +146,14 @@ def model_name(role: str = "", preset: Models | None = None) -> str:
     return model_pick(role, preset)[1]
 
 
+def own_models(roles: Sequence[str], presets: Mapping[str, Models] | None = None) -> str:
+    """Each of `roles` whose model is not everyone's, as the report and the front end name it after everyone's:
+    ` (verifier: gpt-5)`, or nothing. `presets` holds each guideline's own `models`, by its id."""
+    chosen = presets or {}
+    own = [f"{role}: {name}" for role in roles if (name := model_name(role, chosen.get(role))) != model_name()]
+    return f" ({'; '.join(own)})" if own else ""
+
+
 def fallback_pick() -> tuple[str, str]:
     """What names the model that stands behind every role's model, and the model; blank means none."""
     return chosen().fallback

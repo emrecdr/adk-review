@@ -43,6 +43,7 @@ from .settings import (
     fallback_pick,
     model_name,
     model_pick,
+    own_models,
     pin_copilot_dir,
     provider,
 )
@@ -122,10 +123,8 @@ def _copilot_api() -> str:
 
 def served(roles: tuple[str, ...], presets: Mapping[str, Models] | None = None) -> str:
     """`serving()`, with each role whose model is not everyone's named beside it: `gpt-4.1 on copilot (verifier:
-    gpt-5)`. `presets` holds each guideline's own `models`, by its id."""
-    chosen = presets or {}
-    own = [f"{role}: {name}" for role in roles if (name := model_name(role, chosen.get(role))) != model_name()]
-    return serving() + (f" ({'; '.join(own)})" if own else "")
+    gpt-5)`."""
+    return serving() + own_models(roles, presets)
 
 
 def build_model(*, role: str = "", preset: Models | None = None) -> str | BaseLlm:

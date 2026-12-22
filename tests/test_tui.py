@@ -8,12 +8,15 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import dataclasses
 import os
 import subprocess
 import sys
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
+from conftest import chose
 
 #: The front end's package, by its path: where it is not installed, as with the reviewer alone, its tests find it here.
 FRONT_END = Path(__file__).resolve().parents[1] / "tui" / "tui"
@@ -710,6 +713,46 @@ class TestOptionsAndCliBuilder:
         err = capsys.readouterr().err
         assert "textual is not installed" in err and "run `uv sync --locked --all-packages`" in err, err
         assert "Install the front end as its own tool" in err, err
+
+    @pytest.mark.asyncio
+    async def test_the_model_a_review_would_call_is_named_beside_its_button(self, tmp_path: Path, monkeypatch) -> None:
+        """Approved by the owner: the screen named the provider and the model only once a review had run, where each
+        call on Copilot is billed to the person's own seat. Named as the report names them, each role whose model is
+        its own beside everyone's, and only a role the review would run, as the verifier where it is asked."""
+        pytest.importorskip("textual")
+        chose(monkeypatch, "copilot", "gpt-4.1", verifier="claude-opus-5.5")
+        from textual.widgets import Select, Switch
+
+        from tui.app import AdkReviewTuiApp
+
+        _init_repo_with_remote(tmp_path)
+        cfg = tmp_path / ".tui.toml"
+        cfg.write_text(f'[workspace]\nroot_dirs = ["{(tmp_path / "workspace").as_posix()}"]\n', encoding="utf-8")
+        app = AdkReviewTuiApp(config_path=cfg)
+        async with app.run_test(size=(140, 45)) as pilot:
+            await _wait_for_branches(app, pilot)
+
+            def says(title: str) -> Callable[[], bool]:
+                return lambda: app.query_one("#cmd-bar").border_title == title
+
+            await _until(pilot, says("Model: gpt-4.1 on copilot (verifier: claude-opus-5.5)"), "the model named")
+            app.query_one("#sw-verify", Switch).value = False
+            await _until(pilot, says("Model: gpt-4.1 on copilot"), "no verifier asked, none named")
+            app.query_one("#profile-select", Select).value = "default-rules"
+            await _until(pilot, says("No model call"), "a profile of rules alone")
+
+    def test_a_guideline_s_own_model_is_named_only_where_the_review_runs_it(self, monkeypatch) -> None:
+        """`requirements` is left off a review given no work item, so its model, if it has its own, is not called. A
+        check no catalog holds, half typed, names nothing: the review itself refuses it."""
+        chose(monkeypatch, "gemini", "gemini-2.5-pro", requirements="gemini-2.5-flash")
+        from tui.options import ReviewSelection, models_line
+
+        full = ReviewSelection(repo="r", profile="full", verify=False, use_previous=False)
+        assert models_line(full, ["--no-verify"]) == "Model: gemini-2.5-pro on gemini"
+        given = dataclasses.replace(full, work_items="items.json")
+        said = "Model: gemini-2.5-pro on gemini (requirements: gemini-2.5-flash)"
+        assert models_line(given, ["--no-verify"]) == said
+        assert models_line(dataclasses.replace(full, checks=("guideline.secu",)), []) == ""
 
     @pytest.mark.asyncio
     async def test_textual_app_chain_of_selects_mounts_and_updates_cli_preview(self, tmp_path: Path) -> None:
