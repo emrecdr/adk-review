@@ -35,12 +35,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     caught around the review alone, and one while git listed the index ended in a traceback."""
     try:
         return _main(argv)
-    except KeyboardInterrupt:
-        _say("interrupted: git wrote nothing")
-        return EXIT_INTERRUPTED
     except Terminated:
         _say("terminated: git wrote nothing")
         return EXIT_TERMINATED
+    except KeyboardInterrupt:
+        _say("interrupted: git wrote nothing")
+        return EXIT_INTERRUPTED
     except Exception as exc:  # noqa: BLE001 -- a crash must never read as a verdict
         _say(
             f"the review of what this commit holds did not finish ({type(exc).__name__}: {exc}). "

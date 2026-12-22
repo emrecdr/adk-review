@@ -5253,6 +5253,19 @@ class TestAStoppedReview:
         assert cli.main([]) == 143
         assert "terminated: the review did not finish" in capsys.readouterr().err
 
+    def test_a_job_stopped_at_a_question_is_no_answer_to_it(self, cli, monkeypatch, capsys) -> None:
+        """Ctrl-C at a question is an answer, none given, a usage error; a job's stop there is still a stop."""
+        from types import SimpleNamespace
+
+        for stop, code in ((cli.Terminated, 143), (KeyboardInterrupt, 2)):
+
+            def asked(stop=stop) -> str:
+                raise stop
+
+            monkeypatch.setattr(sys, "stdin", SimpleNamespace(readline=asked, isatty=lambda: True))
+            monkeypatch.setattr(cli, "_a_terminal", lambda: True)
+            assert cli.main([]) == code, capsys.readouterr().err
+
     def test_a_job_stopped_during_a_model_call_stops_the_review(
         self, cli, demo_repo: Path, monkeypatch, capsys
     ) -> None:
@@ -5272,18 +5285,32 @@ class TestAStoppedReview:
         assert "terminated: the review did not finish" in said.err and "Verdict" not in said.out, said
 
     @pytest.mark.skipif(sys.platform == "win32", reason="Windows ends a process without a signal its code can catch")
-    def test_a_job_that_signals_a_waiting_review_stops_it(self, demo_repo: Path) -> None:
+    @pytest.mark.parametrize("lands", ["await", "weakref", "callback"])
+    def test_a_job_that_signals_a_waiting_review_stops_it(self, demo_repo: Path, lands: str) -> None:
         """The handler itself, from the installed command's own entry: a real SIGTERM, sent while every guideline
         awaits its model as a network read does, the stop no frame of the run's own code catches. Measured by review:
         a test raised the exception and none sent the signal, so a run without the handler passed the whole suite and
-        a stopped job killed it where it stood, 143 by the shell's count, no sentence and ruff's copies left."""
+        a stopped job killed it where it stood, 143 by the shell's count, no sentence and ruff's copies left. Seen in
+        a full run and measured: raised where it landed, the stop was lost in 2 of 40 runs signalled as the first call
+        began, and the review ran on. Python drops what a weakref's callback raises, and the loop logs what a callback
+        of its own raises and goes on: the signal lands in each here."""
         argv = ["adk-review", str(demo_repo), *PLANTED, "--provider", "gemini", "--model", "fake"]
         code = (
             "import asyncio, sys\n"
             "sys.path.insert(0, 'tests')\n"
             "from conftest import FakeModel\n"
+            "import os, signal, weakref\n"
+            "class Held: pass\n"
+            "def signalled(*_args):\n"
+            "    os.kill(os.getpid(), signal.SIGTERM)\n"
             "async def waits(*_args, **_kwargs):\n"
             "    print('waiting', file=sys.stderr, flush=True)\n"
+            f"    if {lands!r} == 'weakref':\n"
+            "        held = Held()\n"
+            "        kept = weakref.ref(held, signalled)\n"
+            "        del held\n"
+            f"    if {lands!r} == 'callback':\n"
+            "        asyncio.get_running_loop().call_soon(signalled)\n"
             "    await asyncio.sleep(60)\n"
             "    yield\n"
             "FakeModel.generate_content_async = waits\n"
@@ -5304,7 +5331,8 @@ class TestAStoppedReview:
                 said.append(line)
             else:  # seen once in a full run under load, its words lost: kept now
                 pytest.fail(f"no model call began, exit {child.wait()}: {''.join(said)}{child.stdout.read()}")
-            child.send_signal(signal.SIGTERM)
+            if lands == "await":
+                child.send_signal(signal.SIGTERM)
             out, err = child.communicate(timeout=30)
         finally:
             child.kill()

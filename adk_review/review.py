@@ -711,6 +711,8 @@ def _answer(prompt: str) -> str:
     print(prompt, end="", file=sys.stderr, flush=True)
     try:
         return sys.stdin.readline()
+    except Terminated:  # a job's stop is no answer
+        raise
     except KeyboardInterrupt:
         return ""
 
@@ -732,15 +734,30 @@ def _ask(head: str, default: str | None) -> str | None:
             return choices[choice]
 
 
-class Terminated(BaseException):  # named for what happened to the run, as KeyboardInterrupt is
-    """A job stopped the run with SIGTERM: raised in the run's place, so what it holds is let go as on Ctrl-C. A
-    `BaseException`, as `KeyboardInterrupt` is, for the same reason: the handler raises in whatever frame runs, and a
-    model call's own code catches every `Exception` to name a failed guideline and go on. Measured before: raised
-    there, the stop read as that guideline's failure, and the review called the other models and ended in exit 3."""
+class Terminated(KeyboardInterrupt):  # named for what happened to the run, as KeyboardInterrupt is
+    """A job stopped the run with SIGTERM: raised in the run's place, so what it holds is let go as on Ctrl-C. No
+    `Exception`, since a model call's own code catches every one to name a failed guideline and go on. Measured before:
+    raised there, the stop read as that guideline's failure, and the review called the other models and ended in
+    exit 3. A `KeyboardInterrupt`, since the event loop lets that out of a callback, and logs most others and goes on:
+    caught before it wherever both are."""
 
 
 def _terminated(_signal: int, _frame: object) -> None:
+    """SIGTERM's handler: the stop raised where the run stands, or by the event loop where one runs, between two of its
+    callbacks. Measured: raised at once there, 2 stops of 40 were lost as the first model call began, and the review ran
+    on: Python drops what is raised inside a weakref's callback, which asyncio's own tasks are held by."""
     stop_programs()
+    asyncio = sys.modules.get("asyncio")  # imported where a guideline runs alone, and never in a signal's handler
+    try:
+        loop = asyncio.get_running_loop() if asyncio else None
+    except RuntimeError:  # none runs
+        loop = None
+    if loop is None:
+        raise Terminated
+    loop.call_soon_threadsafe(_stop)
+
+
+def _stop() -> NoReturn:
     raise Terminated
 
 
@@ -1751,12 +1768,12 @@ def main(argv: list[str] | None = None) -> int:
         return 3  # EXIT_DEGRADED, which the imports that failed would have named
     try:
         return _review(argv)
-    except KeyboardInterrupt:
-        _say("interrupted: the review did not finish")
-        return EXIT_INTERRUPTED
     except Terminated:
         _say("terminated: the review did not finish")
         return EXIT_TERMINATED
+    except KeyboardInterrupt:
+        _say("interrupted: the review did not finish")
+        return EXIT_INTERRUPTED
     except BrokenPipeError:
         with contextlib.suppress(OSError, ValueError):  # Python flushes stdout at exit, into the same closed pipe
             os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())

@@ -813,9 +813,15 @@ class TestRetriesOnBothArms:
 
         from conftest import FakeModel
 
+        sibling = asyncio.Event()  # a stop ends the run at once: before its sibling started, there is none to say done
+
         async def stopped(_self, llm_request, **_kwargs):
-            if SECURITY in str(llm_request.config.system_instruction or ""):
+            told = str(llm_request.config.system_instruction or "")
+            if SECURITY in told:
+                await sibling.wait()
                 raise cli.Terminated  # the stop, inside one guideline's call
+            if "tests are honest" in told:
+                sibling.set()
             await asyncio.Event().wait()  # its siblings mid-call, cut short with the run, never answered
             yield
 
