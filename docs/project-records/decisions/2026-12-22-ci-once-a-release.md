@@ -27,3 +27,7 @@ CI on every push to `develop`, tried until 2.0.0. The cost is in the Context.
 ## Consequences
 
 A release waits for one run, not several. A failure that only one system shows is found at release time, not when the feature joins `develop`. Dependabot's pull requests to `main` still run CI.
+
+## Updates
+
+- 2026-12-22: A push to `develop` now starts the short check of the project records, `project-records.yml`. `ci.yml` and `azure-pipelines.yml` still do not run there.
