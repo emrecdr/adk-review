@@ -276,9 +276,9 @@ it names an import of a name its plain module defines no way, unless a `try` tha
 `except ModuleNotFoundError` does not, since Python raises ImportError for a name a module lacks. What never runs once
 such an import fails is left alone too: the lines below it in the `try`, and the `else:` of that `try` where the import
 is a statement of the `try` itself, not under an `if` or a `with` there. An `except` that ends by raising again guards
-nothing: the import is named. Two imports joined
-by `;` on one line are each read against the guard, so the second is named even where the first's caught error stops
-the line before it runs.
+nothing: the import is named. `callers` and `radius-types` read such a guard the same way. Two imports joined by `;` on
+one line are each read against the guard, so the second is named even where the first's caught error stops the line
+before it runs.
 Each is named only where the base did not hold it so. It reads tests too: a test that still imports or patches a
 renamed function, or asks for a renamed fixture, fails in the project's own run.
 Measured on 154 renames and moves planted in eight projects, a review under `default-rules` named 93% of the places a

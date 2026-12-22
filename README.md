@@ -603,8 +603,10 @@ with (`testing.py`), or passed on from `core/` where a review reads it too — `
 | `calls_in(code, *names)`, `argument(call, name, position)` | Every call to a named function in a module, in written order; what a call passes for one parameter |
 | `functions_in(code)`, `imports_in(code)`, `nodes_in(code, *kinds)`, `name_of(node)`, `cognitive(function)` | Every function; every imported name with its line; every node of a kind; a name as written, dotted; how hard a function is to follow, as SonarSource's cognitive complexity counts it |
 | `defined(module)`, `classes(module)`, `parameters(module, function)` | What a module defines; its classes and their parents; a function's parameters |
+| `guarded_imports(module, names)`, `import_guards(module, names)` | Each import in a module, and whether a `try` around it runs a fallback where the import fails; each such `try`. With `names`, for an import of a name its module lacks, which `except ModuleNotFoundError` does not catch. An `except` that ends by raising again is no fallback |
+| `uses_joined(line, below)`, `USES_KEY`, `USES_OPEN` | A workflow's `uses:` key with its value, from the line under it where YAML reads it there; the key alone, as a pattern; one whose value stands on the line under it |
 | `try_rule`, `lines_hit`, `self_check`, `self_test` | A rule tried on files, on a text, on its own source, on its own examples |
-| `listed(file, rate, fixes, leave_out, passes_over, own)`, `tier(table, code)`, `family(code)`, `fix_of(table, code, offered, label)`, `PER_FILE` | A ruff-backed rule's findings on one file, each diagnostic at the severity `rate` gives it, none for a file that is not Python: a code in `leave_out` dropped first, then what the change caused listed, on its own lines or on one it did not touch, a run of one finding as one finding, the same code and words on lines that follow one another or, for commented-out code, past comment lines alone, at most `PER_FILE`, and the rest counted; what the base held too on an untouched line counted in one old finding, apart and never at the bar, and one not set against the base in one finding at the bar; one `own` names listed as the change's, on a line it did not touch and whatever the base held, as `lint` says of a password's code that covers an added line; a code's entry in a rule's table by the longest key in its family; ruff's own fix with its label, but not a display-only one where the table names the code itself, else the table's sentence |
+| `listed(file, rate, fixes, leave_out, passes_over, own)`, `tier(table, code)`, `family(code)`, `fix_of(table, code, offered, label)`, `PER_FILE`, `UNPACKED_EXTRA` | A ruff-backed rule's findings on one file, each diagnostic at the severity `rate` gives it, none for a file that is not Python: a code in `leave_out` dropped first, then what the change caused listed, on its own lines or on one it did not touch, a run of one finding as one finding, the same code and words on lines that follow one another or, for commented-out code, past comment lines alone, at most `PER_FILE`, and the rest counted; what the base held too on an untouched line counted in one old finding, apart and never at the bar, and one not set against the base in one finding at the bar; one `own` names listed as the change's, on a line it did not touch and whatever the base held, as `lint` says of a password's code that covers an added line; a code's entry in a rule's table by the longest key in its family; ruff's own fix with its label, but not a display-only one where the table names the code itself, else the table's sentence; pyrefly's words for a finding that both rules reading it leave out |
 
 Three limits stay. A line helper reads one line alone, so a line inside a docstring reads as code; a rule that must
 tell them apart reads the file. Names are read as written: after `from requests import get`, `get(url)` is not
@@ -964,10 +966,22 @@ Both work on this repository by the same rules. `CLAUDE.md` is the long form, wh
 Code and Copilot's cloud agent read as well; `.github/copilot-instructions.md` is its short form, for Copilot wherever
 it runs, and `.github/instructions/` holds the rules that load with the files they name: the package, the tests, the
 docs. The recurring tasks are skills in `.github/skills/`, each a slash command in VS Code's chat — `/new-rule`,
-`/new-guideline`, `/review-a-branch` and `/update-docs` — which `CLAUDE.md` points Claude Code at too, and
+`/new-guideline`, `/review-a-branch` and `/update-docs`, which `CLAUDE.md` points Claude Code at too, `/simplify` and
+`/code-review`, and `/record-decision`, `/record-problem` and `/audit-records` for the project records — and
 `.github/agents/reviewer-author.agent.md` is a custom agent that implements a change the way the tests demand. On
 GitHub, Copilot's cloud agent starts from `.github/workflows/copilot-setup-steps.yml`, the project installed from its
 lock, so it runs the lint, the type check and the suite as a person would.
+
+The project records in `docs/project-records/` say why the project is as it is: its vision, its hard rules, and each
+decision with the options it rejected. `AGENTS.md`, which `CLAUDE.md` loads, tells every coding agent when to read and
+write them. `.github/workflows/project-records.yml` checks them on each push to `main` and `develop` and on each pull
+request. It fails where a change touches a path `docs/project-records/tools/gate-paths.txt` lists, a workflow for one,
+and names no decision: add a record, or a `Decision:` or a `Docs-Impact: none, <reason>` line to a commit message, or
+to the pull request's description. Run the same check before a push:
+
+```bash
+python3 docs/project-records/tools/records.py gate --base origin/develop   # `python` on Windows
+```
 
 In VS Code, `.vscode/` recommends Copilot Chat beside Ruff, Pyrefly and SonarQube for IDE, has Pylance, where it runs,
 show Pyrefly's type errors (Pyrefly's own extension turns Pylance off), and lets an agent run the offline gate without

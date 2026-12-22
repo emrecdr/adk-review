@@ -133,7 +133,9 @@ verifier refuted, a guideline's call the token ceiling refused (a verifier's lea
 command: a sentence, never Python's own exit 1, which would read as a blocker), a reader that closes the pipe early, and
 a reviewer that cannot load (a broken install). Ctrl-C is one sentence and 130, the shell's own code for it, and a job's
 SIGTERM 143, which stops the git, ruff and pyrefly the review runs too (`stop_programs`): a thread that waits on one is
-reached by no signal.
+reached by no signal. While the guidelines run, the event loop raises the stop, since one raised where the signal landed
+was lost inside a weakref's callback and inside ADK's tracing, and an alarm raises it where a call blocks the loop past
+`STOP_WITHIN_S` (Windows has none). After a change there, probe many real stops: designs that lost some passed the suite.
 
 A model call needs a configured arm and spends its quota: `adk web`, `adk run`, a review whose profile names a
 guideline, `--check guideline.<name>` and the three `live:` scripts make one, so run them only when the task says so. A
@@ -402,8 +404,9 @@ Load-bearing rules the tests enforce:
   state, and `ReportProviderErrors` also answers a reply that does not fit its schema, a cut one included, or on Copilot
   one that misfit when asked again, and a judging agent's call of a tool, since it is given none, as that agent's own
   error (`SCHEMA_MISMATCH`), and chat's intake's or verdict's call of a tool it was not given (`TOOL_NOT_GIVEN`), where
-  ADK would raise and end the run, or ask again up to 500 calls; guidelines carry a `before_agent_callback` that skips
-  them when there is no evidence. "Did not look" must never read as "found nothing".
+  ADK would raise and end the run, or ask again up to 500 calls. Each such answer goes through `_failed`: an agent that
+  answers in prose, as chat's two do, answers with a sentence, never an empty turn. Guidelines carry a
+  `before_agent_callback` that skips them when there is no evidence. "Did not look" must never read as "found nothing".
   ADK runs each after-model hook on every streamed piece too, under `adk web`'s Token Streaming, so a hook that reads
   the answer passes a `partial` one by and reads the whole answer that follows it.
 
@@ -468,6 +471,7 @@ Conventions:
   `.env` that is not UTF-8 is a sentence and exit 2 (1 from the login), and `.github/workflows/ci.yml` and
   `azure-pipelines.yml` run lint, the type check and the suite on Windows, Linux and macOS, once a release: on `main`,
   a pull request to it, and a run asked on `develop` (`gh workflow run ci.yml --ref develop`), never a feature's push.
+  A push to `main` or `develop` starts the check of the project records too, `.github/workflows/project-records.yml`.
   Every action a workflow uses is pinned by its full commit SHA, the same commit in every workflow and the README's
   sample, and uv by one exact version in every pipeline and the README's, since `required-version` reads as a floor
   (`tests/test_copilot.py`), and by none newer than the pinned `setup-uv` holds a checksum for (its

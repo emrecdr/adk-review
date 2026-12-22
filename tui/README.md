@@ -124,9 +124,10 @@ verifier or a guideline with a model of its own beside it, or `No model call` fo
 each call is billed to your seat. A guideline that reads work items is named for a pull request read, though a review of
 one that links none leaves it off. The names are `adk_review/config.toml`'s `[models]` as the screen opened: start the
 screen again after you change them.
-At the command's right, one above the other, are two buttons: Dry Run, and Run Review, which reads Stop while
-a review runs and stops it, but in the run's first second, so a double click runs one review: `Ctrl+X` stops it then.
-They name no key: the line under the screen does. While a review runs, its progress shows in the last tab. Its results
+
+At the command's right, one above the other, are two buttons: Dry Run, and Run Review, which reads Stop while a review
+runs and stops it, but in the run's first second, so a double click runs one review: `Ctrl+X` stops it then. They name
+no key: the line under the screen does. While a review runs, its progress shows in the last tab. Its results
 stay with the target they came from: choose another branch, mode or repository, and the tabs clear. The comment and the
 hand-off tabs show what the last review wrote, or that it wrote none. Each names its file at the top: click it, or press
 Enter on it, and the system opens the file. An opener still running after two seconds is taken as opened, so a later
@@ -367,7 +368,7 @@ It runs in cmd, in PowerShell and in Windows Terminal alike.
 | `app.py` | The screen: the steps, the tabs, the keys, and the review it runs |
 | `config.py` | `tui.toml` and where it and the state live: the folders of repositories, the defaults and each repository's saved choices |
 | `git_sync.py` | The repositories under a folder, their branches and how each stands to its remote, each remote's address and the commit a branch is at, the fetch, the change a review of a pick reads, through the review's own collector, a file's lines at a commit, and the one runner that stops a program whole past its timeout, git or the Azure CLI |
-| `options.py` | The profiles, the command a selection makes, the folder a review's files go to, and the report `--previous` reads |
+| `options.py` | The profiles, the command a selection makes, the models its review would call, the folder a review's files go to, and the report `--previous` reads |
 | `findings.py` | A `--json` report read for the findings tab, with the commit it reviewed, its filters, and a check's explanation |
 | `azure.py` | Azure DevOps, with no call made: a pull request's address read, the repository a clone's address names, a finding's links built, the comment drafted from a finding, with the mark that finds it again, the thread it is posted as, and which of a pull request's threads is a finding's already |
 | `azure_client.py` | The calls to Azure DevOps and their login: a token from `az`, with fixed arguments, kept in memory alone, a pull request's branches and last push read, its open and decided threads and linked work items read, and one comment's post, with the checks before it |
