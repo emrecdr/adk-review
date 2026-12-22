@@ -757,7 +757,9 @@ def _terminated(_signal: int, _frame: object) -> None:
     # No engine loaded, one half loaded, or no loop running: raised here.
     with contextlib.suppress(KeyError, AttributeError, RuntimeError):
         sys.modules["asyncio"].get_running_loop().call_soon_threadsafe(_stop)
-        if sys.platform != "win32":  # which has no alarm, and ends a process with no signal its code can catch
+        # Windows has no alarm, and ends a process with no signal its code can catch. One set already stands: read by
+        # review, a job that signalled again and again put it off each time.
+        if sys.platform != "win32" and not signal.getitimer(signal.ITIMER_REAL)[0]:
             signal.signal(signal.SIGALRM, _overdue)
             signal.setitimer(signal.ITIMER_REAL, STOP_WITHIN_S)
         return

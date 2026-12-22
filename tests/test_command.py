@@ -5263,6 +5263,33 @@ class TestAStoppedReview:
         with pytest.raises(cli.Terminated):
             cli._terminated(15, None)
 
+    @pytest.mark.skipif(sys.platform == "win32", reason="Windows has no alarm")
+    def test_a_job_that_signals_again_puts_the_alarm_off_no_longer(self, cli, monkeypatch) -> None:
+        """Read by review, and reproduced: each signal set the alarm anew, so a job that sent one every half second kept
+        a review whose loop a call blocks running until that call returned."""
+        import asyncio
+
+        monkeypatch.setattr(cli, "stop_programs", lambda: None)
+        left: list[float] = []
+
+        async def signalled_twice() -> None:
+            for _ in range(2):
+                cli._terminated(15, None)
+                left.append(signal.getitimer(signal.ITIMER_REAL)[0])
+                time.sleep(0.2)  # noqa: ASYNC251 -- the call that blocks the loop
+
+        before = signal.getsignal(signal.SIGALRM)
+        loop = asyncio.new_event_loop()  # not `asyncio.run`, whose own closing the second stop would cut short
+        try:
+            with pytest.raises(cli.Terminated):
+                loop.run_until_complete(signalled_twice())
+            assert signal.getitimer(signal.ITIMER_REAL)[0] == 0, "the loop raised it in time: no alarm is left"
+        finally:
+            signal.setitimer(signal.ITIMER_REAL, 0)
+            signal.signal(signal.SIGALRM, before)
+            loop.close()
+        assert 0 < left[1] <= left[0] - 0.2, left
+
     def test_a_job_stopped_at_a_question_is_no_answer_to_it(self, cli, monkeypatch, capsys) -> None:
         """Ctrl-C at a question is an answer, none given, a usage error; a job's stop there is still a stop."""
         monkeypatch.setattr(cli, "_a_terminal", lambda: True)
