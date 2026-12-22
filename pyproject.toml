@@ -25,7 +25,7 @@ dependencies = [
     # interpreter. Pinned at the lock's own versions, as litellm is, so every install runs the two the suite ran with.
     # Read by review, with a floor here: an install that reads no lock took a ruff a day old; ruff 0.15 refused a code
     # `pitfalls` selects, exit 2; and ruff 0.16, which held that code in preview, ran without it and said so to no one.
-    "ruff==0.17.7",
+    "ruff==0.17.8",
     "pyrefly==1.5.3",
     # The code map: codegraph's graph of the base and the head, which `collect/codemap.py` alone imports, standard
     # library only. Pinned by the full commit of its tag v0.5.3, as it is on GitHub and not on PyPI: a tag can move.
