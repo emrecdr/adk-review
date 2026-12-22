@@ -370,18 +370,61 @@ async def test_chat_s_verdict_and_intake_that_call_a_tool_they_were_not_given_fa
 ) -> None:
     """Found by an outside audit and reproduced: the check above held an agent asked for a schema alone. Chat's
     verdict, given no tool, and its intake, given two, were answered "not found" and asked again, each call billed, up
-    to the run's 500. Now a call of a tool its request did not give is that agent's error, after one call."""
+    to the run's 500. Now a call of a tool its request did not give is that agent's error, after one call. Found by a
+    later one and reproduced: the turn then ended with no word for the person. Each answers why, and what to do."""
+    said = "The model did not answer: TOOL_NOT_GIVEN: the model called a tool that it was not given. Ask again"
     stray = types.FunctionCall(name="read_file", args={"path": "src/payments/charge.py"})
     module = load_agent(monkeypatch)
     confirms(fake_provider, demo_repo)
     fake_provider.calls_when(THE_VERDICT, stray)
-    await Chat(module).say(REVIEW_REQUEST)
+    final, _state = await Chat(module).say(REVIEW_REQUEST)
+    assert final == said, final
     assert sum(THE_VERDICT in system for system, _turns in asked) == 1, "the verdict was asked again"
     asked.clear()
     fake_provider.rules.clear()
     fake_provider.calls_when(INTAKE, stray)
-    await Chat(load_agent(monkeypatch)).say(REVIEW_REQUEST)
+    final, _state = await Chat(load_agent(monkeypatch)).say(REVIEW_REQUEST)
+    assert final == said, final
     assert sum(INTAKE in system for system, _turns in asked) == 1, "the intake was asked again"
+
+
+@pytest.mark.asyncio
+async def test_a_refusal_to_an_agent_that_answers_in_prose_holds_the_guidelines_back(monkeypatch) -> None:
+    """Found by an outside audit and reproduced: a call of a tool the request did not give, and a scrub that failed,
+    left nothing for the guidelines' guard, as every other failed call does, so after an intake that had confirmed its
+    scope each guideline still called the model. A guideline's own answer stays an error alone, a hole."""
+    from google.adk.models.llm_request import LlmRequest
+
+    from adk_review.core.findings import Review
+
+    plugins = importlib.import_module(judge_module("plugins"))
+    failure = importlib.import_module(judge_module("agents")).FAILURE
+
+    def broken(text: str) -> tuple[str, int]:  # noqa: ARG001 -- the scrubber's signature
+        raise RuntimeError("regex exploded")
+
+    monkeypatch.setattr(plugins, "scrub", broken)
+    usage = types.GenerateContentResponseUsageMetadata(total_token_count=7)
+    stray = types.Content(role="model", parts=[types.Part(function_call=types.FunctionCall(name="read_file"))])
+    called = LlmResponse(content=stray, usage_metadata=usage)
+    for schema in (None, Review):
+        request = LlmRequest(config=types.GenerateContentConfig(system_instruction="x", response_schema=schema))
+        for kind in ("TOOL_NOT_GIVEN", "REDACTION_FAILED"):
+            agent = SimpleNamespace(agent_name="intake", state={})
+            if kind == "REDACTION_FAILED":
+                refused = await plugins.RedactSecretsPlugin().before_model_callback(
+                    callback_context=agent, llm_request=request
+                )
+            else:
+                reports = plugins.ReportProviderErrors()
+                await reports.before_model_callback(callback_context=agent, llm_request=request)
+                refused = await reports.after_model_callback(callback_context=agent, llm_response=called)
+                assert refused.usage_metadata == usage, "the call was billed, so it is counted"
+            if schema is None:
+                assert refused.error_code == kind and refused.content.parts[0].text, refused
+                assert agent.state[failure].startswith(f"intake: {kind}: "), agent.state
+            else:
+                assert refused.error_code and refused.content is None and agent.state == {}, refused
 
 
 def test_litellms_banner_is_turned_off_where_the_copilot_arm_is_built(monkeypatch) -> None:

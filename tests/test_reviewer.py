@@ -121,7 +121,8 @@ class TestPlugins:
         plugin = importlib.import_module(judge_module("plugins")).RedactSecretsPlugin()
         instruction = types.Content(parts=[types.Part(text="key AKIAIOSFODNN7EXAMPLE")])
         request = LlmRequest(config=types.GenerateContentConfig(system_instruction=instruction))
-        refused = await plugin.before_model_callback(callback_context=None, llm_request=request)
+        intake = SimpleNamespace(agent_name="intake", state={})
+        refused = await plugin.before_model_callback(callback_context=intake, llm_request=request)
         assert refused is not None and refused.error_code == "REDACTION_FAILED", refused
         assert "Content" in refused.error_message
 

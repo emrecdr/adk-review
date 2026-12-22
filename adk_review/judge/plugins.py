@@ -172,7 +172,8 @@ class RedactSecretsPlugin(BasePlugin):
                     f"the system instruction is a {type(instruction).__name__}. The scrub reads only a string"
                 )
         except Exception as exc:  # noqa: BLE001 -- a broken scrubber must not send unscrubbed text
-            return LlmResponse(error_code="REDACTION_FAILED", error_message=f"refusing to call the model: {exc}")
+            why = f"refusing to call the model: {exc}"
+            return _failed(callback_context, llm_request.config.response_schema, "REDACTION_FAILED", why)
         return None
 
     @override
@@ -232,11 +233,10 @@ class ReportProviderErrors(BasePlugin):
             # A call of a tool the request did not give. Read by two outside audits and reproduced: ADK answered it
             # "not found" and asked again, each call billed, up to the run's 500, and chat's turn then raised.
             said = "the model called a tool that it was not given"
-            return LlmResponse(
-                error_code="SCHEMA_MISMATCH" if schema is not None else "TOOL_NOT_GIVEN",
-                error_message=mismatch(said) if schema is not None else said,
-                usage_metadata=llm_response.usage_metadata,
-            )
+            kind, why = ("SCHEMA_MISMATCH", mismatch(said)) if schema else ("TOOL_NOT_GIVEN", f"{said}. Ask again")
+            failed = _failed(callback_context, schema, kind, why, lead="The model did not answer")
+            failed.usage_metadata = llm_response.usage_metadata  # the call was billed
+            return failed
         text = extract_text_from_content(llm_response.content) if schema is not None else ""
         if schema is None or not text.strip():
             return None  # nothing ADK would validate
@@ -248,8 +248,8 @@ class ReportProviderErrors(BasePlugin):
             # Named as the layer told the model: the largest object's refusal, or two answers, where words came around.
             why = f"the reply was cut short ({getattr(reason, 'name', reason)})" if cut else fitted(schema, text)[1]
             why = why or schema_refusal(exc)
-            if failed := ((llm_response.custom_metadata or {}).get(ASKED_AGAIN) or {}).get("failed"):
-                why = f"{why}. Asked again, the call failed: {failed}"  # read by review: named nowhere but a recording
+            if again := ((llm_response.custom_metadata or {}).get(ASKED_AGAIN) or {}).get("failed"):
+                why = f"{why}. Asked again, the call failed: {again}"  # read by review: named nowhere but a recording
             return LlmResponse(
                 error_code="SCHEMA_MISMATCH",
                 error_message=mismatch(why),
@@ -263,25 +263,26 @@ class ReportProviderErrors(BasePlugin):
     ) -> LlmResponse | None:
         status = getattr(error, "status", None)
         kind = status if isinstance(status, str) else type(error).__name__  # ADK's own rule for an error that escapes
-        return _failed(callback_context, llm_request, kind, describe(error))
+        return _failed(callback_context, llm_request.config.response_schema, kind, describe(error))
 
 
-def _failed(callback_context: Any, llm_request: Any, kind: str, why: str) -> LlmResponse:
-    """A call that failed, or that the token ceiling refused to send, answered in the model's place. Measured before:
-    a chat turn whose intake the ceiling refused ended with no answer at all. Two answers. An agent that answers in a
-    schema — a guideline — answers nothing: its key stays unwritten, a hole the code that decides names and never
-    approves over, where a review with no findings would read as an approval. An agent that answers in prose — the
-    intake or the verdict, in chat — answers the sentence, as an agent's own hook did before, and leaves it under
+def _failed(
+    callback_context: Any, schema: Any, kind: str, why: str, lead: str = "I could not reach the model"
+) -> LlmResponse:
+    """A call that failed, that a plugin refused to send, or that called a tool it was not given, answered in the
+    model's place. Measured before: a chat turn whose intake the ceiling refused ended with no answer at all, and by an
+    outside audit, so did one whose verdict called such a tool. Two answers. An agent that answers in a `schema` — a
+    guideline — answers nothing: its key stays unwritten, a hole the code that decides names and never approves over,
+    where a review with no findings would read as an approval. An agent that answers in prose — the intake or the
+    verdict, in chat — answers the sentence, opened by `lead`, as an agent's own hook did before, and leaves it under
     `temp:failure` for the guidelines' guard: ADK's invocation lifetime, so a later turn starts clean. The schema is
-    read off the request; an agent given tools beside an `output_schema` gets a tool instead of a response schema on
-    some models, and would count as prose."""
-    if llm_request.config.response_schema is not None:
+    the request's own; an agent given tools beside an `output_schema` gets a tool instead of a response schema on some
+    models, and would count as prose."""
+    if schema is not None:
         return LlmResponse(error_code=kind, error_message=why)
     reason = f"{kind}: {why}"
     callback_context.state[FAILURE] = f"{callback_context.agent_name}: {reason}"
-    return LlmResponse(
-        content=types.ModelContent(f"I could not reach the model: {reason}"), error_code=kind, error_message=why
-    )
+    return LlmResponse(content=types.ModelContent(f"{lead}: {reason}"), error_code=kind, error_message=why)
 
 
 class StopAtRateLimit(BasePlugin):
@@ -309,7 +310,7 @@ class StopAtRateLimit(BasePlugin):
         if self.limited is None:
             return None
         why = f"not sent: an earlier call of this review met the provider's rate limit, {self.limited}"
-        return _failed(callback_context, llm_request, "RATE_LIMITED", why)
+        return _failed(callback_context, llm_request.config.response_schema, "RATE_LIMITED", why)
 
     @override
     async def on_model_error_callback(
@@ -550,7 +551,7 @@ class UsageLedger(BasePlugin):
                 f"this call would pass the ceiling of {self.ceiling:,} tokens: {self.spent:,} spent, "
                 f"{in_flight:,} in flight, this call about {estimate:,}. The review ends with what it found"
             )
-            return _failed(callback_context, llm_request, "TOKEN_CEILING", why)
+            return _failed(callback_context, llm_request.config.response_schema, "TOKEN_CEILING", why)
         self.reserved[callback_context.agent_name] = estimate
         return None
 
