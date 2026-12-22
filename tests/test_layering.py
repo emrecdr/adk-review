@@ -55,6 +55,7 @@ def _absolute_imports(path: Path) -> list[str]:
     return names
 
 
+# Guards RULE-001 in docs/project-records/HARD_RULES.md.
 def test_no_group_imports_a_group_after_it() -> None:
     upward = []
     for path in sorted(PACKAGE.rglob("*.py")):
@@ -90,6 +91,7 @@ def test_the_package_imports_its_own_modules_only_relatively() -> None:
     assert absolute == [], absolute
 
 
+# Guards RULE-001 in docs/project-records/HARD_RULES.md.
 def test_the_core_runs_nothing_and_knows_no_model() -> None:
     # A rule, a guideline and the helpers a rule reads with run nothing too.
     checks = [path for folder in (*CHECKS, HELPERS) for path in folder.glob("*.py")]

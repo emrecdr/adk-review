@@ -835,6 +835,7 @@ class TestWhatAReviewCovers:
         assert "- skipped      `logo.png`: left to the rules by the operator's `*.png`" in out
         assert "- not read" not in out
 
+    # Guards RULE-004 in docs/project-records/HARD_RULES.md.
     def test_staged_reviews_the_index_writes_nothing_and_leaves_what_is_not_staged(
         self, cli, tmp_path: Path, capsys
     ) -> None:
@@ -3917,6 +3918,7 @@ class TestTheWorkItems:
         story = "1. Escape any <script> a user writes.\n2. Log each rejected upload."
         assert as_text(story) == story
 
+    # Guards RULE-002 in docs/project-records/HARD_RULES.md.
     def test_a_text_that_holds_a_private_key_is_withheld_whole(self) -> None:
         """Read by an audit, and reproduced: a key pasted with no footer into a work item or a comment had its header
         hidden and its body lines quoted, to the hand-off's agent and to a guideline. Its text is withheld whole, as a

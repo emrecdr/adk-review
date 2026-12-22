@@ -2,6 +2,8 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
+@AGENTS.md
+
 ## What this repository is
 
 `adk-review`: a git-branch code reviewer for Python projects, on Google ADK (pinned `google-adk==2.16.1`,

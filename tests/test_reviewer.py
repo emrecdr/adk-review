@@ -862,6 +862,7 @@ class TestWhatGroundingKeeps:
                 missed.append(f"U+{point:04X}")
         assert missed == [], missed
 
+    # Guards RULE-005 in docs/project-records/HARD_RULES.md.
     def test_a_finding_at_the_bar_no_quote_bears_out_is_no_approval(self) -> None:
         rule, _collect, schema = _grounding_of()
 
@@ -1560,6 +1561,7 @@ class TestWhatRanUntested:
         headers = {line for line in sent.splitlines() if line.startswith("@@ ")}
         assert headers and all(line.endswith(" @@") for line in headers), headers
 
+    # Guards RULE-002 in docs/project-records/HARD_RULES.md.
     def test_no_line_of_a_private_key_reaches_a_model_from_a_change_beside_it(
         self, cli, asked, tmp_path: Path, capsys
     ) -> None:

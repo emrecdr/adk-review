@@ -172,3 +172,10 @@ comes with lint, the type check and the suite green on the three platforms CI ru
 asked on `develop` before the merge (`gh workflow run ci.yml --ref develop`), since a push to `develop` starts none. A
 workflow action is pinned by its commit SHA, the same in every workflow and the README's
 sample, and uv by one exact version in every pipeline, none newer than the pinned `setup-uv` holds a checksum for.
+
+## Project records
+
+`AGENTS.md` says when to read and write the records in `docs/project-records/`. When you review a pull request, report these two problems:
+
+- A change that breaks a hard rule, or goes against an accepted decision, in `docs/project-records/`.
+- A choice between real alternatives that has no decision record and no `Decision:` line.

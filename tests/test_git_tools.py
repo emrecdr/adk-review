@@ -488,6 +488,7 @@ class TestGitPastItsTimeout:
             repo = _branch_off_empty(tmp_path / f"repo{ending}", "feature")
             assert _preflight(str(repo), BASE, "feature")["status"] == "success", repr(ending)
 
+    # Guards RULE-004 in docs/project-records/HARD_RULES.md.
     def test_the_reviewed_repositorys_file_system_monitor_never_starts(self, tmp_path) -> None:
         """`core.fsmonitor` names a program git starts beside a diff. A branch cannot set it, but a repository someone
         prepared, or a workspace where the change's own code ran first, can. Measured before: `diff-tree` started it in

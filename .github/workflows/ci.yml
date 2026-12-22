@@ -27,6 +27,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        # Guards RULE-003 in docs/project-records/HARD_RULES.md.
         os: [windows-latest, ubuntu-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     # A hung git once hung a review, and GitHub's default is six hours. Measured on Windows, the suite took 13 to 19.5
