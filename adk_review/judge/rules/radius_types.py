@@ -8,12 +8,11 @@ codegraph reads, so a call through any other object, `store.repo().get_user(3)`,
 
 from __future__ import annotations
 
-import ast
 from collections import Counter
 from collections.abc import Sequence
 from types import MappingProxyType
 
-from ..rule_helpers import PER_FILE, UNPACKED_EXTRA, Diagnostic, Entry, Hit, Tree, TreeRule, guarded_lines, is_test
+from ..rule_helpers import PER_FILE, UNPACKED_EXTRA, Diagnostic, Entry, Hit, Tree, TreeRule, guarded_imports, is_test
 
 #: The kinds named on a line the change added: what a call, an attribute, a value or an override breaks across files,
 #: which `types` cannot see, reading each changed file alone, a base class from another file `Any`. Read by review, and
@@ -160,10 +159,10 @@ def _unguarded(tree: Tree, path: str, found: Sequence[Diagnostic]) -> Sequence[D
     """`found` without each import of a name its module lacks that a `try` guards against `ImportError`: its fallback
     runs, so it breaks nothing, and `callers` and `broken-uses` leave it alone too. Read by an outside audit, and
     reproduced: it was named a major."""
-    module = tree.module(path) if path in tree.parsed and any(item.code == LACKS_NAME for item in found) else None
-    if not isinstance(module, ast.Module):
+    module = tree.parsed.get(path)
+    if module is None or all(item.code != LACKS_NAME for item in found):
         return found
-    guarded = guarded_lines(module, names=True)
+    guarded = {name.lineno for node, held in guarded_imports(module, names=True) if held for name in node.names}
     return [item for item in found if item.code != LACKS_NAME or item.line not in guarded]
 
 

@@ -318,19 +318,19 @@ def _selection(sel: ReviewSelection) -> Selection | None:
 
 
 def models_line(sel: ReviewSelection, argv: Sequence[str]) -> str:
-    """What the review `sel` runs, by the command `argv`, would call, named before it runs as its report names it
-    after: the model and its arm, and each role whose model is its own, or that it calls none; nothing where the
+    """The model and the arm the review `sel`, run by the command `argv`, would call, as its report names them, each
+    role whose model is its own beside them; that it calls none, where it runs no guideline; and nothing where the
     reviewer would refuse the checks. A guideline the review leaves off, for no work item or no claim given, is not
-    named, and the verifier only where it may be asked, by `--verify` or of the findings `--previous` carries."""
+    named."""
     if (chosen := _selection(sel)) is None:
         return ""
     if not sel.work_items:
         chosen = chosen.without_work_items()
-        chosen = chosen if sel.pull_request else chosen.without_claims()
+    if not (sel.work_items or sel.pull_request):
+        chosen = chosen.without_claims()
     if not chosen.guidelines:
         return "No model call"
-    asked = "--verify" in argv or ("--previous" in argv and sel.mode != "staged")
-    roles = [*(["verifier"] if asked and chosen.finders() else []), *(one.id for one in chosen.guidelines)]
+    roles = chosen.roles(verify=sel.verify, previous="--previous" in argv, staged=sel.mode == "staged")
     own = own_models(roles, {one.id: one.models for one in chosen.guidelines})
     return f"Model: {model_name()} on {provider()}{own}"
 

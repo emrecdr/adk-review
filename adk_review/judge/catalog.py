@@ -358,6 +358,13 @@ class Selection(Catalog):
         spelled it."""
         return bool(self.work_item_readers() or self.claim_readers())
 
+    def roles(self, *, verify: bool, previous: bool, staged: bool) -> tuple[str, ...]:
+        """The roles a review of these checks may call a model in, which the command checks and the front end names:
+        the verifier's, asked by `verify` or of the findings `previous` carries, none under `staged`, where a
+        guideline here finds; then each guideline's id."""
+        asked = self.finders() and (verify or (previous and not staged))
+        return (*(("verifier",) if asked else ()), *(one.id for one in self.guidelines))
+
     def without_work_items(self) -> Selection:
         """This selection with each guideline that judges the change against its work items left off, as a review
         given none, and chat, which is given none, run: its silence would read as a change that meets them."""

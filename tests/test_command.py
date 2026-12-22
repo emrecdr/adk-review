@@ -5255,15 +5255,14 @@ class TestAStoppedReview:
 
     def test_a_job_stopped_at_a_question_is_no_answer_to_it(self, cli, monkeypatch, capsys) -> None:
         """Ctrl-C at a question is an answer, none given, a usage error; a job's stop there is still a stop."""
-        from types import SimpleNamespace
-
+        monkeypatch.setattr(cli, "_a_terminal", lambda: True)
         for stop, code in ((cli.Terminated, 143), (KeyboardInterrupt, 2)):
 
             def asked(stop=stop) -> str:
                 raise stop
 
-            monkeypatch.setattr(sys, "stdin", SimpleNamespace(readline=asked, isatty=lambda: True))
-            monkeypatch.setattr(cli, "_a_terminal", lambda: True)
+            monkeypatch.setattr(sys, "stdin", Terminal())
+            monkeypatch.setattr(sys.stdin, "readline", asked)
             assert cli.main([]) == code, capsys.readouterr().err
 
     def test_a_job_stopped_during_a_model_call_stops_the_review(

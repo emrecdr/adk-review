@@ -723,12 +723,7 @@ class TestOptionsAndCliBuilder:
         chose(monkeypatch, "copilot", "gpt-4.1", verifier="claude-opus-5.5")
         from textual.widgets import Select, Switch
 
-        from tui.app import AdkReviewTuiApp
-
-        _init_repo_with_remote(tmp_path)
-        cfg = tmp_path / ".tui.toml"
-        cfg.write_text(f'[workspace]\nroot_dirs = ["{(tmp_path / "workspace").as_posix()}"]\n', encoding="utf-8")
-        app = AdkReviewTuiApp(config_path=cfg)
+        app = _payments_screen(tmp_path)
         async with app.run_test(size=(140, 45)) as pilot:
             await _wait_for_branches(app, pilot)
 

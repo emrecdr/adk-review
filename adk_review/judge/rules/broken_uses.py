@@ -16,7 +16,6 @@ from ..rule_helpers import (
     Hit,
     Tree,
     TreeRule,
-    guarded_lines,
     import_guards,
     is_test,
     name_of,
@@ -116,7 +115,7 @@ def _expected(tree: Tree, path: str) -> set[int]:
             found += body[-1:] if expects else []
         elif isinstance(node, ast.Call) and _asks_for_type_error(node):
             found += [argument for argument in node.args[1:] if isinstance(argument, ast.Lambda)]
-    return {line for one in found for line in range(one.lineno, (one.end_lineno or one.lineno) + 1)}
+    return {line for one in found for line in _lines([one])}
 
 
 def _fails(statement: ast.stmt) -> bool:
@@ -159,27 +158,26 @@ def _guarded(tree: Tree, path: str, found: Sequence[Diagnostic]) -> tuple[set[tu
     ImportError too, and such a guard is still read as catching it; and two imports joined by `;` on one line are each
     read against the guard, so the second is named though it never runs where the guard catches the first's error:
     codegraph's imports carry no column to order them by."""
-    module = tree.module(path) if path in tree.parsed else None
-    if not isinstance(module, ast.Module) or all(item.code not in IMPORTS for item in found):
+    module = tree.parsed.get(path)
+    if module is None or all(item.code not in IMPORTS for item in found):
         return set(), set()  # a file that does not parse, or where no import is named, has no import to leave alone
     guarded: set[tuple[int, bool]] = set()
     never_run: set[int] = set()
     for names in (False, True):
-        lines, guards = guarded_lines(module, names=names), import_guards(module, names=names)
+        guards = import_guards(module, names=names)
         for failed in {item.line for item in found if item.code in IMPORTS and (item.code in NAMED) == names}:
-            if failed not in lines:
+            around = [guard for guard in guards if failed in _lines(guard.body)]
+            if not around:
                 continue
             guarded.add((failed, names))
-            around = [guard for guard in guards if failed in _lines(guard.body)]
-            if around:
-                inner = min(around, key=lambda guard: len(_lines(guard.body)))
-                never_run |= {line for line in _lines(inner.body) if line > failed}
-                direct = [part for part in inner.body if isinstance(part, ast.Import | ast.ImportFrom)]
-                if any(failed in _lines([part]) for part in direct):
-                    never_run |= set(_lines(inner.orelse))
+            inner = min(around, key=lambda guard: len(_lines(guard.body)))
+            never_run |= {line for line in _lines(inner.body) if line > failed}
+            direct = [part for part in inner.body if isinstance(part, ast.Import | ast.ImportFrom)]
+            if any(failed in _lines([part]) for part in direct):
+                never_run |= set(_lines(inner.orelse))
     return guarded, never_run
 
 
-def _lines(block: Sequence[ast.stmt]) -> range:
+def _lines(block: Sequence[ast.stmt | ast.expr]) -> range:
     """The lines `block`, the statements one under another, stands on; none where it holds none."""
     return range(block[0].lineno, (block[-1].end_lineno or block[-1].lineno) + 1) if block else range(0)

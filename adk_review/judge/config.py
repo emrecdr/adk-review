@@ -121,7 +121,7 @@ def _copilot_api() -> str:
     return str(endpoint or os.environ.get("GITHUB_COPILOT_API_BASE", "")).strip()
 
 
-def served(roles: tuple[str, ...], presets: Mapping[str, Models] | None = None) -> str:
+def served(roles: tuple[str, ...], presets: Mapping[str, Models]) -> str:
     """`serving()`, with each role whose model is not everyone's named beside it: `gpt-4.1 on copilot (verifier:
     gpt-5)`."""
     return serving() + own_models(roles, presets)

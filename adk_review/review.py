@@ -747,14 +747,11 @@ def _terminated(_signal: int, _frame: object) -> None:
     callbacks. Measured: raised at once there, 2 stops of 40 were lost as the first model call began, and the review ran
     on: Python drops what is raised inside a weakref's callback, which asyncio's own tasks are held by."""
     stop_programs()
-    asyncio = sys.modules.get("asyncio")  # imported where a guideline runs alone, and never in a signal's handler
-    try:
-        loop = asyncio.get_running_loop() if asyncio else None
-    except RuntimeError:  # none runs
-        loop = None
-    if loop is None:
-        raise Terminated
-    loop.call_soon_threadsafe(_stop)
+    if asyncio := sys.modules.get("asyncio"):  # imported where a guideline runs alone, and never in a signal's handler
+        with contextlib.suppress(RuntimeError):  # no loop runs
+            asyncio.get_running_loop().call_soon_threadsafe(_stop)
+            return
+    raise Terminated
 
 
 def _stop() -> NoReturn:
@@ -1138,12 +1135,10 @@ def _reviewed(args: argparse.Namespace, chosen: Selection, scope: tuple[str, ...
     guidelines = tuple(guideline.check_id for guideline in chosen.guidelines)
     # Only a guideline calls a model: a profile without one needs no key, and runs no verifier either.
     # A checklist reports no finding, so no verifier is asked of it: read by review, its model was asked for and named.
-    findings = bool(chosen.finders())
-    verify = args.verify and findings
     # Read by review: `--previous` may carry earlier findings, which a verifier is asked of with or without `--verify`,
     # and its model went unchecked until its call.
-    asks = verify or (findings and bool(args.previous) and not args.staged)
-    why, model = _arm(asks, chosen.guidelines) if guidelines else (None, "")
+    roles = chosen.roles(verify=args.verify, previous=bool(args.previous), staged=args.staged)
+    why, model = _arm(roles, chosen.guidelines) if guidelines else (None, "")
     if why is not None and not args.dry_run:  # a dry run reports an arm that is not ready; a review stops at it
         _say(why)
         return EXIT_USAGE
@@ -1266,15 +1261,13 @@ def _drafts(args: argparse.Namespace) -> Severity | None:
     return "major" if args.comment or args.handoff else None
 
 
-def _arm(verify: bool, guidelines: Sequence[Guideline] = ()) -> tuple[str | None, str]:
+def _arm(roles: tuple[str, ...], guidelines: Sequence[Guideline]) -> tuple[str | None, str]:
     """Whether the arm the guidelines call is ready, and the model the report names where it is: the verifier's own
     model where one may be asked, under --verify or of the findings --previous carries, beside everyone's, every model
     the run would build checked before anything is spent. The engine's first import, made only where a guideline
     runs."""
     from .judge.config import require_ready, served
-    from .judge.verify import VERIFIER
 
-    roles = ((VERIFIER,) if verify else ()) + tuple(guideline.id for guideline in guidelines)
     presets = {guideline.id: guideline.models for guideline in guidelines}
     why = require_ready(roles=roles, presets=presets)
     return why, served(roles, presets) if why is None else ""
