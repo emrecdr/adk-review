@@ -4772,7 +4772,7 @@ class TestThePolishAnAuditAskedFor:
         answered = threading.Event()
 
         def slow() -> str:
-            answered.wait(3)
+            answered.wait(30)  # past any opening: at 3 s, a loaded machine's screen opened after git answered
             return "a" * 40
 
         monkeypatch.setattr(tui.app, "commit", slow)
