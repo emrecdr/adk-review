@@ -10,7 +10,10 @@ Not recorded yet: the problem behind it, who has it, and what they did before.
 
 ## What success looks like
 
-Not recorded yet: no goal or target is written down.
+- The guidelines find the known defects in repeated runs.
+- A clean change gets almost no findings. Without this goal, a reviewer that reports everything looks good.
+
+No target number is set.
 
 What is measured today: how often a guideline finds a planted defect, and what it invents, by `scripts/labelled_set.py` and `scripts/measure.py`. See `CLAUDE.md`, section "Commands".
 
