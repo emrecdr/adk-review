@@ -108,7 +108,7 @@ def guarded_imports(module: ast.Module, *, names: bool = False) -> Iterator[tupl
         if isinstance(node, ast.Import | ast.ImportFrom):
             yield node, guarded
         elif isinstance(node, ast.Try | ast.TryStar):
-            catches = guarded or any(_catches_import(handler.type, names) for handler in node.handlers)
+            catches = guarded or _guards(node, names)
             stack.extend((part, catches) for part in node.body)
             stack.extend((part, guarded) for part in [*node.handlers, *node.orelse, *node.finalbody])
         else:
@@ -118,12 +118,15 @@ def guarded_imports(module: ast.Module, *, names: bool = False) -> Iterator[tupl
 def import_guards(module: ast.Module, *, names: bool = False) -> list[ast.Try | ast.TryStar]:
     """Each `try` whose `except` catches the `ImportError` an import raises, of a name its module lacks where `names`
     is true."""
-    return [
-        node
-        for node in ast.walk(module)
-        if isinstance(node, ast.Try | ast.TryStar)
-        and any(_catches_import(handler.type, names) for handler in node.handlers)
-    ]
+    return [node for node in ast.walk(module) if isinstance(node, ast.Try | ast.TryStar) and _guards(node, names)]
+
+
+def _guards(node: ast.Try | ast.TryStar, names: bool) -> bool:
+    """Whether an import that fails in `node`'s body fails nothing: the first `except` that catches it, as Python runs,
+    does not end by raising again. Read by review, and reproduced: one that raised another error in its place was read
+    as a fallback, and no rule named the import."""
+    caught = next((handler for handler in node.handlers if _catches_import(handler.type, names)), None)
+    return caught is not None and not isinstance(caught.body[-1], ast.Raise)
 
 
 def _catches_import(kind: ast.expr | None, names: bool = False) -> bool:

@@ -736,6 +736,64 @@ class TestOptionsAndCliBuilder:
             app.query_one("#profile-select", Select).value = "default-rules"
             await _until(pilot, says("No model call"), "a profile of rules alone")
 
+    @pytest.mark.asyncio
+    async def test_the_model_named_follows_a_finished_review_and_a_pull_request_read(
+        self, tmp_path: Path, monkeypatch, fake_ado
+    ) -> None:
+        """Read by review, and reproduced: a target's first review is saved for the next to compare with, which then
+        asks the verifier of what it carries, and a pull request's work items bring in the guideline that reads them;
+        the frame, and the command shown with it, stayed as they were before each."""
+        pytest.importorskip("textual")
+        chose(monkeypatch, "copilot", "gpt-4.1", verifier="claude-opus-5.5")
+        from conftest import FakeToken
+        from textual.widgets import Input, Static, Switch
+
+        app = _payments_screen(tmp_path)
+        async with app.run_test(size=(140, 45)) as pilot:
+            await _wait_for_branches(app, pilot)
+
+            def shown() -> tuple[str, bool]:
+                command = str(app.query_one("#cli-preview", Static).render())
+                return str(app.query_one("#cmd-bar").border_title), "--previous" in command
+
+            app.selected_base = "main"
+            app.query_one("#sw-verify", Switch).value = False
+            await _until(pilot, lambda: shown() == ("Model: gpt-4.1 on copilot", False), "before any review")
+            monkeypatch.setattr(app, "_stream_subprocess", _stubbed_run("APPROVED", 0))
+            await _reviewed_once(app, pilot)
+            assert shown() == ("Model: gpt-4.1 on copilot (verifier: claude-opus-5.5)", True), shown()
+
+            app.query_one("#sw-handoff", Switch).value = True  # on already, so the read switches nothing
+            app.query_one("#check-input", Input).value = "guideline.requirements"
+            await _until(pilot, lambda: shown()[0] == "No model call", "no work item given")
+            item = {"id": 12, "fields": {"System.WorkItemType": "User Story", "System.Title": "Sign in"}}
+            fake_ado.answer("GET", "/threads", {"value": []})
+            fake_ado.answer("GET", "/workitems", {"value": [{"id": "12", "url": "u"}]})
+            fake_ado.answer("GET", "/wit/workitems", {"count": 1, "value": [item]}, under=fake_ado.project)
+            app._credential, app._pull_request = FakeToken(), fake_ado.pr
+            app._read_from_pull_request()
+            await app.workers.wait_for_complete()
+            assert shown()[0].startswith("Model: gpt-4.1 on copilot"), shown()
+            app._read_pull_request("", keep=False)  # the address emptied: the review is given none again
+            assert shown()[0] == "No model call", shown()
+
+    def test_a_config_broken_while_the_screen_is_open_names_the_models_it_opened_with(
+        self, tmp_path: Path, monkeypatch
+    ) -> None:
+        """Read by review, and reproduced: the models were read as a guideline was first shown, so a config.toml broken
+        since the screen opened on a profile of rules ended the screen in a traceback."""
+        chose(monkeypatch, "copilot", "gpt-4.1")
+        from adk_review.judge import catalog
+        from tui import options
+
+        options._checks_and_profiles.cache_clear()
+        sel = options.ReviewSelection(repo="r", profile="default-rules", verify=False, use_previous=False)
+        assert options.models_line(sel, []) == "No model call"
+        broken = tmp_path / "config.toml"
+        broken.write_text(catalog.CONFIG.read_text(encoding="utf-8").replace('"copilot"', '"copilott"', 1), "utf-8")
+        monkeypatch.setattr(catalog, "CONFIG", broken)
+        assert options.models_line(dataclasses.replace(sel, profile="default"), []) == "Model: gpt-4.1 on copilot"
+
     def test_a_guideline_s_own_model_is_named_only_where_the_review_runs_it(self, monkeypatch) -> None:
         """`requirements` is left off a review given no work item, so its model, if it has its own, is not called. A
         check no catalog holds, half typed, names nothing: the review itself refuses it."""

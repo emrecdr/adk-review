@@ -742,19 +742,35 @@ class Terminated(KeyboardInterrupt):  # named for what happened to the run, as K
     caught before it wherever both are."""
 
 
+#: How long the event loop may take to raise a stop before it is raised where the run stands: under the two seconds the
+#: front end's Stop waits for a review to end.
+STOP_WITHIN_S = 1.0
+
+
 def _terminated(_signal: int, _frame: object) -> None:
-    """SIGTERM's handler: the stop raised where the run stands, or by the event loop where one runs, between two of its
-    callbacks. Measured: raised at once there, 2 stops of 40 were lost as the first model call began, and the review ran
-    on: Python drops what is raised inside a weakref's callback, which asyncio's own tasks are held by."""
+    """SIGTERM's handler. While an event loop runs, the loop raises the stop, between two of its callbacks. Measured:
+    raised where the signal landed, 2 stops of 40 were lost as the first model call began, and the review ran on, since
+    Python drops what is raised inside a weakref's callback, and ADK what is raised inside its tracing. Read by review:
+    a call that blocks the loop, as LiteLLM's refresh of Copilot's key does, held the stop back, so an alarm raises it
+    there."""
     stop_programs()
-    if asyncio := sys.modules.get("asyncio"):  # imported where a guideline runs alone, and never in a signal's handler
-        with contextlib.suppress(RuntimeError):  # no loop runs
-            asyncio.get_running_loop().call_soon_threadsafe(_stop)
-            return
+    # No engine loaded, one half loaded, or no loop running: raised here.
+    with contextlib.suppress(KeyError, AttributeError, RuntimeError):
+        sys.modules["asyncio"].get_running_loop().call_soon_threadsafe(_stop)
+        if sys.platform != "win32":  # which has no alarm, and ends a process with no signal its code can catch
+            signal.signal(signal.SIGALRM, _overdue)
+            signal.setitimer(signal.ITIMER_REAL, STOP_WITHIN_S)
+        return
+    raise Terminated
+
+
+def _overdue(_signal: int, _frame: object) -> None:
     raise Terminated
 
 
 def _stop() -> NoReturn:
+    if sys.platform != "win32":
+        signal.setitimer(signal.ITIMER_REAL, 0)  # raised in time: no alarm
     raise Terminated
 
 

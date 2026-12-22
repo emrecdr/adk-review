@@ -179,5 +179,9 @@ def _guarded(tree: Tree, path: str, found: Sequence[Diagnostic]) -> tuple[set[tu
 
 
 def _lines(block: Sequence[ast.stmt | ast.expr]) -> range:
-    """The lines `block`, the statements one under another, stands on; none where it holds none."""
-    return range(block[0].lineno, (block[-1].end_lineno or block[-1].lineno) + 1) if block else range(0)
+    """The lines `block`, the statements one under another, stands on, the decorators above its first among them; none
+    where it holds none."""
+    if not block:
+        return range(0)
+    first = min(one.lineno for one in (block[0], *getattr(block[0], "decorator_list", ())))
+    return range(first, (block[-1].end_lineno or block[-1].lineno) + 1)

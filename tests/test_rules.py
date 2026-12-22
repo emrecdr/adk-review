@@ -3836,15 +3836,20 @@ class TestRadiusTypesNamesWhatTheChangeBrokeElsewhere:
     def test_an_import_a_try_guards_against_import_error_is_left_alone(self, tmp_path: Path) -> None:
         """Found by an outside audit and reproduced: the import of a name the change removed was named a major where its
         `except ImportError` runs a fallback. `callers` and `broken-uses` leave it alone. Python raises ImportError
-        there, never ModuleNotFoundError, so an `except` that names only that one guards nothing."""
+        there, never ModuleNotFoundError, so an `except` that names only that one guards nothing, and read by review,
+        nor does one that raises again."""
         fast = "def speedup() -> int:\n    return 1\n"
         users = {
-            f"shop/{name}.py": f"try:\n    from shop.fast import speedup\nexcept {kind}:\n    speedup = None\n"
-            for name, kind in (("guarded", "ImportError"), ("unguarded", "ModuleNotFoundError"))
+            f"shop/{name}.py": f"try:\n    from shop.fast import speedup\nexcept {kind}:\n    {does}\n"
+            for name, kind, does in (
+                ("guarded", "ImportError", "speedup = None"),
+                ("raises", "ImportError", "raise"),
+                ("unguarded", "ModuleNotFoundError", "speedup = None"),
+            )
         }
         repo = self.branch(tmp_path, {"shop/fast.py": fast, **users}, {"shop/fast.py": fast.replace("speedup", "run")})
         found = self.found(repo)
-        assert [(file, line) for file, line, *_ in found] == [("shop/unguarded.py", 2)], found
+        assert [(file, line) for file, line, *_ in found] == [("shop/raises.py", 2), ("shop/unguarded.py", 2)], found
         assert "missing-module-attribute" in found[0][3], found
 
     def test_a_file_renamed_to_python_is_read_as_one_the_change_touched(self, tmp_path: Path) -> None:

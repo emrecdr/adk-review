@@ -1565,6 +1565,7 @@ class AdkReviewTuiApp(App[int]):
         work = None if items is None else items[1]
         if pr != self._pull_request:  # another chosen meanwhile: its files kept, the screen left to the one chosen
             return
+        self._update_cli_preview()  # what was read is the next review's, and brings in the guideline that reads it
         self._list_pull_request(pr, threads, work)
         if threads or (work and (work.items or work.unread)):
             self._switch_handoff_on()
@@ -1776,6 +1777,7 @@ class AdkReviewTuiApp(App[int]):
             self._refresh_posted()
             self._render_findings_table(keep=self._selected_finding)
             self._clear_pull_request_tab()
+            self._update_cli_preview()
 
     def _clear_pull_request_tab(self) -> None:
         """The Pull Request tab emptied, and a read in flight stopped, as the pull request chosen changes: read by an
@@ -2287,6 +2289,7 @@ class AdkReviewTuiApp(App[int]):
                 said = f"The report is not kept for the next review to compare with: {exc}"
                 self._log_progress(said)
                 self.notify(said, severity="warning", timeout=6, markup=False)
+            self._update_cli_preview()  # the next review compares with the one saved, and asks the verifier of it
         decided = await self._load_generated_files(outputs, target)
         if self._target() != target:
             # Read by review: a review that ended after the person chose another target filled that target's tabs. Read

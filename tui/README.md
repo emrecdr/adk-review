@@ -121,7 +121,8 @@ Click a chip, or press its number, to restore that panel; `Ctrl+T` minimizes eve
 The line under the steps shows the command it will run, ready to paste, in two rows, three where it needs them: scroll
 it to read the rest. Its frame names what the review would call before you run it: `Model: gpt-4.1 on copilot`, a
 verifier or a guideline with a model of its own beside it, or `No model call` for a profile of rules alone. On Copilot
-each call is billed to your seat. The names are `adk_review/config.toml`'s `[models]` as the screen opened: start the
+each call is billed to your seat. A guideline that reads work items is named for a pull request read, though a review of
+one that links none leaves it off. The names are `adk_review/config.toml`'s `[models]` as the screen opened: start the
 screen again after you change them.
 At the command's right, one above the other, are two buttons: Dry Run, and Run Review, which reads Stop while
 a review runs and stops it, but in the run's first second, so a double click runs one review: `Ctrl+X` stops it then.

@@ -19,6 +19,7 @@ from adk_review.core.profiles import DEFAULT, expanded
 from adk_review.core.verdict import EXIT_CLEAN, EXIT_FINDINGS
 from adk_review.deliver.report import read_previous, windows_word
 from adk_review.judge.catalog import CONFIG, Catalog, Selection, catalog, load_config, select
+from adk_review.judge.settings import chosen as models_chosen
 from adk_review.judge.settings import model_name, own_models, provider
 
 from .config import BASELINES_DIR, CACHE_DIR, OUTPUTS_DIR, write_atomic
@@ -298,8 +299,10 @@ def _checks_and_profiles() -> tuple[Catalog, dict] | None:
     itself names: the command line the screen shows is built on each key typed, and read by a simplify pass and
     measured, each typed prefix of a check walked the catalog again, 22 walks and 0.4 s for `guideline.requirements`.
     Read by review: a failure not kept was walked again on every key. An edit of `config.toml` is read on the next
-    start of the screen."""
+    start of the screen, the models too: read by review, and reproduced, asked for as a guideline was first shown, a
+    config broken meanwhile ended the screen."""
     try:
+        models_chosen()
         return catalog(), load_config(CONFIG)["profiles"]
     except ValueError:
         return None

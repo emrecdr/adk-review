@@ -274,7 +274,9 @@ AssertionError`, and a lambda given to `assertRaises(TypeError, …)`. A call is
 that line is left alone too. And
 it names an import of a name its plain module defines no way, unless a `try` that catches ImportError guards it:
 `except ModuleNotFoundError` does not, since Python raises ImportError for a name a module lacks. What never runs once
-such an import fails is left alone too: the lines below it in the `try`, and the `else:` of that `try`. Two imports joined
+such an import fails is left alone too: the lines below it in the `try`, and the `else:` of that `try` where the import
+is a statement of the `try` itself, not under an `if` or a `with` there. An `except` that ends by raising again guards
+nothing: the import is named. Two imports joined
 by `;` on one line are each read against the guard, so the second is named even where the first's caught error stops
 the line before it runs.
 Each is named only where the base did not hold it so. It reads tests too: a test that still imports or patches a

@@ -5253,6 +5253,16 @@ class TestAStoppedReview:
         assert cli.main([]) == 143
         assert "terminated: the review did not finish" in capsys.readouterr().err
 
+    def test_a_job_stopped_as_the_engine_loads_is_stopped(self, cli, monkeypatch) -> None:
+        """Read by review: signalled while `asyncio` was being imported, the handler asked the half-loaded module for
+        its loop, and the review ended as a crash, exit 3."""
+        from types import ModuleType
+
+        monkeypatch.setattr(cli, "stop_programs", lambda: None)
+        monkeypatch.setitem(sys.modules, "asyncio", ModuleType("asyncio"))
+        with pytest.raises(cli.Terminated):
+            cli._terminated(15, None)
+
     def test_a_job_stopped_at_a_question_is_no_answer_to_it(self, cli, monkeypatch, capsys) -> None:
         """Ctrl-C at a question is an answer, none given, a usage error; a job's stop there is still a stop."""
         monkeypatch.setattr(cli, "_a_terminal", lambda: True)
@@ -5284,7 +5294,7 @@ class TestAStoppedReview:
         assert "terminated: the review did not finish" in said.err and "Verdict" not in said.out, said
 
     @pytest.mark.skipif(sys.platform == "win32", reason="Windows ends a process without a signal its code can catch")
-    @pytest.mark.parametrize("lands", ["await", "weakref", "callback"])
+    @pytest.mark.parametrize("lands", ["await", "weakref", "callback", "blocked"])
     def test_a_job_that_signals_a_waiting_review_stops_it(self, demo_repo: Path, lands: str) -> None:
         """The handler itself, from the installed command's own entry: a real SIGTERM, sent while every guideline
         awaits its model as a network read does, the stop no frame of the run's own code catches. Measured by review:
@@ -5292,13 +5302,15 @@ class TestAStoppedReview:
         a stopped job killed it where it stood, 143 by the shell's count, no sentence and ruff's copies left. Seen in
         a full run and measured: raised where it landed, the stop was lost in 2 of 40 runs signalled as the first call
         began, and the review ran on. Python drops what a weakref's callback raises, and the loop logs what a callback
-        of its own raises and goes on: the signal lands in each here."""
+        of its own raises and goes on: the signal lands in each here. Read by review of the first fix, which left the
+        stop to the loop alone: a call that blocks the loop, as LiteLLM's refresh of Copilot's key does, held it
+        back."""
         argv = ["adk-review", str(demo_repo), *PLANTED, "--provider", "gemini", "--model", "fake"]
         code = (
             "import asyncio, sys\n"
             "sys.path.insert(0, 'tests')\n"
             "from conftest import FakeModel\n"
-            "import os, signal, weakref\n"
+            "import os, signal, time, weakref\n"
             "class Held: pass\n"
             "def signalled(*_args):\n"
             "    os.kill(os.getpid(), signal.SIGTERM)\n"
@@ -5310,6 +5322,8 @@ class TestAStoppedReview:
             "        del held\n"
             f"    if {lands!r} == 'callback':\n"
             "        asyncio.get_running_loop().call_soon(signalled)\n"
+            f"    if {lands!r} == 'blocked':\n"
+            "        time.sleep(60)\n"
             "    await asyncio.sleep(60)\n"
             "    yield\n"
             "FakeModel.generate_content_async = waits\n"
@@ -5330,7 +5344,7 @@ class TestAStoppedReview:
                 said.append(line)
             else:  # seen once in a full run under load, its words lost: kept now
                 pytest.fail(f"no model call began, exit {child.wait()}: {''.join(said)}{child.stdout.read()}")
-            if lands == "await":
+            if lands in ("await", "blocked"):
                 child.send_signal(signal.SIGTERM)
             out, err = child.communicate(timeout=30)
         finally:

@@ -221,15 +221,32 @@ def test_a_use_after_a_guarded_import_that_fails_in_its_try_is_left_alone(tmp_pa
 def test_the_else_of_a_try_whose_import_fails_is_left_alone(tmp_path: Path, cli) -> None:
     """Found by an outside audit and reproduced: a use in the `else:` of the `try` was named, though Python runs an
     `else:` only where the `try` raised nothing. An import under an `if` may not run at all, so the `else:` of its `try`
-    may, and a use there stays named."""
+    may, and a use there stays named. Read by review: the decorator of a function first in the `else:` was named."""
     sure = "try:\n    from fast import speedup\nexcept ImportError:\n    VAL = 0\nelse:\n    VAL = speedup()\n"
+    decorated = sure.replace("    VAL = speedup()\n", "    @speedup\n    def run():\n        return 1\n")
     maybe = (
         "import sys\n\ntry:\n    if sys.argv:\n        from fast import speedup\nexcept ImportError:\n    VAL = 0\n"
         "else:\n    VAL = speedup()\n"
     )
-    before = {"fast.py": "def speedup():\n    return 1\n", "sure.py": sure, "maybe.py": maybe}
+    before = {"fast.py": "def speedup():\n    return 1\n", "sure.py": sure, "deco.py": decorated, "maybe.py": maybe}
     repo = branched(tmp_path, before, {"fast.py": "def other():\n    return 1\n"})
     assert [(file, line) for file, line, _title in _found(_checked(cli, repo)[1])] == [("maybe.py", 9)]
+
+
+def test_an_except_that_raises_again_guards_no_import(tmp_path: Path, cli) -> None:
+    """Read by review, and reproduced: `except ImportError as exc: raise RuntimeError(...)` was read as a fallback, so
+    the file that fails where it is imported was named by no rule. Python runs the first `except` that catches it."""
+    take = "try:\n    from fast import speedup\n"
+    again = "except ImportError as exc:\n    raise RuntimeError('install fast') from exc\n"
+    before = {
+        "fast.py": "def speedup():\n    return 1\n",
+        "again.py": take + again,
+        "first.py": f"{take}{again}except Exception:\n    speedup = None\n",
+        "falls.py": f"{take}except ImportError:\n    speedup = None\n{again.replace('ImportError', 'Exception')}",
+    }
+    repo = branched(tmp_path, before, {"fast.py": "def other():\n    return 1\n"})
+    named = [(file, line) for file, line, _title in _found(_checked(cli, repo)[1])]
+    assert named == [("again.py", 2), ("first.py", 2)], named
 
 
 #: A link made a file, as git prints it: the link's removal, then a second header, then the file's addition.
