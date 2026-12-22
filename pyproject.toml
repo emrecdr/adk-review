@@ -6,6 +6,7 @@ description = "A git-branch code reviewer for Python projects, on Google ADK: ru
 # an install there builds it with Rust. Measured: with no upper bound, `uv tool install` took the newest Python the
 # machine had, 3.15, where Homebrew's was. Lift the bound with the LiteLLM hold in .github/dependabot.yml, then read
 # again GUIDE.md's limit on a newer Python's syntax.
+authors = [{ name = "Emre Camdere" }]
 requires-python = ">=3.14,<3.15"
 dependencies = [
     # Pinned: a bump lands only measured live on both arms, the demo's review recorded and compared with the last one.
@@ -52,10 +53,7 @@ packages = ["adk_review"]
 allow-direct-references = true
 
 [dependency-groups]
-dev = [
-    "pytest>=8.0",
-    "pytest-asyncio>=0.24",
-]
+dev = ["pytest>=8.0", "pytest-asyncio>=0.24"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "strict"
@@ -68,7 +66,10 @@ asyncio_default_fixture_loop_scope = "function"
 faulthandler_timeout = 300
 faulthandler_exit_on_timeout = true
 testpaths = ["tests"]
-pythonpath = [".", "tui"]  # the front end's package too, for its tests where it is not installed
+pythonpath = [
+    ".",
+    "tui",
+] # the front end's package too, for its tests where it is not installed
 filterwarnings = [
     "ignore::DeprecationWarning",
     "ignore:.*EXPERIMENTAL.*:UserWarning",
@@ -102,7 +103,28 @@ target-version = "py314"
 src = ["tui", ".", "scripts"]
 
 [tool.ruff.lint]
-select = ["E", "F", "W", "I", "B", "UP", "N", "ARG", "ASYNC", "RUF", "BLE001", "S607", "SIM", "RET", "C4", "PIE", "PT", "C90", "PERF", "FURB"]
+select = [
+    "E",
+    "F",
+    "W",
+    "I",
+    "B",
+    "UP",
+    "N",
+    "ARG",
+    "ASYNC",
+    "RUF",
+    "BLE001",
+    "S607",
+    "SIM",
+    "RET",
+    "C4",
+    "PIE",
+    "PT",
+    "C90",
+    "PERF",
+    "FURB",
+]
 # SIM112 would upper-case Windows' own `SystemRoot` and `NoDefaultCurrentDirectoryInExePath`; PT018 would split
 # asserts that read as one sentence.
 ignore = ["SIM112", "PT018"]
@@ -126,8 +148,19 @@ max-complexity = 10
 project-excludes = ["tests/**", "docs/project-records/**"]
 # The terminal front end's, a workspace member a review never needs: checked whole where `--all-packages` installs
 # it, as CI does, and read as `Any` where it is not, so the check passes in a checkout synced without it.
-ignore-missing-imports = ["textual", "textual.*", "rich", "rich.*", "markdown_it", "markdown_it.*"]
-search-path = ["tui", ".", "scripts"]  # the front end's project first: its package, `tui`, is no `tui.tui` of the root
+ignore-missing-imports = [
+    "textual",
+    "textual.*",
+    "rich",
+    "rich.*",
+    "markdown_it",
+    "markdown_it.*",
+]
+search-path = [
+    "tui",
+    ".",
+    "scripts",
+] # the front end's project first: its package, `tui`, is no `tui.tui` of the root
 
 [tool.pyrefly.errors]
 # ADK declares LlmAgent(BaseAgent, abc.ABC) with no abstract method; AnyRule is still held by bad-instantiation
@@ -135,4 +168,3 @@ direct-abstract-base-instantiation = "ignore"
 
 [tool.pyright]
 extraPaths = ["scripts"]
-
