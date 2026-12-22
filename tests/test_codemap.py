@@ -218,6 +218,20 @@ def test_a_use_after_a_guarded_import_that_fails_in_its_try_is_left_alone(tmp_pa
     assert [(file, line) for file, line, _title in _found(_checked(cli, repo)[1])] == [("guarded.py", 7)]
 
 
+def test_the_else_of_a_try_whose_import_fails_is_left_alone(tmp_path: Path, cli) -> None:
+    """Found by an outside audit and reproduced: a use in the `else:` of the `try` was named, though Python runs an
+    `else:` only where the `try` raised nothing. An import under an `if` may not run at all, so the `else:` of its `try`
+    may, and a use there stays named."""
+    sure = "try:\n    from fast import speedup\nexcept ImportError:\n    VAL = 0\nelse:\n    VAL = speedup()\n"
+    maybe = (
+        "import sys\n\ntry:\n    if sys.argv:\n        from fast import speedup\nexcept ImportError:\n    VAL = 0\n"
+        "else:\n    VAL = speedup()\n"
+    )
+    before = {"fast.py": "def speedup():\n    return 1\n", "sure.py": sure, "maybe.py": maybe}
+    repo = branched(tmp_path, before, {"fast.py": "def other():\n    return 1\n"})
+    assert [(file, line) for file, line, _title in _found(_checked(cli, repo)[1])] == [("maybe.py", 9)]
+
+
 #: A link made a file, as git prints it: the link's removal, then a second header, then the file's addition.
 TYPECHANGE = (
     "diff --git a/a.py b/a.py\ndeleted file mode 120000\nindex 1add1fa..0000000\n--- a/a.py\n+++ /dev/null\n"

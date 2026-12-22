@@ -8,11 +8,12 @@ codegraph reads, so a call through any other object, `store.repo().get_user(3)`,
 
 from __future__ import annotations
 
+import ast
 from collections import Counter
 from collections.abc import Sequence
 from types import MappingProxyType
 
-from ..rule_helpers import PER_FILE, UNPACKED_EXTRA, Diagnostic, Entry, Hit, Tree, TreeRule, is_test
+from ..rule_helpers import PER_FILE, UNPACKED_EXTRA, Diagnostic, Entry, Hit, Tree, TreeRule, guarded_lines, is_test
 
 #: The kinds named on a line the change added: what a call, an attribute, a value or an override breaks across files,
 #: which `types` cannot see, reading each changed file alone, a base class from another file `Any`. Read by review, and
@@ -56,6 +57,8 @@ CALLED_ACROSS = ("missing-argument", "bad-argument-count", "unexpected-keyword")
 #: not before, 8 under an ignore comment their authors wrote, which no rule honours; and replayed over 350 commits of
 #: this repository and google-adk, nothing named that was not before.
 ANY_FUNCTION = ("missing-argument", "bad-argument-count")
+#: The kind of an import of a name its module lacks, which a `try` catching ImportError may guard.
+LACKS_NAME = "missing-module-attribute"
 #: What a call the change added that does not fit its function's parameters needs, and why.
 CALL_FIX = (
     "Change the call to fit the parameters of the function it calls. Or change those parameters, and every caller."
@@ -72,7 +75,8 @@ class RadiusTypes(TreeRule):
     added is named where it is a call's, an attribute's or an override's that does not fit a parent pyrefly names,
     caused by another file the change touched, or a call's arguments that do not fit a function another file of the
     tree defines, touched or not, which `types`, reading the file alone, cannot see across files, or too many or too
-    few for any function, which `types` names too where a profile runs it; and a test's file is not read. Measured
+    few for any function, which `types` names too where a profile runs it; an import a `try` guards against
+    `ImportError` is left alone, as `callers` leaves it; and a test's file is not read. Measured
     over ADK, 31 method edits: 24 named, at 59 call sites and 4 kept lines of the edited file, none wrongly; over this
     repository's last 195 commits, none wrongly, and one true break named, a value that may be None passed where a
     string is taken, which the next commit fixed; and on litellm, a parameter added first in `get_secret` shifted 11
@@ -127,6 +131,7 @@ class RadiusTypes(TreeRule):
         for path, found in sorted(tree.diagnostics.items()):
             if not self.reads(path):
                 continue
+            found = _unguarded(tree, path, found)
             # At most `PER_FILE` listed, the rest counted in one finding, as `types` lists pyrefly's.
             shown = sorted(found[:PER_FILE], key=lambda item: item.line)
             added = tree.added.get(path, frozenset())
@@ -149,6 +154,17 @@ class RadiusTypes(TreeRule):
         if added and item.code in CALLED_ACROSS:
             return Hit(path, item.line, item.source, title=title, fix=CALL_FIX, why=CALL_WHY)
         return Hit(path, item.line, item.source, title=title)
+
+
+def _unguarded(tree: Tree, path: str, found: Sequence[Diagnostic]) -> Sequence[Diagnostic]:
+    """`found` without each import of a name its module lacks that a `try` guards against `ImportError`: its fallback
+    runs, so it breaks nothing, and `callers` and `broken-uses` leave it alone too. Read by an outside audit, and
+    reproduced: it was named a major."""
+    module = tree.module(path) if path in tree.parsed and any(item.code == LACKS_NAME for item in found) else None
+    if not isinstance(module, ast.Module):
+        return found
+    guarded = guarded_lines(module, names=True)
+    return [item for item in found if item.code != LACKS_NAME or item.line not in guarded]
 
 
 def _counted(path: str, rest: Sequence[Diagnostic]) -> Hit:

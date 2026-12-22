@@ -115,11 +115,21 @@ def guarded_imports(module: ast.Module, *, names: bool = False) -> Iterator[tupl
             stack.extend((child, guarded) for child in ast.iter_child_nodes(node))
 
 
-def import_guards(module: ast.Module, *, names: bool = False) -> list[tuple[int, int]]:
-    """The first and the last line of each `try` body whose `except` catches the `ImportError` an import raises, of a
-    name its module lacks where `names` is true."""
+def guarded_lines(module: ast.Module, *, names: bool = False) -> set[int]:
+    """The lines of each import `guarded_imports` reads as guarded: the statement's first, and each name's own."""
+    return {
+        line
+        for node, guarded in guarded_imports(module, names=names)
+        if guarded
+        for line in (node.lineno, *(alias.lineno for alias in node.names))
+    }
+
+
+def import_guards(module: ast.Module, *, names: bool = False) -> list[ast.Try | ast.TryStar]:
+    """Each `try` whose `except` catches the `ImportError` an import raises, of a name its module lacks where `names`
+    is true."""
     return [
-        (node.body[0].lineno, node.body[-1].end_lineno or node.body[-1].lineno)
+        node
         for node in ast.walk(module)
         if isinstance(node, ast.Try | ast.TryStar)
         and any(_catches_import(handler.type, names) for handler in node.handlers)

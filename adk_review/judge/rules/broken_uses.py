@@ -16,7 +16,7 @@ from ..rule_helpers import (
     Hit,
     Tree,
     TreeRule,
-    guarded_imports,
+    guarded_lines,
     import_guards,
     is_test,
     name_of,
@@ -150,32 +150,36 @@ def _names_type_error(kind: ast.expr | None) -> bool:
 
 def _guarded(tree: Tree, path: str, found: Sequence[Diagnostic]) -> tuple[set[tuple[int, bool]], set[int]]:
     """Each line of an import `found` names in `path` that a `try` guards, catching the `ImportError` it raises, with
-    whether the import is of a name (`NAMED`), as two imports on one line may differ; and each line after it to the end
-    of the innermost such `try` around it, which never runs once the import fails. Read by review: such an import was
-    said to fail, where its fallback runs; by an outside audit, a call below it in the same `try` was named; and by
-    review, run, `except ModuleNotFoundError` was read as catching an import of a name its module lacks, which raises
-    ImportError. Known limits: `from pkg import mod` of a module the change removed raises ImportError too, and such a
-    guard is still read as catching it; and two imports joined by `;` on one line are each read against the guard, so
-    the second is named though it never runs where the guard catches the first's error: codegraph's imports carry no
-    column to order them by."""
+    whether the import is of a name (`NAMED`), as two imports on one line may differ; and each line that never runs once
+    the import fails: those after it to the end of the innermost such `try`'s body, and that `try`'s `else:` where the
+    import is a statement of the body itself, since one under an `if` may not run. Read by review: such an import was
+    said to fail, where its fallback runs; by outside audits, a call below it in the same `try` was named, and one in
+    its `else:`; and by review, run, `except ModuleNotFoundError` was read as catching an import of a name its module
+    lacks, which raises ImportError. Known limits: `from pkg import mod` of a module the change removed raises
+    ImportError too, and such a guard is still read as catching it; and two imports joined by `;` on one line are each
+    read against the guard, so the second is named though it never runs where the guard catches the first's error:
+    codegraph's imports carry no column to order them by."""
     module = tree.module(path) if path in tree.parsed else None
     if not isinstance(module, ast.Module) or all(item.code not in IMPORTS for item in found):
         return set(), set()  # a file that does not parse, or where no import is named, has no import to leave alone
     guarded: set[tuple[int, bool]] = set()
     never_run: set[int] = set()
     for names in (False, True):
-        lines = {
-            line
-            for node, held in guarded_imports(module, names=names)
-            if held
-            for line in (node.lineno, *(alias.lineno for alias in node.names))
-        }
-        bodies = import_guards(module, names=names)
+        lines, guards = guarded_lines(module, names=names), import_guards(module, names=names)
         for failed in {item.line for item in found if item.code in IMPORTS and (item.code in NAMED) == names}:
             if failed not in lines:
                 continue
             guarded.add((failed, names))
-            around = [(first, last) for first, last in bodies if first <= failed <= last]
+            around = [guard for guard in guards if failed in _lines(guard.body)]
             if around:
-                never_run |= set(range(failed + 1, min(around, key=lambda body: body[1] - body[0])[1] + 1))
+                inner = min(around, key=lambda guard: len(_lines(guard.body)))
+                never_run |= {line for line in _lines(inner.body) if line > failed}
+                direct = [part for part in inner.body if isinstance(part, ast.Import | ast.ImportFrom)]
+                if any(failed in _lines([part]) for part in direct):
+                    never_run |= set(_lines(inner.orelse))
     return guarded, never_run
+
+
+def _lines(block: Sequence[ast.stmt]) -> range:
+    """The lines `block`, the statements one under another, stands on; none where it holds none."""
+    return range(block[0].lineno, (block[-1].end_lineno or block[-1].lineno) + 1) if block else range(0)
