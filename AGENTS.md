@@ -23,7 +23,7 @@ Record a choice when you make it, not at the end:
 - Production broke, or an approach failed after real effort: use the `record-problem` skill.
 - A module boundary, an external system or a main data flow changed: update `docs/project-records/ARCHITECTURE.md` in the same change.
 
-The skills are in `.agents/skills/`. When your tool does not list them, read `.agents/skills/NAME/SKILL.md` and follow it.
+The skills are in `.github/skills/`. When your tool does not list them, read `.github/skills/NAME/SKILL.md` and follow it.
 
 Rules for every record:
 - Write only what the session, the code or the user supports. Write "not recorded" when nobody knows the reason. Never invent one.
