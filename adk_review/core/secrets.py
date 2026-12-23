@@ -30,21 +30,27 @@ _KIND_WORDS = (
     r"|access[_-]?key"
 )
 #: The words a secret goes by: what the name of a named value holds.
-SECRET_WORDS = "|".join((_SAID_WORDS, _PASSPHRASE, _KIND_WORDS))
+SECRET_WORDS = f"{_SAID_WORDS}|{_PASSPHRASE}|{_KIND_WORDS}"
 #: A run each spelling of a word above holds, casefolded, none with the `i` a shape also reads in U+0130 and U+0131:
 #: a line holding none is not searched, `named-secrets` over 1.61 million lines taking 2.9 s where it took 5.6. The
 #: last is the header's, `Authorization`, whose token no word above names.
 _WORD_CORES = ("key", "secret", "token", "passw", "pwd", "phrase", "credent", "author")
-#: The first letters of the words above, asked before the words, as most characters open none: measured over 3 million
-#: characters of the installed packages, 350 ms where it took 510, every match the same.
-_FIRST = "".join(sorted({word[0] for word in SECRET_WORDS.split("|")}))
-#: (kind, pattern, replacement).
-#: The name a secret goes by, prefixed and suffixed as code spells it (`DB_PASSWORD`, `client_secret`, `SECRET_KEY`),
-#: never inside a longer word: `tokenizer` names none. Its suffix is possessive: what follows a name in every shape,
-#: a quote, a space, `:` or `=`, is no character of the suffix, so giving one back never finds a match. Read by a
-#: Windows runner: given back, `token_` repeated over 200,000 characters took 2.3 s there, 141 ms here, where it now
-#: takes 25 ms; scrubbed alike over 2.4 million lines of the installed packages and 200,000 random strings.
-_NAMED = "(?=[" + _FIRST + "])(?:" + SECRET_WORDS + r")(?:[_.-][\w.-]{0,80}+)?+"
+
+
+def _name(words: str) -> str:
+    """The name a secret goes by, `words` the patterns of the words that say so, prefixed and suffixed as code spells it
+    (`DB_PASSWORD`, `client_secret`, `SECRET_KEY`), never inside a longer word: `tokenizer` names none. Its suffix is
+    possessive: what follows a name in every shape, a quote, a space, `:` or `=`, is no character of the suffix, so
+    giving one back never finds a match. Read by a Windows runner: given back, `token_` repeated over 200,000
+    characters took 2.3 s there, 141 ms here, where it now takes 25 ms; scrubbed alike over 2.4 million lines of the
+    installed packages and 200,000 random strings. The words' first letters are asked before the words, as most
+    characters open none: measured over 3 million characters of the installed packages, 350 ms where it took 510,
+    every match the same."""
+    first = "".join(sorted({word[0] for word in words.split("|")}))
+    return f"(?=[{first}])(?:{words})" + r"(?:[_.-][\w.-]{0,80}+)?+"
+
+
+_NAMED = _name(SECRET_WORDS)
 #: Not a value but a stand-in for one: a template, a placeholder, or what an earlier shape already hid.
 _STAND_IN = r"(?![$%{<]|\[REDACTED)"
 #: Every run a shape scans is bounded: a name to 80 characters past its keyword, a scheme to 40, a token's segment to
@@ -266,6 +272,15 @@ _ANNOTATION = r"(?:[^\S\n]*:[^\S\n]*+[\w.\[\]|](?:[\w.\[\] |]|,(?=[\w.\[\], |]{0
 #: What assigns a value in quotes to a name: `=`, `:`, or Go's and Python's `:=`. Not Ruby's and PHP's `=>`, which
 #: says as often how a password is held, `'password' => 'hashed'`, as what it is.
 _ASSIGNS = r"\s*(?::=|[:=])\s*"
+
+
+def _quoted(words: str, end: str) -> re.Pattern[str]:
+    """A value in quotes given to a name that `words` spell, `end` what closes it. Python's bytes are one, `b"..."`."""
+    return re.compile(
+        rf"(?i)({_name(words)}[\"']?{_ANNOTATION}{_ASSIGNS}(?:b(?=[\"']))?)([\"']){_STAND_IN}{_QUOTED_VALUE}{end}"
+    )
+
+
 #: A character of a query parameter's value: none that ends one, nor a bracket. Read by review: the digit's search,
 #: unbounded and over a `?` too, read to the end of each run from each name, 1.76 s over 40,000 characters, and past
 #: a bracket the value stops at, so redaction hid what `named-secrets` let go.
@@ -305,19 +320,18 @@ _HEADER = re.compile(
 #: A value a name alone says is secret, with no vendor's shape: what `named-secrets` weighs. Read by validation, a
 #: URL's query parameter was neither: `?api_key=`, `access_token=` and `password=` reached the model and the report.
 _GENERIC = (
-    (
-        "generic_secret",  # a named value in quotes: code, JSON, YAML
-        re.compile(
-            r"(?i)(" + _NAMED + r"[\"']?" + _ANNOTATION + _ASSIGNS + r")([\"'])" + _STAND_IN + _QUOTED_VALUE + r"\2"
-        ),
-        r"\1\2[REDACTED]\2",
-    ),
+    # A named value in quotes: code, JSON, YAML. A passphrase and a key's kind have a pattern of their own: read by
+    # three reviews, in one, `if credentials: password = "..."` gave the password to the name before it, and it was
+    # let go.
+    ("generic_secret", _quoted(_SAID_WORDS, r"\2"), r"\1\2[REDACTED]\2"),
+    ("generic_secret", _quoted(f"{_PASSPHRASE}|{_KIND_WORDS}", r"\2"), r"\1\2[REDACTED]\2"),
     (
         "generic_secret",  # a named value unquoted, a `.env`, YAML or Dockerfile line, holding a digit
         re.compile(
             r"(?im)^([+ -]?[^\S\n]*(?:(?:export|env|arg)[^\S\n]+)?[\w.-]{0,80}?"
             + _NAMED
-            + r"\s*[:=]\s*)(?=[^\s#]*\d)"
+            + _ASSIGNS
+            + r")(?=[^\s#]*\d)"
             + _STAND_IN
             + r"([^\s\"'#(\[][^\s\"'#()\[\]{}]{7,})\s*$"
         ),
@@ -328,20 +342,14 @@ _GENERIC = (
 )
 #: The shapes whose value is a literal, in quotes or a header's token, where no code can stand: `"Bearer " + token`
 #: and `f"Bearer {token}"` hold no token for the header's shape to read.
-_LITERAL = (_GENERIC[0][1], _HEADER)
+_LITERAL = (_GENERIC[0][1], _GENERIC[1][1], _HEADER)
 #: A named value in quotes running to the end of a text cut from a longer one, its closing quote past the cut: read
 #: only where the text was cut there. Read by review: a scrub that read as far as a cut and a credential crossing it
 #: could run found no closing quote for a token longer than that, and its first 385 characters were printed as a rule's
 #: evidence; and read at the end of every text, it took the first line of a value written over lines for a whole one,
 #: `PASSWORD_RULES="at least twelve characters,` a blocker of named-secrets, and a guideline's quote of such a line
 #: scrubbed where its hunk was not, the finding dropped.
-_OPEN_AT_THE_CUT = (
-    "generic_secret",
-    re.compile(
-        r"(?i)(" + _NAMED + r"[\"']?" + _ANNOTATION + _ASSIGNS + r")([\"'])" + _STAND_IN + _QUOTED_VALUE + r"\Z"
-    ),
-    r"\1\2[REDACTED]",
-)
+_OPEN_AT_THE_CUT = ("generic_secret", _quoted(SECRET_WORDS, r"\Z"), r"\1\2[REDACTED]")
 #: Every shape, a vendor's first: what redaction scrubs, and what a cut never falls inside.
 _PATTERNS = (*_VENDOR, *_GENERIC)
 #: The vendors' shapes that open on a word's edge and a prefix of their own, read first as one pattern: a text none of
@@ -629,8 +637,8 @@ _BY_WORD, _BY_KIND = (
     re.compile(rf"(?i)(?:{words})(?:[_.-]|$)") for words in (f"{_SAID_WORDS}|{_PASSPHRASE}", _KIND_WORDS)
 )
 #: One run of hex's or base64's letters, long enough to tell a key a machine makes from a name: shorter, a random key
-#: and `ecdsa-p256-sha256` read alike.
-_KEY_RUN = re.compile(r"[A-Za-z0-9+/_-]{20,}={0,2}")
+#: and `ecdsa-p256-sha256` read alike. A UUID is none: a key store's id for a key, which opens nothing.
+_KEY_RUN = re.compile(r"(?!(?i:[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\Z)[A-Za-z0-9+/_-]{20,}={0,2}")
 #: How long a word of such a key is on average, at most, as `_WORDS` splits it: a key changes between capitals, letters
 #: and digits every few characters, and a variable, an algorithm or a path holds words. Measured on random keys, from
 #: 84% of hex's of twenty characters to over 99% of base64's of forty are under it, and of 1,645 strings and names of
@@ -679,7 +687,8 @@ def holds_no_secret(name: str, value: str, quoted: bool) -> bool:
     its characters: a name about one, `token_url`, a placeholder, code, or a label that names a secret and holds none.
     Apart from `is_credential`, which also asks a digit of what a machine makes: a rule that names a secret of letters
     alone tells the two answers apart."""
-    if name.lower().endswith(ABOUT) or _NOT_CREDENTIAL.search(name) or is_placeholder(value):
+    ending = re.sub(r"[.-]", "_", name).lower()  # YAML's `signing-key-id` as `signing_key_id`
+    if ending.endswith(ABOUT) or _NOT_CREDENTIAL.search(name) or is_placeholder(value):
         return True
     if not quoted and _CODE.fullmatch(value):
         return True

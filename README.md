@@ -707,8 +707,8 @@ and last the next steps, by the verdict and what was kept. "The report" in `GUID
 
 - Under `--all`, where the files are the project, a Health section measures it by code alone: the files read whole,
   the source and the tests in files and lines, the share of the source's function lines in each McCabe complexity
-  band, complexity counted as ruff's C901 counts it, so the report and the `simplify` rule name the same number, but for a
-  nested function, counted on its own — up to 10, 11 to 20, 21 to 50, over 50, the bands of the Software Improvement
+  band, complexity counted as ruff's C901 counts it, so the report and the `simplify` rule name the same number, but for
+  a nested function, counted on its own — up to 10, 11 to 20, 21 to 50, over 50, the bands of the Software Improvement
   Group's maintainability model —
   the most complex functions, and each rule's findings in source and in tests apart, by severity. Maintainability is
   graded A to E, the Software Improvement Group's published rating of that complexity profile, where at least ten
