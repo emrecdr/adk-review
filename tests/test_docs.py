@@ -111,3 +111,30 @@ def test_the_users_guide_says_what_the_command_does() -> None:
         module, constant = (part.strip("` ") for part in where.split(","))
         value = getattr(importlib.import_module("adk_review." + module.removesuffix(".py").replace("/", ".")), constant)
         assert int(re.sub(r"[^0-9]", "", limit)) == value, (constant, limit, value)
+
+
+def test_each_form_of_a_password_the_guide_shows_is_read_as_it_says() -> None:
+    """Read by review, twice in one release: the guide said a value was hidden from the model that was not, and gave a
+    form as read that is none. Each example is tried, a made-up value in place of its `...`: in the first list and
+    after the word "write", found by the rule and hidden from the model; before it, neither. The redaction reads it as
+    an added line of a diff, and a list's item is indented: one at a line's start is found, though not hidden."""
+    from adk_review.core.secrets import scrub
+    from adk_review.judge.rules.named_secrets import NamedSecrets
+
+    said = (ROOT / "GUIDE.md").read_text(encoding="utf-8").split("is read in two forms alone:", 1)[1]
+    read, unread = said.split("In any other form", 1)
+    unread = unread.split("Where several folders", 1)[0]
+
+    def examples(text: str) -> list[str]:
+        spans = [span for ticks, span in re.findall(r"(`+)(.+?)\1", text) if "..." in span or "=correct" in span]
+        return [span.replace("...", "correct" + "1horse") for span in spans]
+
+    items = [item.partition(": write ") for item in unread.split("\n- ")[1:]]
+    shown = examples(read) + [form for _lead, _write, instead in items for form in examples(instead)]
+    missed = [form for lead, _write, _instead in items for form in examples(lead)]
+    assert all(examples(lead) for lead, _write, _instead in items), items
+    for forms, is_read in ((shown, True), (missed, False)):
+        assert len(forms) > 2
+        for form in forms:
+            line = f"  {form}" if form.startswith("- ") else form
+            assert (NamedSecrets().check("app.yaml", line), scrub(f"+{line}")[1] > 0) == (is_read, is_read), line

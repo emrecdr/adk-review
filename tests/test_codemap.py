@@ -921,6 +921,14 @@ def test_only_a_constant_the_base_held_and_the_change_gave_another_line_shows_it
         assert " reads `" not in text, f"{name}: {text}"
 
 
+def test_a_line_removed_below_a_constant_in_a_base_that_did_not_parse_is_no_change_of_it(tmp_path: Path) -> None:
+    """Read by review: such a line is placed at the head by the line before it, and `LIMIT`, the same on both sides,
+    showed its reader as code the change touched."""
+    before = {"a.py": 'LIMIT = 1\nprint "x"\n', "use.py": "from a import LIMIT\n\n\ndef f():\n    return LIMIT\n"}
+    text = _callers(branched(tmp_path, before, {"a.py": 'LIMIT = 1\nprint("x")\n'}))
+    assert "LIMIT" not in text, text
+
+
 def test_a_line_a_change_takes_out_of_a_constant_shows_its_reads(tmp_path: Path) -> None:
     table = "RATES = {\n    'EUR': 1,\n    'USD': 2,\n}\n"
     before = {"rates.py": table, "use.py": "from rates import RATES\n\n\ndef rate(code):\n    return RATES[code]\n"}

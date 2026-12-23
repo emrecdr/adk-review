@@ -396,7 +396,7 @@ def _changed(mapped: CodeMap, files: list[Entry]) -> dict[str, codegraph.Symbol]
     `class Billing:` above a method's changed first line, read as the class's change, and each creation of it was shown;
     so did a blank line before a method the change added; and a function whose string changed in a blank or a `#` line
     alone showed no caller. Where the base copy was not read, a removed line is placed at the head by the line before
-    it, as no base definition holds it."""
+    it, as no base definition holds it, and is no constant's change: a line taken out below `LIMIT = 1` read as one."""
     heads, bases = _by_file(mapped.head), _by_file(mapped.base)
     unread = {file.path for file in mapped.base.files if not file.parsed}
     named = {symbol.id: symbol for symbol in mapped.head.symbols}
@@ -407,7 +407,8 @@ def _changed(mapped: CodeMap, files: list[Entry]) -> dict[str, codegraph.Symbol]
         path, old = item["path"], item.get("old", item["path"])
         diff = item["diff"] or ""
         if old in unread:
-            removed = (heads[path], [(line, raw[1:]) for line, raw in hunk_lines(diff) if raw[:1] == "-"])
+            held = [symbol for symbol in heads[path] if symbol.kind in _DEFINITIONS]
+            removed = (held, [(line, raw[1:]) for line, raw in hunk_lines(diff) if raw[:1] == "-"])
         else:
             removed = (bases[old], removed_lines(diff))
         for held, lines in ((heads[path], added_lines(diff)), removed):

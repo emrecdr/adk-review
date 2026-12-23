@@ -739,20 +739,30 @@ and keeps it as a major.
 
 `named-secrets` names a value under `credentials` or a key by its kind, `private_key`, `signing_key` or `access_key`,
 only where it has a key's own shape: 20 characters or more that change between capitals, letters and digits. A path or
-plain words there is no finding. The redaction still hides one in quotes, and one without quotes that it can read, as
-the list below says.
+plain words there is no finding, but the redaction hides it where it stands in one of the two forms below.
 
-A password written in one of these ways is read by neither the rule nor the redaction, so no finding names it and a
-model can read it. A key of a vendor's own shape is found and hidden in each, but where it is split over lines:
+A key of a vendor's own shape is found and hidden wherever it stands on one line. So are a password in a URL,
+`redis://:...@host`, and, where it holds a digit, an `Authorization` header's token or a secret in a URL's query,
+`?api_key=...`. Any other password, token or secret is read in two forms alone:
 
-- without quotes, where it holds no digit, `DB_PASSWORD=correcthorsebattery`, or holds a space, a quote, a bracket or a
-  `#`: put it in quotes, which is read;
-- in fewer than 6 characters in quotes, or fewer than 8 without;
-- in triple quotes, or split over lines;
-- as an item of a Docker Compose list, `- DB_PASSWORD=...`: write `DB_PASSWORD: ...`, which is read;
-- on a Dockerfile's `ENV` line that ends in a backslash;
+- in quotes after its name, on one line, 6 characters or more: `password = "..."`;
+- without quotes, alone on its line after its name, 8 characters or more with a digit among them and no space, quote,
+  bracket or `#`: `DB_PASSWORD=...` or `DB_PASSWORD: ...`.
+
+In any other form no finding names it, and a model can read it. Common ones, with the line to write instead where one is
+read:
+
+- with no digit, `DB_PASSWORD=correcthorsebattery`: write `DB_PASSWORD="..."`;
+- with a comment or a command after it, `DB_PASSWORD=... # prod`: write `DB_PASSWORD="..." # prod`;
+- as an item of a YAML list, `- password: ...`: write `- password: "..."`;
+- as an item of a Docker Compose list, `- DB_PASSWORD=...`: write `DB_PASSWORD: ...`;
+- on a Dockerfile's `ENV` line after another pair, `ENV A=1 DB_PASSWORD=...`: write `ENV A=1 DB_PASSWORD="..."`;
+- on an `ENV` line that ends in a backslash, `ENV DB_PASSWORD=... \`: write `ENV DB_PASSWORD="..." \`;
+- on an `ENV` line with no `=`, `ENV DB_PASSWORD ...`: write `ENV DB_PASSWORD=...`;
+- opening with `$`, `%`, `{` or `<`, which reads as a template, in quotes too: `password = "$..."`;
+- in triple quotes, `password = """..."""`, or split over lines;
 - after Ruby's or PHP's `=>`, `'password' => '...'`, or a Makefile's spaced `:=`, `PASSWORD := ...`;
-- in words that hold the other quote, `"my dog's name 7"`;
+- in words that hold the other quote, `password = "my dog's ..."`;
 - after a prompt's text that ends in the name and a colon, `ask("Password: ", "...")`.
 
 Where several folders hold a module or a package of one name, as two services that each hold a package `app` do, an
