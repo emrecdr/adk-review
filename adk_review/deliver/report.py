@@ -2686,7 +2686,7 @@ def _found(
 
 
 #: The first line of a test, as pytest and unittest name one.
-_A_TEST = re.compile(r"^\s*(?:async\s+)?def test_", re.MULTILINE)
+_A_TEST = re.compile(r"^[^\S\n]*(?:async\s+)?def test_", re.MULTILINE)
 
 
 def _suggestable(

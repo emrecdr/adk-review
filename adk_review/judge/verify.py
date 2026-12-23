@@ -300,16 +300,21 @@ def _read(answer: Judgements | str, count: int) -> list[Judgement]:
     return [said.get(n) or Judgement(number=n, verdict="unsure", reason=NOT_JUDGED) for n in range(count)]
 
 
+def _hunk_of(item: Sourced, quotable: Mapping[str, list[list[tuple[int, str]]]]) -> list[tuple[int, str]] | None:
+    """The hunk of `quotable` that holds one of `item`'s lines, or None where it stands on no line or in no hunk."""
+    if item.lines is None:
+        return None
+    first, last = item.lines
+    hunks = quotable.get(item.finding.file, [])
+    return next((hunk for hunk in hunks if any(first <= at <= last for at, _raw in hunk)), None)
+
+
 def _in_view(item: Sourced, quotable: Mapping[str, list[list[tuple[int, str]]]], read: str) -> bool:
     """Whether a verifier was shown the line `item` stands on: in its file's part of the change, by the numbers of the
     lines there, or among the calls it `read`, by its text, where a tree rule names a line the change left alone. One at
     no line has none to show. Reproduced: a finding past the diff cap was dropped on a verifier's word alone. Measured
     with every rule over this repository whole, 429 of 472 findings stood in a file cut at the cap."""
-    if item.lines is None:
-        return True
-    first, last = item.lines
-    shown = any(first <= at <= last for hunk in quotable.get(item.finding.file, []) for at, _raw in hunk)
-    return shown or item.finding.evidence.strip() in read
+    return item.lines is None or _hunk_of(item, quotable) is not None or item.finding.evidence.strip() in read
 
 
 def wants_fix(item: Sourced, floor: Severity | None) -> bool:
@@ -331,9 +336,8 @@ def drafted(
     it is too where the code is an `outline`: read by review, a fix that left lines out parsed, and applied as a
     suggestion it deleted them."""
     finding = Finding.model_validate({**item.finding.model_dump(), "code": code})
-    lines, hunks = item.lines, quotable.get(finding.file, [])
-    hunk = next((each for each in hunks if lines and any(lines[0] <= at <= lines[1] for at, _raw in each)), None)
-    item.done = hunk is not None and already_done(finding, lines, item.deleted, hunk)
+    hunk = _hunk_of(item, quotable)
+    item.done = hunk is not None and already_done(finding, item.lines, item.deleted, hunk)
     if item.done or not echoes(finding.code, finding.evidence):
         item.finding, item.drafted, item.sample = finding, True, sample or outline(finding.code)
 
@@ -345,13 +349,13 @@ def second_opinion(
     plugins: list[BasePlugin],
     run: Callable[[Coroutine], Any],
     *,
+    quotable: Mapping[str, list[list[tuple[int, str]]]],
     callers: str = "",
     callees: str = "",
     security: frozenset[str] = frozenset(),
     unshown: frozenset[str] = frozenset(),
     carried_only: bool = False,
     floor: Severity | None = None,
-    quotable: Mapping[str, list[list[tuple[int, str]]]] | None = None,
 ) -> None:
     """`--verify`: every finding of the change, a rule's and a guideline's, judged once more, in calls of whole files. A
     refuted one is dropped and named: a guideline's from `outcome.kept`, a rule's from `rules`, in place. A refuted
@@ -396,11 +400,11 @@ def second_opinion(
     for (items, _change), answer in zip(packed, judged, strict=True):
         for item, judgement in zip(items, _read(answer, len(items)), strict=True):
             verdict, why = judgement.verdict, judgement.reason
-            if verdict == "refuted" and not _in_view(item, quotable or {}, read):
+            if verdict == "refuted" and not _in_view(item, quotable, read):
                 verdict, why = "unsure", NOT_SHOWN
             if verdict == "holds":
                 if id(item) in wanted and judgement.written_fix.strip():
-                    drafted(item, judgement.written_fix, quotable or {}, judgement.sample)
+                    drafted(item, judgement.written_fix, quotable, judgement.sample)
                 continue
             if verdict != "refuted":
                 outcome.unverified.append((item, why))

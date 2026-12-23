@@ -1065,13 +1065,18 @@ def run_rule(rule, files: list[dict], tree):
 
 
 def sourced(
-    severity: str, source: str = "rule.lint", file: str = "a.py", line: int = 1, title: str = "t", evidence: str = "e"
+    severity: str,
+    source: str = "rule.lint",
+    file: str = "a.py",
+    line: int | None = 1,
+    title: str = "t",
+    evidence: str = "e",
 ):
     """A finding as the fold keeps one, made by `source` at `file:line`, from the package as it is loaded now, for
     `run_rule`'s reason: a class imported once would be another class than the one `load_agent` loaded afresh."""
     findings = importlib.import_module("adk_review.core.findings")
     found = findings.Finding(file=file, line=line, severity=severity, title=title, evidence=evidence, suggestion="s")
-    return importlib.import_module("adk_review.core.verdict").Sourced(source, found, (line, line))
+    return importlib.import_module("adk_review.core.verdict").Sourced(source, found, line and (line, line))
 
 
 def _entry(path: str, text: str | None, unread: str | None = None) -> dict:

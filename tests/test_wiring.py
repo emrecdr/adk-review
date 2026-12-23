@@ -128,9 +128,9 @@ def test_a_verifier_writes_its_reason_then_its_verdict_then_its_fix_on_each_arm(
 
     gemini = _transformers.t_schema(Client(api_key="offline")._api_client, Judgements).model_dump(exclude_none=True)
     sent = gemini["properties"]["judgements"]["items"]["property_ordering"]
+    order = ["reason", "verdict", "written_fix"]
     for written in (sent, sorted(sent)):
-        assert [name for name in written if name in ("reason", "verdict", "written_fix")] == [
-            "reason", "verdict", "written_fix"], written  # fmt: skip
+        assert [name for name in written if name in order] == order, written
 
 
 @pytest.mark.parametrize("where", ["core.findings:Review", "judge.verify:Judgements"])
