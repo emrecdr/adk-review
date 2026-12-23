@@ -18,12 +18,16 @@ import re
 from typing import Any
 
 #: The words a secret goes by: what the name of a named value holds, and what a value holds that only names a secret,
-#: `"OPENAI_API_KEY"` or `"Show password"`.
-SECRET_WORDS = r"api[_-]?key|secret|token|passw(?:or)?d|pwd"
+#: `"OPENAI_API_KEY"` or `"Show password"`. Read by adk-spec's audit, and reproduced: a passphrase, credentials and each
+#: key past the API key reached the model and were named by no rule, AWS's own `"SecretAccessKey": "..."` among them.
+SECRET_WORDS = (
+    r"api[_-]?key|secret|token|passw(?:or)?d|pwd|pass_?phrase|credentials?|private[_-]?key|signing[_-]?key"
+    r"|encryption[_-]?key|master[_-]?key|client[_-]?key|access[_-]?key"
+)
 #: A run each spelling of a word above holds, casefolded, none with the `i` a shape also reads in U+0130 and U+0131:
 #: a line holding none is not searched, `named-secrets` over 1.61 million lines taking 2.9 s where it took 5.6. The
 #: last is the header's, `Authorization`, whose token no word above names.
-_WORD_CORES = ("key", "secret", "token", "passw", "pwd", "author")
+_WORD_CORES = ("key", "secret", "token", "passw", "pwd", "phrase", "credent", "author")
 #: (kind, pattern, replacement).
 #: The name a secret goes by, prefixed and suffixed as code spells it (`DB_PASSWORD`, `client_secret`, `SECRET_KEY`),
 #: never inside a longer word: `tokenizer` names none. Its suffix is possessive: what follows a name in every shape,
@@ -600,15 +604,21 @@ ABOUT = (
 #: A token a name says is no credential: a page's cursor, or a form's guard against forged requests, which a URL
 #: carries in the open. Read by review: `?pageToken=` and `?csrf_token=` in a README were blockers.
 _NOT_CREDENTIAL = re.compile(r"(?i)(?:page|cursor|continuation|sync|csrf|xsrf|csrfmiddleware)[_.-]?token$")
-#: A name whose value a person chooses: a password, which may be any words. A token, a key or a secret a machine makes.
-_CHOSEN = re.compile(r"(?i)passw(?:or)?d|pwd")
+#: A name whose value a person chooses: a password or a passphrase, which may be any words. A token, a key or a secret
+#: a machine makes.
+_CHOSEN = re.compile(r"(?i)passw(?:or)?d|pwd|pass_?phrase")
+#: Where a key lies, never the key: a path from a home, a folder, a drive or the root, a key file's own name, or a
+#: cloud's name for it, `arn:aws:kms:...`. A path from the root is lower case alone here, as base64 can open with `/`.
+_PLACE = re.compile(
+    r"(?:~|\.{1,2}|[A-Za-z]:)[/\\].*|(?:file|arn):.*|/[a-z\d._-]+(?:/[a-z\d._-]+)+/?"
+    r"|[\w./\\@-]*\.(?i:pem|key|json|p8|p12|pfx|jks|ppk|crt|cer|der|gpg|asc|ya?ml|toml|env|txt)"
+)
 #: A value's words, `apiKey`, `api_key` and `API-KEY` alike: runs of capitals, of letters, of digits.
 _WORDS = re.compile(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+|\d+")
 #: A word a name says secret with, among a value's words joined by `_`: a value that holds one names a secret.
 _SECRET_WORD = re.compile(r"(?:^|_)(?:" + SECRET_WORDS + r")(?:_|$)")
-#: The same word as a name's last, which says the value is the secret itself, and a secret key, a private key and a
-#: passphrase by their words. Read by an audit, and reproduced: `private_key` and `passphrase` were logged unnamed.
-_SECRET_LAST = re.compile(r"(?:^|_)(?:" + SECRET_WORDS + r"|secret_(?:access_)?key|private_key|pass_?phrase)$")
+#: The same word as a name's last, which says the value is the secret itself, and a secret key by its words.
+_SECRET_LAST = re.compile(r"(?:^|_)(?:" + SECRET_WORDS + r"|secret_key)$")
 #: A token a variable's name says is no secret: a place in a list of pages, a tokenizer's marker, a hash of one. Read
 #: by review over installed libraries: `next_token`, `eos_token` and `hashed_token` were each named a credential.
 _NO_SECRET = re.compile(r"(?:^|_)(?:hashed|starting|next|prev|previous|eos|bos|pad|unk|sep|cls|mask)_token$")
@@ -643,12 +653,15 @@ def names_secret(name: str) -> bool:
 
 def holds_no_secret(name: str, value: str, quoted: bool) -> bool:
     """Whether `value`, given to `name`, is ruled out as the credential the name says by what the two are, whatever
-    its characters: a name about one, `token_url`, a placeholder, code, or a label that names a secret and holds none.
+    its characters: a name about one, `token_url`, a placeholder, code, the place a key
+    lies, or a label that names a secret and holds none.
     Apart from `is_credential`, which also asks a digit of what a machine makes: a rule that names a secret of letters
     alone tells the two answers apart."""
     if name.lower().endswith(ABOUT) or _NOT_CREDENTIAL.search(name) or is_placeholder(value):
         return True
     if not quoted and _CODE.fullmatch(value):
+        return True
+    if not _CHOSEN.search(name) and _PLACE.fullmatch(value):
         return True
     made = _SCHEME.sub("", value)
     digit = any(char.isdigit() for char in made)

@@ -855,6 +855,46 @@ class TestTheSecretShapes:
         ):
             assert rule.check(path, line), line[-80:]
 
+    #: A name each kind of key, a passphrase or credentials go by, as code, a `.env`, YAML and JSON spell one.
+    KEYS = (
+        'SSH_KEY_PASSPHRASE={}', 'pass_phrase = "{}"', "PRIVATE_KEY={}", 'privateKey: "{}"', 'ENCRYPTION_KEY="{}"',
+        "SIGNING_KEY={}", "MASTER_KEY={}", 'credentials = "{}"', 'client_key: "{}"', "client-key-data: {}",
+        '"SecretAccessKey": "{}"', "AZURE_STORAGE_ACCESS_KEY={}",
+    )  # fmt: skip
+
+    def test_a_key_a_passphrase_or_credentials_is_hidden_and_found_by_its_name(self) -> None:
+        """Read by adk-spec's audit, and reproduced here: a value under one of these names reached the model, and no
+        rule named it, AWS's own `"SecretAccessKey": "..."` among them."""
+        from adk_review.core.secrets import scrub
+        from adk_review.judge.rules.named_secrets import NamedSecrets
+
+        rule, made = NamedSecrets(), "u7Yh2Kq9" + "Zp4Lm1Nb"
+        for shape in self.KEYS:
+            line = shape.format(made)
+            assert made not in scrub(line)[0], shape
+            assert rule.check("deploy/app.yaml", line), shape
+        assert rule.check("app.py", 'passphrase = "correct horse battery staple"'), (
+            "a person chooses one, as a password"
+        )
+
+    def test_a_key_named_by_its_place_is_no_credential(self) -> None:
+        """A key's name holds where the key lies as often as the key: its file's path, or a cloud's own name for it.
+        Under a password's name the value is weighed as before."""
+        from adk_review.judge.rules.named_secrets import NamedSecrets
+
+        rule = NamedSecrets()
+        for value in (
+            "~/.ssh/id_ed25519", "./keys/server1.pem", "certs/client1.key", "/run/secrets/db-key-1", "sa-2024.json",
+            "C:\\keys\\server1.pfx", "arn:aws:kms:us-east-1:123456789012:key/1234abcd", "file:///etc/keys/k1.pem",
+        ):  # fmt: skip
+            for shape in ('private_key = "{}"', "GOOGLE_APPLICATION_CREDENTIALS={}", "client-key: {}"):
+                assert not rule.check("deploy/app.yaml", shape.format(value)), (shape, value)
+        assert rule.check("app.py", 'password = "/Tr0ub4dor/&3.key"')
+        for line in ("persist-credentials: false", 'grant_type = "client_credentials"', 'AUTH = "private_key_jwt"'):
+            assert not rule.check("ci.yml", line), line
+        for name in ("credentials_id", "private_key_path", "access_key_id", "encryption_key_name"):
+            assert not rule.check("app.py", f'{name} = "u7Yh2Kq9' + 'Zp4Lm1Nb"'), name
+
     def test_a_named_value_is_looked_for_only_where_a_secret_word_can_be(self) -> None:
         """The casefold gate before the generic shapes is exact: each character a shape reads as a core's letter
         casefolds to it, no core holds an `i`, and each word `SECRET_WORDS` spells holds a core."""
@@ -1895,8 +1935,9 @@ class TestTheLintRule:
         of letters alone, which only this rule names, stays major."""
         lowered = ['token_type = "authorization_code"\n', 'token = "placeholder"\n', 'token_header = "X-Auth-Token"\n']
         lowered += ['token_url = "https://login.example.com/oauth2/token"\n', 'call(token_endpoint="/oauth/token")\n']
+        lowered += ['grant_token = "client_credentials"\n']  # OAuth's name for a grant, a label that names a secret
         kept = ['password = "correcthorse"\n', 'secret = "MYSECRETVALUE"\n', 'SECRET_KEY = "mysupersecretvalue"\n']
-        kept += ['client_secret = "AbCdEfGhIjKlMnOp"\n', 'grant_token = "client_credentials"\n']
+        kept += ['client_secret = "AbCdEfGhIjKlMnOp"\n']
         kept += ['token_type = "authorization_code"; password = "correcthorse"\n']
 
         def severities(text: str) -> list[str]:

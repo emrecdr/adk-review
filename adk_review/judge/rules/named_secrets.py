@@ -1,4 +1,4 @@
-"""A value assigned to a name that says secret — a password, a token, an API key — with no vendor's shape.
+"""A value assigned to a name that says secret — a password, a token, a key, credentials — with no vendor's shape.
 
 The value decides as much as the name. A person chooses a password, which may be any words; a machine makes a token,
 a key or a secret, one run of characters with a digit among them. A value that names a secret is a label, a field's
@@ -12,7 +12,10 @@ name alone found, and one more is found: every named value on a line is weighed,
 a token is no part of it, and only an unquoted value can be code: of 8 more credentials in formats those lack, 5 are
 found where none was, and the twelve projects' 4 are the same 4. An `Authorization` header's token is a named value
 too, the header its name: read by an audit, `"Authorization": "Bearer ..."` named none, and what `Basic` carries is a
-password in base64, weighed as the password it decodes to.
+password in base64, weighed as the password it decodes to. A passphrase, credentials and each key past the API key,
+`private_key`, `signing_key` or `access_key`, are names too: over the installed libraries and three repositories they
+added 6 blockers, each a copy of AWS's documented example key. Such a name often holds the place a key lies, a path or
+an ARN, which is no key.
 
 Not read, as known limits: a docker-compose file's list item, `- DB_PASSWORD=...`, a Dockerfile's `ENV` line continued
 with a backslash, a value in triple quotes or split over lines, as a parenthesized concatenation writes it, and a
@@ -85,6 +88,8 @@ class NamedSecrets(Rule):
     bad = (
         'password = "correct horse battery staple"',
         ("settings.yaml", "api_key: 4f8a1c2e9b7d6035"),
+        ("settings.yaml", "signing_key: 4f8a1c2e9b7d6035"),
+        'key_passphrase = "correct horse ' + 'battery staple"',
         '{"token_type": "bearer", "access_token": "9f8e7d6c5b4a3f2e"}',
         ("Dockerfile", "ENV DB_PASSWORD=Sup3rS3cret-db9"),
         'headers = {"Authorization": "Bearer ' + "9f8e7d6c5b4a3f2e" + '"}',
@@ -100,6 +105,8 @@ class NamedSecrets(Rule):
         ("tests/test_login.py", 'user = User(password="testpassword")'),
         "tokenizer = build()",
         'API_KEY = "apiKey"',
+        'private_key = "~/.ssh/id_ed25519"',
+        ("deploy.sh", "export GOOGLE_APPLICATION_CREDENTIALS=./keys/service-1.json"),
         "refresh_token=auth_credential.oauth2.refresh_token,",
         ("config.yaml", "input_cost_per_token: 0.00000015"),
         'api_key="hf_..."',

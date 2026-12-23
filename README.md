@@ -365,9 +365,10 @@ guideline's.
 The rules shipped with the reviewer are written as a project writes its own:
 
 - for any project: `secrets` (a vendor's credential shape in an added line), `named-secrets` (a value assigned to a name
-  that says secret, a URL's query parameter, `?api_key=`, and an `Authorization` header's token among them, where no
-  vendor's shape is), `lint` (what ruff reports, at a severity and with a fix for each code,
-  a line's length, E501, left to the project's formatter), `reviewer-instructions` (text that tries to instruct the
+  that says secret, a password, a passphrase, a token, credentials or a key by its kind, `private_key` or `access_key`,
+  a URL's query parameter, `?api_key=`, and an `Authorization` header's token among them, where no vendor's shape is),
+  `lint` (what ruff reports, at a severity and with a fix for each code, a line's length, E501, left to the project's
+  formatter), `reviewer-instructions` (text that tries to instruct the
   reviewing model, read as a model reads it: across wrapped lines, through hidden and full-width characters, and in a
   file's name), `encoding-declaration` (a source encoding that turns plain text into other code: a hole, since no rule
   read the code Python would run), `lockfile-sources` (a lockfile fetching a package from outside its package manager's
@@ -1087,8 +1088,9 @@ runs from.
   (`PLAIN_UNDER_CHARS`) or holds a space, and that `is_credential`, the check `named-secrets` makes, rejects, is passed
   over: measured, `token = "("` and `"Bearer "` were majors, and the forms `named-secrets` misses, a comparison, a value
   with a type and a secret of letters alone, stay found. One whose name is about a credential, or whose string is a
-  placeholder or a label (`holds_no_secret`), is minor and never passed over: measured over 14 libraries, 91 of 111
-  false majors were such, `token_type = "authorization_code"` and `token_url` among them. One of the three that covers a
+  placeholder, a label or the path a key lies at (`holds_no_secret`), is minor and never passed over: measured over 14
+  libraries, 91 of 111 false majors were such, `token_type = "authorization_code"` and `token_url` among them. One of
+  the three that covers a
   line the change added, by `Diagnostic.last`, is the change's own whatever the base held (`written_by_the_change`):
   read by review, a secret written below the line ruff names was filed as already in the file. Without ruff, with one
   that fails, or with one that says a code the rule selects has no effect, as a ruff older than the one `pyproject.toml`
