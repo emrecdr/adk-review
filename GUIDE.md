@@ -775,6 +775,10 @@ the reviewer's own reading finds, which reads a call through a type hint naming 
 map, a call through such a hint, `bill: Billing | Card`, is shown as one that may run either class's method. codegraph
 follows no such hint on a function's return, an attribute or a module variable. Nor does it follow a name bound two
 ways, such as an import with a fallback, `except ImportError: helper = None`: a call of it is shown to no guideline.
+A constant set in two places, one in each arm of an `if`, is read at the first alone: a change of the second shows no
+reader. A test file named as reaching a function may replace that function with a mock, and one not named may still
+reach it, through a call codegraph cannot follow. A change that only adds Python files, and `--all`, build no map: the
+guidelines are then shown no constant's readers and no test that reaches a function.
 
 The workflow rules, `pinned-actions` and `script-injection`, read a workflow line by line, as YAML is written: a key
 with its value on its line, or on the line under it, plain or as a block. A spelling written only to hide the value
