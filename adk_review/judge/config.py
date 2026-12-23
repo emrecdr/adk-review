@@ -89,6 +89,11 @@ MODELS_TIMEOUT_S = 30.0
 #: Why a review cannot run on a model Copilot lists for the login with a policy not turned on: the model answers
 #: `model_not_supported` until a person accepts its terms once, or an organisation's admin turns it on.
 OFF = "off: not turned on for your account"
+#: The address of Copilot's API a review calls, as Copilot's list names it among those that serve a model.
+CHAT_ENDPOINT = "/chat/completions"
+#: Why a review cannot run on a model Copilot serves at another address alone, turned on or not. Measured live: a call
+#: of `mai-code-2-flash` was answered `model_not_supported`, and one of `gpt-5.4-nano` asked for LiteLLM's proxy.
+NOT_CHAT = "refused: Copilot serves it on its Responses API alone, which a review does not call"
 
 
 def serving() -> str:
@@ -492,8 +497,8 @@ def available_models() -> tuple[str, list[tuple[str, str]], list[str]]:
 
 
 def _copilot_models() -> list[tuple[str, str]]:
-    """Copilot's `/models`, asked as LiteLLM asks for a chat, at the address and with the headers it uses: `usable`,
-    `OFF` where the model's policy is not turned on, as VS Code reads it, or why LiteLLM refuses temperature zero."""
+    """Copilot's `/models`, asked as LiteLLM asks for a chat, at the address and with the headers it uses, each model
+    with its `_standing`."""
     _litellm()
     from litellm.llms.github_copilot.chat.transformation import GithubCopilotConfig
     from litellm.llms.github_copilot.common_utils import get_copilot_default_headers
@@ -505,15 +510,18 @@ def _copilot_models() -> list[tuple[str, str]]:
     )
     answer.raise_for_status()
     data = answer.json().get("data", [])
-    chat = {model["id"]: model.get("policy") for model in data if model.get("capabilities", {}).get("type") == "chat"}
-    return [
-        (name, OFF if policy and policy.get("state") != "enabled" else _verdict(name))
-        for name, policy in sorted(chat.items())
-    ]
+    chat = {model["id"]: model for model in data if model.get("capabilities", {}).get("type") == "chat"}
+    return [(name, _standing(name, model)) for name, model in sorted(chat.items())]
 
 
-def _verdict(name: str) -> str:
-    """`usable`, or why LiteLLM refuses Copilot's `name` the temperature a review runs at."""
+def _standing(name: str, listed: Mapping[str, Any]) -> str:
+    """Whether a review can run on Copilot's `name`, as its entry in the list says: `NOT_CHAT` where the addresses it
+    names leave out the chat one, `OFF` where its policy is not turned on, as VS Code reads it, why LiteLLM refuses it
+    temperature zero, or `usable`."""
+    if (served := listed.get("supported_endpoints")) and CHAT_ENDPOINT not in served:
+        return NOT_CHAT
+    if (policy := listed.get("policy")) and policy.get("state") != "enabled":
+        return OFF
     return f"refused: {why}" if (why := _refuses_temperature_zero(name)) is not None else "usable"
 
 

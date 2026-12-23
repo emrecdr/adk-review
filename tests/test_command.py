@@ -4734,6 +4734,34 @@ class TestListModels:
         assert (seen.path, seen.headers["authorization"]) == ("/models", "Bearer a key"), seen
         assert seen.headers["editor-version"].startswith("vscode/"), seen.headers
 
+    def test_a_model_copilot_serves_on_its_responses_api_alone_is_refused(
+        self, monkeypatch, tmp_path: Path, capsys, fake_models
+    ) -> None:
+        """Read by a live check: `gpt-5.4-nano` and `mai-code-2-flash` were marked usable, and each review on one failed
+        at its first call. Copilot's list names the addresses that serve a model, and a review calls the chat one
+        alone. One turned off too is refused: turning it on would not help. A model with none named is a chat one."""
+        cli = self._copilot(monkeypatch, tmp_path, fake_models)
+        responses, chat = ["/responses", "ws:/responses"], ["/v1/messages", "/chat/completions"]
+        listed = [
+            {"id": "gpt-4.1", "capabilities": CHAT},
+            {"id": "gpt-5.4-nano", "capabilities": CHAT, "supported_endpoints": responses},
+            {
+                "id": "mai-code-2",
+                "capabilities": CHAT,
+                "supported_endpoints": responses,
+                "policy": {"state": "disabled"},
+            },
+            {"id": "claude-sonnet-5.5", "capabilities": CHAT, "supported_endpoints": chat},
+        ]
+        fake_models.answer("/models", {"data": listed})
+        assert cli.main(["--list-models"]) == 0
+        out = capsys.readouterr().out
+        rows = {line.split()[0]: line.split(None, 1)[1] for line in out.splitlines() if line.startswith("  ")}
+        refused = "refused: Copilot serves it on its Responses API alone, which a review does not call"
+        assert rows["gpt-5.4-nano"] == rows["mai-code-2"] == refused, out
+        assert (rows["claude-sonnet-5.5"], rows["gpt-4.1"]) == ("usable", "usable, the default"), out
+        assert "turn it on in Copilot Chat" not in out, "none is off alone"
+
     def test_a_chosen_model_the_list_lacks_is_named_with_what_to_do(
         self, monkeypatch, tmp_path: Path, capsys, fake_models
     ) -> None:
