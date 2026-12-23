@@ -115,7 +115,7 @@ uv run adk-review <repo> --base main --dry-run   # says whether the arm is ready
   themselves) and the login above, `adk-review-login` once installed. Calls are billed to that seat, as its plan bills
   Copilot chat. Set `model` under `[models]` in `adk_review/config.toml` to a model the plan serves, or give `--model`
   for one run; `adk-review --list-models` lists them. Shipped blank, the arm's default is `gpt-4.1`, one GitHub has
-  deprecated in Copilot, served while it lasts under per-user rate limits it does not publish. The file keeps Claude
+  retired in Copilot, served to some seats still under per-user rate limits it does not publish. The file keeps Claude
   models commented for a seat that serves them, and says how to switch. A `*.ghe.com` tenant also sets its endpoints, as
   `.env.example` shows.
 - **Gemini**: `provider = "gemini"` under `[models]` in `adk_review/config.toml`, or `--provider gemini` for one run,

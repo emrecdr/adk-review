@@ -89,7 +89,7 @@ def describe(error: Exception) -> str:
 
 #: Copilot's code for a model it does not serve the seat, and what to do. Measured live: `gemini-3.8-flash`, which
 #: GitHub's pricing lists, was refused so, and the report said only to check each guideline by hand. GitHub has
-#: deprecated `gpt-4.1`, the arm's default: a review meets this the day Copilot stops serving it.
+#: retired `gpt-4.1`, the arm's default: a review meets this the day Copilot stops serving it.
 UNSERVED = "model_not_supported"
 UNSERVED_NEXT = (
     "Name a model your Copilot seat serves, in config.toml's [models] or [models.guidelines], or by its flag."

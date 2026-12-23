@@ -2078,6 +2078,29 @@ class TestABlockerOrAMajorSaysWhyItMatters:
         syntax = ruff_rule_findings(Lint(), [_entry("bad.py", "def f(:\n    pass\n")])
         assert syntax and all(f.why for f in syntax), [(f.title, f.why) for f in syntax]
 
+    def test_every_rules_own_words_are_printed_as_written(self) -> None:
+        """Read by an audit: `pinned-actions` told its reader to write `@<sha>`, which the report, the comment and the
+        hand-off print as `@< sha>`, since no HTML tag may open in their prose. A person copies a fix as printed."""
+        from adk_review.deliver.report import prose
+
+        changed = [
+            (rule.check_id, text)
+            for rule in catalog().rules
+            for text in (rule.title, rule.fix, rule.why)
+            if text and prose(text) != text
+        ]
+        assert not changed
+
+    def test_the_secrets_fix_shows_a_made_up_key_the_rule_passes(self) -> None:
+        """Read by an audit, and reproduced: a made-up key in a test stopped a push, and the only way past it the
+        report or the hook named was `--no-verify`, which skips every check. The fix shows the way that works."""
+        rule = next(rule for rule in catalog().rules if rule.id == "secrets")
+        shown = re.search(r"`([^`]+)`", rule.fix)
+        assert shown is not None, rule.fix
+        prefix, letter, count = re.fullmatch(r'"(\w+)" \+ "(\w)" \* (\d+)', shown[1]).groups()
+        assert rule.check("tests/test_scrub.py", f'KEY = "{prefix + letter * int(count)}"'), "whole, it is a key"
+        assert not rule.check("tests/test_scrub.py", f"KEY = {shown[1]}"), "from parts, it is none"
+
     def test_every_rule_that_reads_a_tool_has_its_roll_up_labelled_linter_rules(self) -> None:
         """Read by review: `pitfalls` and `simplify` were left out of the report's list, and their codes read as
         Evidence. A rule that names ruff or pyrefly is in it, so a new one cannot be left out again."""

@@ -356,7 +356,10 @@ def _passes(repository: str, remote: str | None, head: str, held: str | None, do
             if code in (EXIT_INTERRUPTED, EXIT_TERMINATED):  # the review stopped, not refused: said as one before it is
                 raise KeyboardInterrupt if code == EXIT_INTERRUPTED else Terminated
             sys.stdout.write(said)  # the review's own report, made safe as it was written
-            _say(f"the review of {_named(head)} ended in exit {code}. Push with --no-verify to skip it")
+            _say(
+                f"the review of {_named(head)} ended in exit {code}. Do what it says above, then push again, "
+                "or push with --no-verify to skip every check"
+            )
             return False
         done.changes.add(change)
     if remote is None and held is None:  # by hand, the whole project: nothing is sent, no history to read

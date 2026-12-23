@@ -145,7 +145,7 @@ review under `default` makes three calls, `simplify` three, `code-review` five a
 reply that does not fit its schema, at most three in flight (`CONCURRENCY`): Gemini's free tier allowed
 `gemini-2.5-flash` five a minute and twenty a day, AI Studio showing each model's own, so a live script, three reviews
 of each branch by default, needs `--pause` on it and more than a day, and on Copilot each call is billed to the seat
-that logged in, and GitHub rate-limits each user, unpublished: measured, `gpt-4.1`, which GitHub has deprecated,
+that logged in, and GitHub rate-limits each user, unpublished: measured, `gpt-4.1`, which GitHub has retired,
 answered a 429 for its utility models after about 175 calls; a run that met a 429 names it under `could_not_look` and
 measures nothing there, and a live script stops at it. Run each side of a before-and-after comparison from its own copy
 of the tree, since a review imports the checkout. The suite, `--profile rules-only`, `demo` or `default-rules`, `--check
