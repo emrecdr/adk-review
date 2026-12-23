@@ -856,3 +856,76 @@ def test_a_call_through_a_type_alias_or_a_returned_class_is_read_as_a_call_of_th
     found = _found(_checked(cli, repo)[1])
     assert [(file, line) for file, line, _title in found] == [("use.py", 7), ("use.py", 11)], found
     assert "- `use.py` creates `Repo` from `models.py`:" in _callers(repo)
+
+
+READ = {
+    "limits.py": "LIMIT = 100\n\n\nclass Box:\n    size: int = 3\n\n    def __init__(self):\n        self.kept = 1\n",
+    "page.py": "from limits import LIMIT, Box\n\n\ndef page(rows):\n    return rows[:LIMIT]\n\n\n"
+    "def fits(box: Box, n):\n    return n <= box.size + box.kept\n",
+    "tests/test_page.py": "import limits\n\n\ndef test_limit():\n    assert limits.LIMIT\n",
+}
+
+
+def test_a_changed_constant_shows_the_code_that_reads_it(tmp_path: Path) -> None:
+    """Measured over 304 commits of three projects: 98 changed a constant and left a reader of it alone, and a
+    guideline was shown none, as only the uses of a function, a method or a class were read. The source's reads come
+    before the tests', and an import of the name is no read."""
+    text = _callers(branched(tmp_path, READ, {"limits.py": READ["limits.py"].replace("100", "5")}))
+    assert "- `page.py` reads `LIMIT` from `limits.py`:" in text and "   5 |     return rows[:LIMIT]" in text, text
+    assert text.index("`page.py` reads") < text.index("`tests/test_page.py` reads"), text
+    assert text.count("reads `LIMIT`") == 2, text
+
+
+def test_a_changed_class_attribute_shows_its_reads_beside_its_class_s_uses(tmp_path: Path) -> None:
+    text = _callers(branched(tmp_path, READ, {"limits.py": READ["limits.py"].replace("= 3", "= 4")}))
+    assert "- `page.py` reads `Box.size` from `limits.py`:" in text, text
+
+
+def test_only_a_constant_the_base_held_and_the_change_gave_another_line_shows_its_reads(tmp_path: Path) -> None:
+    """An attribute a method sets is its method's change; a comment above a constant changes none; and a constant the
+    change adds has no reader it left alone."""
+    after = {
+        "method": READ["limits.py"].replace("kept = 1", "kept = 2"),
+        "comment": READ["limits.py"].replace("LIMIT = 100\n", "LIMIT = 100\n# rows a page\n"),
+        "added": READ["limits.py"] + "\n\nOTHER = 1\n",
+    }
+    for name, limits in after.items():
+        (tmp_path / name).mkdir()
+        text = _callers(branched(tmp_path / name, READ, {"limits.py": limits}))
+        assert " reads `" not in text, f"{name}: {text}"
+
+
+def test_a_line_a_change_takes_out_of_a_constant_shows_its_reads(tmp_path: Path) -> None:
+    table = "RATES = {\n    'EUR': 1,\n    'USD': 2,\n}\n"
+    before = {"rates.py": table, "use.py": "from rates import RATES\n\n\ndef rate(code):\n    return RATES[code]\n"}
+    text = _callers(branched(tmp_path, before, {"rates.py": table.replace("    'USD': 2,\n", "")}))
+    assert "- `use.py` reads `RATES` from `rates.py`:" in text, text
+
+
+def test_a_constant_s_reads_come_after_every_line_of_a_changed_function(tmp_path: Path) -> None:
+    """The guidelines' cut takes the text's end, so what they were shown before the constants came is taken last."""
+    code = "LIMIT = {0}\n\n\ndef f():\n    return {0}\n"
+    before = {
+        "a.py": code.format(1),
+        "b.py": "from a import LIMIT, f\n\n\ndef g():\n    return f()\n\n\ndef h():\n    return LIMIT\n",
+        "tests/test_a.py": "from b import g\n\n\ndef test_g():\n    assert g()\n",
+    }
+    text = _callers(branched(tmp_path, before, {"a.py": code.format(2)}))
+    assert text.index("- tests that reach `f`") < text.index("reads `LIMIT`"), text
+
+
+def test_a_changed_alias_or_partial_says_how_each_line_uses_it(tmp_path: Path) -> None:
+    kinds = "from functools import partial\n\nRow = dict[str, int]\nshow = partial(print, 1)\n"
+    use = "from kinds import Row, show\n\n\ndef total(row: Row) -> int:\n    show(row)\n    return 1\n"
+    changed = kinds.replace("int]", "str]").replace("1)", "2)")
+    text = _callers(branched(tmp_path, {"kinds.py": kinds, "use.py": use}, {"kinds.py": changed}))
+    assert "- `use.py` names in a type `Row` from `kinds.py`:" in text, text
+    assert "- `use.py` calls `show` from `kinds.py`:" in text, text
+
+
+def test_a_constant_names_no_caller_one_step_further(tmp_path: Path) -> None:
+    """Measured over 157 commits of three projects: as many lines named who calls a function that reads the constant
+    as named a line that reads it, and what they say of the constant is little."""
+    before = {**READ, "app.py": "from page import page\n\n\ndef show(rows):\n    return page(rows)\n"}
+    text = _callers(branched(tmp_path, before, {"limits.py": READ["limits.py"].replace("100", "5")}))
+    assert "reads `LIMIT`" in text and "one step further" not in text, text

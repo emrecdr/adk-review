@@ -294,7 +294,8 @@ folder above the importer where exactly one is, shown to the guidelines as `{bla
 a function, method or class the change touched that it did not add or edit, from the code map
 (`collect/codemap.py`'s `uses_text`: calls, a class's creation, decorators and fixtures' requests, one use a line, a
 call that only may run it, through an override or one of several classes, said to, source before tests,
-one step further outside tests, and the tests that reach it; `collect/change.py`'s `callers_of` alone where codegraph
+one step further outside tests, and the tests that reach it, and after all of those, each line that reads or names a
+constant or a class attribute the change touched; `collect/change.py`'s `callers_of` alone where codegraph
 built no map) and each definition an
 added line calls, reads as a property or overrides (`callees_text`: the map's calls and reads, each that only may run
 it said to, beside the overrides `callees_of` finds, which reads every call alone where codegraph built no map), and

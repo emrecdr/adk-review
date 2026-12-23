@@ -90,7 +90,7 @@ applyTo: "adk_review/**"
   written, no index refreshed and no lock taken. An untracked file is named, never reviewed and never a hole; a file
   changed but not staged is not listed, since `diff-files` ran a clean filter the repository's own config named.
 - The blast radius (`core/blast.py`) is parsed once from the head commit and shared with the tree rules; the guidelines
-  see it, and beside it each use of a function, method or class the change touched
+  see it, and beside it each use of a function, method, class, constant or class attribute the change touched
   that it did not add or edit (`collect/codemap.py`'s `uses_text`, from codegraph's map of the head, or `callers_of`
   alone where no map was built, fenced,
   capped at `CALLERS_CAP_CHARS`) and each definition an added line calls, reads as a property or overrides

@@ -46,6 +46,8 @@ FURTHER_SHOWN = 5
 TESTS_NAMED = 10
 #: The definitions a changed line is read as touching, the innermost around it, and a call may run.
 _DEFINITIONS = ("function", "method", "class")
+#: A module's constant or a class's attribute, by codegraph's kind: what reads one may break where its value changed.
+_CONSTANTS = ("variable",)
 #: How a line uses a name, by codegraph's kind of use, as a finding says it.
 _VERBS = {
     "call": "calls",
@@ -316,17 +318,21 @@ def uses_text(mapped: CodeMap, tree: Tree, files: list[Entry]) -> str:
     show. A use in a file that holds a private key is named by its line, never shown. Every definition's shown uses
     come first, then the lines that name uses by file and line alone, so the guidelines' cut, `CALLERS_CAP_CHARS`,
     takes those first: measured over 328 commits, with each definition's lines together a cut at 12,000 characters
-    took 270 of the calls the reviewer's own reading showed, and 87 in this order."""
+    took 270 of the calls the reviewer's own reading showed, and 87 in this order. What uses a constant or a class's
+    attribute the change touched comes after all of those, in the same order, so the cut takes it first."""
     added = {item["path"]: _spanned(tree, item["path"], item["added_at"]) for item in files if item["added_at"]}
     changed = _changed(mapped, files)
     keyed = functools.cache(lambda path: holds_private_key(tree.sources.get(path, "")))
-    shown: list[str] = []
-    named: list[str] = []
-    for symbol in sorted(changed.values(), key=lambda symbol: (symbol.path, symbol.first)):
-        first, rest = _uses(mapped.head, tree, symbol, added, keyed)
-        shown += first
-        named += rest
-    return "\n".join(shown + named)
+    lines: list[str] = []
+    for kinds in (_DEFINITIONS, _CONSTANTS):
+        named: list[str] = []
+        for symbol in sorted(changed.values(), key=lambda symbol: (symbol.path, symbol.first)):
+            if symbol.kind in kinds:
+                first, rest = _uses(mapped.head, tree, symbol, added, keyed)
+                lines += first
+                named += rest
+        lines += named
+    return "\n".join(lines)
 
 
 def _spanned(tree: Tree, path: str, added: frozenset[int]) -> frozenset[int]:
@@ -347,14 +353,16 @@ def _spanned(tree: Tree, path: str, added: frozenset[int]) -> frozenset[int]:
 def _changed(mapped: CodeMap, files: list[Entry]) -> dict[str, codegraph.Symbol]:
     """The innermost function, method or class around each line a changed Python file's change added, at the head, or
     removed, where the base held it, each once and as the head names it; none in a file the change added, which no
-    code the change left alone uses. A blank or a comment line is never a class's change: there it lies between two
-    methods. Read by review: a removed line placed by the line before it, `class Billing:` above a method's changed
-    first line, read as the class's change, and each creation of it was shown; so did a blank line before a method the
-    change added; and a function whose string changed in a blank or a `#` line alone showed no caller. Where the base
-    copy was not read, a removed line is placed at the head by the line before it, as no base definition holds it."""
+    code the change left alone uses. Outside a function and a method, the constant or the class's attribute there too:
+    an attribute a method sets is the method's change. A blank or a comment line is never a class's change: there it
+    lies between two methods. Read by review: a removed line placed by the line before it, `class Billing:` above a
+    method's changed first line, read as the class's change, and each creation of it was shown; so did a blank line
+    before a method the change added; and a function whose string changed in a blank or a `#` line alone showed no
+    caller. Where the base copy was not read, a removed line is placed at the head by the line before it, as no base
+    definition holds it."""
     heads, bases = _definitions(mapped.head), _definitions(mapped.base)
     unread = {file.path for file in mapped.base.files if not file.parsed}
-    named = {symbol.id: symbol for symbol in mapped.head.symbols if symbol.kind in _DEFINITIONS}
+    named = {symbol.id: symbol for symbol in mapped.head.symbols}
     found: dict[str, codegraph.Symbol] = {}
     for item in files:
         if item["status"] == "A" or not item["path"].endswith(".py"):
@@ -367,26 +375,27 @@ def _changed(mapped: CodeMap, files: list[Entry]) -> dict[str, codegraph.Symbol]
             removed = (bases[old], removed_lines(diff))
         for held, lines in ((heads[path], added_lines(diff)), removed):
             for line, text in lines:
-                inner = _innermost(held, line)
-                if inner is None or (inner.kind == "class" and not holds_code(text)):
-                    continue
-                if (symbol := named.get(f"{path}::{inner.qualname}")) is not None:
-                    found[symbol.id] = symbol
+                inner = _innermost(held, line, _DEFINITIONS)
+                constant = _innermost(held, line, _CONSTANTS) if inner is None or inner.kind == "class" else None
+                if inner is not None and inner.kind == "class" and not holds_code(text):
+                    inner = None
+                for one in (inner, constant):
+                    if one is not None and (symbol := named.get(f"{path}::{one.qualname}")) is not None:
+                        found[symbol.id] = symbol
     return found
 
 
-def _innermost(held: Iterable[codegraph.Symbol], line: int) -> codegraph.Symbol | None:
-    """The innermost of `held` around `line`, or None."""
-    around = [symbol for symbol in held if symbol.first <= line <= symbol.last]
+def _innermost(held: Iterable[codegraph.Symbol], line: int, kinds: tuple[str, ...]) -> codegraph.Symbol | None:
+    """The innermost of `held` around `line` that is one of `kinds`, or None."""
+    around = [symbol for symbol in held if symbol.kind in kinds and symbol.first <= line <= symbol.last]
     return max(around, key=lambda symbol: (symbol.first, -symbol.last)) if around else None
 
 
 def _definitions(graph: codegraph.Graph) -> defaultdict[str, list[codegraph.Symbol]]:
-    """Each function, method and class `graph` holds, by its file."""
+    """Each function, method, class, constant and attribute `graph` holds, by its file."""
     held: defaultdict[str, list[codegraph.Symbol]] = defaultdict(list)
     for symbol in graph.symbols:
-        if symbol.kind in _DEFINITIONS:
-            held[symbol.path].append(symbol)
+        held[symbol.path].append(symbol)
     return held
 
 
@@ -404,8 +413,9 @@ def _uses(
     # One use a line: codegraph 0.5.0 keeps two calls apart where their arguments differ, `f(1) + f(x=2)`, and a line
     # that surely runs `symbol` says so where another call on it only may.
     found: dict[tuple[str, int], codegraph.Use] = {}
-    for use in head.callers(symbol.id, tests=True):
-        if use.line in added.get(use.path, ()):
+    constant = symbol.kind in _CONSTANTS
+    for use in head.uses_of(symbol.id, tests=True) if constant else head.callers(symbol.id, tests=True):
+        if use.kind == "import" or use.line in added.get(use.path, ()):
             continue
         held = found.get(key := (use.path, use.line))
         if held is None or (_may(held, symbol.id) and not _may(use, symbol.id)):
@@ -430,7 +440,8 @@ def _uses(
         lines.append(
             f"- {len(rest)} more {noun} of `{symbol.qualname}`: {listed}" + (f", and {more} more" if more > 0 else "")
         )
-    lines += _further(head, symbol, users, added)
+    if not constant:  # who calls what reads a constant says little of it
+        lines += _further(head, symbol, users, added)
     reached = {user.partition("::")[0] for user in head.used_by(symbol.id, tests=True, transitive=True)}
     if tests := sorted(path for path in reached if is_test(path)):
         named = ", ".join(f"`{squash(path)}`" for path in tests[:TESTS_NAMED])
@@ -462,7 +473,9 @@ def _shown(tree: Tree, symbol: codegraph.Symbol, use: codegraph.Use) -> str:
     """One use with the lines around it, numbered as the head numbers them, as `callers_of` shows a call."""
     owner, _, name = symbol.qualname.rpartition(".")
     may = _may(use, symbol.id)
-    if use.kind == "fixture":
+    if symbol.kind in _CONSTANTS:
+        verb = f"{'may use' if may else _VERBS.get(use.kind, 'uses')} `{symbol.qualname}`"
+    elif use.kind == "fixture":
         verb = f"requests the fixture `{use.name}`"
     elif use.kind == "decorator":
         verb = f"decorates with `{symbol.qualname}`"

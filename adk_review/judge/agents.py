@@ -66,7 +66,8 @@ CALLERS_CAP_CHARS = 20_000
 #: What a verifier reads above those calls, and a guideline too.
 CALLERS_SHOWN = (
     "## Callers the change left alone\nEach entry is a use at the head of a definition the change touched, from an "
-    "unchanged line. A use is a call, a class's creation, a decorator or a fixture's request. An entry marked one step "
+    "unchanged line. A use is a call, a class's creation, a decorator, a fixture's request or a property's read. For a "
+    "constant or a class attribute, a use is each line that reads or names it. An entry marked one step "
     "further calls a function that uses the changed definition. An entry of tests names the test files that reach it."
 )
 #: What a guideline reads above those calls: where a finding about one belongs.
