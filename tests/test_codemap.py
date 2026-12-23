@@ -832,6 +832,19 @@ def test_a_renamed_method_is_named_through_an_object_whose_class_codegraph_reads
     ], found
 
 
+def test_a_long_chain_of_calls_in_one_file_leaves_the_code_map_whole(tmp_path: Path, cli) -> None:
+    """Before codegraph 0.5.4, a function that set `cfg = replace(cfg, a=1)` many times over passed Python's recursion
+    limit, and the whole map was lost with that one file: a use the change broke elsewhere was named nowhere."""
+    lib, app = "def {}():\n    return 1\n", "from lib import get_user\n\n\ndef show():\n    return get_user()\n"
+    chain = "import dataclasses\n\n\n@dataclasses.dataclass\nclass Cfg:\n    a: int = 0\n\n\n"
+    chain += (
+        "def build():\n    cfg = Cfg()\n" + "    cfg = dataclasses.replace(cfg, a=1)\n" * 1_000 + "    return cfg\n"
+    )
+    before = {"lib.py": lib.format("get_user"), "app.py": app, "chain.py": chain}
+    outcome = _checked(cli, branched(tmp_path, before, {"lib.py": lib.format("fetch_user")}))
+    assert "app.py" in {file for file, _line, _title in _found(outcome[1])}, outcome
+
+
 def test_a_call_through_a_type_alias_or_a_returned_class_is_read_as_a_call_of_the_class(tmp_path: Path, cli) -> None:
     """codegraph 0.5.3 reads `Alias = Repo` and a function's undeclared return of the class as the class: a call of
     either that no longer fits what the change made `__init__` take was named nowhere before it, nor shown as a use."""
