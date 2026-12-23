@@ -876,7 +876,7 @@ def test_a_changed_constant_shows_the_code_that_reads_it(tmp_path: Path) -> None
     assert text.count("reads `LIMIT`") == 2, text
 
 
-def test_a_changed_class_attribute_shows_its_reads_beside_its_class_s_uses(tmp_path: Path) -> None:
+def test_a_changed_class_attribute_shows_its_reads(tmp_path: Path) -> None:
     text = _callers(branched(tmp_path, READ, {"limits.py": READ["limits.py"].replace("= 3", "= 4")}))
     assert "- `page.py` reads `Box.size` from `limits.py`:" in text, text
 

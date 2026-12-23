@@ -319,8 +319,8 @@ def uses_text(mapped: CodeMap, tree: Tree, files: list[Entry]) -> str:
     come first, then the lines that name uses by file and line alone, so the guidelines' cut, `CALLERS_CAP_CHARS`,
     takes those first: measured over 328 commits, with each definition's lines together a cut at 12,000 characters
     took 270 of the calls the reviewer's own reading showed, and 87 in this order. What uses a constant or a class's
-    attribute the change touched comes after all of those, in the same order, so the cut takes it first; and last, the
-    tests that reach each function the change added or touched that no line it left alone uses, `_reached`."""
+    attribute the change touched comes after all of those, in the same order; and last, so cut first, the tests that
+    reach each function the change added or touched that no line it left alone uses, `_reached`."""
     added = {item["path"]: _spanned(tree, item["path"], item["added_at"]) for item in files if item["added_at"]}
     changed = _changed(mapped, files)
     keyed = functools.cache(lambda path: holds_private_key(tree.sources.get(path, "")))
@@ -395,7 +395,7 @@ def _changed(mapped: CodeMap, files: list[Entry]) -> dict[str, codegraph.Symbol]
     before a method the change added; and a function whose string changed in a blank or a `#` line alone showed no
     caller. Where the base copy was not read, a removed line is placed at the head by the line before it, as no base
     definition holds it."""
-    heads, bases = _definitions(mapped.head), _definitions(mapped.base)
+    heads, bases = _by_file(mapped.head), _by_file(mapped.base)
     unread = {file.path for file in mapped.base.files if not file.parsed}
     named = {symbol.id: symbol for symbol in mapped.head.symbols}
     found: dict[str, codegraph.Symbol] = {}
@@ -410,23 +410,24 @@ def _changed(mapped: CodeMap, files: list[Entry]) -> dict[str, codegraph.Symbol]
             removed = (bases[old], removed_lines(diff))
         for held, lines in ((heads[path], added_lines(diff)), removed):
             for line, text in lines:
-                inner = _innermost(held, line, _DEFINITIONS)
-                constant = _innermost(held, line, _CONSTANTS) if inner is None or inner.kind == "class" else None
-                if inner is not None and inner.kind == "class" and not holds_code(text):
-                    inner = None
+                around = [symbol for symbol in held if symbol.first <= line <= symbol.last]
+                inner, constant = _innermost(around, _DEFINITIONS), None
+                if inner is None or inner.kind == "class":
+                    inner = inner if holds_code(text) else None
+                    constant = _innermost(around, _CONSTANTS)
                 for one in (inner, constant):
                     if one is not None and (symbol := named.get(f"{path}::{one.qualname}")) is not None:
                         found[symbol.id] = symbol
     return found
 
 
-def _innermost(held: Iterable[codegraph.Symbol], line: int, kinds: tuple[str, ...]) -> codegraph.Symbol | None:
-    """The innermost of `held` around `line` that is one of `kinds`, or None."""
-    around = [symbol for symbol in held if symbol.kind in kinds and symbol.first <= line <= symbol.last]
-    return max(around, key=lambda symbol: (symbol.first, -symbol.last)) if around else None
+def _innermost(around: Iterable[codegraph.Symbol], kinds: tuple[str, ...]) -> codegraph.Symbol | None:
+    """The innermost of the symbols `around` a line that is one of `kinds`, or None."""
+    held = (symbol for symbol in around if symbol.kind in kinds)
+    return max(held, key=lambda symbol: (symbol.first, -symbol.last), default=None)
 
 
-def _definitions(graph: codegraph.Graph) -> defaultdict[str, list[codegraph.Symbol]]:
+def _by_file(graph: codegraph.Graph) -> defaultdict[str, list[codegraph.Symbol]]:
     """Each function, method, class, constant and attribute `graph` holds, by its file."""
     held: defaultdict[str, list[codegraph.Symbol]] = defaultdict(list)
     for symbol in graph.symbols:
@@ -450,7 +451,7 @@ def _uses(
     found: dict[tuple[str, int], codegraph.Use] = {}
     constant = symbol.kind in _CONSTANTS
     for use in head.uses_of(symbol.id, tests=True) if constant else head.callers(symbol.id, tests=True):
-        if use.kind == "import" or use.line in added.get(use.path, ()):
+        if use.line in added.get(use.path, ()):
             continue
         held = found.get(key := (use.path, use.line))
         if held is None or (_may(held, symbol.id) and not _may(use, symbol.id)):
