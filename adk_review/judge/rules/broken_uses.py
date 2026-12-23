@@ -51,8 +51,8 @@ class BrokenUses(TreeRule):
     its imports of the moved code read as broken; an import a `try` guards against `ImportError` is left alone, as
     `callers` leaves it, since its fallback runs, and so is a call a test expects to raise TypeError, the last statement
     in `with pytest.raises(TypeError)` or in a `try` whose `except` names TypeError, or a lambda `assertRaises` is
-    given, and a call on the same line, since codegraph's uses carry no column; and code loaded by name, `getattr` or a
-    string `importlib` does not name, is invisible to it."""
+    given, and a call on the same line, since codegraph's uses carry no column; and a name only the run works out,
+    `getattr(app, name)`, or one a plain string holds, is invisible to it."""
 
     id = "broken-uses"
     severity = "major"

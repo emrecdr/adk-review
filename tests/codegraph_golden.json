@@ -4991,6 +4991,68 @@
           ]
         }
       }
+    },
+    {
+      "name": "a function or a fixture at the module's top declared -> ModuleType is the module its returns name, import_module of a literal, read as an undeclared return is, and a test's parameter declared ModuleType takes the fixture's value as an undeclared one does",
+      "from": "The read-only audit of 2026-12-23, P2, against CPython 3.14 and pytest 9.2's --fixtures-per-test (test_it and test_declared take conftest's declared): load() and the fixture's value are the module object pkg.m itself, so use(), test_it and test_declared run pkg.m.run, whatever the parameter declares; read as an object of the class outside types.ModuleType, each call was external. Real request: adk-review tests/test_tui_azure.py:28-31, the `azure` fixture declared `-> ModuleType` returning `importlib.import_module(\"tui.azure\")`, and its request at line 55, `azure: ModuleType`, then `azure.parse_pr_url(pasted)` at line 56",
+      "files": {
+        "pkg/__init__.py": "",
+        "pkg/m.py": "def run():\n    return \"m.run\"\n",
+        "pkg/load.py": "import importlib\nfrom types import ModuleType\n\n\ndef load() -> ModuleType:\n    return importlib.import_module(\"pkg.m\")\n\n\ndef use():\n    return load().run()\n",
+        "tests/conftest.py": "import importlib\nfrom types import ModuleType\n\nimport pytest\n\n\n@pytest.fixture\ndef declared() -> ModuleType:\n    return importlib.import_module(\"pkg.m\")\n",
+        "tests/test_it.py": "from types import ModuleType\n\n\ndef test_it(declared):\n    assert declared.run() == \"m.run\"\n\n\ndef test_declared(declared: ModuleType):\n    assert declared.run() == \"m.run\"\n"
+      },
+      "callers": {
+        "pkg/m.py::run": [
+          "pkg/load.py::use",
+          "tests/test_it.py::test_declared",
+          "tests/test_it.py::test_it"
+        ],
+        "tests/conftest.py::declared": [
+          "tests/test_it.py::test_declared",
+          "tests/test_it.py::test_it"
+        ]
+      },
+      "callees": {
+        "pkg/load.py::use": [
+          "pkg/load.py::load",
+          "pkg/m.py::run"
+        ],
+        "tests/test_it.py::test_it": [
+          "pkg/m.py::run",
+          "tests/conftest.py::declared"
+        ],
+        "tests/test_it.py::test_declared": [
+          "pkg/m.py::run",
+          "tests/conftest.py::declared"
+        ]
+      },
+      "reads": {
+        "pkg/load.py::use": {
+          "load().run": [
+            [
+              "local",
+              "pkg/m.py::run"
+            ]
+          ]
+        },
+        "tests/test_it.py::test_it": {
+          "declared.run": [
+            [
+              "local",
+              "pkg/m.py::run"
+            ]
+          ]
+        },
+        "tests/test_it.py::test_declared": {
+          "declared.run": [
+            [
+              "local",
+              "pkg/m.py::run"
+            ]
+          ]
+        }
+      }
     }
   ]
 }

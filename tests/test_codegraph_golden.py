@@ -20,7 +20,7 @@ from adk_review.core import blast
 from adk_review.core.rules import Tree
 
 #: The codegraph commit the copy is of.
-GOLDEN_FROM = "702e06d (codegraph 0.5.4)"
+GOLDEN_FROM = "900387d (codegraph 0.5.5)"
 GOLDEN = json.loads((Path(__file__).parent / "codegraph_golden.json").read_text(encoding="utf-8"))
 #: Each case adk-review reads otherwise by agreement, and why: as the golden file's `about` names them.
 KNOWN = {

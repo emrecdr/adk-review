@@ -858,6 +858,22 @@ def test_a_call_through_a_type_alias_or_a_returned_class_is_read_as_a_call_of_th
     assert "- `use.py` creates `Repo` from `models.py`:" in _callers(repo)
 
 
+def test_a_call_through_a_fixture_declared_a_module_is_read_as_a_call_of_the_module_s_function(
+    tmp_path: Path, cli
+) -> None:
+    """codegraph 0.5.5 reads a fixture declared `-> ModuleType` as the module it imports: before it, a test's call
+    through one that no longer fits its function was named nowhere, nor shown as a use."""
+    conftest = "import importlib\nfrom types import ModuleType\n\nimport pytest\n\n\n@pytest.fixture\n"
+    conftest += 'def app() -> ModuleType:\n    return importlib.import_module("app")\n'
+    test = "from types import ModuleType\n\n\ndef test_run(app: ModuleType):\n    assert app.run() == 1\n"
+    code = "def run({}):\n    return 1\n"
+    before = {"app.py": code.format(""), "tests/conftest.py": conftest, "tests/test_app.py": test}
+    repo = branched(tmp_path, before, {"app.py": code.format("n")})
+    found = _found(_checked(cli, repo)[1])
+    assert [(file, line) for file, line, _title in found] == [("tests/test_app.py", 5)], found
+    assert "- `tests/test_app.py` calls `run()` from `app.py`:" in _callers(repo)
+
+
 READ = {
     "limits.py": "LIMIT = 100\n\n\nclass Box:\n    size: int = 3\n\n    def __init__(self):\n        self.kept = 1\n",
     "page.py": "from limits import LIMIT, Box\n\n\ndef page(rows):\n    return rows[:LIMIT]\n\n\n"

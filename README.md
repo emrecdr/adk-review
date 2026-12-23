@@ -1237,14 +1237,14 @@ runs from.
   level by level, a name the class binds otherwise hiding its base's: Python's own order differs only where a later
   base defines what an earlier base inherits, 3 of 1,170 lookups over ten codebases, none in project code. Where
   codegraph built a map, the guidelines read its callers, and it reads the class from more: a function's declared
-  return, what a module's function or a fixture always returns, the class itself among them, a type alias of the class,
-  a part of a tuple, and `Annotated`. Measured live on Copilot over four planted method changes, three runs each: with
-  them the callers that break were named, and a required parameter added was found as the TypeError every caller meets,
-  3 of 3, where without them it read as an unused parameter, 3 of 3; a branch that kept the behaviour drew nothing
-  either way, on both arms. After those calls come each line that reads a constant or a class attribute the change
-  touched, and the test files that reach each function it added, or touched where no line it left alone uses it: a
-  function no test is found to reach gets no line, since a call codegraph cannot follow may reach it. They read too the
-  first twenty lines of each project function, class or parent method an
+  return, what a module's function or a fixture always returns, the class itself or a module among them, a type alias of
+  the class, a part of a tuple, and `Annotated`. Measured live on Copilot over four planted method changes, three runs
+  each: with them the callers that break were named, and a required parameter added was found as the TypeError every
+  caller meets, 3 of 3, where without them it read as an unused parameter, 3 of 3; a branch that kept the behaviour drew
+  nothing either way, on both arms. After those calls come each line that reads a constant or a class attribute the
+  change touched, and the test files that reach each function it added, or touched where no line it left alone uses it:
+  a function no test is found to reach gets no line, since a call codegraph cannot follow may reach it. They read too
+  the first twenty lines of each project function, class or parent method an
   added line calls or overrides, and of each property it reads, eight at most, unless the diff shows each of those
   lines: the contract a call relies on, as codegraph's map of the head resolves each call, a method through an object
   whose class a return, a fixture, a type alias, a part of a tuple or `Annotated` gives among them, and each that only

@@ -288,11 +288,12 @@ Measured on 154 renames and moves planted in eight projects, a review under `def
 break reached, where it named 36% before this rule, and no false finding more. Over 1,797 real commits, an earlier build
 named three breaks, one of them false, a shape codegraph has fixed since. It reads an object's class from a type hint,
 `Annotated` among them, a class's call, a call of a type alias of the class, `Alias = Repo`, a part of a tuple, or what
-a module's function or a fixture always returns, the class itself among them. It does not name a call through an object
-whose class codegraph cannot read, such as what a method returns with no type hint, `store.repo().get_user()`, which
-`radius-types` reads; a use codegraph reads as ambiguous; or code that reaches a name through a string, `getattr` or
-`importlib`. A Python file the head's read left out is never read as removed: a use of it is not named. The map reads
-the project's configuration as the merge base holds it, as Limits says.
+a module's function or a fixture always returns, the class itself or a module among them. It does not name a call
+through an object whose class codegraph cannot read, such as what a method returns with no type hint,
+`store.repo().get_user()`, which `radius-types` reads; a use codegraph reads as ambiguous; or a name only the run works
+out, such as `getattr(app, name)`, or one a plain string holds. It does read a name written out in `getattr`,
+`importlib.import_module` or a patch. A Python file the head's read left out is never read as removed: a use of it is
+not named. The map reads the project's configuration as the merge base holds it, as Limits says.
 
 ## Configuration
 
