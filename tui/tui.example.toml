@@ -3,9 +3,9 @@
 # copy. Copy what you need from here into it.
 #
 # Keybindings in the TUI:
-#   Ctrl+R  Run Review        Ctrl+D  Dry Run            Ctrl+X  Stop Running Review
-#   Ctrl+T  Minimize All      Ctrl+O  Restore All        Ctrl+Y  Copy Active Tab
-#   Ctrl+P  Command Palette   F5      Fetch & Refresh    1..7    Toggle Section 1-7
+#   Ctrl+R  Run Review        Ctrl+D  Dry Run            Ctrl+X  Stop Review
+#   Ctrl+T  Minimize          Ctrl+O  Restore            Ctrl+Y  Copy Tab
+#   Ctrl+P  Command Palette   F5      Fetch              1..7    Minimize or Restore One Panel
 #   o       Open Finding's Lines in Azure DevOps      p       Open Finding in Its Pull Request
 #   c       Comment on the Finding in Its Pull Request: edit, confirm, post
 # tui/README.md says what each setting and key does.

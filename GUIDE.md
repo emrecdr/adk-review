@@ -734,6 +734,20 @@ and keeps it as a major.
 `with`, a loop or a `try` there: measured over six projects, 11 of their 3,442 Python files define one so.
 `radius-types` still names a call that no longer fits such a function, and the guidelines are shown its callers.
 
+`named-secrets` names a value under `credentials` or a key by its kind, `private_key`, `signing_key` or `access_key`,
+only where it has a key's own shape: 20 characters or more that change between capitals, letters and digits. A path or
+plain words there is no finding, and is still hidden from the model.
+
+A password written in one of these ways is read by neither the rule nor the redaction, so no finding names it and a
+model can read it. A key of a vendor's own shape is found and hidden in each, but where it is split over lines:
+
+- in triple quotes, or split over lines;
+- as an item of a Docker Compose list, `- DB_PASSWORD=...`: write `DB_PASSWORD: ...`, which is read;
+- on a Dockerfile's `ENV` line that ends in a backslash;
+- after Ruby's or PHP's `=>`, `'password' => '...'`, or a Makefile's spaced `:=`, `PASSWORD := ...`;
+- in words that hold the other quote, `"my dog's name 7"`;
+- after a prompt's text that ends in the name and a colon, `ask("Password: ", "...")`.
+
 Where several folders hold a module or a package of one name, as two services that each hold a package `app` do, an
 import reads the copy in a folder above the importing file, as Python runs it, and only where exactly one folder above
 holds one. Where none does or two do, which copy runs turns on how the file is run, and no copy is picked: `callers`
