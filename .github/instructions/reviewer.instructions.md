@@ -92,7 +92,8 @@ applyTo: "adk_review/**"
 - The blast radius (`core/blast.py`) is parsed once from the head commit and shared with the tree rules; the guidelines
   see it, and beside it each use of a function, method, class, constant or class attribute the change touched
   that it did not add or edit, and the tests that reach each function it added (`collect/codemap.py`'s `uses_text`,
-  from codegraph's map of the head, or `callers_of` alone where no map was built, fenced, capped at `CALLERS_CAP_CHARS`) and each definition an added line calls, reads as a property or overrides
+  from codegraph's map of the head, or `callers_of` alone where no map was built, fenced, capped at
+  `CALLERS_CAP_CHARS`) and each definition an added line calls, reads as a property or overrides
   (`callees_text`, the map's calls and reads beside `callees_of`'s overrides, or `callees_of` alone where no map was
   built, capped at `CALLEES_CAP_CHARS`), the report shows it under the verdict, the verdict never reads it. Where the
   head was not read whole, every count the report prints is a floor and says so; the tree is dropped from the evidence
