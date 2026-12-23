@@ -3376,11 +3376,13 @@ class TestAzureDevOpsOnTheScreen:
             _opened(fake_ado, "f" * 40)  # a last push the clone does not hold
             app._open_pull_request(fake_ado.pr)
             await _until(pilot, lambda: app.selected_head and app._listing_for is None and not held, "opened")
+            # Waited for by what it does, never by a pause: a Windows runner's pause ended before it was handled.
+            base_list = app.query_one("#base-list")
+            await _until(pilot, lambda: not base_list.disabled, "the late event opens the branches' lists")
             await app.workers.wait_for_complete()
             await pilot.pause()
             banner = str(app.query_one("#status-banner", Static).render())
-            off = app.query_one("#base-list").disabled
-        assert app.selected_mode == "branch" and not off, "the late event still opens the branches' lists"
+        assert app.selected_mode == "branch"
         assert "Pull request 123" in banner and "press F5 to fetch it" in banner, banner
 
     @pytest.mark.asyncio
