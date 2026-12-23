@@ -118,7 +118,8 @@ miss: a new flag, check, JSON field or limit the guide does not say.
   loader would take it for an agent. `adk_review/judge/config.py` is the only file that builds a provider's model
   (Gemini a plain model string, Copilot `LiteLlm("github_copilot/…")`, where a Claude model is offered its schema as one
   tool, never forced, since Claude takes no `response_format` and refuses a forced tool while it thinks, and every
-  Copilot reply is read whatever its form and asked for once more where it misfits its schema);
+  Copilot reply is read whatever its form and asked for once more where it misfits its schema; Copilot sorts a
+  schema's fields by name, so there a field's name alone sets what the model writes first);
   `adk_review/judge/settings.py` only reads the environment. Both arms are first-class, Copilot the one this reviewer
   targets and the default: every change works, is tested and is measured live on each, on Copilot first; and judging
   agents run at temperature zero, a model that cannot being refused before any call.

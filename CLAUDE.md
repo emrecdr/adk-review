@@ -335,7 +335,9 @@ Load-bearing rules the tests enforce:
   first call's deadline, both calls' tokens in the second's usage and the first reply under `ASKED_AGAIN`, which the
   ledger counts as a second call and `--record` keeps; a second call that fails hands the first reply on, counted as
   attempted, but a 429, which reaches `StopAtRateLimit` (`rate_limited`). Gemini holds its answer to the schema as it
-  writes. `judge/settings.py` only reads which arm and which names `[models]` and the flags chose. Every change must
+  writes, in the order its fields are declared; Copilot sorts a schema's fields by name, measured live, so there a
+  field's name alone sets what the model writes first: a verifier's `reason`, then its `verdict`, then its
+  `written_fix`. `judge/settings.py` only reads which arm and which names `[models]` and the flags chose. Every change must
   work on both arms. Judging agents run at temperature zero; a model that cannot, as LiteLLM says offline, is refused by
   `require_ready`, exit 2: Copilot's GPT models after `gpt-4.1`, `gpt-6-luna` among them, which reason by default and
   are sent no reasoning setting, and the o-series. Copilot is sent the instruction as its system turn

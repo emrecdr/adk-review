@@ -4170,7 +4170,7 @@ class TestTheVerifiersFix:
     def _holds(self, code: str = DRAFT, number: int = 0, sample: bool = False) -> dict:
         from conftest import JUDGED
 
-        fix = {"code": code, "sample": sample}
+        fix = {"written_fix": code, "sample": sample}
         said = {"verdict": "holds", "reason": "line 28 shows it"}
         return {"judgements": [{"number": n, **said, **(fix if n == number else {})} for n in range(JUDGED)]}
 
@@ -4346,7 +4346,7 @@ class TestTheVerifiersFix:
         _code, data = self._found(cli, demo_repo, tmp_path)
         assert [f["code"] for f in data["findings"]] == [""], data["findings"]
         fake_provider.rules.clear()
-        refuted = {"judgements": [{"number": 0, "verdict": "refuted", "reason": "r", "code": self.DRAFT}]}
+        refuted = {"judgements": [{"number": 0, "verdict": "refuted", "reason": "r", "written_fix": self.DRAFT}]}
         fake_provider.answers_when(self.ROLE, refuted)
         _code, data = self._found(cli, demo_repo, tmp_path)
         assert not data["findings"] and data["refuted"], data

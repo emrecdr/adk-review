@@ -118,6 +118,21 @@ def _described(schema: dict) -> dict[str, str]:
     return found
 
 
+def test_a_verifier_writes_its_reason_then_its_verdict_then_its_fix_on_each_arm() -> None:
+    """A model writes a schema's fields in their order, and what it wrote first steers the rest. Gemini keeps the order
+    it is sent. Copilot sorts the fields by name, measured live, whatever order the schema or its `required` holds: a
+    verifier wrote its fix, named `code` then, before it judged the finding."""
+    from google.genai import Client, _transformers
+
+    from adk_review.judge.verify import Judgements
+
+    gemini = _transformers.t_schema(Client(api_key="offline")._api_client, Judgements).model_dump(exclude_none=True)
+    sent = gemini["properties"]["judgements"]["items"]["property_ordering"]
+    for written in (sent, sorted(sent)):
+        assert [name for name in written if name in ("reason", "verdict", "written_fix")] == [
+            "reason", "verdict", "written_fix"], written  # fmt: skip
+
+
 @pytest.mark.parametrize("where", ["core.findings:Review", "judge.verify:Judgements"])
 def test_each_arm_is_sent_each_answers_schema_as_it_is_written(where: str) -> None:
     """What a model is asked to answer in, as each arm's own converter writes it into the request: google-genai's for

@@ -1202,7 +1202,15 @@ runs from.
   live on Copilot before that: 2 of 5 verifier calls judged a guideline's reading of a key the secrets rule had found. A
   rule about what leaks, runs or steers sets `security = True`, and its finding a verifier refutes is kept, at the bar
   as before, and named as disputed: the verifier reads the branch's own text, which could tell it a real key is a test's
-  fake. It is the guidelines' shape again, one agent per file that holds a finding, its findings numbered, under the
+  fake. A guideline's finding that names no defect, as one that calls the change right, is refuted too, and the verifier
+  writes its reason, then its verdict, then its fix. Copilot sorts a schema's fields by name, whatever order it is sent,
+  so there a field's name alone sets that order: the fix, named `code`, was written before the finding was judged.
+  Measured live on Copilot (gpt-4.1) over 14 past changes of this repository, one run before and two after: of 16 false
+  findings a guideline made, none was refuted before, and 3 and 4 after; of 9 written for real defects those changes
+  held, every one was held, before and after. A wider wording, for a rule's finding too and for one that only says what
+  the change does, refuted one of those nine and both notices of `steering-files` on the demo; this one refutes one of
+  the two notices, which stays, as disputed. Not measured on Gemini, nor on a true finding of a missing test. The
+  verifier is the guidelines' shape again, one agent per file that holds a finding, its findings numbered, under the
   same plugins, so the redaction, the ledger and the ceiling cover each call; each reads its file's part of the block
   the guidelines read, or the whole block where the guidelines were shown no part of that file, and the calls into what
   the change touched. The measurements that follow asked about guideline findings alone, one call a finding. Measured

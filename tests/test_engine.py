@@ -1377,6 +1377,15 @@ class TestTheSecondOpinion:
         capsys.readouterr()
         assert not cache.exists() or not any(cache.iterdir()), "a review its verifiers could not judge is not kept"
 
+    def test_a_verifier_is_told_to_refute_a_guidelines_finding_that_names_no_defect(self) -> None:
+        """Measured live on gpt-4.1 over past changes of this repository: a guideline's finding that called the change
+        right was held as a major, since what it said was true. A rule's is left out: told so of every finding, the
+        verifier refuted both notices of steering-files, which name a change and no defect."""
+        from adk_review.judge.verify import build_verifier
+
+        told = "Refute one whose check starts with `guideline.` too where it names no defect"
+        assert told in str(build_verifier(0).instruction)
+
     @pytest.mark.parametrize(
         ("line", "evidence", "ends"),
         [
