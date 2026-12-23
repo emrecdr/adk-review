@@ -392,7 +392,7 @@ Load-bearing rules the tests enforce:
   guess from the code's look: only the report knows whether the change added each line, whether the quote holds a
   deleted one, whether its own safety rules left the code the model's, and whether the code fits the file at the head,
   writing no line twice that it leaves beside it and leaving a Python file one Python parses, and a test guideline's
-  code is offered only on a test's own file. A post whose answer did not come back is never said to be unposted: the next try finds it by its mark, or by its own words. Its tests are offline: a fake Azure
+  code, or any that defines a new test, is offered only on a test's own file. A post whose answer did not come back is never said to be unposted: the next try finds it by its mark, or by its own words. Its tests are offline: a fake Azure
   DevOps on a local port, and a fake `az`. Every string a repository, a branch or a model wrote is drawn with no markup:
   Textual reads `[name]` as a tag. No link in a model's words opens on a click: a finding is plain text, and the report,
   the comment and the hand-off open none on the screen: their file opens in the app the system picks, as the owner

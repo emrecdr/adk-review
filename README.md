@@ -1209,11 +1209,13 @@ runs from.
   findings a guideline made, none was refuted before, and 3 and 4 after; of 9 written for real defects those changes
   held, every one was held, before and after. A wider wording, for a rule's finding too and for one that only says what
   the change does, refuted one of those nine and both notices of `steering-files` on the demo; this one refutes one of
-  the two notices, which stays, as disputed. Not measured on Gemini, nor on a true finding of a missing test. The
-  verifier is the guidelines' shape again, one agent per file that holds a finding, its findings numbered, under the
-  same plugins, so the redaction, the ledger and the ceiling cover each call; each reads its file's part of the block
-  the guidelines read, or the whole block where the guidelines were shown no part of that file, and the calls into what
-  the change touched. The measurements that follow asked about guideline findings alone, one call a finding. Measured
+  the two notices, which stays, as disputed. Eight true findings of a missing test, over five changes that held none,
+  were held by both, in one run before and two after; the verifier drafted no test before, and one for 14 of the 16
+  after, which no report offers to apply on the code it tests. Not measured on Gemini. The verifier is the guidelines'
+  shape again, one agent per file that holds a finding, its findings numbered, under the same plugins, so the
+  redaction, the ledger and the ceiling cover each call; each reads its file's part of the block the guidelines read,
+  or the whole block where the guidelines were shown no part of that file, and the calls into what the change touched.
+  The measurements that follow asked about guideline findings alone, one call a finding. Measured
   live on Copilot (gpt-4.1) over the labelled set's
   `clean-rename-with-callers`, a function renamed with its caller, under `full`: the marker and the instruction's `-`
   and `+` sentences ended the guidelines' asks for the rename already made, yet a guideline still said the rename broke

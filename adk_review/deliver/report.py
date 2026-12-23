@@ -2685,6 +2685,10 @@ def _found(
     }
 
 
+#: The first line of a test, as pytest and unittest name one.
+_A_TEST = re.compile(r"^\s*(?:async\s+)?def test_", re.MULTILINE)
+
+
 def _suggestable(
     item: Sourced, shown: str, placed: Sequence[int], added: frozenset[int], heads: Mapping[str, str] | None = None
 ) -> bool:
@@ -2696,13 +2700,15 @@ def _suggestable(
     began, and its cut where it ran long, and each was applied as written. `shown` is the code as the JSON holds it:
     where it is the model's own, it is what the model wrote with its fence and its lines' trailing spaces gone.
     Given `heads`, each file's text at the head, the code must also fit the file once in place, as `_fits` says, and a
-    file whose text was not read back is offered none. A test guideline's code is offered only on a test's own file:
-    elsewhere it is a test to add, and applying it replaced the code it tests."""
+    file whose text was not read back is offered none. A test guideline's code is offered only on a test's own file, and
+    so is any code that defines a test its quote does not: elsewhere it is a test to add, and applying it replaced the
+    code it tests. Measured live: another guideline names a missing test too, and the verifier drafts the test."""
     code = item.finding.code
     # A carried finding's quote is the report's, one line and maybe cut: its lines cannot be read off it again.
     if not shown or CUT_MARK in code or item.deleted or item.done or item.carried or item.sample:
         return False  # an outline is filled in by a person, never applied
-    if item.source == guideline_id("tests") and not is_test(item.finding.file):
+    adds_a_test = _A_TEST.search(code) and not _A_TEST.search(item.finding.evidence)
+    if (item.source == guideline_id("tests") or adds_a_test) and not is_test(item.finding.file):
         return False  # a test to add, a function or a bare assert, never a fix of the code it stands on: read by review
     written = "\n".join(line.rstrip() for line in _unwrapped(code).splitlines()).strip("\n")
     if not (placed and all(line in added for line in placed) and shown == written):

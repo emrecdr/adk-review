@@ -3070,15 +3070,19 @@ class TestTheJsonReport:
         """Read by the review of develop, rounds 2 and 3: a minor of any guideline now carries its code, and a missing
         test's code is a test, a new function or a bare assert. It stood on the code it tests, every line added and the
         file still parsing, so applying it replaced that code with its test. A test guideline's code is offered only on
-        a test's own file; a rename, which defines a name its lines did not, is still a fix of those lines."""
+        a test's own file; a rename, which defines a name its lines did not, is still a fix of those lines. Measured
+        live on gpt-4.1: another guideline names a missing test too, and the verifier drafts the test, so code that
+        defines a test its lines did not is offered on a test's file alone, whichever guideline found it."""
         from adk_review.core.findings import Finding
         from adk_review.core.verdict import Outcome, Sourced
 
         head = "def charge(amount):\n    return amount * 2\n"
 
-        def at(name: str, check: str, code: str, file: str = "a.py", lines: tuple[int, int] = (1, 2)) -> Sourced:
+        def at(
+            name: str, check: str, code: str, file: str = "a.py", lines: tuple[int, int] = (1, 2), quoted: str = "e"
+        ) -> Sourced:
             found = Finding(
-                file=file, line=lines[0], severity="minor", title=name, evidence="e", suggestion="s", code=code
+                file=file, line=lines[0], severity="minor", title=name, evidence=quoted, suggestion="s", code=code
             )
             return Sourced(check, found, lines)
 
@@ -3087,13 +3091,22 @@ class TestTheJsonReport:
             at("bare assert", "guideline.tests", "    assert charge(2) == 4", lines=(2, 2)),
             at("in a test", "guideline.tests", "    assert charge(2) == 4", "tests/test_a.py", (2, 2)),
             at("rename", "guideline.correctness", "def price(amount):", lines=(1, 1)),
+            at("another's", "guideline.correctness", "import a\n\n\ndef test_charge():\n    assert a.charge(2) == 4"),
+            at(
+                "another's, in a class",
+                "guideline.security",
+                "class TestIt:\n    async def test_it(self):\n        pass",
+            ),
+            at("no test", "guideline.correctness", "def test_link(to=None):", "b.py", (1, 1), "def test_link(to):"),
         ]
-        files = [{"path": path, "added_at": frozenset({1, 2})} for path in ("a.py", "tests/test_a.py")]
-        checks = ("guideline.tests", "guideline.correctness")
-        heads = {"a.py": head, "tests/test_a.py": "def test_charge():\n    assert charge(2) == 3\n"}
+        files = [{"path": path, "added_at": frozenset({1, 2})} for path in ("a.py", "b.py", "tests/test_a.py")]
+        checks = ("guideline.tests", "guideline.correctness", "guideline.security")
+        heads = {"a.py": head, "b.py": "def test_link(to):\n    return to\n"}
+        heads["tests/test_a.py"] = "def test_charge():\n    assert charge(2) == 3\n"
         data = as_json(Outcome(kept=kept), files, checks=checks, heads=heads)
         said = {f["title"]: f["suggestable"] for f in data["findings"]}
-        assert said == {"new test": False, "bare assert": False, "in a test": True, "rename": True}, said
+        tests = {"new test": False, "bare assert": False, "another's": False, "another's, in a class": False}
+        assert said == {**tests, "in a test": True, "rename": True, "no test": True}, said
 
     def test_a_suggestion_that_repeats_a_line_it_leaves_beside_it_is_offered_none(self) -> None:
         """Measured on the 41 suggestions three live measurements kept: of the 32 the file still parsed with, 18 began
