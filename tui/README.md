@@ -72,7 +72,7 @@ file there that the front end did not write stays, with its folder. The package'
 | `fetch_on_select` | Whether picking a repository fetches the branches its remote got since: `true` unless set to `false`. |
 | `output_dir` | Where each review's JSON report, comment and hand-off go: by default the state folder's `outputs`, and a relative path is read from the config's own folder. A review makes the folder as it starts, and says so where it cannot. |
 | `[defaults]` | The profile, the `--fail-on` bar, and which outputs and options are on. |
-| `[projects."<name>"]` | One repository's saved choices, written at each review the screen runs. |
+| `[projects."<name>"]` | One repository's saved choices, written at each review the screen runs. The save keeps each setting you typed into the file meanwhile, but not your comments. |
 
 A `fail_on` that names no severity, a `profile` the reviewer has not, a `root_dirs` that names no folder, a switch
 that is not `true` or `false`, a number out of its range, a table or a setting the config does not know, or a file
@@ -159,6 +159,8 @@ Each finding has one tier, and the detail under the table says what its tier mea
 | Unchanged | The earlier review found it, this one did not, and its code is still in the file. Nothing checked it again, and its detail says why: a rule found it, its lines are no longer in the change, or the review could not match the earlier one by its branches. `GUIDE.md`'s "An earlier review's findings" names each case. | No: its lines are of an earlier commit |
 | Old | It was in the file before the change, on a line the change did not touch: ruff found it there on the base too. The branch did not cause it, and it does not count at the `--fail-on` bar. | Yes |
 | Resolved | The earlier review found it, and its code is gone. | No |
+
+A review that ends clears the search and the two filters over the table, so its own findings all show.
 
 A line splits the table from the chosen finding's detail. Drag it up or down to give either more rows. The table keeps
 4 rows, its header among them, and the detail 3; the chosen finding stays in view, and each keeps its part as the window

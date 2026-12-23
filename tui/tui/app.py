@@ -455,15 +455,16 @@ class AdkReviewTuiApp(App[int]):
         Binding("ctrl+r", "run_review", "Run Review", priority=True),
         Binding("ctrl+d", "run_dry", "Dry Run", priority=True),
         Binding("ctrl+x", "stop_review", "Stop Review", priority=True),
-        Binding("ctrl+t", "minimize_all", "Minimize All", priority=True),
-        Binding("ctrl+o", "restore_all", "Restore All", priority=True),
-        Binding("ctrl+y", "copy_active_tab", "Copy Tab", priority=True),
-        Binding("f5", "refresh_repo", "Fetch & Refresh"),
         # A finding's place in Azure DevOps: plain letters, which a text field takes as text, and which act on the
-        # Findings tab alone, where the person sees the finding they open.
+        # Findings tab alone, where the person sees the finding they open. Before the panels' keys, as the line under
+        # the screen shows them in this order: read by an audit, last, they were past its edge at 120 columns.
         Binding("o", "open_lines", "Open Lines"),
         Binding("p", "open_pull_request", "Open in PR"),
         Binding("c", "comment", "Comment"),
+        Binding("ctrl+t", "minimize_all", "Minimize", priority=True),
+        Binding("ctrl+o", "restore_all", "Restore", priority=True),
+        Binding("ctrl+y", "copy_active_tab", "Copy Tab", priority=True),
+        Binding("f5", "refresh_repo", "Fetch"),
         Binding("1", "toggle_step(1)", "Step 1", show=False),
         Binding("2", "toggle_step(2)", "Step 2", show=False),
         Binding("3", "toggle_step(3)", "Step 3", show=False),
@@ -1212,6 +1213,10 @@ class AdkReviewTuiApp(App[int]):
         caller has checked that the tabs are still there."""
         self.findings_rows, self._reviewed, self._verdict, self._rows_target = rows, reviewed, verdict, target
         self._prior = prior
+        if not prior:  # read by an audit: a search typed over the last review's findings hid this one's blockers
+            self.query_one("#finding-sev-filter", Select).value = "all"
+            self.query_one("#finding-tier-filter", Select).value = "all"
+            self.query_one("#finding-search", Input).value = ""
         # Asked by the owner: which models made the findings shown, once, over them, and when; none with no review.
         line = self.query_one("#findings-made", Static)
         line.update(made)
@@ -2264,6 +2269,16 @@ class AdkReviewTuiApp(App[int]):
         if self.is_running:
             self.refresh_bindings()
 
+    async def _save_choices(self, name: str, preset: RepoPreset) -> None:
+        """A review's choices saved for its repository `name`, or why not: a config the person broke since the screen
+        read it stops no review, and is left as it is."""
+        try:
+            self.tui_config = await asyncio.to_thread(save_repo_preset, self.tui_config, name, preset)
+        except ValueError as exc:
+            said = f"The choices are not saved: {exc}. Correct the file, then run the review again to save them."
+            self._log_progress(said)
+            self.notify(said, severity="warning", timeout=6, markup=False)
+
     async def _run_review(self, *, dry_run: bool, label: str) -> None:
         project, target = self.selected_project, self._target()
         if project is None:
@@ -2272,9 +2287,7 @@ class AdkReviewTuiApp(App[int]):
         if not dry_run:
             # Under the repository the review started for, named here; the thread writes the file alone. Read by an
             # audit: the thread read the repository picked when it ran, so a pick made meanwhile took these choices.
-            self.tui_config = await asyncio.to_thread(
-                save_repo_preset, self.tui_config, project.name, self._preset(sel)
-            )
+            await self._save_choices(project.name, self._preset(sel))
             await asyncio.to_thread(make_output_dir, sel, self.tui_config.config_path)
         argv, outputs = build_review_argv(sel)
         self._report_says("")  # read by an audit: a stopped run left the last report for Ctrl+Y as its own

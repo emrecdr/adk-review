@@ -2534,6 +2534,50 @@ class TestTheConfigReview:
         save_repo_preset(load_tui_config(cfg), "svc", RepoPreset(base="develop"))
         assert load_tui_config(cfg).fetch_on_select is False, cfg.read_text(encoding="utf-8")
 
+    def test_a_reviews_save_keeps_what_the_person_wrote_in_the_config_meanwhile(self, tmp_path: Path) -> None:
+        """Read by an audit, and reproduced: each review wrote the whole config from what the screen read at its start,
+        so a folder or a repository's choices typed into the file while the screen was open were gone. The save adds
+        its choices to the file as it stands, and one the person left half-written is left as it is."""
+        from tui.config import RepoPreset, load_tui_config, save_repo_preset
+
+        cfg, other = tmp_path / ".tui.toml", tmp_path / "other"
+        other.mkdir()
+        cfg.write_text(f'[workspace]\nroot_dirs = ["{tmp_path.as_posix()}"]\n', encoding="utf-8")
+        opened = load_tui_config(cfg)
+        typed = f'[workspace]\nroot_dirs = ["{other.as_posix()}"]\n[projects.api]\nbase = "release"\n'
+        cfg.write_text(typed, encoding="utf-8")
+        held = save_repo_preset(opened, "svc", RepoPreset(base="develop"))
+        written = load_tui_config(cfg)
+        assert written.projects["api"].base == "release" and written.root_dirs[0].path == str(other.resolve())
+        assert written.projects["svc"].base == held.projects["svc"].base == "develop"
+        assert held.root_dirs == opened.root_dirs, "the screen keeps the folders it lists until it starts again"
+
+        cfg.write_text("[workspace\n", encoding="utf-8")
+        with pytest.raises(ValueError, match="could not read"):
+            save_repo_preset(held, "svc", RepoPreset(base="main"))
+        assert cfg.read_text(encoding="utf-8") == "[workspace\n", "never written over"
+        cfg.unlink()
+        save_repo_preset(held, "svc", RepoPreset(base="main"))
+        assert load_tui_config(cfg).root_dirs == opened.root_dirs, "a file gone is written from what the screen holds"
+
+    @pytest.mark.asyncio
+    async def test_a_review_runs_where_its_choices_cannot_be_saved_into_a_broken_config(
+        self, tmp_path: Path, monkeypatch
+    ) -> None:
+        """A config the person broke while the screen is open stops no review: it says the choices are not saved."""
+        pytest.importorskip("textual")
+        app = _payments_screen(tmp_path)
+        async with app.run_test(size=(140, 45)) as pilot:
+            await _wait_for_branches(app, pilot)
+            app.selected_base = "main"
+            said: list[str] = []
+            monkeypatch.setattr(app, "_log_progress", lambda line, **_how: said.append(line))
+            monkeypatch.setattr(app, "_stream_subprocess", _stubbed_run("APPROVED", 0))
+            app.tui_config.config_path.write_text("[workspace\n", encoding="utf-8")
+            await _reviewed_once(app, pilot)
+            assert app._verdict == "APPROVED", "the review ran"
+        assert any("The choices are not saved" in line for line in said), said
+
     def test_a_config_saved_with_a_byte_order_mark_is_read(self, tmp_path: Path) -> None:
         """Read by review: PowerShell 5's `Out-File -Encoding utf8` writes a BOM first, and the config could not be
         read: `Invalid statement`, with no hint. It is read as the reviewer reads its own, `utf-8-sig`."""
@@ -5823,6 +5867,78 @@ class TestWhatTheSecondRoundOfReviewFound:
 
 class TestWhatAnAuditFound:
     """What an outside audit of the screen named, each reproduced before its fix."""
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("size", [(80, 24), (120, 40)])
+    async def test_the_banner_shows_a_refusals_reason_whole(self, tmp_path: Path, size: tuple[int, int]) -> None:
+        """Read by an audit, and reproduced: the banner had one row, so at 80 columns a refused review said only that
+        it ended with no report, and the reason, the last words, was cut with no mark. It takes the rows it needs."""
+        pytest.importorskip("textual")
+        reason = (
+            "The review on adk-demo-repo ended with no report (exit code 2): review: --check names 'rule.secret', "
+            "which no check has. Did you mean rule.secrets? --list-checks lists every one"
+        )
+        app = _payments_screen(tmp_path)
+        async with app.run_test(size=size) as pilot:
+            await _wait_for_branches(app, pilot)
+            app._set_banner(reason)
+            await pilot.pause()
+            banner = app.query_one("#status-banner")
+            shown = " ".join("".join(part.text for part in banner.render_line(y)) for y in range(banner.size.height))
+            assert " ".join(shown.split()) == reason
+            app._set_banner("Finished.")
+            await pilot.pause()
+            assert banner.size.height == 1, "and one row for a short one, as before"
+
+    @pytest.mark.asyncio
+    async def test_the_line_under_the_screen_shows_a_findings_own_keys(self, tmp_path: Path) -> None:
+        """Read by an audit, and reproduced: on the Findings tab the keys that open a finding or comment on it came
+        last, past the screen's edge at 120 columns and at 80. They follow the two runs now."""
+        pytest.importorskip("textual")
+        from textual.widgets._footer import FooterKey
+
+        def shown(app) -> set[str]:
+            line = app.query_one("Footer").region
+            palette = min(key.region.x for key in app.query(FooterKey) if key.action == "command_palette")
+            return {
+                key.action
+                for key in app.query(FooterKey)
+                if key.region.right <= palette and line.contains_region(key.region)
+            }
+
+        findings = {"run_review", "run_dry", "open_lines", "open_pull_request", "comment"}
+        for size, more in (((80, 24), set()), ((120, 40), {"minimize_all", "restore_all", "copy_active_tab"})):
+            app = _payments_screen(tmp_path / str(size[0]))
+            async with app.run_test(size=size) as pilot:
+                await _wait_for_branches(app, pilot)
+                await _show_findings(app, pilot, _pull_request_report(tmp_path))
+                assert findings | more <= shown(app), (size, shown(app))
+
+    @pytest.mark.asyncio
+    async def test_a_new_reviews_findings_are_never_hidden_by_the_last_ones_filters(
+        self, tmp_path: Path, monkeypatch
+    ) -> None:
+        """Read by an audit, and reproduced: a search typed over one review's findings stayed for the next, whose two
+        blockers were then in no row of the table. A review that ends shows every finding it kept."""
+        pytest.importorskip("textual")
+        from textual.widgets import DataTable, Input, Select
+
+        app = _payments_screen(tmp_path)
+        async with app.run_test(size=(140, 45)) as pilot:
+            await _wait_for_branches(app, pilot)
+            app.selected_base = "main"
+            monkeypatch.setattr(app, "_stream_subprocess", _stubbed_run("REQUEST_CHANGES", 1, ("alpha",)))
+            await _reviewed_once(app, pilot)
+            table = app.query_one("#findings-table", DataTable)
+            app.query_one("#finding-search", Input).value = "alpha"
+            app.query_one("#finding-sev-filter", Select).value = "major"
+            await pilot.pause()
+            assert table.row_count == 1
+            monkeypatch.setattr(app, "_stream_subprocess", _stubbed_run("REQUEST_CHANGES", 1, ("beta", "gamma")))
+            await _reviewed_once(app, pilot)
+            assert table.row_count == 2 and app.query_one("#finding-search", Input).value == ""
+            assert app.query_one("#finding-sev-filter", Select).value == "all"
+            assert app.focused is table, "it opens on them"
 
     @pytest.mark.asyncio
     async def test_a_link_in_the_comment_or_the_hand_off_opens_nothing(self, tmp_path: Path, monkeypatch) -> None:

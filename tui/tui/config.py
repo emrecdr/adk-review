@@ -446,12 +446,15 @@ def _str_tuple(table: str, key: str, value: object) -> tuple[str, ...]:
 
 
 def save_repo_preset(config: TuiConfig, repo_name: str, preset: RepoPreset) -> TuiConfig:
-    """Persist `preset` for `repo_name` into `config.config_path` and return the updated `TuiConfig`."""
+    """`preset` saved for `repo_name` in the config's file as it stands now, and `config`, what the screen holds, with
+    it. Read by an audit, and reproduced: written from what the screen read at its start, the file lost each folder and
+    each choice typed into it since. `ValueError` where the file cannot be read, which leaves it as the person left it;
+    one that is gone is written from `config`."""
+    held = load_tui_config(config.config_path) if config.config_path.is_file() else config
     # Every other setting as it was: read by review, built field by field here, a new setting went back to its
     # default each time a review saved its preset.
-    new_config = replace(config, projects={**config.projects, repo_name: preset})
-    write_atomic(config.config_path, _serialize_config(new_config))
-    return new_config
+    write_atomic(config.config_path, _serialize_config(replace(held, projects={**held.projects, repo_name: preset})))
+    return replace(config, projects={**config.projects, repo_name: preset})
 
 
 def _serialize_config(config: TuiConfig) -> str:

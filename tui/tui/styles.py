@@ -73,7 +73,9 @@ Screen {
     border: none;
 }
 #status-banner {
-    height: 2;
+    /* A row for the line under it, and up to three of text: read by an audit, one row cut a refusal's reason off. */
+    height: auto;
+    max-height: 4;
     padding: 0 1;
     background: $surface;
     color: $text;
