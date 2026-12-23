@@ -54,7 +54,12 @@ what it recommends. Then, before `develop` merges into `main` and before calling
 3. **Validate every finding before fixing it.** Reproduce it with a probe or a test that fails first. A finding that
    does not reproduce is reported, never fixed.
 4. **Fix every valid finding.** Use the smallest sound fix. Where a fix would be large and the case is rare, a
-   sentence in the guide that names the limit may be the fix. Name each declined finding with its reason.
+   sentence in the guide that names the limit may be the fix. Name each declined finding with its reason. Before fixing
+   a finding, look for the same defect elsewhere in the branch's change, and fix every case that reproduces at once.
+   Where a fix changes what the code accepts or finds, run the code before the fix and the code after it over the same
+   inputs, made-up ones among them, and explain each difference. Where two rounds in a row find a major in the same
+   place, stop before patching it again: use a simpler design, take the code out or name the limit, and patch only
+   where none of these fits, saying why.
 5. **More rounds only for majors** (a major is a real defect at major severity or above):
    - **Round 2** runs only if round 1 found at least one major, with `/code-review high`.
    - **Round 3** runs only if round 2 found **two or more** majors, with `/code-review high`.
