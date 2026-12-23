@@ -319,7 +319,8 @@ def uses_text(mapped: CodeMap, tree: Tree, files: list[Entry]) -> str:
     come first, then the lines that name uses by file and line alone, so the guidelines' cut, `CALLERS_CAP_CHARS`,
     takes those first: measured over 328 commits, with each definition's lines together a cut at 12,000 characters
     took 270 of the calls the reviewer's own reading showed, and 87 in this order. What uses a constant or a class's
-    attribute the change touched comes after all of those, in the same order, so the cut takes it first."""
+    attribute the change touched comes after all of those, in the same order, so the cut takes it first; and last, the
+    tests that reach each function the change added or touched that no line it left alone uses, `_reached`."""
     added = {item["path"]: _spanned(tree, item["path"], item["added_at"]) for item in files if item["added_at"]}
     changed = _changed(mapped, files)
     keyed = functools.cache(lambda path: holds_private_key(tree.sources.get(path, "")))
@@ -332,7 +333,41 @@ def uses_text(mapped: CodeMap, tree: Tree, files: list[Entry]) -> str:
                 lines += first
                 named += rest
         lines += named
-    return "\n".join(lines)
+    return "\n".join(lines + _reached(mapped.head, files, changed, added))
+
+
+def _reached(
+    head: codegraph.Graph,
+    files: list[Entry],
+    changed: Mapping[str, codegraph.Symbol],
+    added: Mapping[str, frozenset[int]],
+) -> list[str]:
+    """The test files that reach each function and method outside tests that the change added or touched and no line it
+    left alone uses, a file's together where they share them. One that no test is found to reach is not named: a call
+    codegraph cannot resolve may reach it, so its answer is "at least"."""
+    new = {item["path"] for item in files if item["status"] == "A"}
+    shared: defaultdict[tuple[str, str], list[str]] = defaultdict(list)
+    for symbol in head.symbols:
+        if symbol.kind not in ("function", "method") or is_test(symbol.path):
+            continue
+        if symbol.path not in new and symbol.id not in changed:
+            continue
+        if all(use.line in added.get(use.path, ()) for use in head.callers(symbol.id, tests=True)) and (
+            tests := _tests(head, symbol)
+        ):
+            shared[symbol.path, tests].append(f"`{symbol.qualname}`")
+    return [
+        f"- tests that reach {', '.join(names)} of `{squash(path)}`: {tests}"
+        for (path, tests), names in sorted(shared.items())
+    ]
+
+
+def _tests(head: codegraph.Graph, symbol: codegraph.Symbol) -> str:
+    """The test files that reach `symbol`, through its users and pytest's fixtures, by name; blank where none does."""
+    reached = {user.partition("::")[0] for user in head.used_by(symbol.id, tests=True, transitive=True)}
+    tests = sorted(path for path in reached if is_test(path))
+    more = len(tests) - TESTS_NAMED
+    return ", ".join(f"`{squash(path)}`" for path in tests[:TESTS_NAMED]) + (f", and {more} more" if more > 0 else "")
 
 
 def _spanned(tree: Tree, path: str, added: frozenset[int]) -> frozenset[int]:
@@ -442,11 +477,8 @@ def _uses(
         )
     if not constant:  # who calls what reads a constant says little of it
         lines += _further(head, symbol, users, added)
-    reached = {user.partition("::")[0] for user in head.used_by(symbol.id, tests=True, transitive=True)}
-    if tests := sorted(path for path in reached if is_test(path)):
-        named = ", ".join(f"`{squash(path)}`" for path in tests[:TESTS_NAMED])
-        more = len(tests) - TESTS_NAMED
-        lines.append(f"- tests that reach `{symbol.qualname}`: {named}" + (f", and {more} more" if more > 0 else ""))
+    if tests := _tests(head, symbol):
+        lines.append(f"- tests that reach `{symbol.qualname}`: {tests}")
     return [_shown(tree, symbol, use) for use in shown], lines
 
 

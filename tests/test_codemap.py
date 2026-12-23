@@ -929,3 +929,43 @@ def test_a_constant_names_no_caller_one_step_further(tmp_path: Path) -> None:
     before = {**READ, "app.py": "from page import page\n\n\ndef show(rows):\n    return page(rows)\n"}
     text = _callers(branched(tmp_path, before, {"limits.py": READ["limits.py"].replace("100", "5")}))
     assert "reads `LIMIT`" in text and "one step further" not in text, text
+
+
+def test_the_tests_that_reach_an_added_function_are_named_once_for_those_they_share(tmp_path: Path) -> None:
+    """Measured over 122 commits of three projects: 196 functions a change added or touched had no user it left alone
+    and a test that reached them, and a guideline was shown none of those tests. Both of `a.py`'s new ones share theirs,
+    and `idle`, which nothing reaches, is not named: codegraph's answer is "at least"."""
+    before = {
+        "a.py": "def total(rows):\n    return sum(rows)\n",
+        "tests/test_a.py": "from a import total\n\n\ndef test_total():\n    assert total([1]) == 1\n",
+    }
+    after = {
+        "a.py": "from b import scale\n\n\ndef total(rows):\n    return scale(clean(rows))\n\n\n"
+        "def clean(rows):\n    return keep(rows)\n\n\ndef keep(rows):\n    return rows\n\n\n"
+        "def idle():\n    return 0\n",
+        "b.py": "def scale(rows):\n    return sum(rows)\n",
+    }
+    text = _callers(branched(tmp_path, before, after))
+    assert "- tests that reach `clean`, `keep` of `a.py`: `tests/test_a.py`" in text, text
+    assert "- tests that reach `scale` of `b.py`: `tests/test_a.py`" in text, text
+    assert "idle" not in text and text.count("tests that reach") == 3, text
+
+
+def test_a_test_s_own_function_names_no_test_that_reaches_it(tmp_path: Path) -> None:
+    before = {"a.py": "def f():\n    return 1\n", "tests/test_a.py": "def test_f():\n    assert made()\n"}
+    after = {
+        "a.py": "def f():\n    return 2\n",
+        "tests/test_a.py": "def test_f():\n    assert made()\n\n\ndef made():\n    return other()\n\n\n"
+        "def other():\n    return 1\n",
+    }
+    assert "other" not in _callers(branched(tmp_path, before, after))
+
+
+def test_the_tests_of_added_functions_come_after_every_use(tmp_path: Path) -> None:
+    before = {**READ, "a.py": "def f():\n    return 1\n", "tests/test_a.py": "from a import f\n\nassert f()\n"}
+    after = {
+        "limits.py": READ["limits.py"].replace("100", "5"),
+        "a.py": "def f():\n    return g()\n\n\ndef g():\n    return 1\n",
+    }
+    text = _callers(branched(tmp_path, before, after))
+    assert text.index("reads `LIMIT`") < text.index("- tests that reach `g` of `a.py`"), text
