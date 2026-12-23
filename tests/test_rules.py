@@ -989,7 +989,11 @@ class TestTheSecretShapes:
             assert scrub(line)[1] == 1 and rule.check("deploy/app.py", line), line
         for line in ("token := oauth2Token", "password := defaultPassword1", "secret := sha256sum"):
             assert scrub(line)[1] == 0 and not rule.check("main.go", line), f"a variable, as Go assigns one: {line}"
-        assert rule.check("Makefile", "VAULT_TOKEN:=s.Ga5jyNq6" + "kNfRMVQk2LY1j9iu")
+        made = "4f8a1c2e9b7d" + "60351b6e"
+        for line in ("VAULT_TOKEN:=s.Ga5jyNq6" + "kNfRMVQk2LY1j9iu", f"SIGNING_KEY:={made}", "PASSPHRASE:=Sup3rS3cret"):
+            assert rule.check("Makefile", line), line
+        for line in ("PASSPHRASE:=your-passphrase-1", "PASSWORD:=your-password-1", "SIGNING_KEY:=keys/signing-1.pem"):
+            assert not rule.check("Makefile", line), line
         assert scrub('password: str = "' + "Ab1" * 900, cut=True)[1] == 1
         for held in ("hashed", "required|string|min:8|confirmed"):
             assert not rule.check("app/User.php", f"'password' => '{held}',"), held

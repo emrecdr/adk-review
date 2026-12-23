@@ -503,8 +503,10 @@ def _named(found: re.Match[str]) -> tuple[str, str, bool]:
     value = found.group(found.lastindex or 0)
     if found.re is _HEADER and found.group(1).rstrip().lower().endswith("basic"):
         return (*_basic(value), True)
-    name = _NAME.match(found.group(1))
-    return (name.group(1) if name else found.group(1)), value, found.re in _LITERAL
+    name, quoted = _NAME.match(found.group(1)), found.re in _LITERAL
+    if not quoted and value.startswith("="):  # a Makefile's `NAME:=value`, whose value is text and never code
+        value, quoted = value[1:], True
+    return (name.group(1) if name else found.group(1)), value, quoted
 
 
 def _basic(value: str) -> tuple[str, str]:

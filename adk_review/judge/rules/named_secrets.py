@@ -20,12 +20,12 @@ example key of AWS's. Any other value under such a name is hidden from the model
 
 Not read, as known limits: a docker-compose file's list item, `- DB_PASSWORD=...`, a Dockerfile's `ENV` line continued
 with a backslash, a value in triple quotes or split over lines, as a parenthesized concatenation writes it, and a
-value of words holding the other quote, `"my dog's name 7"`, which the redaction misses too, as it does Ruby's and
-PHP's `'password' => '...'`, a Makefile's `PASSWORD := ...`, and a password after a string that ends in a name's own
-colon, `ask("Password: ", password="...")`: measured, none of the 2.3
+value of words holding the other quote, `"my dog's name 7"`, which the redaction misses too: measured, none of the 2.3
 million lines of library code this project installs held a credential so. Read by review, three rounds running: each
 widening of the shape this rule shares with the redaction before every model call moved what it missed and what it
-flagged, for every format at once.
+flagged, for every format at once. Nor does either read Ruby's and PHP's `'password' => '...'`, or a Makefile's
+`PASSWORD := ...`. Both read a prompt's string that ends in a name and a colon as that name's value begun: the code up
+to the next string is a finding, and a password given there is missed.
 """
 
 from __future__ import annotations
