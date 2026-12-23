@@ -897,6 +897,16 @@ def test_a_changed_class_attribute_shows_its_reads(tmp_path: Path) -> None:
     assert "- `page.py` reads `Box.size` from `limits.py`:" in text, text
 
 
+def test_each_constant_one_statement_binds_shows_its_reads(tmp_path: Path) -> None:
+    """Read by review: of the names `WIDTH, HEIGHT = 80, 24` binds, the first by name alone showed its readers."""
+    size = "WIDTH, HEIGHT = 80, {0}\nA = B = {0}\n\n\nclass Box:\n    low, high = 1, {0}\n"
+    use = "from size import A, B, HEIGHT, WIDTH, Box\n\n\ndef use():\n"
+    use += "".join(f"    print({name})\n" for name in ("A", "B", "HEIGHT", "WIDTH", "Box.low", "Box.high"))
+    text = _callers(branched(tmp_path, {"size.py": size.format(24), "use.py": use}, {"size.py": size.format(25)}))
+    for name in ("A", "B", "HEIGHT", "WIDTH", "Box.low", "Box.high"):
+        assert f"- `use.py` reads `{name}` from `size.py`:" in text, f"{name}: {text}"
+
+
 def test_only_a_constant_the_base_held_and_the_change_gave_another_line_shows_its_reads(tmp_path: Path) -> None:
     """An attribute a method sets is its method's change; a comment above a constant changes none; and a constant the
     change adds has no reader it left alone."""
@@ -965,6 +975,25 @@ def test_the_tests_that_reach_an_added_function_are_named_once_for_those_they_sh
     assert "- tests that reach `clean`, `keep` of `a.py`: `tests/test_a.py`" in text, text
     assert "- tests that reach `scale` of `b.py`: `tests/test_a.py`" in text, text
     assert "idle" not in text and text.count("tests that reach") == 3, text
+
+
+def test_a_function_of_an_added_file_names_its_tests_where_code_left_alone_uses_it_too(tmp_path: Path) -> None:
+    """Read by review: a function moved to a new file, or an override in one, that a line the change left alone may run
+    showed neither its uses, since no function of an added file is one the change touched, nor its tests."""
+    before = {
+        "old.py": "def made():\n    return 1\n",
+        "tests/test_old.py": "from old import made\n\n\ndef test_made():\n    assert made() == 1\n",
+        "a.py": "class A:\n    def run(self):\n        return 1\n\n\ndef go(a: A):\n    return a.run()\n",
+    }
+    after = {
+        "old.py": "from new import made\n",
+        "new.py": before["old.py"],
+        "b.py": "from a import A\n\n\nclass B(A):\n    def run(self):\n        return 2\n",
+        "tests/test_b.py": "from b import B\n\n\ndef test_run():\n    assert B().run() == 2\n",
+    }
+    text = _callers(branched(tmp_path, before, after))
+    assert "- tests that reach `made` of `new.py`: `tests/test_old.py`" in text, text
+    assert "- tests that reach `B.run` of `b.py`: `tests/test_b.py`" in text, text
 
 
 def test_a_test_s_own_function_names_no_test_that_reaches_it(tmp_path: Path) -> None:

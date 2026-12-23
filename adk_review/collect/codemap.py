@@ -15,7 +15,7 @@ import contextlib
 import functools
 import hashlib
 from collections import defaultdict
-from collections.abc import Callable, Collection, Iterable, Mapping
+from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -320,7 +320,7 @@ def uses_text(mapped: CodeMap, tree: Tree, files: list[Entry]) -> str:
     takes those first: measured over 328 commits, with each definition's lines together a cut at 12,000 characters
     took 270 of the calls the reviewer's own reading showed, and 87 in this order. What uses a constant or a class's
     attribute the change touched comes after all of those, in the same order; and last, so cut first, the tests that
-    reach each function the change added or touched that no line it left alone uses, `_reached`."""
+    reach each function of an added file, and each the change touched that no line it left alone uses, `_reached`."""
     added = {item["path"]: _spanned(tree, item["path"], item["added_at"]) for item in files if item["added_at"]}
     changed = _changed(mapped, files)
     keyed = functools.cache(lambda path: holds_private_key(tree.sources.get(path, "")))
@@ -342,19 +342,21 @@ def _reached(
     changed: Mapping[str, codegraph.Symbol],
     added: Mapping[str, frozenset[int]],
 ) -> list[str]:
-    """The test files that reach each function and method outside tests that the change added or touched and no line it
-    left alone uses, a file's together where they share them. One that no test is found to reach is not named: a call
-    codegraph cannot resolve may reach it, so its answer is "at least"."""
+    """The test files that reach each function and method outside tests that `_uses` names none for: each of a file the
+    change added, and each the change touched that no line it left alone uses; a file's together where they share them.
+    One that no test is found to reach is not named: a call codegraph cannot resolve may reach it, so its answer is "at
+    least"."""
     new = {item["path"] for item in files if item["status"] == "A"}
     shared: defaultdict[tuple[str, str], list[str]] = defaultdict(list)
     for symbol in head.symbols:
         if symbol.kind not in ("function", "method") or is_test(symbol.path):
             continue
-        if symbol.path not in new and symbol.id not in changed:
-            continue
-        if all(use.line in added.get(use.path, ()) for use in head.callers(symbol.id, tests=True)) and (
-            tests := _tests(head, symbol)
+        if symbol.path not in new and (
+            symbol.id not in changed
+            or any(use.line not in added.get(use.path, ()) for use in head.callers(symbol.id, tests=True))
         ):
+            continue
+        if tests := _tests(head, symbol):
             shared[symbol.path, tests].append(f"`{symbol.qualname}`")
     return [
         f"- tests that reach {', '.join(names)} of `{squash(path)}`: {tests}"
@@ -387,14 +389,14 @@ def _spanned(tree: Tree, path: str, added: frozenset[int]) -> frozenset[int]:
 
 def _changed(mapped: CodeMap, files: list[Entry]) -> dict[str, codegraph.Symbol]:
     """The innermost function, method or class around each line a changed Python file's change added, at the head, or
-    removed, where the base held it, each once and as the head names it; none in a file the change added, which no
-    code the change left alone uses. Outside a function and a method, the constant or the class's attribute there too:
-    an attribute a method sets is the method's change. A blank or a comment line is never a class's change: there it
-    lies between two methods. Read by review: a removed line placed by the line before it, `class Billing:` above a
-    method's changed first line, read as the class's change, and each creation of it was shown; so did a blank line
-    before a method the change added; and a function whose string changed in a blank or a `#` line alone showed no
-    caller. Where the base copy was not read, a removed line is placed at the head by the line before it, as no base
-    definition holds it."""
+    removed, where the base held it, each once and as the head names it; none in a file the change added, whose
+    functions' tests `_reached` names. Outside a function and a method, each constant and class's attribute there too,
+    `WIDTH, HEIGHT = 80, 24` two: an attribute a method sets is the method's change. A blank or a comment line is never
+    a class's change: there it lies between two methods. Read by review: a removed line placed by the line before it,
+    `class Billing:` above a method's changed first line, read as the class's change, and each creation of it was shown;
+    so did a blank line before a method the change added; and a function whose string changed in a blank or a `#` line
+    alone showed no caller. Where the base copy was not read, a removed line is placed at the head by the line before
+    it, as no base definition holds it."""
     heads, bases = _by_file(mapped.head), _by_file(mapped.base)
     unread = {file.path for file in mapped.base.files if not file.parsed}
     named = {symbol.id: symbol for symbol in mapped.head.symbols}
@@ -411,20 +413,21 @@ def _changed(mapped: CodeMap, files: list[Entry]) -> dict[str, codegraph.Symbol]
         for held, lines in ((heads[path], added_lines(diff)), removed):
             for line, text in lines:
                 around = [symbol for symbol in held if symbol.first <= line <= symbol.last]
-                inner, constant = _innermost(around, _DEFINITIONS), None
-                if inner is None or inner.kind == "class":
-                    inner = inner if holds_code(text) else None
-                    constant = _innermost(around, _CONSTANTS)
-                for one in (inner, constant):
-                    if one is not None and (symbol := named.get(f"{path}::{one.qualname}")) is not None:
+                inner = max(
+                    (symbol for symbol in around if symbol.kind in _DEFINITIONS),
+                    key=lambda symbol: (symbol.first, -symbol.last),
+                    default=None,
+                )
+                if inner is not None and inner.kind != "class":
+                    touched = [inner]
+                else:
+                    touched = [symbol for symbol in around if symbol.kind in _CONSTANTS]
+                    if inner is not None and holds_code(text):
+                        touched.append(inner)
+                for one in touched:
+                    if (symbol := named.get(f"{path}::{one.qualname}")) is not None:
                         found[symbol.id] = symbol
     return found
-
-
-def _innermost(around: Iterable[codegraph.Symbol], kinds: tuple[str, ...]) -> codegraph.Symbol | None:
-    """The innermost of the symbols `around` a line that is one of `kinds`, or None."""
-    held = (symbol for symbol in around if symbol.kind in kinds)
-    return max(held, key=lambda symbol: (symbol.first, -symbol.last), default=None)
 
 
 def _by_file(graph: codegraph.Graph) -> defaultdict[str, list[codegraph.Symbol]]:

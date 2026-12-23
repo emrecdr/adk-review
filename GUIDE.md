@@ -292,8 +292,10 @@ a module's function or a fixture always returns, the class itself or a module am
 through an object whose class codegraph cannot read, such as what a method returns with no type hint,
 `store.repo().get_user()`, which `radius-types` reads; a use codegraph reads as ambiguous; or a name only the run works
 out, such as `getattr(app, name)`, or one a plain string holds. It does read a name written out in `getattr`,
-`importlib.import_module` or a patch. A Python file the head's read left out is never read as removed: a use of it is
-not named. The map reads the project's configuration as the merge base holds it, as Limits says.
+`importlib.import_module` or a patch. A test's call of a function the test replaces is held to the project's own
+function: after `monkeypatch.setattr(app, "run", fake)`, a call only the fake takes is named, though the test passes. A
+Python file the head's read left out is never read as removed: a use of it is not named. The map reads the project's
+configuration as the merge base holds it, as Limits says.
 
 ## Configuration
 
@@ -737,11 +739,15 @@ and keeps it as a major.
 
 `named-secrets` names a value under `credentials` or a key by its kind, `private_key`, `signing_key` or `access_key`,
 only where it has a key's own shape: 20 characters or more that change between capitals, letters and digits. A path or
-plain words there is no finding, and is still hidden from the model.
+plain words there is no finding. The redaction still hides one in quotes, and one without quotes that it can read, as
+the list below says.
 
 A password written in one of these ways is read by neither the rule nor the redaction, so no finding names it and a
 model can read it. A key of a vendor's own shape is found and hidden in each, but where it is split over lines:
 
+- without quotes, where it holds no digit, `DB_PASSWORD=correcthorsebattery`, or holds a space, a quote, a bracket or a
+  `#`: put it in quotes, which is read;
+- in fewer than 6 characters in quotes, or fewer than 8 without;
 - in triple quotes, or split over lines;
 - as an item of a Docker Compose list, `- DB_PASSWORD=...`: write `DB_PASSWORD: ...`, which is read;
 - on a Dockerfile's `ENV` line that ends in a backslash;
@@ -777,9 +783,10 @@ map, a call through such a hint, `bill: Billing | Card`, is shown as one that ma
 follows no such hint on a function's return, an attribute or a module variable. Nor does it follow a name bound two
 ways, such as an import with a fallback, `except ImportError: helper = None`: a call of it is shown to no guideline.
 A constant set in two places, one in each arm of an `if`, is read at the first alone: a change of the second shows no
-reader. A test file named as reaching a function may replace that function with a mock, and one not named may still
-reach it, through a call codegraph cannot follow. A change that only adds Python files, and `--all`, build no map: the
-guidelines are then shown no constant's readers and no test that reaches a function.
+reader. A test file named as reaching a function may replace that function with a mock, or reach a method only through a
+call on its base class, which may run another class's. One not named may still reach it, through a call codegraph cannot
+follow. A change that only adds Python files, and `--all`, build no map: the guidelines are then shown no constant's
+readers and no test that reaches a function.
 
 The workflow rules, `pinned-actions` and `script-injection`, read a workflow line by line, as YAML is written: a key
 with its value on its line, or on the line under it, plain or as a block. A spelling written only to hide the value

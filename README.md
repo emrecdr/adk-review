@@ -1052,10 +1052,10 @@ runs from.
   the redaction on, no guideline reported the planted one. A key must be found by code, from the diff itself, before any
   model runs: `secrets` reads the added lines of each file's whole diff, past any cap, and `named-secrets` weighs a
   value given a name that says secret. Under `credentials` or a key by its kind, it names only a value with a key's own
-  shape, and the redaction hides any other. A value with no vendor's shape, in triple quotes, split over lines, in a
-  Docker Compose list's item, or in another form `GUIDE.md`'s limits name, is a known limit: neither rule finds it, and
-  no redaction hides it. No cut falls inside a credential, since half of one matches no shape and would be sent
-  unredacted. A file that holds a private key is shown to no model at all
+  shape; the redaction hides any other it can read. A value with no vendor's shape, without quotes and with no digit, in
+  triple quotes, split over lines, in a Docker Compose list's item, or in another form `GUIDE.md`'s limits name, is a
+  known limit: neither rule finds it, and no redaction hides it. No cut falls inside a credential, since half of one
+  matches no shape and would be sent unredacted. A file that holds a private key is shown to no model at all
   (`holds_private_key`): a diff shows three lines around each change, so a change beside a key, or inside one, showed
   lines of it with neither its header nor its footer, which the redaction hides it between. The block leaves it out
   where its diff shows a key's header or footer, and where only its text at the head does, a change inside a long key or
