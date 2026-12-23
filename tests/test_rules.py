@@ -915,9 +915,8 @@ class TestTheLintRule:
         assert severity_of("S602") == "major" and severity_of("SIM108") == "minor", "SIM never inherits S"
         assert severity_of("F821") == "major" and severity_of("F401") == severity_of("F841") == "minor", "hygiene"
         assert severity_of("ASYNC230") == "major" and severity_of("ARG001") == "minor", "ASYNC, not every A"
-        assert severity_of("C901") == "major" and severity_of("C416") == "minor", "C90 is mccabe's; C4 is another's"
         assert severity_of("T100") == "major" and severity_of("T201") == "minor", "T10 is the debugger; T20 is print"
-        assert severity_of("PLR0913") == "minor" and severity_of("ERA001") == "minor"
+        assert severity_of("ERA001") == "minor"
         assert fix_of(FIX, "E501", None) == FIX["E501"] != FIX["E"] and fix_of(FIX, "E501", "Wrap it") == "Wrap it"
         assert fix_of(FIX, "E722", None) == FIX["E"], "a family sentence true of every code"
         assert fix_of(FIX, "RUF006", None) == FIX["RUF006"] and fix_of(FIX, "ZZZ9", None) == "see ruff rule ZZZ9"
@@ -1789,12 +1788,10 @@ class TestTheLintRule:
         alone = _counted(hostile, [(found[0], "major")], "lint: 1 of ruff's findings")
         assert alone.fix == "Run `ruff check --isolated --ignore-noqa` on the file to see each one.", alone.fix
 
-    def test_a_seeded_random_and_a_list_of_fixtures_are_how_tests_are_written(self) -> None:
+    def test_a_seeded_random_is_how_a_test_makes_its_cases_again(self) -> None:
         """Read by a replay audit over this repository's last 60 commits: 80 major S311 findings, each a seeded
-        `random.Random(7)` in a fuzz test, and PLR0913 on a test taking its fixtures. Both are left out in a test file,
-        as `assert` is, and kept in library code."""
-        text = "import random\n\n\ndef check(a, b, c, d, e, f, g):\n"
-        text += "    return random.randint(0, a + b + c + d + e + f + g)\n"
+        `random.Random(7)` in a fuzz test. It is left out in a test file, as `assert` is, and kept in library code."""
+        text = "import random\n\n\ndef check(a):\n    return random.randint(0, a)\n"
         codes = {
             path: {
                 f.title.removeprefix("lint: ").split()[0]
@@ -1802,8 +1799,7 @@ class TestTheLintRule:
             }
             for path in ("src/pay.py", "tests/test_pay.py")
         }
-        assert {"S311", "PLR0913"} <= codes["src/pay.py"], codes
-        assert not {"S311", "PLR0913"} & codes["tests/test_pay.py"], codes
+        assert "S311" in codes["src/pay.py"] and "S311" not in codes["tests/test_pay.py"], codes
 
     def test_an_assert_is_major_in_library_code_and_not_reported_in_a_test(self) -> None:
         """`assert` is how pytest checks, and in library code it vanishes under `python -O`, as `assert False` does,
@@ -2331,6 +2327,23 @@ class TestTheCleanupAndThePitfalls:
 
         found = _codes(ruff_rule_findings(Simplify(), [_entry("m.py", LANES)]))
         assert found == [("SIM102", "minor"), ("C408", "minor"), ("RET504", "minor"), ("PIE790", "minor")], found
+
+    def test_a_count_over_ruffs_limit_is_a_tidy_and_never_lints(self) -> None:
+        """Read by an audit's replay of the owner's own commits: a function's branches, returns, parameters or
+        statements over ruff's limit were 41 of the 104 findings `default-rules` made, half its majors among them, and
+        38 of the 41 were still in the code. Each says how the code reads, never what it does: `simplify` names it, a
+        minor with a fix of its own, and the everyday reviews do not."""
+        from adk_review.judge.rules.lint import Lint
+        from adk_review.judge.rules.simplify import SIMPLER, Simplify
+
+        branches = "".join(f"    if a == {n}:\n        return {n}\n" for n in range(13))
+        text = f"def pick(a, b, c, d, e, f):\n{branches}" + "    print(b, c, d, e, f)\n" * 40 + "    return a\n"
+        files = [_entry("m.py", text)]
+        counts = {"C901", "PLR0911", "PLR0912", "PLR0913", "PLR0915"}
+        found = ruff_rule_findings(Simplify(), files)
+        assert {code for code, _severity in _codes(found)} == counts, _codes(found)
+        assert all(f.severity == "minor" and SIMPLER not in f.suggestion for f in found), found
+        assert not counts & {code for code, _severity in _codes(ruff_rule_findings(Lint(), files))}
 
     def test_pitfalls_names_each_trap_at_its_severity_in_a_test_too(self) -> None:
         """A dataclass default evaluated once is shared, whenever the code runs; a file left open misbehaves on some

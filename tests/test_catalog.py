@@ -141,6 +141,7 @@ class TestTheConfig:
         for name in ("default", "default-rules", "code-review"):
             on = chosen(profiles, name, found.ids(), found.groups())
             assert "rule.sensitive-logging" in on and "rule.cognitive-complexity" not in on, (name, on)
+            assert ("rule.simplify" in on) == (name == "code-review"), "a tidy is no everyday finding"
 
     def test_every_file_a_rule_is_shown_by_example_is_one_the_shipped_scan_reads(self, cli) -> None:
         """Read by review: `steering-files` named `CLAUDE.md`, a `SKILL.md` and a `.pth` by example, and the shipped

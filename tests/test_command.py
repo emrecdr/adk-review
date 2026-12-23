@@ -51,6 +51,10 @@ from conftest import (
 from adk_review.core.profiles import rule_id, state_key
 
 #: Three profiles in TOML, named as the shipped ones are, for a test's own config: `default`, `rules-only` and `full`.
+#: The flags of a review whose rules name a count over ruff's limit: `simplify` does, and the everyday profiles run no
+#: tidy.
+COUNTS = ("--profile", "rules-only")
+
 PROFILES_TOML = (
     '[profiles]\ndefault = ["rules", "guidelines"]\nrules-only = ["rules"]\nfull = ["rules", "guidelines"]\n'
 )
@@ -277,7 +281,7 @@ class TestWhatAReviewCovers:
         for after, old in ((params[:-1], True), ([*params, "h"], False)):
             (tmp_path / str(old)).mkdir()
             repo = branched(tmp_path / str(old), {"app.py": signature(params)}, {"app.py": signature(after)})
-            _code, data = reviewed(cli, repo)
+            _code, data = reviewed(cli, repo, *COUNTS)
             capsys.readouterr()
             apart, now = data["old_findings"], data["findings"]
             listed, other = (apart, now) if old else (now, apart)
@@ -303,7 +307,7 @@ class TestWhatAReviewCovers:
             tmp_path, {"app.py": two.format(init(params), init(many))},
             {"app.py": two.format(init([*params, "x"]), init(many))},
         )  # fmt: skip
-        _code, data = reviewed(cli, repo)
+        _code, data = reviewed(cli, repo, *COUNTS)
         capsys.readouterr()
         raised = [f["line"] for f in data["findings"] if "PLR0913" in f["title"]]
         assert raised == [2], (data["findings"], data["old_findings"])
@@ -342,7 +346,7 @@ class TestWhatAReviewCovers:
             tmp_path / "lowered", {"app.py": two.format(init("abcdefgh"), init("abcdefghi"))},
             {"app.py": two.format(init("abcdefg"), init("abcdefgh"))},
         )  # fmt: skip
-        _code, data = reviewed(cli, repo)
+        _code, data = reviewed(cli, repo, *COUNTS)
         capsys.readouterr()
         assert not any("PLR0913" in f["title"] for f in data["findings"]), data["findings"]
         assert "PLR0913 (too-many-parameters) x2" in str(data["old_findings"]), data["old_findings"]
@@ -2940,11 +2944,11 @@ class TestTheJsonReport:
         """Read by review: a tool's roll-up names its lines, since the owner asked where its findings are, and a line
         added above them gave it another fingerprint. Where the roll-up counts at the bar, `--previous` then said one
         fixed and one new of a finding nothing had changed. It is known by its codes alone."""
-        base = "import os\n\n\ndef build(a, b, c, d, e, f):\n    pass\n\n\ndef other(a, b, c, d, e, f):\n    pass\n"
+        base = "import os\n\n\ndef build(a=[]):\n    pass\n\n\ndef other(a=[]):\n    pass\n"
         after = {
             "below": base + "\nDONE = True\n",
             "above": "# a note\n" + base,
-            "one fixed": base.replace("def other(a, b, c, d, e, f)", "def other(a)"),
+            "one fixed": base.replace("def other(a=[])", "def other(a)"),
         }
         found = {}
         for name, text in after.items():

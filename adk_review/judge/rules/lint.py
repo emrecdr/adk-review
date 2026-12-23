@@ -33,15 +33,12 @@ from ..rule_helpers import (
 )
 
 #: ruff's codes, run --isolated: errors, pyflakes, warnings, bugbear and bandit, then what a reviewer asks for and no
-#: other check here makes, at ruff's own thresholds: complexity (C901: 10; PLR0911, PLR0912, PLR0913, PLR0915: 6
-#: returns, 12 branches, 5 arguments, 50 statements), async code that blocks the event loop or misuses a timeout, a
-#: sleep or an await (ASYNC), a task created and dropped (RUF006), a debugger call left in (T100), commented-out code
-#: (ERA001), a bidirectional control that makes code read in another order than it runs (PLE2502), and a name holding a
-#: letter that is not ASCII, which can look like another (PLC2401).
-SELECT = (
-    "E", "F", "W", "B", "S", "C90", "PLR0911", "PLR0912", "PLR0913", "PLR0915", "ASYNC", "RUF006", "T100", "ERA001",
-    "PLE2502", "PLC2401",
-)  # fmt: skip
+#: other check here makes: async code that blocks the event loop or misuses a timeout, a sleep or an await (ASYNC), a
+#: task created and dropped (RUF006), a debugger call left in (T100), commented-out code (ERA001), a bidirectional
+#: control that makes code read in another order than it runs (PLE2502), and a name holding a letter that is not ASCII,
+#: which can look like another (PLC2401). A function's branches, returns, parameters or statements over ruff's limit
+#: say how code reads, never what it does: `simplify` names them.
+SELECT = ("E", "F", "W", "B", "S", "ASYNC", "RUF006", "T100", "ERA001", "PLE2502", "PLC2401")
 #: ruff codes the rule leaves out. E501, a line's length, is a project's formatter's, and the rule reads no project's
 #: settings, so no width fits every project. Measured at ruff's 88 over each project's library code, its tests left out:
 #: 83% of litellm's findings, 89% of pydantic's, 36% of google-adk's and 99% of this one's, formatted at 120 (80% with
@@ -51,7 +48,7 @@ IGNORE: tuple[str, ...] = ("E501",)
 #: The line length `E501` holds a line to, where an operator takes it back: None is ruff's own, 88.
 LINE_LENGTH: int | None = None
 #: A ruff code's severity: the longest key the code begins with inside its own family, keyed by ruff's own prefixes
-#: and codes, so `S` never reaches `SIM108` and `C90` reaches `C901` but not `C416`; anything else is minor. An
+#: and codes, so `S` never reaches `SIM108` and `T10` reaches `T100` but not `T201`; anything else is minor. An
 #: unused import or local is hygiene, not a defect. A file that does not parse is major: ruff reads no other rule
 #: in it, so a `shell=True` inside one went unreported and its one finding read as a nit. Bandit's codes stay major,
 #: under the default bar: measured over the 5.1 million lines of library code this project installs, ruff named four
@@ -71,7 +68,6 @@ SEVERITY: dict[str, Severity] = {
     "S603": "minor",
     "S607": "minor",
     "ASYNC": "major",
-    "C90": "major",
     "RUF006": "major",
     "T10": "major",
     "PLE2502": "major",
@@ -80,10 +76,9 @@ SEVERITY: dict[str, Severity] = {
 #: Codes left out in a test file, where their pattern is how tests are written: `assert` is pytest's way to check,
 #: while in library code it vanishes under `python -O`, as `assert False` does, which ruff names B011 beside S101.
 #: Measured: every test assert was a major S101, 762 of them in this repository's tests, 99% of its majors; rated minor
-#: they still filled each report. A seeded `random`, S311, is how a test makes its cases again, and pytest hands a test
-#: its fixtures as parameters, PLR0913: read by a replay over this repository's last 60 commits, 80 S311 majors on
-#: `random.Random(7)` in fuzz tests, and PLR0913 on a test of seven fixtures.
-IN_TESTS: frozenset[str] = frozenset({"S101", "B011", "S311", "PLR0913"})
+#: they still filled each report. A seeded `random`, S311, is how a test makes its cases again: read by a replay over
+#: this repository's last 60 commits, 80 S311 majors on `random.Random(7)` in fuzz tests.
+IN_TESTS: frozenset[str] = frozenset({"S101", "B011", "S311"})
 #: The names Databricks defines in every notebook it runs, as its documentation lists them, which ruff, reading the
 #: notebook as a module, calls undefined (F821). Read by review on a branch of 20 notebooks: 192 of lint's findings
 #: named `spark`, `dbutils` and `display`, nearly all of its 86 majors, where the project's own ruff reported none.
@@ -109,8 +104,6 @@ FIX = {
     "S108": "Make the file with the tempfile module, never at a fixed path.",
     "S110": "Log the exception, or catch only the error you expect.",
     "S112": "Log the exception, or catch only the error you expect.",
-    "C90": "Split the function until each part reads on its own.",
-    "PLR": "Bring the count under ruff's threshold by extracting part of the construct.",
     "ASYNC2": "Move the blocking call off the event loop, or await its async equivalent.",
     "ASYNC100": "Add an await inside the timeout block, or remove the block: a timeout acts only at an await.",
     "ASYNC105": "Await the call: without an await, it never runs.",

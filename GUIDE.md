@@ -140,10 +140,10 @@ check runs only where a profile names it, or alone with `--check`:
 - `rules-only`: every rule but the payments demo's, and no model.
 - `full`: every check but the payments demo's rules, `guideline.requirements` only where `--work-items` names the
   work items, and `guideline.intent` only where `--pull-request` or `--work-items` makes a claim.
-- `simplify`: a simplify pass, as Claude Code's `/simplify` reads a change: `rule.simplify`, the cleanup ruff can name,
-  `rule.cognitive-complexity`, a function the change made hard to follow, and the guidelines `complexity`,
-  `efficiency` and `altitude`, three model calls; `lint` and `pitfalls` beside them
-  name the defects a cleanup must not paper over.
+- `simplify`: a simplify pass, as Claude Code's `/simplify` reads a change: `rule.simplify`, the cleanup ruff can name
+  and each function over ruff's limits, `rule.cognitive-complexity`, a function the change made hard to follow, and the
+  guidelines `complexity`, `efficiency` and `altitude`, three model calls; `lint` and `pitfalls` beside them name the
+  defects a cleanup must not paper over.
 - `code-review`: a code review, as Claude Code's `/code-review` reads one: the default's rules, `pitfalls` among them,
   and `simplify`, then the guidelines `correctness` and `security` and the simplify pass's three, five model calls. Its
   conventions angle is left out: it obeys the reviewed repository's own `CLAUDE.md`, a file `steering-files` names as
@@ -223,8 +223,10 @@ A rule's severity is its findings', but `lint` and `pitfalls` give each ruff cod
 own, and `encoding-declaration` is a hole, exit 3, rather than a finding: no rule read the code Python would run.
 `--explain ID` prints one check whole. `lint` leaves a line's length, E501, to the project's formatter: it reads no
 project's settings, so no width fits every project, and an operator takes it back in the rule's `IGNORE` and sets its
-width in `LINE_LENGTH`, ruff's 88 when unset. It leaves `assert` out of a test file, ruff's S101 and `assert False`'s
-B011, since an assert is how pytest checks; in library code each is major, since `python -O` strips it. Ruff's S105,
+width in `LINE_LENGTH`, ruff's 88 when unset. A function with more paths, returns, branches, parameters or statements
+than ruff's limit, C901, PLR0911, PLR0912, PLR0913 or PLR0915, is `simplify`'s, a minor tidy: `default` and
+`default-rules` do not name it, and `--check rule.simplify` does. `lint` leaves `assert` out of a test file, ruff's S101
+and `assert False`'s B011, since an assert is how pytest checks; in library code each is major, since `python -O` strips it. Ruff's S105,
 S106 and S107 weigh a name alone, so `lint` weighs the string given to the name, and no other on its line. It passes
 over one whose string is shorter than 8 characters or holds a space, and is no credential as `named-secrets` weighs it:
 `token = "("`, `token = "Bearer "` and a blank, `passwd = " "`, are no finding, `token: str = "Xk9mQ2vL8pR4"` and

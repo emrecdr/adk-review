@@ -2,7 +2,7 @@
 
 The measure is SonarSource's cognitive complexity, which counts each break in a straight reading and how deep it
 stands, where McCabe's counts branches alone: a function of flat early returns and one of the same branches nested six
-deep read alike to `lint`'s C901, and nothing alike to a person. Measured before this rule was written: of this
+deep read alike to `simplify`'s C901, and nothing alike to a person. Measured before this rule was written: of this
 repository's 43 functions at 15 or more, ruff named none at its defaults.
 
 Weighed against what the file held before, so a function found hard and left as hard is not the change's to answer

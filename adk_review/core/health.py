@@ -11,10 +11,10 @@ only where most of the source parsed. Measured on twelve real Python projects, i
 a grade from the worst finding did not: every one read C or E on security, and eleven read C on correctness; nor
 did narrower ones, confirmed exposures being documentation examples and defect codes a framework's own idioms.
 
-Complexity is McCabe's as ruff's C901 counts it, read from Python's own syntax tree, so the report and the lint rule
+Complexity is McCabe's as ruff's C901 counts it, read from Python's own syntax tree, so the report and `simplify`
 name one number: measured on eleven real projects, counting each `and`, `or`, conditional expression and
 comprehension clause too gave a different number for 14 to 45% of the functions, up to 193 a project past 10 where
-lint said nothing, and moved six of the eleven grades. Each function is a unit of its own lines, one nested in it
+ruff said nothing, and moved six of the eleven grades. Each function is a unit of its own lines, one nested in it
 apart, so no line is counted twice; ruff adds a nested function to the one around it as well. A stub, `.pyi`, holds
 no code that runs, and is left out.
 Shown for a review of every file at the head, where the files are the project rather than a change.

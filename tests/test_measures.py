@@ -1993,8 +1993,8 @@ class TestTheHealthOfAWholeProject:
     )
 
     def test_complexity_counts_each_path_as_ruff_does_and_a_nested_function_on_its_own(self, tmp_path: Path) -> None:
-        """McCabe's count as ruff's C901 makes it, so the report and lint name one number: one, and one for each `if`,
-        `elif`, loop, `except`, a `try`'s `else` and each `case` but a catch-all; an `and`, an `or`, a conditional
+        """McCabe's count as ruff's C901 makes it, so the report and `simplify` name one number: one, and one for each
+        `if`, `elif`, loop, `except`, a `try`'s `else` and each `case` but a catch-all; an `and`, an `or`, a conditional
         expression and a comprehension add none. Measured before, counting those gave a different number for up to
         45% of a project's functions. A nested function's paths and lines are its own, so no line is counted twice,
         where ruff adds it to the function around it too: the one difference, held here to ruff itself."""

@@ -396,7 +396,8 @@ The rules shipped with the reviewer are written as a project writes its own:
   reads: a naive UTC datetime from `utcnow()`, a dataclass default evaluated once and shared, an exception built and
   never raised, a `subprocess.run` whose failure goes unseen, an `assert` that always passes) and `simplify` (a simpler
   form ruff names, each fix labelled safe or unsafe as ruff labels it, every code whose fix ruff documents as changing
-  what the code does left out; taste, such as an `else` after a `return` or a ternary, left out);
+  what the code does left out; taste, such as an `else` after a `return` or a ternary, left out; and a function whose
+  paths, returns, branches, parameters or statements pass ruff's own limit);
 - a project's own conventions, as examples: `no-print`, `private-patch` and `tests-offline`;
 - one small payments project's own rules, written for the demo repository and named `demo-` so none is taken for a rule
   a project needs: `demo-money-in-cents`, and the tree rules `demo-required-paths`, `demo-module-defines`,
@@ -705,7 +706,7 @@ and last the next steps, by the verdict and what was kept. "The report" in `GUID
 
 - Under `--all`, where the files are the project, a Health section measures it by code alone: the files read whole,
   the source and the tests in files and lines, the share of the source's function lines in each McCabe complexity
-  band, complexity counted as ruff's C901 counts it, so the report and the lint rule name the same number, but for a
+  band, complexity counted as ruff's C901 counts it, so the report and the `simplify` rule name the same number, but for a
   nested function, counted on its own — up to 10, 11 to 20, 21 to 50, over 50, the bands of the Software Improvement
   Group's maintainability model —
   the most complex functions, and each rule's findings in source and in tests apart, by severity. Maintainability is
