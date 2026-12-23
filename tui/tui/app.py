@@ -808,7 +808,8 @@ class AdkReviewTuiApp(App[int]):
             found = await asyncio.to_thread(discover_projects, root.path, self.tui_config.scan_depth)
         finally:
             self._set_loading(False, repo_list)
-        if self.selected_root != root:
+        # Read on the macOS runner: the scan ended as the screen closed, and filled a list that was gone, `NoMatches`.
+        if self.selected_root != root or not self._has_dom("#repo-filter", "#repo-list"):
             return
         self.projects = found
         self._populate_repos(self.query_one("#repo-filter", Input).value, initial=True)

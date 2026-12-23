@@ -1640,7 +1640,7 @@ class TestWindowsAndItsShells:
             closed.set()
 
     @pytest.mark.asyncio
-    @pytest.mark.parametrize("slow", ["list_branches", "read_change", "saved_baseline"])
+    @pytest.mark.parametrize("slow", ["discover_projects", "list_branches", "read_change", "saved_baseline"])
     async def test_a_listing_that_ends_as_the_screen_closes_draws_nothing(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, slow: str
     ) -> None:
@@ -1648,7 +1648,8 @@ class TestWindowsAndItsShells:
         still read the repository's branches. Textual's test harness takes the widgets away before it cancels the
         app's workers, so the listing came back to a screen with no branch list, `NoMatches`, raised as `WorkerFailed`.
         A person's quit cancels the workers first, as a probe showed, and met none of it. Reproduced here with a
-        reading that ends between the two: the branches', the folders', and the saved report's."""
+        reading that ends between the two: the repositories' own, read on the macOS runner, the branches', the
+        folders', and the saved report's."""
         pytest.importorskip("textual")
         import asyncio
 
@@ -1678,7 +1679,7 @@ class TestWindowsAndItsShells:
         async def close_and_let_the_listing_end() -> None:
             await close_the_screens()
             widgets_gone.set()
-            listings = [worker.wait() for worker in app.workers if worker.group == "git_load"]
+            listings = [worker.wait() for worker in app.workers if worker.group in ("root_scan", "git_load")]
             await asyncio.wait_for(asyncio.gather(*listings, return_exceptions=True), 10)
 
         monkeypatch.setattr(app, "_close_all", close_and_let_the_listing_end)
