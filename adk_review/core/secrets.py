@@ -18,25 +18,33 @@ import re
 from typing import Any
 
 #: The words of a secret a person chooses, which may be any words. A token, a key or a secret a machine makes.
-_CHOSEN_WORDS = r"passw(?:or)?d|pwd|pass_?phrase"
-#: The words a secret goes by: what the name of a named value holds, and what a value holds that only names a secret,
-#: `"OPENAI_API_KEY"` or `"Show password"`. Read by adk-spec's audit, and reproduced: a passphrase, credentials and each
-#: key past the API key reached the model and were named by no rule, AWS's own `"SecretAccessKey": "..."` among them.
-SECRET_WORDS = (
-    _CHOSEN_WORDS + r"|api[_-]?key|secret|token|credentials?|secret[_-]?key|private[_-]?key|signing[_-]?key"
-    r"|encryption[_-]?key|master[_-]?key|client[_-]?key|access[_-]?key"
+_CHOSEN_WORDS = r"passw(?:or)?d|pwd|pass[_-]?phrase"
+#: The words that say a value is a secret, and that a value holds where it only names one, `"OPENAI_API_KEY"` or
+#: `"Show password"`.
+_SAID_WORDS = _CHOSEN_WORDS + r"|api[_-]?key|secret|token"
+#: Credentials, and each key past the API key by its kind. Read by adk-spec's audit, and reproduced: a value under one
+#: reached the model and was named by no rule, AWS's own `"SecretAccessKey": "..."` among them. Such a name says as
+#: often what a key is for, so `is_credential` asks a key's own shape of its value.
+_KIND_WORDS = (
+    r"credentials?|secret[_-]?key|private[_-]?key|signing[_-]?key|encryption[_-]?key|master[_-]?key|client[_-]?key"
+    r"|access[_-]?key"
 )
+#: The words a secret goes by: what the name of a named value holds.
+SECRET_WORDS = _SAID_WORDS + "|" + _KIND_WORDS
 #: A run each spelling of a word above holds, casefolded, none with the `i` a shape also reads in U+0130 and U+0131:
 #: a line holding none is not searched, `named-secrets` over 1.61 million lines taking 2.9 s where it took 5.6. The
 #: last is the header's, `Authorization`, whose token no word above names.
 _WORD_CORES = ("key", "secret", "token", "passw", "pwd", "phrase", "credent", "author")
+#: The first letters of the words above, asked before the words, as most characters open none: measured over 3 million
+#: characters of the installed packages, 350 ms where it took 510, every match the same.
+_FIRST = "".join(sorted({word[0] for word in SECRET_WORDS.split("|")}))
 #: (kind, pattern, replacement).
 #: The name a secret goes by, prefixed and suffixed as code spells it (`DB_PASSWORD`, `client_secret`, `SECRET_KEY`),
 #: never inside a longer word: `tokenizer` names none. Its suffix is possessive: what follows a name in every shape,
 #: a quote, a space, `:` or `=`, is no character of the suffix, so giving one back never finds a match. Read by a
 #: Windows runner: given back, `token_` repeated over 200,000 characters took 2.3 s there, 141 ms here, where it now
 #: takes 25 ms; scrubbed alike over 2.4 million lines of the installed packages and 200,000 random strings.
-_NAMED = r"(?:" + SECRET_WORDS + r")(?:[_.-][\w.-]{0,80}+)?+"
+_NAMED = "(?=[" + _FIRST + "])(?:" + SECRET_WORDS + r")(?:[_.-][\w.-]{0,80}+)?+"
 #: Not a value but a stand-in for one: a template, a placeholder, or what an earlier shape already hid.
 _STAND_IN = r"(?![$%{<]|\[REDACTED)"
 #: Every run a shape scans is bounded: a name to 80 characters past its keyword, a scheme to 40, a token's segment to
@@ -251,8 +259,11 @@ _QUOTED_VALUE = r"([^\"'\n]{6,}|(?:(?!\2)\S){6,})"
 #: default: read by a replay audit, and reproduced, it hid a credential from both rules and from the redaction.
 #: Measured over 2.4 million lines of the installed packages and this repository: every line the shape matched
 #: before it matches still, and 66 more, each a constant naming a variable, a URL or a header, none a finding. It
-#: opens on no blank, so the blanks after the colon are read one way.
-_ANNOTATION = r"(?:\s*:\s*+[\w.\[\],|][\w.\[\], |]{0,79}?)?"
+#: opens on no blank, so the blanks after the colon are read one way, and stays on the name's line: read by review,
+#: the string assigned under `if token:` was hidden as the token's value.
+_ANNOTATION = r"(?:[^\S\n]*:[^\S\n]*+[\w.\[\],|][\w.\[\], |]{0,79}?)?"
+#: What assigns a value in quotes to a name: `=`, `:`, Go's and Python's `:=`, or Ruby's and PHP's `=>`.
+_ASSIGNS = r"\s*(?::=|=>|[:=])\s*"
 #: A character of a query parameter's value: none that ends one, nor a bracket. Read by review: the digit's search,
 #: unbounded and over a `?` too, read to the end of each run from each name, 1.76 s over 40,000 characters, and past
 #: a bracket the value stops at, so redaction hid what `named-secrets` let go.
@@ -295,7 +306,7 @@ _GENERIC = (
     (
         "generic_secret",  # a named value in quotes: code, JSON, YAML
         re.compile(
-            r"(?i)(" + _NAMED + r"[\"']?" + _ANNOTATION + r"\s*[:=]\s*)([\"'])" + _STAND_IN + _QUOTED_VALUE + r"\2"
+            r"(?i)(" + _NAMED + r"[\"']?" + _ANNOTATION + _ASSIGNS + r")([\"'])" + _STAND_IN + _QUOTED_VALUE + r"\2"
         ),
         r"\1\2[REDACTED]\2",
     ),
@@ -324,7 +335,9 @@ _LITERAL = (_GENERIC[0][1], _HEADER)
 #: scrubbed where its hunk was not, the finding dropped.
 _OPEN_AT_THE_CUT = (
     "generic_secret",
-    re.compile(r"(?i)(" + _NAMED + r"[\"']?\s*[:=]\s*)([\"'])" + _STAND_IN + _QUOTED_VALUE + r"\Z"),
+    re.compile(
+        r"(?i)(" + _NAMED + r"[\"']?" + _ANNOTATION + _ASSIGNS + r")([\"'])" + _STAND_IN + _QUOTED_VALUE + r"\Z"
+    ),
     r"\1\2[REDACTED]",
 )
 #: Every shape, a vendor's first: what redaction scrubs, and what a cut never falls inside.
@@ -609,16 +622,17 @@ ABOUT = (
 _NOT_CREDENTIAL = re.compile(r"(?i)(?:page|cursor|continuation|sync|csrf|xsrf|csrfmiddleware)[_.-]?token$")
 #: A name whose value a person chooses: a password or a passphrase.
 _CHOSEN = re.compile("(?i)" + _CHOSEN_WORDS)
-#: Where a key lies, never the key: a path from a home, a folder, a drive or the root, a key file's own name, or a
-#: cloud's name for it, `arn:aws:kms:...`. A path from the root is lower case alone here, as base64 can open with `/`.
-_PLACE = re.compile(
-    r"(?:~|\.{1,2}|[A-Za-z]:)[/\\].*|(?:file|arn):.*|(?:/[a-z\d._-]+){2,}/?"
-    r"|[\w./\\@-]*\.(?i:pem|key|json|p8|p12|pfx|jks|ppk|crt|cer|der|gpg|asc|ya?ml|toml|env|txt)"
-)
+#: A name that says a secret, and one that says a key by its kind, or credentials: each as a whole word of the name.
+_BY_WORD, _BY_KIND = (re.compile(rf"(?i)(?:{words})(?:[_.-]|$)") for words in (_SAID_WORDS, _KIND_WORDS))
+#: The shape of a key a machine makes: one run of hex's or base64's letters, sixteen or more.
+_KEY_SHAPE = re.compile(r"[A-Za-z0-9+/_-]{16,}={0,2}")
+#: Words joined, each of letters with one run of digits at most, which no such key is: a variable, a field, an
+#: algorithm or a path, `rsa2048_signing_key`, `AES-256-GCM`, `projects/p1/keyRings/r1`.
+_JOINED_WORDS = re.compile(r"[A-Za-z]*+(?:\d++[A-Za-z]*+)?(?:[_/-][A-Za-z]*+(?:\d++[A-Za-z]*+)?)*")
 #: A value's words, `apiKey`, `api_key` and `API-KEY` alike: runs of capitals, of letters, of digits.
 _WORDS = re.compile(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+|\d+")
 #: A word a name says secret with, among a value's words joined by `_`: a value that holds one names a secret.
-_SECRET_WORD = re.compile(r"(?:^|_)(?:" + SECRET_WORDS + r")(?:_|$)")
+_SECRET_WORD = re.compile(r"(?:^|_)(?:" + _SAID_WORDS + r")(?:_|$)")
 #: The same word as a name's last, which says the value is the secret itself.
 _SECRET_LAST = re.compile(r"(?:^|_)(?:" + SECRET_WORDS + r")$")
 #: A token a variable's name says is no secret: a place in a list of pages, a tokenizer's marker, a hash of one. Read
@@ -655,14 +669,12 @@ def names_secret(name: str) -> bool:
 
 def holds_no_secret(name: str, value: str, quoted: bool) -> bool:
     """Whether `value`, given to `name`, is ruled out as the credential the name says by what the two are, whatever
-    its characters: a name about one, `token_url`, a placeholder, code, the place a key lies, or a label that names a
-    secret and holds none. Apart from `is_credential`, which also asks a digit of what a machine makes: a rule that
-    names a secret of letters alone tells the two answers apart."""
+    its characters: a name about one, `token_url`, a placeholder, code, or a label that names a secret and holds none.
+    Apart from `is_credential`, which also asks a digit of what a machine makes: a rule that names a secret of letters
+    alone tells the two answers apart."""
     if name.lower().endswith(ABOUT) or _NOT_CREDENTIAL.search(name) or is_placeholder(value):
         return True
     if not quoted and _CODE.fullmatch(value):
-        return True
-    if not _CHOSEN.search(name) and _PLACE.fullmatch(value):
         return True
     made = _SCHEME.sub("", value)
     digit = any(char.isdigit() for char in made)
@@ -673,13 +685,17 @@ def holds_no_secret(name: str, value: str, quoted: bool) -> bool:
 def is_credential(name: str, value: str, quoted: bool, written: bool) -> bool:
     """Whether `value`, given to `name`, can be the credential the name says: never a name about one, a placeholder,
     code, or a label that names a secret and holds none; a password a person wrote, whatever its words; else what a
-    machine makes, one run of eight characters or more, a digit among them, no number and no mark of code."""
+    machine makes, one run of eight characters or more, a digit among them, no number and no mark of code. Under a
+    name that says only a key's kind, or credentials, it also has a key's shape. Read by review, each reproduced: a
+    path, a cloud's address, an algorithm and a variable's name were blockers there."""
     if holds_no_secret(name, value, quoted):
         return False
     made = _SCHEME.sub("", value)
     digit = any(char.isdigit() for char in made)
     if written and _CHOSEN.search(name):
         return True
+    if _BY_KIND.search(name) and not _BY_WORD.search(name):
+        return digit and _KEY_SHAPE.fullmatch(made) is not None and not _JOINED_WORDS.fullmatch(made)
     return (
         digit
         and len(made) >= MADE_MIN_CHARS

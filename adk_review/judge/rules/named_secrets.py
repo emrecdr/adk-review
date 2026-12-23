@@ -12,10 +12,11 @@ name alone found, and one more is found: every named value on a line is weighed,
 a token is no part of it, and only an unquoted value can be code: of 8 more credentials in formats those lack, 5 are
 found where none was, and the twelve projects' 4 are the same 4. An `Authorization` header's token is a named value
 too, the header its name: read by an audit, `"Authorization": "Bearer ..."` named none, and what `Basic` carries is a
-password in base64, weighed as the password it decodes to. A passphrase, credentials and each key past the API key,
-`private_key`, `signing_key` or `access_key`, are names too: over the installed libraries and three repositories they
-added 6 blockers, each a copy of AWS's documented example key. Such a name often holds the place a key lies, a path or
-an ARN, which is no key.
+password in base64, weighed as the password it decodes to. A passphrase is weighed as a password is. Credentials and a
+key by its kind, `private_key`, `signing_key` or `access_key`, hold a path, an algorithm or a variable's name as often
+as a key, so a value there also has a key's shape: over the installed libraries and three repositories they added 6
+blockers, each a copy of AWS's documented example key. A key under such a name that is shorter, or that a person made
+up of words, is hidden from the model and named by no rule.
 
 Not read, as known limits: a docker-compose file's list item, `- DB_PASSWORD=...`, a Dockerfile's `ENV` line continued
 with a backslash, a value in triple quotes or split over lines, as a parenthesized concatenation writes it, and a

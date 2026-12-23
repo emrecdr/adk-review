@@ -878,23 +878,69 @@ class TestTheSecretShapes:
             "a person chooses one, as a password"
         )
 
-    def test_a_key_named_by_its_place_is_no_credential(self) -> None:
-        """A key's name holds where the key lies as often as the key: its file's path, or a cloud's own name for it.
-        Under a password's name the value is weighed as before."""
+    def test_a_key_by_its_kind_is_a_credential_only_where_the_value_looks_made(self) -> None:
+        """Read by review, each reproduced: a name such as `private_key` says as often where a key lies, what it is for
+        or which variable holds it, and each such value was a blocker, exit 1, which both hooks refuse. Its value is a
+        key where it is one run of hex's or base64's letters, sixteen or more, and no words joined."""
         from adk_review.judge.rules.named_secrets import NamedSecrets
 
         rule = NamedSecrets()
         for value in (
             "~/.ssh/id_ed25519", "./keys/server1.pem", "certs/client1.key", "/run/secrets/db-key-1", "sa-2024.json",
             "C:\\keys\\server1.pfx", "arn:aws:kms:us-east-1:123456789012:key/1234abcd", "file:///etc/keys/k1.pem",
+            "projects/my-proj1/locations/global/keyRings/ring/cryptoKeys/key", "https://vault1.vault.azure.net/keys/k1/ab",
+            "s3://bucket1/key", "keys/id_ed25519", "ECDSA_P256_SHA256", "AES-256-GCM", "9f:8e:7d:6c:5b",
+            "OAuth2Provider", "rsa2048_signing_key", "oauth2-client-id", "s3-endpoint", "S3_ENDPOINT",
+            "postgres15-replica-host", "m2m-client-credentials",
         ):  # fmt: skip
-            for shape in ('private_key = "{}"', "GOOGLE_APPLICATION_CREDENTIALS={}", "client-key: {}"):
+            for shape in ('private_key = "{}"', "GOOGLE_APPLICATION_CREDENTIALS={}", "client-key: {}", "secretKey: {}"):
                 assert not rule.check("deploy/app.yaml", shape.format(value)), (shape, value)
-        assert rule.check("app.py", 'password = "/Tr0ub4dor/&3.key"')
+        for line in ("private_key = ed25519_key", "signing_key = rsa2048_key", "credentials = oauth2_client"):
+            assert not rule.check("app.py", line), line
         for line in ("persist-credentials: false", 'grant_type = "client_credentials"', 'AUTH = "private_key_jwt"'):
             assert not rule.check("ci.yml", line), line
         for name in ("credentials_id", "private_key_path", "access_key_id", "encryption_key_name"):
             assert not rule.check("app.py", f'{name} = "u7Yh2Kq9' + 'Zp4Lm1Nb"'), name
+
+    def test_a_password_or_a_token_that_holds_the_name_of_a_key_is_still_one(self) -> None:
+        """Read by review, each reproduced: the new names joined the words of a label, so a password or a key that holds
+        one beside a digit, a blocker before them, was let go."""
+        from adk_review.judge.rules.named_secrets import NamedSecrets
+
+        rule, made = NamedSecrets(), "9f8e7d6c" + "5b4a3f2e"
+        for line in (
+            "DB_PASSWORD=credentials-Prod9", 'password = "Credentials-2024!"', 'password = "/Tr0ub4dor/&3.key"',
+            f'api_key = "access-key-{made}"', f'client_secret = "signing-key-{made}"',
+        ):  # fmt: skip
+            assert rule.check(".env" if line[0] == "D" else "app.py", line), line
+
+    def test_a_secrets_name_reads_no_string_of_the_next_line_as_its_value(self) -> None:
+        """Read by review, and reproduced: the type annotation's blanks crossed a line's end, so the string assigned
+        under `if credentials:` was hidden from the model, and a finding that quoted the lines was dropped as not in
+        the diff. A value on the next line, as YAML writes one, is still hidden."""
+        from adk_review.core.secrets import scrub
+
+        for text in (
+            'if credentials:\n    mode = "service_account"\n    run(mode)',
+            'if token:\n    mode = "service_account"',
+            'credentials:\n  username: "john.smith"',
+        ):
+            assert scrub(text) == (text, 0), text
+        assert scrub('password:\n  "correct horse battery"')[1] == 1
+
+    def test_a_named_value_is_found_however_it_is_assigned_or_its_name_joined(self) -> None:
+        """Read by review, each reproduced: `:=`, Go's and Python's, and `=>`, Ruby's and PHP's, hid a value from the
+        redaction and the rule, as `pass-phrase` did; and an annotated value cut before its closing quote was shown."""
+        from adk_review.core.secrets import scrub
+        from adk_review.judge.rules.named_secrets import NamedSecrets
+
+        rule, words = NamedSecrets(), "correct horse battery staple"
+        for line in (
+            f'password := "{words}"', f"'password' => '{words}',", f'pass-phrase: "{words}"',
+            "key-pass-phrase: Sup3rS3cret-db9",
+        ):  # fmt: skip
+            assert scrub(line)[1] == 1 and rule.check("deploy/app.yaml", line), line
+        assert scrub('password: str = "' + "Ab1" * 900, cut=True)[1] == 1
 
     def test_a_secrets_name_a_colon_and_a_run_of_blanks_is_read_in_one_pass(self) -> None:
         """Read by a simplify pass, and measured: the blanks after `token:` were split every way between the colon's own
@@ -1949,9 +1995,8 @@ class TestTheLintRule:
         of letters alone, which only this rule names, stays major."""
         lowered = ['token_type = "authorization_code"\n', 'token = "placeholder"\n', 'token_header = "X-Auth-Token"\n']
         lowered += ['token_url = "https://login.example.com/oauth2/token"\n', 'call(token_endpoint="/oauth/token")\n']
-        lowered += ['grant_token = "client_credentials"\n']  # OAuth's name for a grant, a label that names a secret
         kept = ['password = "correcthorse"\n', 'secret = "MYSECRETVALUE"\n', 'SECRET_KEY = "mysupersecretvalue"\n']
-        kept += ['client_secret = "AbCdEfGhIjKlMnOp"\n']
+        kept += ['client_secret = "AbCdEfGhIjKlMnOp"\n', 'grant_token = "client_credentials"\n']
         kept += ['token_type = "authorization_code"; password = "correcthorse"\n']
 
         def severities(text: str) -> list[str]:
