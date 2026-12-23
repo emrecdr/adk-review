@@ -3338,6 +3338,52 @@ class TestAzureDevOpsOnTheScreen:
         assert said == {"title": "Tax", "description": "- Adds tax"}, "kept for guideline.intent, --pull-request"
 
     @pytest.mark.asyncio
+    async def test_a_pull_requests_line_stays_where_the_modes_own_event_comes_late(
+        self, tmp_path: Path, fake_ado, monkeypatch
+    ) -> None:
+        """Met once by the full suite on a busy machine, and reproduced: opened from another mode, a pull request sets
+        the mode, whose event came after its branch was chosen, and that event's read of the folders put the
+        repository's line over the pull request's, which can say to fetch its last push. The event is held until
+        then."""
+        from conftest import FakeToken
+        from textual.widgets import Select, Static
+
+        from tui.app import AdkReviewTuiApp
+
+        app = AdkReviewTuiApp(config_path=_two_clones(tmp_path))
+        async with app.run_test(size=(140, 45)) as pilot:
+            await _wait_for_branches(app, pilot)
+            app._credential = FakeToken()
+            select = app.query_one("#mode-select", Select)
+            select.value = "staged"
+            await pilot.pause()
+            held: list = []
+            post, refresh = select.post_message, app._refresh_folders
+
+            def hold(message) -> bool:
+                if isinstance(message, Select.Changed):
+                    held.append(message)
+                    return True
+                return post(message)
+
+            async def after_the_branch() -> None:
+                if held:
+                    post(held.pop())
+                await refresh()
+
+            monkeypatch.setattr(select, "post_message", hold)
+            monkeypatch.setattr(app, "_refresh_folders", after_the_branch)
+            _opened(fake_ado, "f" * 40)  # a last push the clone does not hold
+            app._open_pull_request(fake_ado.pr)
+            await _until(pilot, lambda: app.selected_head and app._listing_for is None and not held, "opened")
+            await app.workers.wait_for_complete()
+            await pilot.pause()
+            banner = str(app.query_one("#status-banner", Static).render())
+            off = app.query_one("#base-list").disabled
+        assert app.selected_mode == "branch" and not off, "the late event still opens the branches' lists"
+        assert "Pull request 123" in banner and "press F5 to fetch it" in banner, banner
+
+    @pytest.mark.asyncio
     async def test_a_pull_request_opened_on_the_branch_already_chosen_shows_its_own_address(
         self, tmp_path: Path, fake_ado, monkeypatch
     ) -> None:

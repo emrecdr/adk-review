@@ -1465,7 +1465,8 @@ class AdkReviewTuiApp(App[int]):
     def _on_mode_changed(self, event: Select.Changed) -> None:
         val = str(event.value)
         if val in ("branch", "staged", "all") and self._has_dom("#base-list", "#head-list"):
-            if val != self.selected_mode:
+            changed = val != self.selected_mode
+            if changed:
                 self._reset_outputs()  # another target's results are never shown as this one's
             self.selected_mode = val  # type: ignore[assignment]
             self.query_one("#base-list", OptionList).disabled = val != "branch"
@@ -1473,7 +1474,7 @@ class AdkReviewTuiApp(App[int]):
             self._update_cli_preview()
             # A listing reads the change for the mode itself until its branch is chosen, and no later: read by an
             # audit, a mode chosen after its read began was never read, that read being dropped as stale.
-            if self._listing_for is None or self.selected_head:
+            if changed and (self._listing_for is None or self.selected_head):
                 self._refresh_folders_worker()
 
     @on(Select.Changed, "#profile-select")
@@ -1725,6 +1726,10 @@ class AdkReviewTuiApp(App[int]):
             return
         project, remote = found
         if self._has_dom("#mode-select") and self.selected_mode != "branch":
+            # Set here, before the listing reads it: its event can come once the listing has chosen the branch, and the
+            # read of the folders that event starts put the repository's line over the pull request's.
+            self._reset_outputs()
+            self.selected_mode = "branch"
             self.query_one("#mode-select", Select).value = "branch"
         if chosen is not None and os.path.normcase(chosen.path) == os.path.normcase(project.path):
             self._load_repo_branches(project, fetch=self.tui_config.fetch_on_select, keep=True)
