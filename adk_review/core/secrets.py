@@ -275,7 +275,8 @@ _ASSIGNS = r"\s*(?::=|[:=])\s*"
 
 
 def _quoted(words: str, end: str) -> re.Pattern[str]:
-    """A value in quotes given to a name that `words` spell, `end` what closes it. Python's bytes are one, `b"..."`."""
+    """A value in quotes given to a name that `words` spell, `end` what closes it. Python's bytes are one, `b"..."`, but
+    raw ones, which hold a pattern to search for."""
     return re.compile(
         rf"(?i)({_name(words)}[\"']?{_ANNOTATION}{_ASSIGNS}(?:b(?=[\"']))?)([\"']){_STAND_IN}{_QUOTED_VALUE}{end}"
     )
@@ -323,15 +324,16 @@ _GENERIC = (
     # A named value in quotes: code, JSON, YAML. A passphrase and a key's kind have a pattern of their own: read by
     # three reviews, in one, `if credentials: password = "..."` gave the password to the name before it, and it was
     # let go.
-    ("generic_secret", _quoted(_SAID_WORDS, r"\2"), r"\1\2[REDACTED]\2"),
-    ("generic_secret", _quoted(f"{_PASSPHRASE}|{_KIND_WORDS}", r"\2"), r"\1\2[REDACTED]\2"),
+    *(
+        ("generic_secret", _quoted(words, r"\2"), r"\1\2[REDACTED]\2")
+        for words in (_SAID_WORDS, _PASSPHRASE, _KIND_WORDS)
+    ),
     (
         "generic_secret",  # a named value unquoted, a `.env`, YAML or Dockerfile line, holding a digit
         re.compile(
             r"(?im)^([+ -]?[^\S\n]*(?:(?:export|env|arg)[^\S\n]+)?[\w.-]{0,80}?"
             + _NAMED
-            + _ASSIGNS
-            + r")(?=[^\s#]*\d)"
+            + r"\s*[:=]\s*)(?=[^\s#]*\d)"  # never a spaced `:=`, which gives a name a variable in Go
             + _STAND_IN
             + r"([^\s\"'#(\[][^\s\"'#()\[\]{}]{7,})\s*$"
         ),
@@ -342,7 +344,7 @@ _GENERIC = (
 )
 #: The shapes whose value is a literal, in quotes or a header's token, where no code can stand: `"Bearer " + token`
 #: and `f"Bearer {token}"` hold no token for the header's shape to read.
-_LITERAL = (_GENERIC[0][1], _GENERIC[1][1], _HEADER)
+_LITERAL = (*(shape for _kind, shape, _ in _GENERIC[:3]), _HEADER)
 #: A named value in quotes running to the end of a text cut from a longer one, its closing quote past the cut: read
 #: only where the text was cut there. Read by review: a scrub that read as far as a cut and a credential crossing it
 #: could run found no closing quote for a token longer than that, and its first 385 characters were printed as a rule's
@@ -623,9 +625,9 @@ def _example(password: str, host: str) -> bool:
 #: code outside tests stood under one, `token_endpoint_auth_method`, `TOKEN_COST`, `token_count_source`, and of the
 #: 19,076 lines of any kind that hold one, `named-secrets` answers for each as before.
 ABOUT = (
-    "_action", "_arn", "_cost", "_endpoint", "_env", "_expiry", "_field", "_file", "_fingerprint", "_format",
-    "_header", "_help", "_id", "_kind", "_label", "_length", "_limit", "_marker", "_method", "_name", "_path",
-    "_prefix", "_profile", "_ref", "_regex", "_scope", "_seconds", "_source", "_type", "_uri", "_url", "_version",
+    "_action", "_arn", "_cost", "_endpoint", "_env", "_expiry", "_field", "_file", "_format", "_header", "_help",
+    "_id", "_kind", "_label", "_length", "_limit", "_marker", "_method", "_name", "_path", "_prefix", "_profile",
+    "_ref", "_regex", "_scope", "_seconds", "_source", "_type", "_uri", "_url", "_version",
 )  # fmt: skip
 #: A token a name says is no credential: a page's cursor, or a form's guard against forged requests, which a URL
 #: carries in the open. Read by review: `?pageToken=` and `?csrf_token=` in a README were blockers.
@@ -687,8 +689,7 @@ def holds_no_secret(name: str, value: str, quoted: bool) -> bool:
     its characters: a name about one, `token_url`, a placeholder, code, or a label that names a secret and holds none.
     Apart from `is_credential`, which also asks a digit of what a machine makes: a rule that names a secret of letters
     alone tells the two answers apart."""
-    ending = re.sub(r"[.-]", "_", name).lower()  # YAML's `signing-key-id` as `signing_key_id`
-    if ending.endswith(ABOUT) or _NOT_CREDENTIAL.search(name) or is_placeholder(value):
+    if name.lower().endswith(ABOUT) or _NOT_CREDENTIAL.search(name) or is_placeholder(value):
         return True
     if not quoted and _CODE.fullmatch(value):
         return True
@@ -702,8 +703,11 @@ def holds_no_secret(name: str, value: str, quoted: bool) -> bool:
     return not digit and all(re.search(_PASSPHRASE, text) for text in (words, name.lower()))
 
 
-def _made_key(value: str) -> bool:
-    """Whether `value` has the shape of a key a machine makes, and no name's, algorithm's or path's."""
+def _made_key(name: str, value: str) -> bool:
+    """Whether `value`, given to a name that says a key by its kind, is one a machine made: its shape is a key's, and no
+    name's, algorithm's or path's, and `name` says no id or fingerprint of one, `signing-key-id` in YAML among them."""
+    if re.sub(r"[.-]", "_", name).lower().endswith((*ABOUT, "_fingerprint")):
+        return False
     return bool(_KEY_RUN.fullmatch(value)) and len(value) < _KEY_WORD_MAX_CHARS * len(_WORDS.findall(value))
 
 
@@ -720,7 +724,7 @@ def is_credential(name: str, value: str, quoted: bool, written: bool) -> bool:
     if written and _CHOSEN.search(name):
         return True
     if _BY_KIND.search(name) and not _BY_WORD.search(name):
-        return digit and _made_key(made)
+        return digit and _made_key(name, made)
     return (
         digit
         and len(made) >= MADE_MIN_CHARS

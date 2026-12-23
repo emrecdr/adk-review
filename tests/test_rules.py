@@ -932,28 +932,21 @@ class TestTheSecretShapes:
     def test_no_name_of_a_key_before_a_password_takes_its_value(self) -> None:
         """Read by three reviews, each reproduced: a name joined later, `credentials` or `private_key`, that stood
         before a password on its line was given the password's value, which is no key, so a blocker before was none.
-        The names a password and a token go by are read by a pattern of their own."""
+        The names a password and a token go by are read by a pattern of their own, and so is a passphrase."""
         from adk_review.judge.rules.named_secrets import NamedSecrets
 
-        rule, found = (
-            NamedSecrets(),
-            ('password = "hunter2 hunter2"', "secret='9f8e7d6c5b4a'", 'token: "9f8e7d6c5b4a3f2e"'),
-        )
+        rule, forms = NamedSecrets(), ("if {}: ", "{}:", "# {}: admin ", "{}: Key | ", "{{{}: k, ", "{}='")
+        found = 'password = "hunter2 hunter2"', "secret='9f8e7d6c5b4a'", 'token: "9f8e7d6c5b4a3f2e"'
         for name in ("passphrase", "credentials", "private_key", "privateKey", "access-key", "clientKey"):
-            for before in (
-                f"if {name}: ",
-                f"{name}:",
-                f"# {name}: admin ",
-                f"{name}: Key | ",
-                f"{{{name}: k, ",
-                f"{name}='",
-            ):
-                for value in found:
-                    assert rule.check("app.py", before + value), before + value
+            for line in (form.format(name) + value for form in forms for value in found):
+                assert rule.check("app.py", line), line
+        for name in ("credentials", "private_key"):
+            assert rule.check("app.py", f'if {name}: passphrase = "Sup3r S3cret"'), name
 
     def test_an_id_or_a_fingerprint_of_a_key_is_none_however_it_is_written(self) -> None:
         """Read by review, each reproduced: a name's ending was read with an underscore alone, so `signing-key-id` in
-        YAML was a blocker where `signing_key_id` was none, and so was a UUID, which names a key and opens nothing."""
+        YAML was a blocker where `signing_key_id` was none, and so was a UUID, which names a key and opens nothing.
+        Under a name that says secret each is read as before: Vault's `secret-id` is a secret itself."""
         from adk_review.judge.rules.named_secrets import NamedSecrets
 
         rule, public = NamedSecrets(), "9DC858229FC7DD38" + "854AE2D88D81803C0EBFCD88"
@@ -962,9 +955,8 @@ class TestTheSecretShapes:
         for line in ("kms_encryption_key: {}", 'encryption_key = "{}"', "credentials: '{}'"):
             for made in ("7f3b2c1d-9a4e-4b6f-8c2d-" + "1e5a7b9c3d4f", "7F3B2C1D-9A4E-4B6F-8C2D-" + "1E5A7B9C3D4F"):
                 assert not rule.check("main.tf", line.format(made)), line
-        assert rule.check("app.yaml", "api_key: 7f3b2c1d-9a4e-4b6f-8c2d-" + "1e5a7b9c3d4f"), (
-            "some services' keys are UUIDs"
-        )
+        for name in ("api_key", "spring.cloud.vault.app-role.secret-id", "token_fingerprint"):
+            assert rule.check("app.properties", f"{name}=7f3b2c1d-9a4e-4b6f-8c2d-" + "1e5a7b9c3d4f"), name
 
     def test_a_secrets_name_reads_no_string_of_the_next_line_as_its_value(self) -> None:
         """Read by review, and reproduced: the type annotation's blanks crossed a line's end, so the string assigned
@@ -993,8 +985,11 @@ class TestTheSecretShapes:
             "key-pass-phrase: Sup3rS3cret-db9",
         ):  # fmt: skip
             assert scrub(line)[1] == 1 and rule.check("deploy/app.yaml", line), line
-        for line in (f'password = b"{words}"', f"SECRET_KEY = B'{'9f8e7d6c5b4a'}'", "DB_PASSWORD := Sup3rS3cret-db9"):
-            assert scrub(line)[1] == 1 and rule.check("deploy/app.mk", line), line
+        for line in (f'password = b"{words}"', "SECRET_KEY = B'9f8e7d6c5b4a'"):
+            assert scrub(line)[1] == 1 and rule.check("deploy/app.py", line), line
+        for line in ("token := oauth2Token", "password := defaultPassword1", "secret := sha256sum"):
+            assert scrub(line)[1] == 0 and not rule.check("main.go", line), f"a variable, as Go assigns one: {line}"
+        assert rule.check("Makefile", "VAULT_TOKEN:=s.Ga5jyNq6" + "kNfRMVQk2LY1j9iu")
         assert scrub('password: str = "' + "Ab1" * 900, cut=True)[1] == 1
         for held in ("hashed", "required|string|min:8|confirmed"):
             assert not rule.check("app/User.php", f"'password' => '{held}',"), held
