@@ -30,6 +30,7 @@ from conftest import (
     gathered,
     in_tags,
     profiles_of,
+    rule_sentences,
     run_review,
     run_rule,
 )
@@ -859,7 +860,7 @@ class TestTheSecretShapes:
     KEYS = (
         'SSH_KEY_PASSPHRASE={}', 'pass_phrase = "{}"', "PRIVATE_KEY={}", 'privateKey: "{}"', 'ENCRYPTION_KEY="{}"',
         "SIGNING_KEY={}", "MASTER_KEY={}", 'credentials = "{}"', 'client_key: "{}"', "client-key-data: {}",
-        '"SecretAccessKey": "{}"', "AZURE_STORAGE_ACCESS_KEY={}",
+        '"SecretAccessKey": "{}"', "AZURE_STORAGE_ACCESS_KEY={}", '"secretKey": "{}"',
     )  # fmt: skip
 
     def test_a_key_a_passphrase_or_credentials_is_hidden_and_found_by_its_name(self) -> None:
@@ -894,6 +895,19 @@ class TestTheSecretShapes:
             assert not rule.check("ci.yml", line), line
         for name in ("credentials_id", "private_key_path", "access_key_id", "encryption_key_name"):
             assert not rule.check("app.py", f'{name} = "u7Yh2Kq9' + 'Zp4Lm1Nb"'), name
+
+    def test_a_secrets_name_a_colon_and_a_run_of_blanks_is_read_in_one_pass(self) -> None:
+        """Read by a simplify pass, and measured: the blanks after `token:` were split every way between the colon's own
+        and a type annotation's, 5 s for 4,000 of them, four times as long for each doubling, and every request of a
+        review is scrubbed."""
+        import time
+
+        from adk_review.core.secrets import named_values, scrub
+
+        for name in ("token: ", "credentials: ", "token: Final"):
+            started = time.perf_counter()
+            assert scrub(name + " " * 4_000)[1] == 0 and not named_values(name + " " * 4_000)
+            assert time.perf_counter() - started < 1.0, name
 
     def test_a_named_value_is_looked_for_only_where_a_secret_word_can_be(self) -> None:
         """The casefold gate before the generic shapes is exact: each character a shape reads as a core's letter
@@ -2120,13 +2134,7 @@ class TestABlockerOrAMajorSaysWhyItMatters:
         hand-off print as `@< sha>`, since no HTML tag may open in their prose. A person copies a fix as printed."""
         from adk_review.deliver.report import prose
 
-        changed = [
-            (rule.check_id, text)
-            for rule in catalog().rules
-            for text in (rule.title, rule.fix, rule.why)
-            if text and prose(text) != text
-        ]
-        assert not changed
+        assert [(check, text) for check, text in rule_sentences() if prose(text) != text] == []
 
     def test_the_secrets_fix_shows_a_made_up_key_the_rule_passes(self) -> None:
         """Read by an audit, and reproduced: a made-up key in a test stopped a push, and the only way past it the

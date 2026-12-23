@@ -226,8 +226,9 @@ project's settings, so no width fits every project, and an operator takes it bac
 width in `LINE_LENGTH`, ruff's 88 when unset. A function with more paths, returns, branches, parameters or statements
 than ruff's limit, C901, PLR0911, PLR0912, PLR0913 or PLR0915, is `simplify`'s, a minor tidy: `default` and
 `default-rules` do not name it, and `--check rule.simplify` does. `lint` leaves `assert` out of a test file, ruff's S101
-and `assert False`'s B011, since an assert is how pytest checks; in library code each is major, since `python -O` strips it. Ruff's S105,
-S106 and S107 weigh a name alone, so `lint` weighs the string given to the name, and no other on its line. It passes
+and `assert False`'s B011, since an assert is how pytest checks; in library code each is major, since `python -O`
+strips it. Ruff's S105, S106 and S107 weigh a name alone, so `lint` weighs the string given to the name, and no other
+on its line. It passes
 over one whose string is shorter than 8 characters or holds a space, and is no credential as `named-secrets` weighs it:
 `token = "("`, `token = "Bearer "` and a blank, `passwd = " "`, are no finding, `token: str = "Xk9mQ2vL8pR4"` and
 `client_secret = "AbCdEfGhIjKlMnOp"` are. Where the name is about a credential, `token_type` or `token_url`, or the

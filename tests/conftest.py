@@ -340,6 +340,18 @@ def catalog():
     return importlib.import_module("adk_review.judge.catalog").catalog()
 
 
+def rule_sentences() -> list[tuple[str, str]]:
+    """Every sentence a rule prints, by its check: its title, its fix and its why, the fix of each code of a tool it
+    names, `FIX`, and its own for one kind of its findings, `CALL_FIX` and `CALL_WHY`."""
+    said = []
+    for rule in catalog().rules:
+        names = vars(sys.modules[type(rule).__module__])
+        own = [text for name, text in names.items() if name.endswith(("_FIX", "_WHY")) and isinstance(text, str)]
+        printed = (rule.title, rule.fix, rule.why, *names.get("FIX", {}).values(), *own)
+        said += [(rule.check_id, text) for text in printed if text]
+    return said
+
+
 def profiles_of() -> dict:
     """The shipped config's profiles, as the command reads them."""
     module = importlib.import_module("adk_review.judge.catalog")

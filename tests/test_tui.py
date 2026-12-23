@@ -2551,6 +2551,7 @@ class TestTheConfigReview:
         assert written.projects["api"].base == "release" and written.root_dirs[0].path == str(other.resolve())
         assert written.projects["svc"].base == held.projects["svc"].base == "develop"
         assert held.root_dirs == opened.root_dirs, "the screen keeps the folders it lists until it starts again"
+        assert held.projects["api"].base == "release", "or its next save of `api` would write over the typed choices"
 
         cfg.write_text("[workspace\n", encoding="utf-8")
         with pytest.raises(ValueError, match="could not read"):
