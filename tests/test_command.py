@@ -1437,7 +1437,8 @@ class TestThePreviousReportAndTheHandoff:
         two = "\n".join(lines[at : at + 2])  # added lines: a carried finding is held to the change's diff
         passed = {**earlier["findings"][0], "check": "guideline.security", "file": "src/payments/charge.py",
                   "severity": "blocker", "fingerprint": "e" * 16, "title": "a finding passed over",
-                  "evidence": safe_line(two), "code": "x = 1"}  # fmt: skip
+                  "evidence": safe_line(two), "code": "x = 1",
+                  "line": at + 1, "lines": [at + 1, at + 2]}  # fmt: skip
         if head_sha is not None:
             earlier["reviewed"]["head_sha"] = head_sha
         if head is not None:
@@ -1453,7 +1454,7 @@ class TestThePreviousReportAndTheHandoff:
         the earlier review's, and kept by the next review too, once."""
         first, second, third = (tmp_path / f"{n}.json" for n in ("first", "second", "third"))
         comment, handoff = tmp_path / "c.md", tmp_path / "h.md"
-        self._passed_over(cli, demo_repo, first)
+        passed = self._passed_over(cli, demo_repo, first)
         capsys.readouterr()
         again = ["--check", "guideline.security", "--previous", str(first), "--json", str(second)]
         assert run_review(cli, demo_repo, *again, "--comment", str(comment), "--handoff", str(handoff)) == 1
@@ -1464,7 +1465,8 @@ class TestThePreviousReportAndTheHandoff:
         assert not any(f["carried"] for key, f in kept.items() if key != "e" * 16), kept
         assert data["summary"]["blocker"] >= 1 and data["findings_at_fail_on"] >= 1, data["summary"]
         assert not data["unchanged"] and not data["resolved"], (data["unchanged"], data["resolved"])
-        assert "a finding passed over (src/payments/charge.py:4) — found by the earlier review of this branch" in out
+        placed = f"a finding passed over (src/payments/charge.py:{passed['line']})"
+        assert f"{placed} — found by the earlier review of this branch" in out
         assert "a finding passed over" in comment.read_text(encoding="utf-8")
         assert "a finding passed over" in handoff.read_text(encoding="utf-8")
         assert run_review(cli, demo_repo, "--check", "guideline.security", "--previous", str(second), "--json",

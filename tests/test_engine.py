@@ -1377,6 +1377,61 @@ class TestTheSecondOpinion:
         capsys.readouterr()
         assert not cache.exists() or not any(cache.iterdir()), "a review its verifiers could not judge is not kept"
 
+    @pytest.mark.parametrize(
+        ("line", "evidence", "ends"),
+        [
+            pytest.param(2, "+    run(command, shell=True)", "refuted", id="shown-in-the-change"),
+            pytest.param(900, "+    run(command, shell=True)", "unverified", id="past-the-diff-cap"),
+            pytest.param(900, "    total(1)", "refuted", id="shown-among-the-calls"),
+            pytest.param(None, "tests/", "refuted", id="at-no-line"),
+        ],
+    )
+    @pytest.mark.parametrize("security", [False, True])
+    def test_a_line_a_verifier_was_not_shown_is_never_refuted(
+        self, monkeypatch, line: int | None, evidence: str, ends: str, security: bool
+    ) -> None:
+        """Reproduced offline: a finding past the diff cap was dropped on the word of a verifier shown no line of it.
+        Measured with every rule over this repository whole, more than nine findings in ten stood on such lines."""
+        from adk_review.core.findings import Finding
+        from adk_review.core.verdict import Outcome, Sourced
+        from adk_review.judge.verify import NOT_SHOWN, Judgement, Judgements
+
+        async def refutes(calls, *_rest):
+            return [Judgements(judgements=[Judgement(number=0, verdict="refuted", reason="r")]) for _ in calls]
+
+        verify = importlib.import_module("adk_review.judge.verify")
+        monkeypatch.setattr(verify, "judge_calls", refutes)
+        finding = Finding(file="a.py", line=line, severity="major", title="t", evidence=evidence, suggestion="s")
+        found, outcome = Sourced("rule.lint", finding, None if line is None else (line, line)), Outcome()
+        rules = [found]
+        verify.second_opinion(
+            outcome,
+            rules,
+            "### a.py\n```diff\n@@ -1 +1,2 @@\n def go(command):\n+    run(command, shell=True)\n```",
+            [],
+            asyncio.run,
+            callers="- `b.py` calls `total()` from `a.py`:\n   7 |     total(1)",
+            security=frozenset({"rule.lint"}) if security else frozenset(),
+            quotable={"a.py": [[(1, " def go(command):"), (2, "+    run(command, shell=True)")]]},
+        )
+        if ends == "unverified":
+            assert (outcome.unverified, rules) == ([(found, NOT_SHOWN)], [found])
+            assert not outcome.refuted and not outcome.disputed
+        else:
+            assert not outcome.unverified
+            assert (outcome.disputed if security else outcome.refuted) == [(found, "r")]
+            assert rules == ([found] if security else [])
+
+    def test_a_defect_past_the_diff_cap_is_kept_whatever_a_verifier_says(
+        self, demo_repo: Path, cli, fake_provider, capsys
+    ) -> None:
+        fake_provider.answers_when(THE_VERIFIER, REFUTED)
+        run_review(cli, demo_repo, "--verify", "--diff-cap", "300")
+        out = capsys.readouterr().out
+        assert "- **major** lint: S602" in out, out
+        named = "- `rule.lint`: lint: S602 `subprocess` call with `shell=True` identified, security issue"
+        assert "the verifier refuted it, but was not shown its line" in out.split("could not judge, kept:", 1)[1], named
+
     def test_a_verifier_that_fails_leaves_the_finding_and_names_why(
         self, demo_repo: Path, cli, fake_provider, capsys
     ) -> None:

@@ -269,8 +269,9 @@ guideline follows, and code decides the verdict. Around them: retries, a token c
 findings and `CHUNK_CAP_CHARS` of the block a call, asked of every finding of the change, a rule's and a guideline's,
 shown each of its files' parts of the block once or the whole block, the calls into what the change touched and the
 definitions it calls or overrides; a
-refuted finding dropped and named, a security rule's kept as `Outcome.disputed`, an unsure or unjudged one kept as
-`Outcome.unverified`, and one judged against the work items, which no verifier is shown, asked of none; in the same
+refuted finding dropped and named, a security rule's kept as `Outcome.disputed`, an unsure or unjudged one, or one
+refuted whose line the verifier was not shown (`_in_view`), kept as `Outcome.unverified`, and one judged against the
+work items, which no verifier is shown, asked of none; in the same
 call, the fix of each finding it holds with no code yet, a rule's too, where `--json`, `--comment`, `--handoff` or
 `--cache` shows code, a minor's only for `--json` or `--cache` (`wants_fix`): a few lines, or an outline of a larger
 change, `Sourced.sample`, never suggestable, the verifier never shown the finding's own change or code: measured on
