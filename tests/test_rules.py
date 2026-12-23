@@ -869,7 +869,7 @@ class TestTheSecretShapes:
         from adk_review.core.secrets import scrub
         from adk_review.judge.rules.named_secrets import NamedSecrets
 
-        rule, made = NamedSecrets(), "u7Yh2Kq9" + "Zp4Lm1Nb"
+        rule, made = NamedSecrets(), "u7Yh2Kq9" + "Zp4Lm1Nb" + "x8Rt"
         for shape in self.KEYS:
             line = shape.format(made)
             assert made not in scrub(line)[0], shape
@@ -881,7 +881,7 @@ class TestTheSecretShapes:
     def test_a_key_by_its_kind_is_a_credential_only_where_the_value_looks_made(self) -> None:
         """Read by review, each reproduced: a name such as `private_key` says as often where a key lies, what it is for
         or which variable holds it, and each such value was a blocker, exit 1, which both hooks refuse. Its value is a
-        key where it is one run of hex's or base64's letters, sixteen or more, and no words joined."""
+        key where its letters and digits change as a machine's do, and no words are joined."""
         from adk_review.judge.rules.named_secrets import NamedSecrets
 
         rule = NamedSecrets()
@@ -892,6 +892,8 @@ class TestTheSecretShapes:
             "s3://bucket1/key", "keys/id_ed25519", "ECDSA_P256_SHA256", "AES-256-GCM", "9f:8e:7d:6c:5b",
             "OAuth2Provider", "rsa2048_signing_key", "oauth2-client-id", "s3-endpoint", "S3_ENDPOINT",
             "postgres15-replica-host", "m2m-client-credentials",
+            "ecdsa-secp256k1-sha256", "secp256k1_private_key", "x509v3_signing_key", "apis/v1beta1/clientkeys",
+            "4AEE18F83AFDEB23",
         ):  # fmt: skip
             for shape in ('private_key = "{}"', "GOOGLE_APPLICATION_CREDENTIALS={}", "client-key: {}", "secretKey: {}"):
                 assert not rule.check("deploy/app.yaml", shape.format(value)), (shape, value)
@@ -899,8 +901,14 @@ class TestTheSecretShapes:
             assert not rule.check("app.py", line), line
         for line in ("persist-credentials: false", 'grant_type = "client_credentials"', 'AUTH = "private_key_jwt"'):
             assert not rule.check("ci.yml", line), line
-        for name in ("credentials_id", "private_key_path", "access_key_id", "encryption_key_name"):
-            assert not rule.check("app.py", f'{name} = "u7Yh2Kq9' + 'Zp4Lm1Nb"'), name
+        for name in ("credentials_id", "private_key_path", "access_key_id", "signing_key_fingerprint"):
+            assert not rule.check("app.py", f'{name} = "9DC858229FC7DD38' + '854AE2D88D81803C0EBFCD88"'), name
+        for made in (
+            "9DC858229FC7DD38" + "854AE2D88D81803C0EBFCD88",
+            "tGzv3JOkF0XG" + "5Qx2TlKWIA==",
+            "AbCdEfGh7jKl" * 2,
+        ):
+            assert rule.check("app.yaml", f"signing_key: {made}"), made
 
     def test_a_password_or_a_token_that_holds_the_name_of_a_key_is_still_one(self) -> None:
         """Read by review, each reproduced: the new names joined the words of a label, so a password or a key that holds
@@ -911,8 +919,15 @@ class TestTheSecretShapes:
         for line in (
             "DB_PASSWORD=credentials-Prod9", 'password = "Credentials-2024!"', 'password = "/Tr0ub4dor/&3.key"',
             f'api_key = "access-key-{made}"', f'client_secret = "signing-key-{made}"',
+            'password = "passphrase-Prod9"', 'password = "my pass-phrase horse"', 'password = "my-pass-phrase-2024"',
+            f'client_secret = "passphrase_{made}"',
+            'def connect(credentials: Credentials, password="hunter2 hunter2"):',
+            '{credentials: creds, password: "hunter2hunter2"}', 'def connect(token: str, password="hunter2 hunter2"):',
+            'def connect(token: dict[str, str] | None = None, password="hunter2 hunter2"):',
         ):  # fmt: skip
             assert rule.check(".env" if line[0] == "D" else "app.py", line), line
+        for line in ('passphrase = "Enter passphrase"', '"passphrase": "Pass phrase"'):
+            assert not rule.check("app.py", line), line
 
     def test_a_secrets_name_reads_no_string_of_the_next_line_as_its_value(self) -> None:
         """Read by review, and reproduced: the type annotation's blanks crossed a line's end, so the string assigned
@@ -929,18 +944,21 @@ class TestTheSecretShapes:
         assert scrub('password:\n  "correct horse battery"')[1] == 1
 
     def test_a_named_value_is_found_however_it_is_assigned_or_its_name_joined(self) -> None:
-        """Read by review, each reproduced: `:=`, Go's and Python's, and `=>`, Ruby's and PHP's, hid a value from the
-        redaction and the rule, as `pass-phrase` did; and an annotated value cut before its closing quote was shown."""
+        """Read by review, each reproduced: `:=`, Go's and Python's, hid a value from the redaction and the rule, as
+        `pass-phrase` did; and an annotated value cut before its closing quote was shown. `=>` is left out: PHP's
+        `'password' => 'hashed'` and `'required|string'` say how a password is held, never what it is."""
         from adk_review.core.secrets import scrub
         from adk_review.judge.rules.named_secrets import NamedSecrets
 
         rule, words = NamedSecrets(), "correct horse battery staple"
         for line in (
-            f'password := "{words}"', f"'password' => '{words}',", f'pass-phrase: "{words}"',
+            f'password := "{words}"', f'pass-phrase: "{words}"',
             "key-pass-phrase: Sup3rS3cret-db9",
         ):  # fmt: skip
             assert scrub(line)[1] == 1 and rule.check("deploy/app.yaml", line), line
         assert scrub('password: str = "' + "Ab1" * 900, cut=True)[1] == 1
+        for held in ("hashed", "required|string|min:8|confirmed"):
+            assert not rule.check("app/User.php", f"'password' => '{held}',"), held
 
     def test_a_secrets_name_a_colon_and_a_run_of_blanks_is_read_in_one_pass(self) -> None:
         """Read by a simplify pass, and measured: the blanks after `token:` were split every way between the colon's own

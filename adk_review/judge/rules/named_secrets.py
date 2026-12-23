@@ -14,13 +14,14 @@ found where none was, and the twelve projects' 4 are the same 4. An `Authorizati
 too, the header its name: read by an audit, `"Authorization": "Bearer ..."` named none, and what `Basic` carries is a
 password in base64, weighed as the password it decodes to. A passphrase is weighed as a password is. Credentials and a
 key by its kind, `private_key`, `signing_key` or `access_key`, hold a path, an algorithm or a variable's name as often
-as a key, so a value there also has a key's shape: over the installed libraries and three repositories they added 6
-blockers, each a copy of AWS's documented example key. A key under such a name that is shorter, or that a person made
-up of words, is hidden from the model and named by no rule.
+as a key, so a value there also has a key's shape, twenty characters or more that change between capitals, letters and
+digits as a machine's do: over the installed libraries and three repositories they added one blocker, a documented
+example key of AWS's. Any other value under such a name is hidden from the model and named by no rule.
 
 Not read, as known limits: a docker-compose file's list item, `- DB_PASSWORD=...`, a Dockerfile's `ENV` line continued
 with a backslash, a value in triple quotes or split over lines, as a parenthesized concatenation writes it, and a
-value of words holding the other quote, `"my dog's name 7"`, which the redaction misses too: measured, none of the 2.3
+value of words holding the other quote, `"my dog's name 7"`, which the redaction misses too, as it does Ruby's and
+PHP's `'password' => '...'`: measured, none of the 2.3
 million lines of library code this project installs held a credential so. Read by review, three rounds running: each
 widening of the shape this rule shares with the redaction before every model call moved what it missed and what it
 flagged, for every format at once.
@@ -89,7 +90,7 @@ class NamedSecrets(Rule):
     bad = (
         'password = "correct horse battery staple"',
         ("settings.yaml", "api_key: 4f8a1c2e9b7d6035"),
-        ("settings.yaml", "signing_key: 4f8a1c2e9b7d6035"),
+        ("settings.yaml", "signing_key: 4f8a1c2e9b7d60351b6e"),
         'key_passphrase = "correct horse ' + 'battery staple"',
         '{"token_type": "bearer", "access_token": "9f8e7d6c5b4a3f2e"}',
         ("Dockerfile", "ENV DB_PASSWORD=Sup3rS3cret-db9"),
