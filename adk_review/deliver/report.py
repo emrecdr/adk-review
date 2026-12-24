@@ -2686,8 +2686,8 @@ def _found(
 
 
 #: A line of a test: the first of one as pytest and unittest find it, a function whose name starts with `test`, or an
-#: `assert`. A rule's quote keeps the diff's mark before it.
-_A_TEST = re.compile(r"^[+-]?[^\S\n]*(?:(?:async\s+)?def test|assert\b)", re.MULTILINE)
+#: `assert`.
+_A_TEST = re.compile(r"^[^\S\n]*(?:(?:async\s+)?def test|assert\b)", re.MULTILINE)
 
 
 def _suggestable(
@@ -2702,14 +2702,15 @@ def _suggestable(
     model's own, it is what the model wrote with its fence and its lines' trailing spaces gone. Given `heads`, each
     file's text at the head, the code must also fit the file once in place, as `_fits` says, and a file whose text was
     not read back is offered none. A test guideline's code is offered only on a test's own file, and so is any code
-    that defines a test, or asserts, where its quote does not: elsewhere it is a test to add, and applying it replaced
-    the code it tests. Measured live: another guideline names a missing test too, and the verifier drafts the test."""
+    that holds a test or an `assert`: elsewhere it is a test to add, and applying it replaced the code it tests.
+    Measured live: another guideline names a missing test too, and the verifier drafts the test. A fix of code that
+    asserts is shown and not offered too: read by review, an `assert` in the quote, taken as a sign of such a fix,
+    excused a test drafted over the code."""
     code = item.finding.code
     # A carried finding's quote is the report's, one line and maybe cut: its lines cannot be read off it again.
     if not shown or CUT_MARK in code or item.deleted or item.done or item.carried or item.sample:
         return False  # an outline is filled in by a person, never applied
-    adds_a_test = _A_TEST.search(code) and not _A_TEST.search(item.finding.evidence)
-    if (item.source == guideline_id("tests") or adds_a_test) and not is_test(item.finding.file):
+    if (item.source == guideline_id("tests") or _A_TEST.search(code)) and not is_test(item.finding.file):
         return False  # a test to add, a function or a bare assert, never a fix of the code it stands on: read by review
     written = "\n".join(line.rstrip() for line in _unwrapped(code).splitlines()).strip("\n")
     if not (placed and all(line in added for line in placed) and shown == written):

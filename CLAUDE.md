@@ -324,20 +324,20 @@ Load-bearing rules the tests enforce:
   Copilot is `LiteLlm("github_copilot/…")`, where a Claude model is offered one tool to answer through (`ANSWER_TOOL`),
   never forced, as ADK's own Anthropic model offers it to a thinking Claude: Claude takes no `response_format`,
   OpenAI's, and Copilot passed it on unenforced, so every guideline on Claude failed its schema, and Copilot's Claude
-  models think, so a forced tool failed every call with a 400. Its schema goes with every part inline (`inlined`), so no
-  translation on the way leaves a `$ref` pointing nowhere, and its instruction ends with `ANSWER_TOLD`. Every Copilot
-  reply then passes one answer layer, `Bounded`'s: its answer read whatever its form (`fitted`: a tool call, JSON, a
-  fence or words around it, the largest object the answer and two different answers none), a field never renamed, and a
-  reply that still misfits asked for once more (`_fit`) with the schema's own refusal (`schema_refusal`) within the
-  first call's deadline, both calls' tokens in the second's usage and the first reply under `ASKED_AGAIN`, which the
-  ledger counts as a second call and `--record` keeps; a second call that fails hands the first reply on, counted as
-  attempted, but a 429, which reaches `StopAtRateLimit` (`rate_limited`). Gemini holds its answer to the schema as it
-  writes, in the order its fields are declared; Copilot sorts a schema's fields by name, measured live, so there a
-  field's name alone sets what the model writes first: a verifier's `reason`, then its `verdict`, then its
-  `written_fix`. `judge/settings.py` only reads which arm and which names `[models]` and the flags chose. Every change must
-  work on both arms. Judging agents run at temperature zero; a model that cannot, as LiteLLM says offline, is refused by
-  `require_ready`, exit 2: Copilot's GPT models after `gpt-4.1`, `gpt-6-luna` among them, which reason by default and
-  are sent no reasoning setting, and the o-series. Copilot is sent the instruction as its system turn
+  models think, so a forced tool failed every call with a 400. Its schema goes with every part inline (`inlined`), so
+  no translation on the way leaves a `$ref` pointing nowhere, and its instruction ends with `ANSWER_TOLD`. Every
+  Copilot reply then passes one answer layer, `Bounded`'s: its answer read whatever its form (`fitted`: a tool call,
+  JSON, a fence or words around it, the largest object the answer and two different answers none), a field never
+  renamed, and a reply that still misfits asked for once more (`_fit`) with the schema's own refusal (`schema_refusal`)
+  within the first call's deadline, both calls' tokens in the second's usage and the first reply under `ASKED_AGAIN`,
+  which the ledger counts as a second call and `--record` keeps; a second call that fails hands the first reply on,
+  counted as attempted, but a 429, which reaches `StopAtRateLimit` (`rate_limited`). Gemini holds its answer to the
+  schema as it writes, in the order its fields are declared; Copilot sorts a schema's fields by name, measured live, so
+  there a field's name alone sets what the model writes first: a verifier's `reason`, then its `verdict`, then its
+  `written_fix`. `judge/settings.py` only reads which arm and which names `[models]` and the flags chose. Every change
+  must work on both arms. Judging agents run at temperature zero; a model that cannot, as LiteLLM says offline, is
+  refused by `require_ready`, exit 2: Copilot's GPT models after `gpt-4.1`, `gpt-6-luna` among them, which reason by
+  default and are sent no reasoning setting, and the o-series. Copilot is sent the instruction as its system turn
   (`litellm.disable_copilot_system_to_assistant`), as Gemini reads it, and LiteLLM's MCP gateway is skipped
   (`_skip_mcp_handler`): from LiteLLM 1.106.0 a call carrying a tool, as chat's intake makes, imported it, and it needs
   `mcp`, a package of LiteLLM's proxy the reviewer does not install.
@@ -358,47 +358,47 @@ Load-bearing rules the tests enforce:
   after `StopAtRateLimit`, `OneTurn`, which gives each judging agent one fixed turn, `review`, as the command's read:
   ADK would hand the verdict the guidelines' findings unfenced as a turn.
 - **Front end.** `tui/`, the terminal front end on Textual, is an application of its own on top of the reviewer: a uv
-  workspace member, `adk-review-tui`, with its own project file and package, `tui`, which imports
-  `adk_review` as any user would, its `core`, `collect`, `judge` and `deliver`'s `windows_word`, `prose`, `one_line`,
-  `unhidden`, `released`, `line_range` and `read_previous`; nothing in `adk_review` imports it, and `tui/README.md` is its guide. Textual is the member's dependency alone, never the reviewer's, so `uv
-  sync --locked` and `uv tool install` of the reviewer take none of its code, command or UI package; CI, Copilot's setup
-  and `make sync` sync `--all-packages`, so the suite and the type check read the screen, and pyrefly reads Textual as
-  `Any` where it is missing. Its config is `tui/.tui.toml` in a checkout, which git ignores, and for an installed copy
-  `tui.toml` in the person's own folder, `%APPDATA%` on Windows, the XDG one elsewhere; its state is in the person's
-  state folder; the screen's first line names the config it reads, and the loader names any key it does not know. A
-  review it runs is `review_command`'s, `python -P`, with `--progress`. It reads git only through `collect`'s
-  `read_only`, its own checkout's commit, never the repository's under review, through `release`'s `commit`, and the
-  change a review reads through its `preflight` and `list_changed`, under a review's own environment, and writes into
-  a repository only where the person acts: their pick of
-  a repository, a `git fetch` that adds the branches its remote got since and removes none, unless `fetch_on_select =
-  false`, never the pick the screen makes as it opens; F5, a `git fetch --prune`; and their answer to a branch behind
-  its remote, `git branch -f` on a branch no working tree has checked out. It writes outside the machine in one place:
-  one comment posted to an Azure DevOps pull request, on the person's click, after their edit and a confirmation, never
-  a batch, and never from the reviewer, which gains no network call and no posting command. It reads Azure DevOps where
-  the person asks: the open pull requests of the repositories cloned here, listed as they open the dialog to choose
-  one, a pull request they open, its branches and last push, which choose the clone and the branches a
-  review reads, its threads before a post, and its open comments and linked work items, which a review's hand-off
-  quotes. Its login is the
-  person's own `az` login: a token asked of `az` by its full path with fixed arguments alone, since `az.cmd` runs
-  through cmd.exe, kept in memory and written nowhere. The token goes to `dev.azure.com` or a `visualstudio.com`
-  organization alone, and no redirect is followed: `urllib` sends `Authorization` again to a redirect's target. It
-  opens the comment's and the hand-off's file on the person's click or Enter, through the system's opener
-  (`opener.py`): `open` or `xdg-open` by its full path, or Windows' own association, with no shell. A
-  comment's prose passes through `prose`, and its corrected code is never changed, since "Apply changes" writes it into
-  the file. Whether that code is drafted as a `suggestion` block is the report's word, the JSON's `suggestable`, never a
-  guess from the code's look: only the report knows whether the change added each line, whether the quote holds a
-  deleted one, whether its own safety rules left the code the model's, and whether the code fits the file at the head,
-  writing no line twice that it leaves beside it and leaving a Python file one Python parses, and a test guideline's
-  code, or any that defines a new test, is offered only on a test's own file. A post whose answer did not come back is never said to be unposted: the next try finds it by its mark, or by its own words. Its tests are offline: a fake Azure
-  DevOps on a local port, and a fake `az`. Every string a repository, a branch or a model wrote is drawn with no markup:
-  Textual reads `[name]` as a tag. No link in a model's words opens on a click: a finding is plain text, and the report,
-  the comment and the hand-off open none on the screen: their file opens in the app the system picks, as the owner
-  chose, where an address may be live. On Windows, from cmd and PowerShell alike: the command it shows is quoted by
-  `windows_word`, or not shown; no key is one a terminal sends as another or the classic console keeps (Ctrl+A, C, F, M,
-  V); the action keys go first, Stop while a review runs alone, since Ctrl+X is a text field's cut, and none but Stop,
-  and Textual's own Ctrl+Q, which quits, runs behind a dialog; a review it runs gets UTF-8 streams; and a copy goes to
-  Windows' own clipboard too. `adk_review/` still leaves a `tui/` folder out of the cache key: a checkout keeps a
-  person's old config there.
+  workspace member, `adk-review-tui`, with its own project file and package, `tui`, which imports `adk_review` as any
+  user would, its `core`, `collect`, `judge` and `deliver`'s `windows_word`, `prose`, `one_line`, `unhidden`,
+  `released`, `line_range` and `read_previous`; nothing in `adk_review` imports it, and `tui/README.md` is its guide.
+  Textual is the member's dependency alone, never the reviewer's, so `uv sync --locked` and `uv tool install` of the
+  reviewer take none of its code, command or UI package; CI, Copilot's setup and `make sync` sync `--all-packages`, so
+  the suite and the type check read the screen, and pyrefly reads Textual as `Any` where it is missing. Its config is
+  `tui/.tui.toml` in a checkout, which git ignores, and for an installed copy `tui.toml` in the person's own folder,
+  `%APPDATA%` on Windows, the XDG one elsewhere; its state is in the person's state folder; the screen's first line
+  names the config it reads, and the loader names any key it does not know. A review it runs is `review_command`'s,
+  `python -P`, with `--progress`. It reads git only through `collect`'s `read_only`, its own checkout's commit, never
+  the repository's under review, through `release`'s `commit`, and the change a review reads through its `preflight`
+  and `list_changed`, under a review's own environment, and writes into a repository only where the person acts: their
+  pick of a repository, a `git fetch` that adds the branches its remote got since and removes none, unless
+  `fetch_on_select = false`, never the pick the screen makes as it opens; F5, a `git fetch --prune`; and their answer
+  to a branch behind its remote, `git branch -f` on a branch no working tree has checked out. It writes outside the
+  machine in one place: one comment posted to an Azure DevOps pull request, on the person's click, after their edit and
+  a confirmation, never a batch, and never from the reviewer, which gains no network call and no posting command. It
+  reads Azure DevOps where the person asks: the open pull requests of the repositories cloned here, listed as they open
+  the dialog to choose one, a pull request they open, its branches and last push, which choose the clone and the
+  branches a review reads, its threads before a post, and its open comments and linked work items, which a review's
+  hand-off quotes. Its login is the person's own `az` login: a token asked of `az` by its full path with fixed
+  arguments alone, since `az.cmd` runs through cmd.exe, kept in memory and written nowhere. The token goes to
+  `dev.azure.com` or a `visualstudio.com` organization alone, and no redirect is followed: `urllib` sends
+  `Authorization` again to a redirect's target. It opens the comment's and the hand-off's file on the person's click or
+  Enter, through the system's opener (`opener.py`): `open` or `xdg-open` by its full path, or Windows' own association,
+  with no shell. A comment's prose passes through `prose`, and its corrected code is never changed, since "Apply
+  changes" writes it into the file. Whether that code is drafted as a `suggestion` block is the report's word, the
+  JSON's `suggestable`, never a guess from the code's look: only the report knows whether the change added each line,
+  whether the quote holds a deleted one, whether its own safety rules left the code the model's, and whether the code
+  fits the file at the head, writing no line twice that it leaves beside it and leaving a Python file one Python
+  parses, and a test guideline's code, or any that holds a test or an `assert`, is offered only on a test's own file. A
+  post whose answer did not come back is never said to be unposted: the next try finds it by its mark, or by its own
+  words. Its tests are offline: a fake Azure DevOps on a local port, and a fake `az`. Every string a repository, a
+  branch or a model wrote is drawn with no markup: Textual reads `[name]` as a tag. No link in a model's words opens on
+  a click: a finding is plain text, and the report, the comment and the hand-off open none on the screen: their file
+  opens in the app the system picks, as the owner chose, where an address may be live. On Windows, from cmd and
+  PowerShell alike: the command it shows is quoted by `windows_word`, or not shown; no key is one a terminal sends as
+  another or the classic console keeps (Ctrl+A, C, F, M, V); the action keys go first, Stop while a review runs alone,
+  since Ctrl+X is a text field's cut, and none but Stop, and Textual's own Ctrl+Q, which quits, runs behind a dialog; a
+  review it runs gets UTF-8 streams; and a copy goes to Windows' own clipboard too. `adk_review/` still leaves a `tui/`
+  folder out of the cache key: a checkout keeps a person's old config there.
 - **Layering** (`tests/test_layering.py`): `core` → `collect` → `judge` → `deliver`, with imports pointing one way
   only, never spelled from the top (`adk_review.…`), `deliver/` importing `core` alone, a guideline importing `core`
   alone, and a rule importing one door, `judge/rule_helpers/`, alone, which imports `core` alone and lists in `__all__`

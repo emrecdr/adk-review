@@ -423,7 +423,7 @@ def build_parser(review: dict, models: dict | None = None) -> argparse.ArgumentP
         action=argparse.BooleanOptionalAction,
         default=review["verify"],
         help="ask a second model whether each finding holds and for its short fix, several files a call. It drops "
-        "and names a refuted finding, but keeps a security rule's "
+        "and names a refuted finding whose line it was shown, but keeps a security rule's "
         f"(config.toml: {'on' if review['verify'] else 'off'})",
     )
     parser.add_argument(

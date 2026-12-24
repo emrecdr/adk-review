@@ -3072,7 +3072,8 @@ class TestTheJsonReport:
         file still parsing, so applying it replaced that code with its test. A test guideline's code is offered only on
         a test's own file; a rename, which defines a name its lines did not, is still a fix of those lines. Measured
         live on gpt-4.1: another guideline names a missing test too, and the verifier drafts the test, so code that
-        defines a test its lines did not is offered on a test's file alone, whichever guideline found it."""
+        holds a test or an `assert` is offered on a test's file alone, whichever check found it. Read by review: held
+        to its quote, an `assert` in the code a finding quotes excused the test that replaced that code."""
         from adk_review.core.findings import Finding
         from adk_review.core.verdict import Outcome, Sourced
 
@@ -3099,6 +3100,12 @@ class TestTheJsonReport:
             ),
             at("in camel case", "guideline.security", "def testCharge():\n    assert charge(2) == 4"),
             at("another's, bare", "guideline.correctness", "    assert charge(2) == 4", lines=(2, 2)),
+            at(
+                "over an assert",
+                "guideline.correctness",
+                "def test_charge():\n    assert charge(2) == 4",
+                quoted="+    assert a",
+            ),
             at("a rule's quote", "rule.lint", "def test_link(to=None):", "b.py", (1, 1), "+def test_link(to):"),
             at("no test", "guideline.correctness", "def test_link(to=None):", "b.py", (1, 1), "def test_link(to):"),
         ]
@@ -3108,7 +3115,7 @@ class TestTheJsonReport:
         heads["tests/test_a.py"] = "def test_charge():\n    assert charge(2) == 3\n"
         data = as_json(Outcome(kept=kept), files, checks=checks, heads=heads)
         said = {f["title"]: f["suggestable"] for f in data["findings"]}
-        offered = {"in a test", "rename", "a rule's quote", "no test"}
+        offered = {"in a test", "rename"}
         assert {title for title, suggestable in said.items() if suggestable} == offered, said
 
     def test_a_suggestion_that_repeats_a_line_it_leaves_beside_it_is_offered_none(self) -> None:

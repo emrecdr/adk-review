@@ -269,10 +269,11 @@ The order is the architecture: evidence and rules first, the guidelines' judgeme
    bound on the calls in flight. Every request is scrubbed of credentials before it is sent, and the branch's text
    sits between two marker lines it cannot forge.
 5. **Ground what the guidelines found.** A finding stays only where its quote is whole lines of its own file's diff;
-   the rest are dropped and counted. Unless `--no-verify`, a second model judges each rule's finding and each
-   guideline finding no rule already made, several files a call, and one it refutes is dropped and named, a security
-   rule's kept and named as disputed, and so is one judged against work items, which no verifier is shown. In the same
-   call it writes a short fix for each finding it holds that has none yet, or an outline of a larger one.
+   the rest are dropped and counted. Unless `--no-verify`, a second model judges each rule's finding and each guideline
+   finding no rule already made, several files a call, and one it refutes is dropped and named. A security rule's
+   stays, named as disputed, and so does one on a line the verifier was not shown in the change, named with why; one
+   judged against work items, which no verifier is shown, is asked of none. In the same call it writes a short fix for
+   each finding it holds that has none yet, or an outline of a larger one.
 6. **Fold and decide.** Findings on the same lines fold into one, the most severe reading kept whole. The verdict is
    code's: a kept finding at or above `--fail-on` is `REQUEST_CHANGES`, exit 1. A hole — a check that failed or could
    not look, a changed file no check can read whole, or where a guideline runs one it was not shown whole, unless the
