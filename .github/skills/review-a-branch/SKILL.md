@@ -38,9 +38,9 @@ every check with its kind, its profiles and its file.
    look (the head's tree not listed, a file it holds not read whole, or a link whose file was not read or followed), a
    changed file no check can read whole, or where a guideline runs one it was not shown whole, unless the skip list
    names it, a finding at the bar whose quote the diff does not bear out or that a verifier refuted, or a guideline's
-   call the token ceiling refused; and a `--json`, `--handoff` or `--comment` file that cannot be written, an error
-   nothing else names, a reader that closes the pipe early, or a reviewer that cannot load — which must never be read as
-   "nothing found". Ctrl-C is 130, and a job's SIGTERM 143.
+   call the token ceiling refused; and a `--json`, `--junit`, `--handoff` or `--comment` file that cannot be written, an
+   error nothing else names, a reader that closes the pipe early, or a reviewer that cannot load — which must never be
+   read as "nothing found". Ctrl-C is 130, and a job's SIGTERM 143.
 4. The report lists findings under each check that ran, a section each (`rule.secrets`, `rule.lint`, …, then
    `guideline.security` and the other guidelines), the blast radius of each changed file, what was not read, the files
    it ignored by `[review] scan` and `third_party` (the credential rules still read the project's own), and what the run
