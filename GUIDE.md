@@ -813,6 +813,12 @@ named. `sensitive-logging` names a value on a line the change added: one under a
 not named, nor one logged through `print` or passed through a call on its way, other than a string's own `format`. A sum
 of two counts named as credentials are, `max_token + used_token`, is named: `+` joins strings too.
 
+A guideline is a model's reading, and it misses defects. It names a plain defect often: on five planted misuses of a
+helper, three runs each on `gpt-4.1`, `guideline.correctness` named 12 of 15. It rarely names a defect that one certain
+input or order of events shows. Measured on eight changes to this project that held nine real defects, one run each on
+`gpt-4.1`, it named none of the nine. So a report with no finding is no proof that a change is correct. Keep your tests
+and a person's review, most of all for code that reads text or paths, and for code that handles a failed call.
+
 `guideline.requirements` is a model's reading of the work items. Measured on six labelled changes, three runs each on
 `gpt-4.1`, it named each line that went against a criterion, six of six. It rated a line that did only part of what a
 criterion asks a major, three of three, never a minor. On the three changes that met their work items it named nothing
