@@ -281,9 +281,10 @@ installed package's on a class. Annotate your own decorator with what it returns
 `radius-types` leaves alone a name that a module of the standard library lacks, on a line the change added: `ast.Str`,
 which Python 3.14 removed, or a misspelt `os.getcwdd()`. No change to your project alters that module. `types` names one
 that the code reads, as a minor. No rule names one that the code only imports: your tests find it when they import the
-module. A name of the library that Windows or macOS alone has is no finding of either rule. A function, a method or an
-attribute that your change leaves to Windows alone, under `if sys.platform == "win32":`, is named where code that every
-system runs still reads it.
+module. A name of the library that Windows or macOS alone has is no finding of either rule. One case differs: where a
+class of your project inherits the name, as `class WinStat(os.stat_result)` inherits `st_file_attributes`, a rule can
+still name it. A function, a method or an attribute that your change leaves to Windows alone, under
+`if sys.platform == "win32":`, is named where code that every system runs still reads it.
 
 `broken-uses` names code the change left alone that still uses a name the change took away: a function, a method, a
 class or a module renamed, moved or removed, and a call, a read, a base class, a decorator, a type, an import or a pytest
@@ -861,11 +862,12 @@ and a person's review, most of all for code that reads text or paths, and for co
 A guideline can also call code a syntax error that Python 3.14 runs. Measured on a clean change that holds
 `except KeyError, ValueError:`, with no brackets, three reviews on `gpt-4.1`: each guideline called the line a syntax
 error, nine of nine. Code sets this one claim aside: a major or a blocker whose title names the syntax, and whose
-corrected code only puts brackets around the types, in a file Python compiles. The report names each one. It is never at
-the bar, it is no hole, and the comment and the hand-off leave it out. In a project that supports an older Python, the
-claim can be true. Run `ruff check` in the project's folder to find out: it reads `requires-python` and names each such
-line. A false claim about other code stays a finding. `lint` names a real syntax error as `invalid-syntax`, so look for
-that before you change the line.
+corrected code is the lines it quotes with brackets put around the types, in a file Python compiles. The report names
+each one. It is never at the bar, it is no hole, and the comment and the hand-off leave it out. In a project that
+supports an older Python, the claim can be true. Run `ruff check` in the project's folder to find out: it reads
+`requires-python` and names each such line. Every other false claim stays a finding: one about other code, and one whose
+corrected code is missing, or is longer, shorter or indented in another way than its quote. `lint` names a real syntax
+error as `invalid-syntax`, so look for that before you change the line.
 
 `guideline.requirements` is a model's reading of the work items. Measured on six labelled changes, three runs each on
 `gpt-4.1`, it named each line that went against a criterion, six of six. It rated a line that did only part of what a

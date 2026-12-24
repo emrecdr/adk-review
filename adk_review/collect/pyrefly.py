@@ -131,10 +131,10 @@ def _without_other_systems(
     on litellm. A name that a module of the project's `own` lacks is not asked about, nor one an object of a class
     `texts` defines: one it defines for Windows alone is missing where the code that reads it runs elsewhere. Read by a
     simplify pass, and reproduced: a method the change left to Windows was asked about, and went unnamed. Known limit:
-    what a class of the project inherits for Windows alone from a library's is named. The two answers are compared by
-    the name, never by all pyrefly's words: read by review, and reproduced, they quote the object's type, a wider one
-    with every system's names, and a call the change broke went unnamed. Measured over 2.5 million lines of installed
-    packages: of 2,880 missing names, the 67 left out were each right on another system."""
+    what a class of the project, or a `NewType` it makes, has for Windows alone from a library's class is named. The two
+    answers are compared by the name, never by all pyrefly's words: read by review, and reproduced, they quote the
+    object's type, a wider one with every system's names, and a call the change broke went unnamed. Measured over 2.5
+    million lines of installed packages: of 2,880 missing names, the 67 left out were each right on another system."""
 
     @functools.cache
     def classes() -> frozenset[str]:

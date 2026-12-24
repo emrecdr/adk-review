@@ -1212,11 +1212,12 @@ runs from.
 - **Python decides what a syntax error is, never a model.** Measured live on Copilot (gpt-4.1), three reviews of a clean
   change that holds `except KeyError, ValueError:`, which Python 3.14 runs: each guideline called it a syntax error,
   nine of nine, the verifier held each one it was asked of, and each review ended in a blocker. So `set_misread_aside`
-  sets that claim aside, and no other: its title names the syntax, its code only puts the brackets there, and Python
-  compiles the file and reads the clause. It first took any code that gives Python the same program, and three reviews
-  in a row found a true finding it lost: an earlier review's blocker on the same line, one whose reason said
-  `valid syntax, but …`, and one on a notebook's `%sql` line. Build the form that was measured, never the class it
-  seems to belong to.
+  sets that claim aside, and no other: its title names the syntax, Python compiles the file, and its code is the lines
+  it quotes with the brackets put on each such clause Python reads there. Before that form, four reviews in a row each
+  found a true finding it lost: an earlier review's blocker on the same line, one whose reason said
+  `valid syntax, but …`, one on a notebook's `%sql` line and one on a script in a string. Build the form that was
+  measured, never the class it seems to belong to, and compare with the one code it can ask for: a list of what can go
+  wrong is never whole.
 - **The second opinion never removes silently.** `--verify` is the one place a model can remove a finding, so the
   reason is in the report, and a verifier that fails, answers `unsure`, names no judgement for a finding, or refutes
   one that stands on no line of the change it was shown, leaves the finding in place, named with why: one past the diff

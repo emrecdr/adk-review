@@ -1883,6 +1883,10 @@ def said(row: dict[str, str]) -> str:
         assert self.aside((6, 9), evidence=" ".join(self.TRIED.split()), code=fixed), "its quote on a report's one line"
         both = f"-{self.BRACKETS}\n{self.BARE}"
         assert self.aside((7, 8), evidence=both), "beside the line a formatter took them off"
+        assert self.aside((6, 8), evidence=both), "and where the change replaced the line above it too"
+        quote = f"{self.BARE}\n        return None\n    except TypeError:\n        raise"
+        code, told = quote.replace(self.BARE, self.BRACKETS), f"def read(row):\n    try:\n        row()\n{quote}\n"
+        assert self.aside((4, 7), told, evidence=quote, code=code), "beside a clause of one type, which needs none"
         assert self.aside((8, 8), code=self.BRACKETS.strip()), "no indentation of the file's"
         assert self.aside((8, 8), code=f"```python\n{self.BRACKETS}\n```"), "in a fence of the model's own"
         refused = "  # a cell int() refuses"
@@ -1912,6 +1916,10 @@ def said(row: dict[str, str]) -> str:
         stays("the parser passes it, Python does not", (3, 4), body.format("    return 2"), **outside)
 
         stays("a line more", code=f"{self.BRACKETS}\n        log.warning(row)")
+        stays("fewer lines than it quotes", (6, 9), evidence=self.TRIED)
+        fewer = f'-{self.BRACKETS}\n        return int(row["cents"])\n{self.BARE}'
+        stays("nor beside a deleted one", (6, 8), evidence=fewer)
+        stays("nothing asked for", (7, 7), code='        return int(row["cents"])')
         stays("a comment more", code=f"{self.BRACKETS}  # a cell int() refuses")
         stays("the lines given back", (6, 9), code=self.TRIED)
         inside = (
@@ -1928,8 +1936,19 @@ def said(row: dict[str, str]) -> str:
         stays("a star with no brackets makes it a group's clause", (4, 4), group, **star)
         stays("brackets round nothing", text=self.ROWS.replace(self.BARE, "    except ( ):"), code="    except  :")
 
-        script = f'SCRIPT = """\n{body.format("    day = 2")}"""\n'
-        stays("a script in a string, for another Python", (4, 4), script, title="Syntax error in SCRIPT on Python 3.8")
+        script = f'"""\n{body.format("    day = 2")}"""'
+        old = {"title": "Syntax error in the script on Python 3.8"}
+        stays("a script in a string, for another Python", (4, 4), f"SCRIPT = {script}\n", **old)
+        sent = f"    try:\n        host.run({script})\n    except OSError, ValueError:\n        raise"
+        code = sent.replace("except KeyError, ValueError:", "except (KeyError, ValueError):")
+        stays("a clause of the program's around it", (2, 10), f"def push(host):\n{sent}\n", code=code, **old)
+        stays("the same clause in the program too", (8, 8), f"{self.ROWS}\nSCRIPT = {script}\n", **old)
+        spaced = script.replace("KeyError, ", "KeyError,")
+        stays("nor where the two differ in a space", (8, 8), f"{self.ROWS}\nSCRIPT = {spaced}\n", **old)
+        inline = f'{self.BARE} host.run("except OSError, KeyError:")'
+        code = f'{self.BRACKETS} host.run("except (OSError, KeyError):")'
+        same = self.ROWS.replace(f"{self.BARE}\n        return None", inline)
+        stays("one in a string on the clause's own line", text=same, code=code, **old)
         for line, fixed in (
             ("%sql DELETE FROM rows WHERE day IN (1 2)", "%sql DELETE FROM rows WHERE day IN (1, 2)"),
             ("!rm -rf $DIR/ tmp", '!rm -rf "$DIR/"tmp'),

@@ -646,9 +646,9 @@ def already_done(finding: Finding, lines: Lines, deleted: bool, hunk: list[tuple
 
 #: What the title of a finding that calls code a syntax error holds: `Syntax error`, `Incorrect exception syntax`.
 _SYNTAX = re.compile(r"\bsyntax(?:error)?\b", re.IGNORECASE)
-#: An `except` clause with its types in brackets, which Python 3.14 takes without them too, but before an `as` and
-#: around a star, `(*ERRORS, KeyError)`.
-_BRACKETED = re.compile(r"\b(except\*?)\s*\((\w[^()*]*)\):")
+#: An `except` clause that opens its line, its types with a comma between them and no brackets round them, as Python
+#: reads it from 3.14 on.
+_NO_BRACKETS = re.compile(r"^(\s*except\*?) ([^()*:,]+,[^()*:]*):")
 
 
 def set_misread_aside(outcome: Outcome, texts: Callable[[Collection[str]], Mapping[str, str]]) -> None:
@@ -671,24 +671,26 @@ def set_misread_aside(outcome: Outcome, texts: Callable[[Collection[str]], Mappi
 
 
 def _only_brackets(item: Sourced, head: str) -> bool:
-    """Whether the finding's code is the lines it stands on in `head`, its file's text, but for the brackets of an
-    `except` clause, and Python compiles the file and reads a clause there: a string can hold one for another Python."""
-    if item.lines is None or not is_python_text(item.finding.file, head):
-        return False
-    first, last = item.lines
-    if item.deleted and item.finding.evidence.startswith("-"):
-        first += 1  # git numbers a deleted line as the one before it, which the quote does not hold
-    stood = textwrap.dedent("\n".join(lines_of(head)[first - 1 : last]))
-    given = textwrap.dedent(_unfenced(item.finding.code.strip("\n")))
-    if given == stood or _BRACKETED.sub(r"\1 \2:", given) != _BRACKETED.sub(r"\1 \2:", stood):
-        return False
-    if (tree := parse(head)) is None:
+    """Whether the finding's code is the lines it quotes, as `head`, its file's text, holds them, with brackets put
+    round the types of each `except` clause that has none, and nothing else changed, in a file Python compiles. A line
+    is such a clause only where Python reads as one every line that grounding reads as the same: read by review, and
+    reproduced, a script in a string, for another Python, holds one too, and a true finding was about that one."""
+    if item.lines is None or not is_python_text(item.finding.file, head) or (tree := parse(head)) is None:
         return False
     try:
         compile(tree, PARSED_AS, "exec", dont_inherit=True)  # refuses a `return` outside a function, which parses
     except SyntaxError, ValueError, RecursionError:
         return False
-    return any(isinstance(node, ast.ExceptHandler) and first <= node.lineno <= last for node in ast.walk(tree))
+    first, last = item.lines
+    if item.deleted:  # git numbers a deleted line as the one before its block, which the quote does not hold
+        first = last + 1 - sum(line[:1] != "-" for line in item.finding.evidence.split("\n"))
+    lines = lines_of(head)
+    clauses = {node.lineno for node in ast.walk(tree) if isinstance(node, ast.ExceptHandler)}
+    others = {_flat(line) for number, line in enumerate(lines, 1) if number not in clauses}
+    stood = lines[first - 1 : last]
+    asked = [line if _flat(line) in others else _NO_BRACKETS.sub(r"\1 (\2):", line) for line in stood]
+    given = _unfenced(item.finding.code.strip("\n"))
+    return asked != stood and textwrap.dedent("\n".join(asked)) == textwrap.dedent(given)
 
 
 def _branch_side(code: str) -> str:
