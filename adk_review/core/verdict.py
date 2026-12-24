@@ -675,11 +675,12 @@ def _same_program(item: Sourced, head: str | None) -> bool:
     if not (item.lines and head is not None and is_python_text(item.finding.file, head) and (tree := parse(head))):
         return False
     rows, code = lines_of(head), [line.strip() for line in _unfenced(item.finding.code.strip()).splitlines()]
+    words, said = [_WORD.findall(row) for row in rows], [_WORD.findall(line) for line in code]
     try:
         compile(tree, PARSED_AS, "exec", dont_inherit=True)  # refuses a `return` outside a function, which parses
         for start in range(max(item.lines[0] - len(code), 0), item.lines[1]):
             stood = rows[start : start + len(code)]
-            if [_WORD.findall(row) for row in stood] != [_WORD.findall(line) for line in code]:
+            if words[start : start + len(code)] != said:
                 continue
             if code == [row.strip() for row in stood]:  # the lines given back prove nothing
                 continue

@@ -78,8 +78,8 @@ class _UnreadError(Exception):
 
 
 def diagnose(evidence: Change, kinds: Collection[str]) -> dict[str, list[Diagnostic]] | str:
-    """Pyrefly's diagnostics of `kinds` on the Python files the change touched, as the collector read them at the head,
-    by path, or, as a string, why pyrefly could not look."""
+    """Pyrefly's diagnostics of `kinds` on the lines the change added to a Python file, each file as the collector read
+    it at the head, by path, or, as a string, why pyrefly could not look."""
     pyrefly = beside() or on_path("pyrefly")  # by its full path: on Windows the current directory is searched first
     if pyrefly == "pyrefly":  # the name alone: found nowhere on PATH
         return "pyrefly is not on PATH. `uv run` puts the project's own there"
@@ -240,8 +240,9 @@ def _parsed(
     errors: list[dict], sources: dict[str, Rows], added: dict[str, Collection[int]], kinds: frozenset[str]
 ) -> dict[str, list[Diagnostic]]:
     """Pyrefly's errors of `kinds`, each under the path whose index names its folder, `sources` in the order `laid_out`
-    numbered them, on git's line: the first line of its range the change added, where one is, as a call laid out over
-    several lines is placed on its first, else where it starts. `_UnreadError` for a file pyrefly gave up on."""
+    numbered them, on git's line: the first line of its range the change added, as a call laid out over several lines
+    is placed on its first. One on no such line is left out, as `types` names none. `_UnreadError` for a file pyrefly
+    gave up on."""
     paths = list(sources)
     found: dict[str, list[Diagnostic]] = {}
     for error in errors:
@@ -253,7 +254,9 @@ def _parsed(
         rows = sources[path]
         start = rows.place(error["line"])[0]
         stop = rows.place(error.get("stop_line") or error["line"])[0]
-        number = next((at for at in range(start, stop + 1) if at in added[path]), start)
+        number = next((at for at in range(start, stop + 1) if at in added[path]), None)
+        if number is None:
+            continue
         line = rows.lines[number - 1] if 0 < number <= len(rows.lines) else ""
         message = _LITERAL.sub("'…'", squash(error["concise_description"]))
         found.setdefault(path, []).append(Diagnostic(number, line, error["name"], message))

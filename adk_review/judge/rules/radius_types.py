@@ -27,6 +27,7 @@ from ..rule_helpers import (
     TreeRule,
     guarded_imports,
     is_test,
+    name_of,
     nodes_in,
 )
 
@@ -93,7 +94,11 @@ STANDARD_LACKS = re.compile(
     rf"`(?P<module>(?:{'|'.join(sorted(sys.stdlib_module_names))})(?:\.\w+)*)`"
 )
 #: What an `except` names where its `try` provides for a name the running Python lacks.
-LACKS_ERROR = re.compile(r"\b(?:Attribute|Import|ModuleNotFound)Error\b")
+LACKS_ERROR = frozenset({"AttributeError", "ImportError", "ModuleNotFoundError"})
+#: A name code sets on an object, though not on `self`: `self.clock = …` sets nothing on `time`.
+SET = re.compile(r"\.(?<=\w\.)(?<!\bself\.)(\w+)\s*=(?!=)")
+#: What code sets a name on by a call: `setattr(logging, …)`.
+SET_BY_CALL = re.compile(r"\bsetattr\(([\w.]+),")
 #: What a call the change added that does not fit its function's parameters needs, and why.
 CALL_FIX = (
     "Change the call to fit the parameters of the function it calls. Or change those parameters, and every caller."
@@ -180,7 +185,7 @@ class RadiusTypes(TreeRule):
 
     def check(self, tree: Tree) -> list[Hit]:
         hits = []
-        # Each name looked for once: measured on google-adk, 200 reads of one name took 1.6 s.
+        # Read once, and only where a name is asked about: a read for each name took 1.6 s for 200, on google-adk.
         provided = functools.cache(functools.partial(_set_by_project, tree))
         for path, found in sorted(tree.diagnostics.items()):
             if not self.reads(path):
@@ -226,7 +231,7 @@ def _unguarded(tree: Tree, path: str, found: Sequence[Diagnostic]) -> Sequence[D
 
 
 def _unprovided(
-    tree: Tree, path: str, found: Sequence[Diagnostic], provided: Callable[[str, str], bool]
+    tree: Tree, path: str, found: Sequence[Diagnostic], provided: Callable[[], tuple[set[str], set[str]]]
 ) -> Sequence[Diagnostic]:
     """`found` without each name the standard library lacks that the code provides for: one in a `try` that names the
     error it raises, its fallback for another Python among them, and one the project sets on that module, as
@@ -237,25 +242,29 @@ def _unprovided(
         return found
     tried: set[int] = set()
     for node in nodes_in(module, ast.Try, ast.TryStar):
-        if any(LACKS_ERROR.search(ast.unparse(handler.type)) for handler in node.handlers if handler.type):
+        kinds = [kind for one in node.handlers if one.type for kind in getattr(one.type, "elts", [one.type])]
+        if any(name_of(kind).rsplit(".", 1)[-1] in LACKS_ERROR for kind in kinds):
             tried.update(range(node.lineno, (node.end_lineno or node.lineno) + 1))
+    names, modules = provided()
     return [
         item
         for item in found
         if (said := STANDARD_LACKS.search(item.message)) is None
-        or not (item.line in tried or provided(said["module"], said["name"]))
+        or not (item.line in tried or said["name"] in names or said["module"] in modules)
     ]
 
 
-def _set_by_project(tree: Tree, module: str, name: str) -> bool:
-    """Whether the project's code, a test's aside, sets `name` on `module` of the standard library: `logging.TRACE = 5`,
-    or any name through `setattr(logging, …)`, as many projects add a level of their own. Reproduced: such a level
-    was a major where it was set and where it was read. Known limits, since the text alone is read: a name set on
-    another object counts too, `app.version = …` for `sqlite3.version`, which then goes unnamed, and a `setattr` on the
-    module under another name does not."""
-    store = re.compile(rf"\b(?!self\.)\w+\.{name}\s*=(?!=)")  # `self.clock = …` sets nothing on `time`
-    texts = (tree.sources[path] for path in tree.parsed)
-    return any(f"setattr({module}," in text or (name in text and store.search(text)) for text in texts)
+def _set_by_project(tree: Tree) -> tuple[set[str], set[str]]:
+    """Each name the project's code, a test's aside, sets on an object, `logging.TRACE = 5`, and each module it sets
+    any name on through `setattr(logging, …)`, as many projects add a level of their own. Reproduced: such a level was
+    a major where it was set and where it was read. Known limits, since the text alone is read: a name set on another
+    object counts too, `app.version = …` for `sqlite3.version`, which then goes unnamed, and a `setattr` on the module
+    under another name does not."""
+    texts = [tree.sources[path] for path in tree.parsed]
+    return (
+        {name for text in texts for name in SET.findall(text)},
+        {module for text in texts for module in SET_BY_CALL.findall(text)},
+    )
 
 
 def _certain(tree: Tree, path: str, found: Sequence[Diagnostic]) -> Sequence[Diagnostic]:

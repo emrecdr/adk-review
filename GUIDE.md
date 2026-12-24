@@ -775,7 +775,9 @@ it is a `NameError` on 3.13. It fails on 3.14 too where a decorator reads the an
 `radius-types` reads a copy of the project's Python files, written into the system's temporary folder. Where the system
 refuses to write one that the change touches or that imports what it touches, the rule is a hole, exit 3, and names it.
 Windows refuses a path past 260 characters unless its long paths are on. Set `TMPDIR` to a folder that exists and has a
-short path, `C:\t`, and run the review again.
+short path, `C:\t`, and run the review again. A file is left out, and the report does not say so, where its path holds
+another sign than a letter, a digit, `_`, `-`, a dot or a space, as `a~b.py`, or a name Windows keeps for a device, as
+`aux.py`: rename it to have it read.
 
 `named-secrets` names a value under `credentials` or a key by its kind, `private_key`, `signing_key` or `access_key`,
 only where it has a key's own shape: 20 characters or more that change between capitals, letters and digits. A path or

@@ -2394,6 +2394,18 @@ class TestTypesReadsWhatPyreflyFinds:
         found = ruff_rule_findings(Types(), [_entry("shop/keys.py", text)])
         assert [(f.line, f.severity) for f in found] == [(9, "minor")], [(f.line, f.title) for f in found]
 
+    def test_pyrefly_is_asked_again_only_where_the_change_added_the_name(self, monkeypatch) -> None:
+        """Measured over this repository's commits: of the reviews that asked it of every system's names, almost all
+        asked for a name on a line the change left alone, which `types` never names."""
+        from adk_review.collect import pyrefly
+        from adk_review.judge.rules.types import Types
+
+        asked, real = [], pyrefly._run
+        monkeypatch.setattr(pyrefly, "_run", lambda *a, **how: asked.append(how.get("every_system")) or real(*a, **how))
+        entry = _entry("shop/keys.py", "import os\n\nos.getcwdd()\nprint(os.name)\n")
+        entry |= {"added": [(4, "print(os.name)")], "added_at": frozenset({4})}
+        assert ruff_rule_findings(Types(), [entry]) == [] and asked == [None], asked
+
     def test_a_string_literal_pyrefly_names_never_reaches_a_finding(self) -> None:
         """Read by review: pyrefly names a literal's value in its message, escaped, `Literal['\\nAKIA...\\n']`, so
         a key no shape of the scrub's read there reached the report and the chat's verdict in clear."""
@@ -4764,15 +4776,18 @@ class TestRadiusTypesNamesWhatTheChangeBrokeElsewhere:
         self, tmp_path: Path
     ) -> None:
         """A broad `except` provides for no name: an error's own path is where a misspelt one stays unseen. An
-        attribute of the project's own object, or a test that sets the name, sets none on the module."""
+        attribute of the project's own object, or a test that sets the name, sets none on the module. Read by a
+        simplify pass, and reproduced: an `except` that names a long chain of attributes, which Python parses, stopped
+        the rule."""
         job = (
             "import time\nimport traceback\n\n\nclass Job:\n    def __init__(self) -> None:\n"
             "        self.clock = time.clock()\n\n    def run(self) -> None:\n        try:\n"
             "            print(self.clock)\n        except Exception:\n            print(traceback.format_exec())\n"
+            f"\n\ntry:\n    time.clock()\nexcept {'.'.join(['a'] * 900)}:\n    pass\n"
         )
         test = "import time\n\ntime.clock = time.perf_counter\nsetattr(traceback, 'format_exec', None)\n"
         repo = self.branch(tmp_path, {"shop/lib.py": "x = 1\n"}, {"shop/job.py": job, "tests/test_job.py": test})
-        assert [found[:2] for found in self.found(repo)] == [("shop/job.py", 7), ("shop/job.py", 13)]
+        assert [found[:2] for found in self.found(repo)] == [("shop/job.py", line) for line in (7, 13, 17)]
 
     def test_a_name_the_standard_library_lacks_is_left_alone_where_the_code_provides_for_it(
         self, tmp_path: Path
