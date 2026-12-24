@@ -14,6 +14,10 @@ itself, and git 2.41 or later on `PATH`, with the fix for CVE-2024-32465 (2.41.1
 later, or a distribution's build that carries it): without it, git ignores `GIT_NO_LAZY_FETCH`, and a review of a
 partial clone could fetch into it.
 
+On Windows, use Python 3.14.11 or later: give `uv sync` or `uv tool install` the flag `--python 3.14.11`. Python 3.14.0
+ignores a time limit there while it sends a program its input, so a git that hangs could stop a review for good. Before
+3.14.11, the server that `adk web` runs on could stop answering there once a client reset its connection.
+
 ```bash
 uv sync --locked                             # once: the reviewer, its Python and its locked dependencies
 uv run python scripts/make_demo_repo.py      # a throwaway repository with planted defects; prints the reviews to run
@@ -495,13 +499,17 @@ models, with the login or the key a review uses.
 Never sent: the lines of a file that holds a private key; the threads given with `--threads`, which only the
 hand-off quotes; the reviewer's own `.env`, its keys and the Copilot token; a file the
 change did not touch, but the lines around a use of what the change touched. Every request is scrubbed first: each credential shape the
-reviewer knows is replaced, and a request the scrub cannot read is never sent, its guideline failing as a hole.
+reviewer knows is replaced, and a request the scrub cannot read is never sent, its guideline failing as a hole. The
+scrub removes credentials alone: personal data in the change, a customer's name or address in a fixture say, is sent as
+it stands.
 
 Where it goes: on Copilot, to GitHub's Copilot endpoint, or your GitHub Enterprise tenant's, `GITHUB_COPILOT_API_BASE`,
 billed to the seat that logged in, the one-time login talking to GitHub's device flow; on Gemini, to Google's Gemini
 API with `GOOGLE_API_KEY`, or to Vertex AI in your project. The report names the model and the arm, and Vertex AI or
 the tenant's host where the arm goes through one. What a provider keeps, and for how long, is set by its terms for
-your plan. Google's terms for the Gemini API's free tier let it use what is sent to improve its products, and let
+your plan. On Copilot Free, Pro and Pro+, GitHub may train its models on what is sent, unless you opt out: open
+`github.com/settings/copilot` and choose so under "Privacy". Copilot Business and Enterprise do not train on it.
+Google's terms for the Gemini API's free tier let it use what is sent to improve its products, and let
 people read it, and say to send nothing confidential there; a Cloud project with billing, and any account in the EEA,
 Switzerland or the UK, fall under its paid terms, which use no prompt to improve its products. A new paid Gemini API
 project stores each request unless the request says not to: through `GOOGLE_API_KEY` each request the reviewer sends
