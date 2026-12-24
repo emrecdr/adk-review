@@ -3098,16 +3098,18 @@ class TestTheJsonReport:
                 "class TestIt:\n    async def test_it(self):\n        pass",
             ),
             at("in camel case", "guideline.security", "def testCharge():\n    assert charge(2) == 4"),
+            at("another's, bare", "guideline.correctness", "    assert charge(2) == 4", lines=(2, 2)),
+            at("a rule's quote", "rule.lint", "def test_link(to=None):", "b.py", (1, 1), "+def test_link(to):"),
             at("no test", "guideline.correctness", "def test_link(to=None):", "b.py", (1, 1), "def test_link(to):"),
         ]
         files = [{"path": path, "added_at": frozenset({1, 2})} for path in ("a.py", "b.py", "tests/test_a.py")]
-        checks = ("guideline.tests", "guideline.correctness", "guideline.security")
+        checks = ("guideline.tests", "guideline.correctness", "guideline.security", "rule.lint")
         heads = {"a.py": head, "b.py": "def test_link(to):\n    return to\n"}
         heads["tests/test_a.py"] = "def test_charge():\n    assert charge(2) == 3\n"
         data = as_json(Outcome(kept=kept), files, checks=checks, heads=heads)
         said = {f["title"]: f["suggestable"] for f in data["findings"]}
-        tests = dict.fromkeys(("new test", "bare assert", "another's", "another's, in a class", "in camel case"), False)
-        assert said == {**tests, "in a test": True, "rename": True, "no test": True}, said
+        offered = {"in a test", "rename", "a rule's quote", "no test"}
+        assert {title for title, suggestable in said.items() if suggestable} == offered, said
 
     def test_a_suggestion_that_repeats_a_line_it_leaves_beside_it_is_offered_none(self) -> None:
         """Measured on the 41 suggestions three live measurements kept: of the 32 the file still parsed with, 18 began
@@ -4274,7 +4276,8 @@ class TestTheVerifiersFix:
     def test_a_fix_that_elides_lines_in_a_comment_is_an_outline_too(self) -> None:
         """Read by review: a model leaves lines out as `# ... unchanged ...` as often as with `...` alone, and either
         parses, so a suggestion applied as written deleted them. A code line whose comment holds `...` is no elision.
-        Read by review: a definition whose body is `...` on its own line is, where the model does not say so."""
+        Read by review: a definition or a block whose body is `...` on the line of its colon is, where the model does
+        not say so, its signature on one line or on several."""
         from adk_review.core.findings import Finding, outline
         from adk_review.core.verdict import Sourced
         from adk_review.judge.verify import drafted
@@ -4290,6 +4293,9 @@ class TestTheVerifiersFix:
             "def read(row): ...",
             "    async def write(self, row) -> None: ...  # as before",
             "class Row: ...",
+            "def read(\n    row,\n) -> dict: ...",
+            "for row in rows: ...",
+            "else: ...",
         ):
             assert outline(f"{stub}\n\n\ndef charge(row):\n    return read(row)"), stub
         assert not outline("def f(x: tuple[int, ...] = ()) -> None:\n    return g(x, ...)")

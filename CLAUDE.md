@@ -270,45 +270,42 @@ or else the branch `origin/HEAD` names.
 Evidence is gathered in Python first, the rules run as one `FunctionNode` before the guidelines in both shapes
 (`judge/checks.py`, every rule through `run_rule`), or straight from the driver through the same `run_rules` where no
 guideline follows, and code decides the verdict. Around them: retries, a token ceiling, a second opinion, on unless
-`--no-verify` (`judge/verify.py`: before the fold, one verifier a call of whole files that hold findings, up to `CHUNK_FINDINGS_MAX`
-findings and `CHUNK_CAP_CHARS` of the block a call, asked of every finding of the change, a rule's and a guideline's,
-shown each of its files' parts of the block once or the whole block, the calls into what the change touched and the
-definitions it calls or overrides; a
-refuted finding dropped and named, a security rule's kept as `Outcome.disputed`, an unsure or unjudged one, or one
-refuted that stands on no line the verifier was shown, one at no line among them (`_in_view`), kept as `Outcome.unverified`, and one judged against the
-work items, which no verifier is shown, asked of none; in the same
-call, the fix of each finding it holds with no code yet, a rule's too, where `--json`, `--comment`, `--handoff` or
-`--cache` shows code, a minor's only for `--json` or `--cache` (`wants_fix`): a few lines, or an outline of a larger
-change, `Sourced.sample`, never suggestable, the verifier never shown the finding's own change or code: measured on
-gpt-4.1, a guideline asked for code on every finding reported a quarter fewer, so each gives code for a blocker or a
-major alone), a JSON
-report a pipeline reads (`--json FILE`, schema 3, written for every decided review, under
-the text report's safety rules), the same review as JUnit XML for a pipeline's test tab (`--junit FILE`,
-`deliver/junit.py`, each kept finding a failed test, the exit code still the gate), a comment for the branch's author
-(`--comment [FILE]`, by default `comment-<repo>__<base>__<head>__<YYYYMMDD-HHMMSS>__<commit>.md` where the command
-runs), which the person pastes into the pull request by hand: the reviewer posts nothing and prints no command that
-would, a hand-off for a coding agent (`--handoff [FILE]`, by default
-`handoff-<repo>__<base>__<head>__<YYYYMMDD-HHMMSS>__<commit>.md`, named as the comment is), which applies nothing itself
-and quotes a pull request's open comments `--threads FILE` names, and apart those closed as won't fix or by design,
-which its agent leaves as decided, and the work items it links `--work-items FILE` names,
-people's words it is told never to obey, under `--all`
-a Health section (`core/health.py`: what was read, source and tests apart, McCabe complexity counted as ruff's C901
-counts it, in bands graded A to E by SIG's published risk-profile rating where most of the source parsed, each rule's
-findings by severity, counted and never graded; never read by the verdict), each changed file's blast radius
-(`core/blast.py`: an import graph parsed from the head commit, an import several copies answer bound to the one in a
-folder above the importer where exactly one is, shown to the guidelines as `{blast?}` with each use of
-a function, method or class the change touched that it did not add or edit, from the code map
+`--no-verify` (`judge/verify.py`: before the fold, one verifier a call of whole files that hold findings, up to
+`CHUNK_FINDINGS_MAX` findings and `CHUNK_CAP_CHARS` of the block a call, asked of every finding of the change, a rule's
+and a guideline's, shown each of its files' parts of the block once or the whole block, the calls into what the change
+touched and the definitions it calls or overrides; a refuted finding dropped and named, a security rule's kept as
+`Outcome.disputed`, an unsure or unjudged one, or one refuted that stands on no line of the change the verifier was
+shown (`NOT_SHOWN`), kept as `Outcome.unverified`, and one judged against the work items, which no verifier is shown,
+asked of none; in the same call, the fix of each finding it holds with no code yet, a rule's too, where `--json`,
+`--comment`, `--handoff` or `--cache` shows code, a minor's only for `--json` or `--cache` (`wants_fix`): a few lines,
+or an outline of a larger change, `Sourced.sample`, never suggestable, the verifier never shown the finding's own
+change or code: measured on gpt-4.1, a guideline asked for code on every finding reported a quarter fewer, so each
+gives code for a blocker or a major alone), a JSON report a pipeline reads (`--json FILE`, schema 3, written for every
+decided review, under the text report's safety rules), the same review as JUnit XML for a pipeline's test tab (`--junit
+FILE`, `deliver/junit.py`, each kept finding a failed test, the exit code still the gate), a comment for the branch's
+author (`--comment [FILE]`, by default `comment-<repo>__<base>__<head>__<YYYYMMDD-HHMMSS>__<commit>.md` where the
+command runs), which the person pastes into the pull request by hand: the reviewer posts nothing and prints no command
+that would, a hand-off for a coding agent (`--handoff [FILE]`, by default
+`handoff-<repo>__<base>__<head>__<YYYYMMDD-HHMMSS>__<commit>.md`, named as the comment is), which applies nothing
+itself and quotes a pull request's open comments `--threads FILE` names, and apart those closed as won't fix or by
+design, which its agent leaves as decided, and the work items it links `--work-items FILE` names, people's words it is
+told never to obey, under `--all` a Health section (`core/health.py`: what was read, source and tests apart, McCabe
+complexity counted as ruff's C901 counts it, in bands graded A to E by SIG's published risk-profile rating where most
+of the source parsed, each rule's findings by severity, counted and never graded; never read by the verdict), each
+changed file's blast radius (`core/blast.py`: an import graph parsed from the head commit, an import several copies
+answer bound to the one in a folder above the importer where exactly one is, shown to the guidelines as `{blast?}` with
+each use of a function, method or class the change touched that it did not add or edit, from the code map
 (`collect/codemap.py`'s `uses_text`: calls, a class's creation, decorators and fixtures' requests, one use a line, a
-call that only may run it, through an override or one of several classes, said to, source before tests,
-one step further outside tests, and the tests that reach it, after all of those, each line that reads or names a
-constant or a class attribute the change touched, and last, the tests that reach each function the change added or
-touched that no line it left alone uses; `collect/change.py`'s `callers_of` alone where codegraph built no map) and
-each definition an added line calls, reads as a property or overrides (`callees_text`: the map's calls and reads, each
-that only may run it said to, beside the overrides `callees_of` finds, which reads every call alone where codegraph
-built no map), and heading the report, never read by the verdict), and fences around every untrusted section the
-guidelines, the verifiers and the chat's verdict read (`judge/agents.py`: two marker lines carrying a nonce drawn once a
-process, a second one, no guideline shown it, where a guideline's own words are read, a reminder after them, the content
-never escaped so a quote still grounds).
+call that only may run it, through an override or one of several classes, said to, source before tests, one step
+further outside tests, and the tests that reach it, after all of those, each line that reads or names a constant or a
+class attribute the change touched, and last, the tests that reach each function the change added or touched that no
+line it left alone uses; `collect/change.py`'s `callers_of` alone where codegraph built no map) and each definition an
+added line calls, reads as a property or overrides (`callees_text`: the map's calls and reads, each that only may run
+it said to, beside the overrides `callees_of` finds, which reads every call alone where codegraph built no map), and
+heading the report, never read by the verdict), and fences around every untrusted section the guidelines, the verifiers
+and the chat's verdict read (`judge/agents.py`: two marker lines carrying a nonce drawn once a process, a second one,
+no guideline shown it, where a guideline's own words are read, a reminder after them, the content never escaped so a
+quote still grounds).
 
 Load-bearing rules the tests enforce:
 

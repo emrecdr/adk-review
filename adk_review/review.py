@@ -112,6 +112,7 @@ try:
         EXIT_INTERRUPTED,
         EXIT_TERMINATED,
         EXIT_USAGE,
+        NOT_SHOWN,
         Outcome,
         decide,
         fold,
@@ -1489,7 +1490,9 @@ def _reported(
     # Probed by review: a checklist that met a 429 was kept, then served. One no file was shown to is decided by the
     # change alone, and kept: read by a simplify pass, the next run asked no model and decided the same.
     failed = outcome.intent is not None and outcome.intent.failed not in ("", NOTHING_SHOWN)
-    keep = cached is not None and code in (EXIT_CLEAN, EXIT_FINDINGS) and not outcome.unverified and not failed
+    # One refuted on a line its verifier was not shown was judged: asked again, a verifier is shown no more.
+    failed = failed or any(why != NOT_SHOWN for _item, why in outcome.unverified)
+    keep = cached is not None and code in (EXIT_CLEAN, EXIT_FINDINGS) and not failed
     # The hand-off and the JSON only where asked for, or kept: measured by review in-process, each costs about the
     # report's own time, 0.9 and 0.2 times it on the demo and 1.6 and 1.1 times over this repository whole.
     handoff = (

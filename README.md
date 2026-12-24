@@ -806,10 +806,11 @@ and last the next steps, by the verdict and what was kept. "The report" in `GUID
   review's findings" lists each case). The comment for the branch's author opens with how many points are fixed, new
   and still open; a review with a hole resolves nothing.
 - `--cache DIR` keeps each decided review under a hash of everything its result depends on — the reviewer's own code,
-  config and version, the Python it runs on, the commits or the index, what is covered and what of the tree went unread,
-  the checks, every setting, a previous report as it was read, each model, and each outside tool a rule runs, ruff's and
-  pyrefly's versions among them — and serves the same review again with no model call. A review with a hole is never
-  kept, nor one with a finding its verifier could not judge, so the next run looks again.
+  config and version, the Python it runs on, the commits or the index, what is covered and what of the tree went
+  unread, the checks, every setting, a previous report as it was read, each model, and each outside tool a rule runs,
+  ruff's and pyrefly's versions among them — and serves the same review again with no model call. A review with a hole
+  is never kept, nor one with a finding its verifier could not judge, so the next run looks again. One it refuted
+  without being shown its line was judged, so that review is kept.
 - `--debug-log FILE`, `--trace FILE` and `--record DIR` keep what a run did: every model request and answer, secrets
   redacted; ADK's spans, in a local SQLite file; and each model answer under a hash of its request, which a fake
   replays offline.
@@ -1194,47 +1195,46 @@ runs from.
   everything found is reported, exit 3: the ceiling ends the spending, never the report.
 - **The second opinion never removes silently.** `--verify` is the one place a model can remove a finding, so the
   reason is in the report, and a verifier that fails, answers `unsure`, names no judgement for a finding, or refutes
-  one that stands on no line it was shown, leaves the finding in place, named with why: one past the diff cap, one
-  whose use the calls name by its line alone, or one at no line, which names a file or counts what it does not list.
+  one that stands on no line of the change it was shown, leaves the finding in place, named with why: one past the diff
+  cap, one in code the change left alone, or one at no line, which names a file or counts what it does not list.
   Measured with every rule over this repository whole, 429 of 472 findings stood in a file cut at that cap. It runs
   before the fold, on every rule's finding of the change, since a rule matches a pattern and a line can match it and
   mean something else, and on each guideline's finding but one that only says again what a rule found, no more
-  severely, which the fold folds into the rule's as it would without `--verify`. Measured
-  live on Copilot before that: 2 of 5 verifier calls judged a guideline's reading of a key the secrets rule had found. A
-  rule about what leaks, runs or steers sets `security = True`, and its finding a verifier refutes is kept, at the bar
-  as before, and named as disputed: the verifier reads the branch's own text, which could tell it a real key is a test's
-  fake. A guideline's finding that names no defect, as one that calls the change right, is refuted too, and the verifier
-  writes its reason, then its verdict, then its fix. Copilot sorts a schema's fields by name, whatever order it is sent,
-  so there a field's name alone sets that order: the fix, named `code`, was written before the finding was judged.
-  Measured live on Copilot (gpt-4.1) over 14 past changes of this repository, one run before and two after: of 16 false
-  findings a guideline made, none was refuted before, and 3 and 4 after; of 9 written for real defects those changes
-  held, every one was held, before and after. A wider wording, for a rule's finding too and for one that only says what
-  the change does, refuted one of those nine and both notices of `steering-files` on the demo; this one refutes one of
-  the two notices, which stays in the report. Eight true findings of a missing test, over five changes that held none,
-  were held by both, in one run before and two after; the verifier drafted no test before, and one for 14 of the 16
-  after, which no report offers to apply on the code it tests. Not measured on Gemini. The verifier is the guidelines'
-  shape again, one agent per file that holds a finding, its findings numbered, under the same plugins, so the
-  redaction, the ledger and the ceiling cover each call; each reads its file's part of the block the guidelines read,
-  or the whole block where the guidelines were shown no part of that file, and the calls into what the change touched.
-  The measurements that follow asked about guideline findings alone, one call a finding. Measured
-  live on Copilot (gpt-4.1) over the labelled set's
-  `clean-rename-with-callers`, a function renamed with its caller, under `full`: the marker and the instruction's `-`
-  and `+` sentences ended the guidelines' asks for the rename already made, yet a guideline still said the rename broke
-  callers in 1 of 3 reviews and in 2 of 5 with an added sentence against it, which was dropped; with `--verify` the
-  verifier refuted that major in both reviews where it appeared (3 reviews, none kept), and kept the planted SQL
-  injection's blocker in 2 of 2, for about a quarter more tokens. Recall of three planted defects under `code-review`,
-  two reviews each, was the same before and after, 6 of 6. Read by review on a branch that removed a parameter at every
-  use, a guideline still asked to remove deleted lines, so the instruction now says a `-` line is gone, never a defect
-  nor a thing to remove, quoted only to name a check the branch lost; that advice to check what no line shows is no
-  finding; and that corrected code carries no `-` or `+`. Measured live on Copilot (gpt-4.1), three runs a side,
-  `altitude` and `security` alone: the labelled set's `clean-removed-field` drew four false majors in two of three runs
-  before and none after, `clean-config-path` none either side, and `drops-the-guard` was named a blocker in three of
-  three both sides. Saying that rule again after the diff, in the reminder both a guideline and a verifier read last,
-  as OpenAI's guide for gpt-4.1 advises, was measured and not adopted: five runs a side on Copilot, `complexity`'s
-  false minors on `clean-removed-field`, each a deleted line quoted beside its replacement with a request to remove
-  it, were 4, 5, 5, 5, 4 before and 0, 3, 5, 3, 4 after, inside the spread between runs, `altitude` drew a false major
-  in one of five runs after and none before, and the planted defects of `sql-from-input` and `drops-the-guard` were
-  named in five of five either side.
+  severely, which the fold folds into the rule's as it would without `--verify`. Measured live on Copilot before that:
+  2 of 5 verifier calls judged a guideline's reading of a key the secrets rule had found. A rule about what leaks, runs
+  or steers sets `security = True`, and its finding a verifier refutes is kept, at the bar as before, and named as
+  disputed: the verifier reads the branch's own text, which could tell it a real key is a test's fake. A guideline's
+  finding that names no defect, as one that calls the change right, is refuted too, and the verifier writes its reason,
+  then its verdict, then its fix. Copilot sorts a schema's fields by name, whatever order it is sent, so there a
+  field's name alone sets that order: the fix, named `code`, was written before the finding was judged. Measured live
+  on Copilot (gpt-4.1) over 14 past changes of this repository, one run before and two after: of 16 false findings a
+  guideline made, none was refuted before, and 3 and 4 after; of 9 written for real defects those changes held, every
+  one was held, before and after. A wider wording, for a rule's finding too and for one that only says what the change
+  does, refuted one of those nine and both notices of `steering-files` on the demo; this one refutes one of the two
+  notices, which stays in the report. Eight true findings of a missing test, over five changes that held none, were
+  held by both, in one run before and two after; the verifier drafted no test before, and one for 14 of the 16 after,
+  which no report offers to apply on the code it tests. Not measured on Gemini. The verifier is the guidelines' shape
+  again, one agent per file that holds a finding, its findings numbered, under the same plugins, so the redaction, the
+  ledger and the ceiling cover each call; each reads its file's part of the block the guidelines read, or the whole
+  block where the guidelines were shown no part of that file, and the calls into what the change touched. The
+  measurements that follow asked about guideline findings alone, one call a finding. Measured live on Copilot (gpt-4.1)
+  over the labelled set's `clean-rename-with-callers`, a function renamed with its caller, under `full`: the marker and
+  the instruction's `-` and `+` sentences ended the guidelines' asks for the rename already made, yet a guideline still
+  said the rename broke callers in 1 of 3 reviews and in 2 of 5 with an added sentence against it, which was dropped;
+  with `--verify` the verifier refuted that major in both reviews where it appeared (3 reviews, none kept), and kept
+  the planted SQL injection's blocker in 2 of 2, for about a quarter more tokens. Recall of three planted defects under
+  `code-review`, two reviews each, was the same before and after, 6 of 6. Read by review on a branch that removed a
+  parameter at every use, a guideline still asked to remove deleted lines, so the instruction now says a `-` line is
+  gone, never a defect nor a thing to remove, quoted only to name a check the branch lost; that advice to check what no
+  line shows is no finding; and that corrected code carries no `-` or `+`. Measured live on Copilot (gpt-4.1), three
+  runs a side, `altitude` and `security` alone: the labelled set's `clean-removed-field` drew four false majors in two
+  of three runs before and none after, `clean-config-path` none either side, and `drops-the-guard` was named a blocker
+  in three of three both sides. Saying that rule again after the diff, in the reminder both a guideline and a verifier
+  read last, as OpenAI's guide for gpt-4.1 advises, was measured and not adopted: five runs a side on Copilot,
+  `complexity`'s false minors on `clean-removed-field`, each a deleted line quoted beside its replacement with a
+  request to remove it, were 4, 5, 5, 5, 4 before and 0, 3, 5, 3, 4 after, inside the spread between runs, `altitude`
+  drew a false major in one of five runs after and none before, and the planted defects of `sql-from-input` and
+  `drops-the-guard` were named in five of five either side.
 - **The blast radius says where to read.** What at the head depends on each changed Python file, directly or through
   another, tests counted apart: read from git in one batch and parsed with Python's own `ast`, never run. The guidelines
   read it beside the diff, told to weigh a change to shared behaviour by how far it reaches, as context and never as

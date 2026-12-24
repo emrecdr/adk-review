@@ -6,13 +6,13 @@ A finding is an opinion, a rule's too: a rule matches a pattern, and a line can 
 whether the quoted lines really show the problem each finding names. A refuted finding is dropped and named, never
 silently, but a security rule's is kept and named as disputed: what leaks, runs or steers is never dropped on a model's
 word. A finding the verifier judged unsure, gave no judgement for, could not judge or refuted without being shown its
-line, one at no line among them, stays, and the reason is named too. One verifier a call, each call the findings of
-whole files up to `CHUNK_FINDINGS_MAX` findings and `CHUNK_CAP_CHARS` of the change, fanned out the way the guidelines
-are — a `Workflow` under the same `max_concurrency` — under the same plugin instances: redaction, the ledger and its
-ceiling, a provider error as that verifier's own answer. Each reads its files' own parts of the change as the
-guidelines were shown them, or the whole change once where they were shown no part of one of its files, and the calls
-into what the change touched. One call a file sent the instruction once a file and the whole change once for each file
-outside it; GUIDE.md's `--verify` row says what packing saved on the demo.
+line in the change stays, and the reason is named too. One verifier a call, each call the findings of whole files up to
+`CHUNK_FINDINGS_MAX` findings and `CHUNK_CAP_CHARS` of the change, fanned out the way the guidelines are — a `Workflow`
+under the same `max_concurrency` — under the same plugin instances: redaction, the ledger and its ceiling, a provider
+error as that verifier's own answer. Each reads its files' own parts of the change as the guidelines were shown them,
+or the whole change once where they were shown no part of one of its files, and the calls into what the change touched.
+One call a file sent the instruction once a file and the whole change once for each file outside it; GUIDE.md's
+`--verify` row says what packing saved on the demo.
 
 The same call writes the fix. Asked by the owner: a finding comes with a short fix wherever one fits, a rule's and a
 minor's too, and the model that checks a finding reads the most of its context. Each finding an output shows code for
@@ -23,7 +23,6 @@ code, so the fix is its own reading of the lines.
 
 from __future__ import annotations
 
-import re
 from collections.abc import Callable, Coroutine, Mapping, Sequence
 from typing import Any, Literal
 
@@ -38,7 +37,7 @@ from ..core.findings import Finding, Severity, at_or_above, outline
 from ..core.rules import KEY_WITHHELD
 from ..core.text import cut_at, squash
 from ..core.text import fence as make_fence
-from ..core.verdict import Outcome, Sourced, already_done, echoes
+from ..core.verdict import NOT_SHOWN, Outcome, Sourced, already_done, echoes
 from .agents import (
     CALLEES_CAP_CHARS,
     CALLEES_TITLE,
@@ -60,8 +59,6 @@ from .run import run_seeded
 CALLERS = "verifier_callers"
 #: Why a finding is kept unjudged where its verifier answered and named no judgement for its number.
 NOT_JUDGED = "the verifier gave no judgement for it"
-#: Why a finding its verifier refuted is kept unjudged: a word on a line it was not shown refutes nothing.
-NOT_SHOWN = "the verifier refuted it, but it stands on no line the verifier was shown"
 #: Why a finding whose quote is withheld, its file holding a private key, is asked of no verifier.
 NOT_ASKED = "not asked: its quote is withheld, since the file holds a private key"
 #: The most findings one verifier judges where a second file joins its call: a file past it alone is a call of its own.
@@ -302,28 +299,17 @@ def _read(answer: Judgements | str, count: int) -> list[Judgement]:
 
 
 def _hunk_of(item: Sourced, quotable: Mapping[str, list[list[tuple[int, str]]]]) -> list[tuple[int, str]] | None:
-    """The hunk of `quotable` that holds one of `item`'s lines, or None where it stands on no line or in no hunk."""
+    """The hunk of `quotable` that holds one of `item`'s lines, or None where it stands on no line or in no hunk: a
+    verifier's word drops no such finding. Reproduced: one past the diff cap was dropped by a verifier shown no line of
+    it. Measured with every rule over this repository whole, 429 of 472 findings stood in a file cut at the cap. A line
+    the change left alone, which a tree rule names, is in none, though the calls may show it: told from them by its
+    text, then by its file, it passed for another's twice, both read by review, and of the breaks there that verifiers
+    judged live, none was refuted."""
     if item.lines is None:
         return None
     first, last = item.lines
     hunks = quotable.get(item.finding.file, [])
     return next((hunk for hunk in hunks if any(first <= at <= last for at, _raw in hunk)), None)
-
-
-def _in_view(item: Sourced, quotable: Mapping[str, list[list[tuple[int, str]]]], read: str) -> bool:
-    """Whether a verifier was shown the line `item` stands on: in its file's part of the change, by the numbers of the
-    lines there, or among the calls it `read`, under a heading that names its file, by its number and its text, where a
-    tree rule names a line the change left alone. One at no line is shown none: it names a file, or counts lines it does
-    not list. Reproduced: a finding past the diff cap was dropped on a verifier's word alone. Measured with every rule
-    over this repository whole, 429 of 472 findings stood in a file cut at the cap. Read by review: found by its text
-    alone, a use the calls name by its line, `c.py:7`, passed for another file's shown line that read the same."""
-    if item.lines is None:
-        return False
-    if _hunk_of(item, quotable) is not None:
-        return True
-    heading = rf"^- .*`{re.escape(squash(item.finding.file))}`.*:\n(?: *\d+ \|.*\n)*?"
-    line = rf" *{item.lines[0]} \|[^\S\n]*{re.escape(item.finding.evidence.strip())}$"
-    return re.search(heading + line, read, re.MULTILINE) is not None
 
 
 def wants_fix(item: Sourced, floor: Severity | None) -> bool:
@@ -369,9 +355,9 @@ def second_opinion(
     """`--verify`: every finding of the change, a rule's and a guideline's, judged once more, in calls of whole files.
     A refuted one is dropped and named: a guideline's from `outcome.kept`, a rule's from `rules`, in place. A refuted
     finding of a rule in `security` is kept and named as disputed. One judged unsure, given no judgement, judged by no
-    verifier or refuted where it stands on no line that one was shown, `_in_view`, is kept and named. `run` is the loop
-    the review's run used, so both share it. `callers` are the calls into what the change touched, and `callees` the
-    definitions it calls or overrides, shown to each verifier.
+    verifier or refuted where it stands on no line of the change that one was shown is kept and named, `NOT_SHOWN`.
+    `run` is the loop the review's run used, so both share it. `callers` are the calls into what the change touched,
+    and `callees` the definitions it calls or overrides, shown to each verifier.
 
     Before the fold, so a refuted finding folds nothing. A guideline's finding that says again what a rule found is
     asked too, beside the rule's in its file's call: read by review, asked of no verifier, it outlived the rule's
@@ -404,12 +390,11 @@ def second_opinion(
     wanted = frozenset(() if carried_only else (id(item) for item in asked if wants_fix(item, floor)))
     packed = chunks(asked, diff, wanted)
     judged = run(judge_calls(packed, callers, plugins, callees, wanted))
-    read = calls(callers, callees)
     refuted: set[int] = set()  # by identity: two checks can file the same finding
     for (items, _change), answer in zip(packed, judged, strict=True):
         for item, judgement in zip(items, _read(answer, len(items)), strict=True):
             verdict, why = judgement.verdict, judgement.reason
-            if verdict == "refuted" and not _in_view(item, quotable, read):
+            if verdict == "refuted" and _hunk_of(item, quotable) is None:
                 verdict, why = "unsure", NOT_SHOWN
             if verdict == "holds":
                 if id(item) in wanted and judgement.written_fix.strip():

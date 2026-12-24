@@ -1391,9 +1391,8 @@ class TestTheSecondOpinion:
         [
             pytest.param("a.py", 2, "+    run(command, shell=True)", "refuted", id="shown-in-the-change"),
             pytest.param("a.py", 900, "+    run(command, shell=True)", "unverified", id="past-the-diff-cap"),
-            pytest.param("b.py", 7, "    total(1)", "refuted", id="shown-among-the-calls"),
-            pytest.param("c.py", 7, "    total(1)", "unverified", id="named-among-them-by-its-line-alone"),
-            pytest.param("b.py", 9, "    total(1)", "unverified", id="a-line-like-one-shown"),
+            pytest.param("b.py", 7, "    total(1)", "unverified", id="on-a-line-the-change-left-alone"),
+            pytest.param("a.py", 7, "    total(1)", "unverified", id="like-a-call-shown-from-another-file"),
             pytest.param("a.py", None, "S602 x10 on lines 901, 902", "unverified", id="at-no-line"),
         ],
     )
@@ -1402,8 +1401,8 @@ class TestTheSecondOpinion:
         self, monkeypatch, file: str, line: int | None, evidence: str, ends: str, security: bool
     ) -> None:
         """Reproduced offline: a finding past the diff cap was dropped on the word of a verifier shown no line of it.
-        Read by review: so was a use the calls name by its line alone, where another file's shown line read the same,
-        and a finding at no line, which counts the lines it does not list."""
+        Read by review: so was a finding at no line, which counts the lines it does not list, and, while a line shown
+        among the calls counted as shown, one whose line read as another file's call did."""
         from adk_review.core.verdict import Outcome
         from adk_review.judge.verify import NOT_SHOWN, Judgements
 
@@ -1420,8 +1419,7 @@ class TestTheSecondOpinion:
             "",
             [],
             asyncio.run,
-            callers="- `b.py` calls `total()` from `a.py`:\n   6 |\n   7 |     total(1)\n"
-            "- 1 more use of `total`: `c.py:7`",
+            callers="- `b.py` calls `total()` from `a.py`:\n   7 |     total(1)",
             security=frozenset({"rule.lint"}) if security else frozenset(),
             quotable={"a.py": [[(1, " def go(command):"), (2, "+    run(command, shell=True)")]]},
         )
@@ -1444,25 +1442,37 @@ class TestTheSecondOpinion:
         assert "- **major** lint: S602" in out, out
         assert f"— {NOT_SHOWN}" in out.split("could not judge, kept:", 1)[1], out
 
-    def test_a_break_the_calls_name_by_its_line_alone_is_kept_whatever_a_verifier_says(
+    def test_a_break_in_code_the_change_left_alone_is_kept_whatever_a_verifier_says(
         self, cli, fake_provider, tmp_path: Path
     ) -> None:
-        """Read by review, and reproduced: six files make one call that the change breaks, three are shown and three
-        named by their line. A verifier that refuted all six dropped all six, and the review approved."""
+        """Read by review, and reproduced: six files make one call that the change breaks, and the calls show three of
+        them. A verifier that refuted all six dropped all six: the default bar approved, and no finding named one."""
         fake_provider.answers_when(THE_VERIFIER, REFUTED)
+        fake_provider.answers_when(THE_GUIDELINES, {"findings": []})
         call = "from app.a import total\n\n\ndef go(amount):\n    return total(amount, 0.2)\n"
         before = {"app/__init__.py": "", "app/a.py": "def total(amount, rate):\n    return amount * rate\n"}
         before |= {f"app/c{number}.py": call for number in range(6)}
         repo = branched(tmp_path, before, {"app/a.py": "def total(amount):\n    return amount\n"})
         kept = tmp_path / "report.json"
-        cli.main([str(repo), "--head", "change", "--base", "main", "--fail-on", "major", "--json", str(kept)])
+        argv = [str(repo), "--head", "change", "--base", "main", "--fail-on", "major", "--json", str(kept)]
+        assert cli.main(argv) == 1
         report = json.loads(kept.read_text(encoding="utf-8"))
-        ended = {
-            how: [found["file"] for found in report[how] if found["check"] == "rule.broken-uses"]
-            for how in ("refuted", "unverified")
-        }
-        assert ended["refuted"] == ["app/c0.py", "app/c1.py", "app/c2.py"], ended
-        assert ended["unverified"] == ["app/c3.py", "app/c4.py", "app/c5.py"], ended
+        named = [found["file"] for found in report["unverified"] if found["check"] == "rule.broken-uses"]
+        assert named == [f"app/c{number}.py" for number in range(6)], report["refuted"]
+
+    def test_a_review_is_kept_in_the_cache_where_a_verifier_refuted_what_it_was_not_shown(
+        self, cli, fake_provider, tmp_path: Path
+    ) -> None:
+        """Read by review: a refuted steering-files notice, which stands on no line, is kept as unjudged, and a review
+        with a finding no verifier could judge is never cached, so each run of the same commits paid for its calls
+        again. Asked again, a verifier is shown no more than it was."""
+        fake_provider.answers_when(THE_VERIFIER, REFUTED)
+        fake_provider.answers_when(THE_GUIDELINES, {"findings": []})
+        repo = branched(tmp_path, {"AGENTS.md": "Be brief.\n"}, {"AGENTS.md": "Be brief and clear.\n"})
+        cache = tmp_path / "kept"
+        argv = [str(repo), "--head", "change", "--base", "main", "--profile", "full", "--cache", str(cache)]
+        assert cli.main(argv) == 0
+        assert cache.exists() and any(cache.iterdir()), "a review whose verifiers all answered is kept"
 
     def test_a_verifier_that_fails_leaves_the_finding_and_names_why(
         self, demo_repo: Path, cli, fake_provider, capsys

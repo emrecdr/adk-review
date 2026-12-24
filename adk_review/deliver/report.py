@@ -2685,24 +2685,25 @@ def _found(
     }
 
 
-#: The first line of a test, as pytest and unittest find one: a function whose name starts with `test`.
-_A_TEST = re.compile(r"^[^\S\n]*(?:async\s+)?def test", re.MULTILINE)
+#: A line of a test: the first of one as pytest and unittest find it, a function whose name starts with `test`, or an
+#: `assert`. A rule's quote keeps the diff's mark before it.
+_A_TEST = re.compile(r"^[+-]?[^\S\n]*(?:(?:async\s+)?def test|assert\b)", re.MULTILINE)
 
 
 def _suggestable(
     item: Sourced, shown: str, placed: Sequence[int], added: frozenset[int], heads: Mapping[str, str] | None = None
 ) -> bool:
     """Whether a finding's corrected code can replace the lines it stands on, as a pull request's page does when its
-    author applies a suggestion: every one of them a line the change added, none quoted as deleted, since such a
-    quote stands on the line before it, the change not having done it already, and the code the model's own, with
-    nothing of the report's in it. Reproduced by review of the front end: the JSON's code holds a placeholder where
-    a credential stood, a space where a character no reader sees did, a broken opener where a pipeline's command
-    began, and its cut where it ran long, and each was applied as written. `shown` is the code as the JSON holds it:
-    where it is the model's own, it is what the model wrote with its fence and its lines' trailing spaces gone.
-    Given `heads`, each file's text at the head, the code must also fit the file once in place, as `_fits` says, and a
-    file whose text was not read back is offered none. A test guideline's code is offered only on a test's own file, and
-    so is any code that defines a test its quote does not: elsewhere it is a test to add, and applying it replaced the
-    code it tests. Measured live: another guideline names a missing test too, and the verifier drafts the test."""
+    author applies a suggestion: every one of them a line the change added, none quoted as deleted, since such a quote
+    stands on the line before it, the change not having done it already, and the code the model's own, with nothing of
+    the report's in it. Reproduced by review of the front end: the JSON's code holds a placeholder where a credential
+    stood, a space where a character no reader sees did, a broken opener where a pipeline's command began, and its cut
+    where it ran long, and each was applied as written. `shown` is the code as the JSON holds it: where it is the
+    model's own, it is what the model wrote with its fence and its lines' trailing spaces gone. Given `heads`, each
+    file's text at the head, the code must also fit the file once in place, as `_fits` says, and a file whose text was
+    not read back is offered none. A test guideline's code is offered only on a test's own file, and so is any code
+    that defines a test, or asserts, where its quote does not: elsewhere it is a test to add, and applying it replaced
+    the code it tests. Measured live: another guideline names a missing test too, and the verifier drafts the test."""
     code = item.finding.code
     # A carried finding's quote is the report's, one line and maybe cut: its lines cannot be read off it again.
     if not shown or CUT_MARK in code or item.deleted or item.done or item.carried or item.sample:

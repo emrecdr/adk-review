@@ -26,18 +26,20 @@ def at_or_above(severity: str, bar: str) -> bool:
     return RANK[severity] >= RANK[bar]
 
 
-#: A definition on one line whose body is `...`.
-_STUB = re.compile(r"(?:async def|def|class)\b.*:\s*\.\.\.\s*(?:#.*)?$")
+#: The end of a line that opens a definition or a block and closes it with `...`.
+_STUB = re.compile(r":\s*\.\.\.\s*(?:#.*)?$")
 
 
 def outline(code: str) -> bool:
     """Whether code stands for lines left out, an outline a person fills in, never a fix to apply: a line of it opens
     with `...`, or is a comment that holds it, as in `# ... unchanged ...`, which a model writes as often as `...`
-    alone, or is a definition whose whole body is `...`, as in `def read(row): ...`. A code line whose comment holds it
-    is code. A verifier's code and a guideline's own are read alike: read by an outside audit, a guideline's
-    `# ... unchanged ...` parsed, was offered as a suggestion, and deleted the lines."""
+    alone, or opens a definition or a block whose whole body is `...`, as `def read(row): ...` does. A code line whose
+    comment holds it is code. A verifier's code and a guideline's own are read alike: read by an outside audit, a
+    guideline's `# ... unchanged ...` parsed, was offered as a suggestion, and deleted the lines."""
     said = [line.strip() for line in code.splitlines()]
-    return any(line.startswith("...") or (line.startswith("#") and "..." in line) or _STUB.match(line) for line in said)
+    return any(
+        line.startswith("...") or (line.startswith("#") and "..." in line) or _STUB.search(line) for line in said
+    )
 
 
 class Finding(BaseModel):
