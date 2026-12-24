@@ -49,7 +49,7 @@ UNCHANGED = "The model quoted only lines that the change did not touch."
 
 #: An HTML comment, a closing one missing too: a template's prompts, and read by research, a known way to hide words
 #: from the person and show them to a model.
-_COMMENT = re.compile(r"<!--.*?(?:-->|\Z)", re.DOTALL)
+HTML_COMMENT = re.compile(r"<!--.*?(?:-->|\Z)", re.DOTALL)
 _HEADING = re.compile(r"#{1,6}(?:\s|$)")
 #: A list's marker and a ticked box, each only where the line starts: probed by review, unanchored, each was cut
 #: wherever it first stood, and "the limit to 5. Then" lost its number.
@@ -161,7 +161,7 @@ def said(text: str, markdown: bool = True) -> list[str]:
     no word, and no list marker. Only `markdown` joins a line wrapped mid-sentence and reads a table with no bar first:
     read by review, a work item's criteria, from HTML, end each line where their author did, and a table's rows there
     are claims."""
-    raw = _COMMENT.sub("", text).splitlines()
+    raw = HTML_COMMENT.sub("", text).splitlines()
     rows = [row.strip() for row in raw]
     lines, fenced, indented, tabled, last = [], "", False, False, -1
     unticked: int | None = None  # the row of the last box left unticked, or of the line it wrapped onto
