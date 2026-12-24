@@ -1005,6 +1005,37 @@ as it ends the command: one sentence, and 130 or 143. `git commit --no-verify` s
 what a push's review costs, at each commit. A repository that uses pre-commit names the hook `adk-review-commit` from
 this repository's `.pre-commit-hooks.yaml`, with pre-commit's own hook installed (`pre-commit install`).
 
+## Beside Copilot's code review
+
+GitHub Copilot can review the same pull request. Run both, each for what it does best. This reviewer posts nothing, so
+the pull request holds no comment twice unless you paste one.
+
+| What to check | Who | Why |
+|---|---|---|
+| A commit and a push, before they leave your machine | This reviewer's two hooks, above | They call no model and need no key |
+| Secrets, workflow scripts and lockfiles | This reviewer, with its default profile | Code decides, the same way each time. Copilot's review leaves some files out, lockfiles among them |
+| A change to the files that instruct an agent | This reviewer, with `rules-only` or `full` | Copilot reads its instructions from the branch it reviews, so a branch can change them |
+| The design, and how a change fits the whole repository | Copilot | It opens files as it reads. This reviewer's models get a capped view and no tool |
+
+So let Copilot review the pull request, and run every rule in the pipeline, with no model call:
+
+    adk-review --head feature/x --base main --profile rules-only
+
+Before you paste a comment that `--comment` wrote, leave out each point Copilot already made.
+
+Copilot's review also reads the instruction files written for its coding agent. To keep a file under
+`.github/instructions/` from the review, say so at its top:
+
+    ---
+    applyTo: "**/*.py"
+    excludeAgent: "code-review"
+    ---
+
+GitHub changes these facts, so read its own pages for the current ones:
+[what Copilot leaves out](https://docs.github.com/en/copilot/reference/review-excluded-files),
+[where it reads instructions](https://docs.github.com/en/copilot/tutorials/use-custom-instructions) and
+[`excludeAgent`](https://docs.github.com/en/copilot/how-tos/configure-custom-instructions/add-repository-instructions).
+
 ## More
 
 - How a review runs, the layout and the design: `README.md` beside this file.
