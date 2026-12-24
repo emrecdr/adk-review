@@ -394,8 +394,8 @@ The rules shipped with the reviewer are written as a project writes its own:
   `radius-types` (what a type checker says the change broke elsewhere: a method, an attribute, a parameter or a type, in
   a file the change left alone or on a line of a changed file it kept, or on one it added where another file's change
   breaks it, where it calls another file's function with arguments it does not take or any function with too many or
-  too few, where it never awaits a coroutine, or where it reads or imports a name the standard library lacks on every
-  system, a test's file aside, read from pyrefly over the head's tree and the base's, each diagnostic the head holds
+  too few, or where it never awaits a coroutine, a test's file aside, read from pyrefly over the head's tree and the
+  base's, each diagnostic the head holds
   and the base did not), and the tree rule `broken-uses` (what codegraph's diff of the code map says the change broke: a
   use of a name it removed or moved, a pytest fixture's request among them, a call whose arguments cannot fit what it
   runs, and an import of a name its module binds no way, each only where the base did not hold it so);
@@ -1117,7 +1117,9 @@ runs from.
   alone found 27 of 30 type defects on their own lines, as the whole package did, at 0.1 s a file where the package took
   up to 5 s. Pyrefly reads code as Linux code, so where `types` or `radius-types` is about to name a missing name, it is
   asked again with the names of every system, and one that another system has is dropped: found by a probe, in working
-  Windows code `msvcrt.getch` was a major.
+  Windows code `msvcrt.getch` was a major. And no change alters a module of the standard library, so `radius-types`
+  leaves a name one lacks to `types`: built to name each, and measured over 2.5 million lines of installed packages,
+  each read as if a change had added it, 14 of the 15 public names it named stood in working code.
 - **Grounding.** A guideline's finding must quote, verbatim, whole lines of its own file's diff, within one hunk, as the
   guideline saw them: secrets redacted, diff markers gone, whitespace not counted. Where a quote's line breaks were
   lost, its lines begin and end where the file's do, a diff marker or a fence run into them or not: measured live on
@@ -1210,9 +1212,10 @@ runs from.
 - **Python decides what a syntax error is, never a model.** Measured live on Copilot (gpt-4.1), three reviews of a clean
   change that holds `except KeyError, ValueError:`, which Python 3.14 runs: each guideline called it a syntax error,
   nine of nine, the verifier held each one it was asked of, and each review ended in a blocker. So `set_misread_aside`
-  holds a guideline's finding that says so to Python: where the file compiles, and the finding's own corrected code, put
-  over the lines it corrects with the same words in each, is the same program, the claim is wrong. The words alone are
-  no proof, since a finding on code that hides a `SyntaxError`, or on SQL in a string, says them too.
+  holds a guideline's major or blocker whose title says so to Python: where the file compiles, and the finding's own
+  corrected code, put over the lines it corrects with the same words in each, is the same program, the claim is wrong.
+  The title alone is no proof, since a finding on code that hides a `SyntaxError`, or on SQL in a string, says it too.
+  Its reason is not read: a true finding's says `valid syntax, but …`.
 - **The second opinion never removes silently.** `--verify` is the one place a model can remove a finding, so the
   reason is in the report, and a verifier that fails, answers `unsure`, names no judgement for a finding, or refutes
   one that stands on no line of the change it was shown, leaves the finding in place, named with why: one past the diff

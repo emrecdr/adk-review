@@ -644,23 +644,31 @@ def already_done(finding: Finding, lines: Lines, deleted: bool, hunk: list[tuple
     return False
 
 
-#: A guideline's words that call code a syntax error: `SyntaxError`, `invalid syntax`, `not valid Python 3.14 syntax`.
-SYNTAX_CLAIMED = re.compile(r"syntax\s?error|valid (?:\S+ ){0,3}syntax", re.IGNORECASE)
-_WORD = re.compile(r"\w+")
+#: What the title of a finding that calls code a syntax error holds: `Syntax error`, `Incorrect exception syntax`.
+_SYNTAX = re.compile(r"\bsyntax(?:error)?\b", re.IGNORECASE)
+#: A row's words, and from its first `#` on, all it holds: Python reads no comment, and another program does.
+_WORD = re.compile(r"#.*\S|\w+")
+
+
+def claims_syntax_error(title: str, severity: str) -> bool:
+    """Whether a finding calls code a syntax error: a defect, at major or above, by its title. Never by its reason: read
+    by review, and reproduced, a true finding whose reason said `Valid syntax, but a reader takes the other order`, or
+    `A later Python makes it a SyntaxError`, was set aside. Nor is a minor one, on how the code reads, such a claim."""
+    return severity in RANK and at_or_above(severity, "major") and _SYNTAX.search(title) is not None
 
 
 def set_misread_aside(outcome: Outcome, texts: Callable[[Collection[str]], Mapping[str, str]]) -> None:
-    """Move to `misread` each guideline's finding that calls valid Python a syntax error: its words say so, and its own
-    code, put over the lines it corrects, gives Python the same program. Measured live on `gpt-4.1`, over a clean change
-    that holds `except KeyError, ValueError:`, which Python 3.14 runs: each guideline called it a syntax error in each
-    review, the verifier held each one it was asked of, and each review ended in a blocker. Neither half is proof
-    alone: a finding on code that hides a `SyntaxError`, or on SQL in a string, says the words too, and a fix that
-    changes nothing can stand under a true finding. `texts` gives the head's text of each file asked for, read only
-    where a finding says the words."""
+    """Move to `misread` each guideline's finding that calls valid Python a syntax error, as `claims_syntax_error` says,
+    where its own code, put over the lines it corrects, gives Python the same program. Measured live on `gpt-4.1`, over
+    a clean change that holds `except KeyError, ValueError:`, which Python 3.14 runs: each guideline called it a syntax
+    error in each review, in its title each time, the verifier held each one it was asked of, and each review ended in a
+    blocker. Neither half is proof alone: a finding on code that hides a `SyntaxError`, or on SQL in a string, says the
+    word too, and a fix that changes nothing can stand under a true finding. `texts` gives the head's text of each file
+    asked for, read only where a finding makes the claim."""
     claimed = [
         item
         for item in outcome.kept
-        if item.from_guideline and SYNTAX_CLAIMED.search(f"{item.finding.title}\n{item.finding.why}")
+        if item.from_guideline and claims_syntax_error(item.finding.title, item.finding.severity)
     ]
     heads = texts({item.finding.file for item in claimed}) if claimed else {}
     misread = [item for item in claimed if _same_program(item, heads.get(item.finding.file))]
@@ -671,8 +679,8 @@ def set_misread_aside(outcome: Outcome, texts: Callable[[Collection[str]], Mappi
 def _same_program(item: Sourced, head: str | None) -> bool:
     """Whether `head`, the text of the finding's file, is valid, and the finding's code changes lines of it and leaves
     Python the same program. The lines it corrects are as many as it holds, with one of its quote's among them, and
-    each holds the same words: a comment added is another change, and each line keeps the file's indentation, whatever
-    the model gave it."""
+    each holds the same words and the same comment: `# noqa E501` made `# noqa: E501` is a true fix, though Python reads
+    neither. Each line keeps the file's indentation, whatever the model gave it."""
     if not (item.lines and head is not None and is_python_text(item.finding.file, head) and (tree := parse(head))):
         return False
     rows, code = lines_of(head), [line.strip() for line in _unfenced(item.finding.code.strip()).splitlines()]

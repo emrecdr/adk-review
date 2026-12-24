@@ -278,17 +278,12 @@ package, which the reviewer does not read, and any in a test's file or under `--
 where a decorator runs the coroutine and pyrefly cannot tell: one annotated to return the function it was given, or an
 installed package's on a class. Annotate your own decorator with what it returns.
 
-`radius-types` also names a public name that the standard library lacks, where a line the change added reads or imports
-it: `ast.Str`, which Python 3.14 removed, or a misspelt `os.getcwdd()`. The Python the reviewer runs on decides, so it
-names one that a later Python adds too. A name of the library that Windows or macOS alone has is no finding. Nor is one
-that the code provides for: in a `try` whose `except` names `ImportError`, `ModuleNotFoundError` or `AttributeError`,
-under a `with contextlib.suppress(...)` that names one of them, or one the project sets itself, as `logging.TRACE = 5`.
-An old name under the `else` of `if hasattr(...)` is still named: ask `sys.version_info` there, which the rule reads.
-Not named: a private name, as `typing._GenericAlias`; a name of a module that your project has one of its own for, as a
-`logging.py` in a source folder; the old names of `collections`, as `collections.Mapping`; a module that Python removed,
-as `distutils`, which reads as a package the reviewer does not hold; and any name in a test's file or under `--all`. A
-function, a method or an attribute that your change leaves to Windows alone, under `if sys.platform == "win32":`, is
-named where code that every system runs still reads it.
+`radius-types` leaves alone a name that a module of the standard library lacks, on a line the change added: `ast.Str`,
+which Python 3.14 removed, or a misspelt `os.getcwdd()`. No change to your project alters that module. `types` names one
+that the code reads, as a minor. No rule names one that the code only imports: your tests find it when they import the
+module. A name of the library that Windows or macOS alone has is no finding of either rule. A function, a method or an
+attribute that your change leaves to Windows alone, under `if sys.platform == "win32":`, is named where code that every
+system runs still reads it.
 
 `broken-uses` names code the change left alone that still uses a name the change took away: a function, a method, a
 class or a module renamed, moved or removed, and a call, a read, a base class, a decorator, a type, an import or a pytest
@@ -867,8 +862,9 @@ A guideline can also call code a syntax error that Python 3.14 runs. Measured on
 `except KeyError, ValueError:`, with no brackets, three reviews on `gpt-4.1`: each guideline called the line a syntax
 error, nine of nine. Code proves such a claim wrong where Python compiles the file and the guideline's own corrected
 code gives it the same program. The report then names the finding as set aside. It is never at the bar, it is no hole,
-and the comment and the hand-off leave it out. The claim stays a finding where it comes with no corrected code, or with
-code that changes more than signs and spaces. In a project that supports an older Python, the claim can be true. Run
+and the comment and the hand-off leave it out. The claim stays a finding where its title does not name the syntax, and
+where it comes with no corrected code, or with code that changes a comment, or more than signs and spaces. A minor stays
+one too: it is about how the code reads. In a project that supports an older Python, the claim can be true. Run
 `ruff check` in the project's folder to find out: it reads `requires-python` and names each such line.
 
 `guideline.requirements` is a model's reading of the work items. Measured on six labelled changes, three runs each on
@@ -948,10 +944,9 @@ in a file the change itself edited, where a line may have moved, an error gone f
 same text is read as moved, never as new: measured, a push's review took 0.6 s more on this repository; on ADK's 815
 files, 0.9 s more where `rule.callers` read the head anyway and 1.8 s where it did not; on litellm's 2,776, 2.4 s and
 4.9 s; and where a push only adds Python files, which `rule.radius-types` reads for a call with arguments its function
-does not take, a coroutine never awaited and a name the standard library lacks, 0.15 s on this repository and 2.2 s on
-ADK; where the rule is about to name a missing name, pyrefly reads the head again, with every system's names, in 0.7 s
-on ADK and 6.4 s on litellm; under `--all`, which has no
-base, it reads the
+does not take and a coroutine never awaited, 0.15 s on this repository and 2.2 s on ADK; where the rule is about to
+name a missing name, pyrefly reads the head again, with every system's names, in 0.7 s on ADK and 6.4 s on litellm;
+under `--all`, which has no base, it reads the
 head and names nothing, 4.5 s more on ADK under `default-rules`. Otherwise, where a push adds only tests or files
 other than Python, they read the changed files alone: a name a line of a new test takes from a module that does not
 define it is named where a review reads the head, as one with a guideline does, and not by this hook. A merge grows from more than one: the change is reviewed against each, and passes when one review

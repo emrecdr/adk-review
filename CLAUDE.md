@@ -210,8 +210,9 @@ change added (`tree.added`), what each import binds (`tree.imports`), the paths 
 names a tool, its diagnostics by path (`tree.diagnostics`: `radius-types` names `pyrefly-radius`, pyrefly over the
 head's tree and the base's, what is new in a file or on a line the change left alone, or on an added line another
 file's change breaks or calling another file's function with arguments it does not take, or any function with too
-many or too few, or never awaiting a coroutine, or reading a name the standard library lacks on every system, asked of
-pyrefly twice since it reads code as Linux's; `broken-uses` names `codegraph-diff`, codegraph's diff of the code
+many or too few, or never awaiting a coroutine, but never a name a module of the standard library lacks, which no
+change alters; pyrefly reads code as Linux's, so it is asked again with every system's names before one is called
+missing; `broken-uses` names `codegraph-diff`, codegraph's diff of the code
 map, each use the change left alone of a name it removed or moved, and each call whose arguments cannot fit what it runs
 or import of a name its module defines no way that the base did not hold so); the head is read whole only
 where a tree
@@ -273,8 +274,9 @@ Evidence is gathered in Python first, the rules run as one `FunctionNode` before
 (`judge/checks.py`, every rule through `run_rule`), or straight from the driver through the same `run_rules` where no
 guideline follows, and code decides the verdict. Around them: retries, a token ceiling, a guideline's finding that
 calls valid code a syntax error set aside, never at the bar nor a hole (`Outcome.misread`, `set_misread_aside`: its
-words say so, and its own code, put over the lines it corrects, is the same program to Python), a second opinion, on
-unless `--no-verify` (`judge/verify.py`: before the fold, one verifier a call of whole files that hold findings, up to
+title says so, at major or above, and its own code, put over the lines it corrects, is the same program to Python), a
+second opinion, on unless `--no-verify` (`judge/verify.py`: before the fold, one verifier a call of whole files that
+hold findings, up to
 `CHUNK_FINDINGS_MAX` findings and `CHUNK_CAP_CHARS` of the block a call, asked of every finding of the change, a rule's
 and a guideline's, shown each of its files' parts of the block once or the whole block, the calls into what the change
 touched and the definitions it calls or overrides; a refuted finding dropped and named, a security rule's kept as

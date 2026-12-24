@@ -1884,8 +1884,13 @@ def said(row: dict[str, str]) -> str:
         assert self.aside((8, 8), code=self.BRACKETS.strip()), "no indentation of the file's"
         assert self.aside((8, 8), code=f"```python\n{self.BRACKETS}\n```"), "in a fence of the model's own"
         quote, code = '    return f"{row["cents"]} cents"', "    return f\"{row['cents']} cents\""
-        told = {"title": "Nested quotes in said", "why": "This is not valid Python 3.14 syntax."}
-        assert self.aside((13, 13), evidence=quote, code=code, **told), "its reason alone says so"
+        assert self.aside((13, 13), evidence=quote, code=code, title="Syntax error in said: nested quotes")
+        for title in (
+            "Incorrect exception syntax in cents_of",
+            "SyntaxError in cents_of",
+            "Invalid syntax: no brackets",
+        ):
+            assert self.aside((8, 8), title=title, severity="major"), title
 
     def test_a_finding_that_can_be_true_is_never_set_aside(self) -> None:
         """Only what Python itself proves wrong goes: a finding stays where its file does not parse, where its code
@@ -1909,9 +1914,26 @@ def said(row: dict[str, str]) -> str:
         assert not self.aside((2, 4), spaced, **back), "given back too, but for a blank line's spaces"
         assert not self.aside((8, 8), code=""), "no code to hold it to"
         assert not self.aside(None), "no line to hold it to"
-        assert not self.aside((8, 8), title="cents_of hides a bad row", why="None reads as no row."), "another problem"
+        assert not self.aside((8, 8), title="cents_of hides a bad row"), "another problem, whatever its reason says"
+        assert not self.aside((8, 8), title="Mixed except syntax in cents_of", severity="minor"), "how the code reads"
+        order = {"title": "and and or read two ways", "why": "Valid syntax, but a reader takes the other order."}
+        order |= {"evidence": "    return a and b or c", "code": "    return (a and b) or c"}
+        assert not self.aside((2, 2), "def read(a, b, c):\n    return a and b or c\n", **order), "true, and says so"
+        day = {"title": "Invalid escape raises SyntaxWarning", "why": "A later Python makes it a SyntaxError."}
+        day |= {"evidence": 'DAY = "\\d"', "code": 'DAY = "\\\\d"'}
+        assert not self.aside((1, 1), 'DAY = "\\d"\n', **day), "Python warns there"
         noted = f"{self.BARE}  # a cell int() refuses"
         assert not self.aside((8, 8), code=noted, title="cents_of hides a SyntaxError"), "a comment is a change"
+        for head, code in (
+            ("LIMIT = 1  # noqa E501", "LIMIT = 1  # noqa: E501"),
+            ("#/usr/bin/env python3", "#!/usr/bin/env python3"),
+        ):
+            told = {"title": "Invalid syntax in a comment", "evidence": head, "code": code}
+            assert not self.aside((1, 1), f"{head}\n", **told), "Python reads no comment, and another program does"
+        kept = f"{self.BRACKETS}  # a cell int() refuses"
+        assert self.aside((8, 8), self.ROWS.replace(self.BARE, noted), evidence=noted, code=kept), (
+            "its comment as it was"
+        )
         sql = '    db.execute("SELECT day cents FROM rows")\n'
         told = {"evidence": sql, "code": sql.replace("day cents", "day, cents"), "title": "SQL syntax error in read"}
         assert not self.aside((2, 2), f"def read(db):\n{sql}", **told), "the same words, and another program"

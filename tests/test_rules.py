@@ -4787,77 +4787,40 @@ class TestRadiusTypesNamesWhatTheChangeBrokeElsewhere:
                 "app/main.py": "import logging\nfrom logging import getLogger\n\n\ndef put(page) -> None:\n"
                 "    page.keys = 2\n    logging.info(getLogger(__name__))\n",
                 "platform/lib.py": f'import sys\n\nif sys.platform == "win32":\n\n{textwrap.indent(keys, "    ")}',
+                "new.py": "import platform.lib\n\nplatform.lib.keys()\n",
             },
         )
-        assert [found[:2] for found in self.found(repo)] == [("job.py", 1)]
+        assert [found[:2] for found in self.found(repo)] == [("job.py", 1), ("new.py", 3)]
 
-    def test_a_name_the_standard_library_lacks_is_named_wherever_the_change_reads_it(self, tmp_path: Path) -> None:
-        """Measured over names Python removed, and reproduced: a line the change added that read one, or a misspelt
-        one, was named by no rule the default profile runs, and one it imported by no rule at all, though the code
-        fails when it runs."""
-        from adk_review.collect.git import collect_evidence
-        from adk_review.judge.checks import run_rules
-        from adk_review.judge.rules.radius_types import NAME_FIX, NAME_WHY, RadiusTypes
-
-        job = (
-            "import ast\nimport inspect\nimport os.path\nfrom pkgutil import (\n    find_loader,\n    walk_packages,\n"
-            ")\n\nprint(ast.Str)\ninspect.getargspec(print)\nos.path.exist('x')\nprint(find_loader, walk_packages)\n"
-        )
-        repo = self.branch(tmp_path, {"shop/lib.py": "x = 1\n"}, {"shop/job.py": job})
-        answer = run_rules(collect_evidence(str(repo), BASE, "change"), [RadiusTypes()])["rule.radius-types"]
-        assert [(f.file, f.line, f.severity) for f in answer.findings] == [
-            ("shop/job.py", line, "major") for line in (5, 9, 10, 11)
-        ], answer
-        assert {(f.suggestion, f.why) for f in answer.findings} == {(NAME_FIX, NAME_WHY)}
-
-    def test_a_name_the_standard_library_lacks_is_named_where_the_code_provides_for_another(
-        self, tmp_path: Path
-    ) -> None:
-        """A broad `except` provides for no name: an error's own path is where a misspelt one stays unseen. An
-        attribute of the project's own object, or a test that sets the name, sets none on the module. Read by a
-        simplify pass, and reproduced: an `except` that names a long chain of attributes, which Python parses, stopped
-        the rule."""
-        job = (
-            "import time\nimport traceback\n\n\nclass Job:\n    def __init__(self) -> None:\n"
-            "        self.clock = time.clock()\n\n    def run(self) -> None:\n        try:\n"
-            "            print(self.clock)\n        except Exception:\n            print(traceback.format_exec())\n"
-            f"\n\ntry:\n    time.clock()\nexcept {'.'.join(['a'] * 900)}:\n    pass\n"
-            "with contextlib.suppress(KeyError), open('x'):\n    time.clock()\n"
-        )
-        test = "import time\n\ntime.clock = time.perf_counter\nsetattr(traceback, 'format_exec', None)\n"
-        repo = self.branch(tmp_path, {"shop/lib.py": "x = 1\n"}, {"shop/job.py": job, "tests/test_job.py": test})
-        assert [found[:2] for found in self.found(repo)] == [("shop/job.py", line) for line in (7, 13, 17, 21)]
-
-    def test_a_name_the_standard_library_lacks_is_left_alone_where_the_code_provides_for_it(
-        self, tmp_path: Path
-    ) -> None:
-        """Each form is working code: a level the project itself sets on `logging`, by its name or through `setattr`,
-        read in another file too, which was a major before in a file that imported another changed one; a name read or
-        imported under a `try` that names its error, or in the fallback of one, or under `contextlib.suppress`, which
-        read by review was a major; one an older Python alone reads; and a private name, which the stubs pyrefly reads
-        leave out, in a file that imports another changed one too, where it was a major."""
+    def test_a_name_a_standard_module_lacks_is_no_other_files_doing(self, tmp_path: Path) -> None:
+        """Nothing a change does to the project alters a module of the standard library, so a name one lacks is left to
+        `types`. Read by review twice, and reproduced: each form here is working code, and each was a major in a file
+        that imports another changed one: a level the project sets on `logging`, a name Python has and the stubs
+        pyrefly reads leave out, a name for an older Python under a `try`, the file opening with a byte-order mark, as
+        some Windows editors save it, and a module a script reads from its own folder. What the change broke beside
+        them is named."""
+        mark, broken = chr(0xFEFF), "Box().open()\n"
         logs = (
-            "import logging\nimport os as system\nimport threading\n\nfrom shop.lib import LEVEL\n\n"
-            "logging.TRACE = LEVEL\nprint(logging.TRACE, threading._register_atexit)\nsystem.level=1\n\n\n"
-            "def add(name: str) -> None:\n    setattr(threading, name, LEVEL)\n"
+            "import logging\nimport re\nimport threading\n\nfrom shop.lib import LEVEL, Box\n\n"
+            "logging.TRACE = LEVEL\nlogging.log(logging.TRACE, 'x')\nprint(re.Scanner, threading._register_atexit)\n"
         )
-        job = (
-            "import ast\nimport logging\nimport os\nimport sys\nimport threading\nimport time\n\n"
-            "print(logging.TRACE, os.level, threading.NOTE, sys._MEIPASS)\n"
-            "try:\n    text = ast.Str\nexcept (AttributeError, KeyError):\n    text = None\n"
-            "try:\n    clock = time.perf_counter\nexcept AttributeError:\n    clock = time.clock\n"
-            "try:\n    from asyncio import coroutine\nexcept ImportError:\n    coroutine = None\n"
-            "try:\n    from math import gcd\nexcept ImportError:\n    from fractions import gcd\n"
-            "if sys.version_info >= (3, 14):\n    text = ast.Constant\nelse:\n    text = ast.Str\n"
-            "with contextlib.suppress(KeyError, AttributeError):\n    text = ast.Str\n"
-            "with suppress(ImportError):\n    from asyncio import coroutine\n"
+        old = (
+            f"{mark}import time\n\nfrom shop.lib import Box\n\ntry:\n    now = time.clock\n"
+            "except AttributeError:\n    now = time.time\n"
         )
+        run = "import secrets\n\nfrom shop.lib import Box\n\nprint(secrets.load())\n"
+        lib = "LEVEL = 5\n\n\nclass Box:\n    def open(self) -> None: ...\n"
         repo = self.branch(
             tmp_path,
-            {"shop/lib.py": "LEVEL = 1\n"},
-            {"shop/lib.py": "LEVEL = 5\n", "shop/logs.py": logs, "shop/job.py": job},
+            {"shop/lib.py": lib, "scripts/secrets.py": "def load() -> str:\n    return 'x'\n"},
+            {
+                "shop/lib.py": lib.replace("open", "start"),
+                "shop/logs.py": logs + broken,
+                "shop/old.py": old,
+                "scripts/run.py": run + broken,
+            },
         )
-        assert self.found(repo) == []
+        assert [found[:2] for found in self.found(repo)] == [("scripts/run.py", 6), ("shop/logs.py", 10)]
 
     def test_a_change_that_only_adds_files_names_a_coroutine_never_awaited(self, tmp_path: Path) -> None:
         """Where the change edits no file, a new file's own missing `await` is named too."""
@@ -5056,6 +5019,14 @@ class TestRadiusTypesNamesWhatTheChangeBrokeElsewhere:
         said = f"Set `TMPDIR` to another folder with a short path. The system refused to write a copy of {long} ("
         assert why.startswith(said), answer
         assert far not in why, "a file the change does not reach is no hole of it"
+
+        _git_in(repo, "checkout", "-q", "-B", "shorter", BASE)
+        blob = _git_in(repo, "rev-parse", f"HEAD:{long}")
+        _git_in(repo, "rm", "-q", "--cached", long)
+        _git_in(repo, "update-index", "--add", "--cacheinfo", f"100644,{blob},shop/service.py")
+        _git_in(repo, "commit", "-qm", "a name a disk holds")
+        answer = run_rules(collect_evidence(str(repo), BASE, "shorter"), [RadiusTypes()])["rule.radius-types"]
+        assert (answer.could_not_look or "").startswith(said), "the base's copy, by its own path, never the new one"
 
     def test_a_class_a_package_passes_on_reaches_the_file_that_defines_it(self, tmp_path: Path) -> None:
         """Read by review: a package's `__init__.py` that passes a class on is the common layout, and a call on an

@@ -1,20 +1,16 @@
 """What a change breaks where no diff shows it, as pyrefly reads the head's tree against the base's: a method, an
 attribute, a parameter or a type the change altered, in a file it left alone or on a line of a changed file it kept;
 a call the change added whose arguments do not fit another file's function, touched or not, or that gives any function
-too many or too few; a call of an async function that nothing awaits; and a name the standard library lacks that the
-change reads or imports. `types` reads each changed file alone, a name it imports read as `Any`, `callers` reads no
-types, and `broken-uses` only the classes codegraph reads, so a call through any other object,
-`store.repo().get_user(3)`, is read here or nowhere.
+too many or too few; and a call of an async function that nothing awaits. `types` reads each changed file alone, a
+name it imports read as `Any`, `callers` reads no types, and `broken-uses` only the classes codegraph reads, so a call
+through any other object, `store.repo().get_user(3)`, is read here or nowhere.
 """
 
 from __future__ import annotations
 
 import ast
-import functools
-import re
-import sys
 from collections import Counter
-from collections.abc import Callable, Sequence
+from collections.abc import Sequence
 from types import MappingProxyType
 
 from ..rule_helpers import (
@@ -27,7 +23,6 @@ from ..rule_helpers import (
     TreeRule,
     guarded_imports,
     is_test,
-    name_of,
     nodes_in,
 )
 
@@ -83,12 +78,6 @@ CALLED_ACROSS = ("missing-argument", "bad-argument-count", "unexpected-keyword")
 ANY_FUNCTION = ("missing-argument", "bad-argument-count", NEVER_AWAITED)
 #: The kind of an import of a name its module lacks, which a `try` catching ImportError may guard.
 LACKS_NAME = "missing-module-attribute"
-#: What an `except` or a `contextlib.suppress` names where it provides for a name the running Python lacks.
-LACKS_ERROR = frozenset({"AttributeError", "ImportError", "ModuleNotFoundError"})
-#: A name code sets on an object, though not on `self`: `self.clock = …` sets nothing on `time`.
-SET = re.compile(r"\.(?<=\w\.)(?<!\bself\.)(\w+)\s*=(?!=)")
-#: What code sets a name on by a call: `setattr(logging, …)`.
-SET_BY_CALL = re.compile(r"\bsetattr\(([\w.]+),")
 #: What a call the change added that does not fit its function's parameters needs, and why.
 CALL_FIX = (
     "Change the call to fit the parameters of the function it calls. Or change those parameters, and every caller."
@@ -100,16 +89,6 @@ AWAIT_FIX = (
     "Where the function around it is not async, make it async, or use `asyncio.run()`."
 )
 AWAIT_WHY = "A coroutine runs only where something awaits it, and as a condition it is always true."
-#: What a public name the standard library lacks needs, and why, on a line the change added that reads or imports it:
-#: one Python removed, or one misspelt. Found by planting them: no rule the default profile runs named one it read, and
-#: no rule at all one it imported. Measured over 2.5 million lines of installed packages, read as if a change had added
-#: them: 11 lines named, one of them wrong code, one a name the stubs pyrefly reads leave out, and the rest a branch or
-#: an annotation this Python never runs.
-NAME_FIX = "Use a name this module has. The module's documentation says what replaced an old one."
-NAME_WHY = (
-    f"Python {sys.version_info.major}.{sys.version_info.minor} has no such name on any system, "
-    "so the code that reads it raises an error."
-)
 
 
 class RadiusTypes(TreeRule):
@@ -122,22 +101,20 @@ class RadiusTypes(TreeRule):
     caused by another file the change touched, or a call's arguments that do not fit a function another file of the
     tree defines, touched or not, which `types`, reading the file alone, cannot see across files, or too many or too
     few for any function, which `types` names too where a profile runs it, or a call of an async function that nothing
-    awaits, which no other rule names, or a public name the standard library lacks on every system, read or imported,
-    where the code does not provide for it, as `_unprovided` says; an import a `try` guards against `ImportError` is
-    left alone, as `callers` leaves it; and a test's file is not read. Measured over ADK, 31 method edits: 24 named, at
-    59 call sites and 4 kept lines of the edited file, none wrongly; over this repository's last 195 commits, none
-    wrongly, and one true break named, a value that may be None passed where a string is taken, which the next commit
-    fixed; and on litellm, a parameter added first in `get_secret` shifted 11 calls' arguments that `callers` reads as
-    fitting. Known limits: code without types reads as `Any`, and a use of it is not checked; a name an installed
-    package holds reads as `Any` too; a tree the head's read did not hold whole is a floor; code loaded by name,
-    `importlib` or `getattr`, is invisible to it; a standard name newer than the Python the reviewer runs on reads as
-    missing, and so does an old one behind a test pyrefly does not read, as the `else` of a `hasattr`, while an old one
-    its stubs still hold, as `collections.Mapping`, is not named; a file is in neither run where its path holds a name
-    of other characters than letters, digits, `_`, `-`, a dot and a space, as one with a `~`, which one system may read
-    otherwise than another; in a file the change edited, an error that left one line as another of the same text broke
-    reads as that line moved; a coroutine kept under a name and never awaited is not named, nor is a future or another
-    awaitable dropped; and a method marked `@override` whose parent's method another file's change removed is not named
-    where the change added its line or its mark."""
+    awaits, which no other rule names; an import a `try` guards against `ImportError` is left alone, as `callers`
+    leaves it; and a test's file is not read. Measured over ADK, 31 method edits: 24 named, at 59 call sites and 4 kept
+    lines of the edited file, none wrongly; over this repository's last 195 commits, none wrongly, and one true break
+    named, a value that may be None passed where a string is taken, which the next commit fixed; and on litellm, a
+    parameter added first in `get_secret` shifted 11 calls' arguments that `callers` reads as fitting. Known limits:
+    code without types reads as `Any`, and a use of it is not checked; a name an installed package holds reads as `Any`
+    too; a tree the head's read did not hold whole is a floor; code loaded by name, `importlib` or `getattr`, is
+    invisible to it; a name a module of the standard library lacks, newer, removed or misspelt, is not named on a line
+    the change added, since no file of the project alters that module, and is left to `types`; a file is in neither run
+    where its path holds a name of other characters than letters, digits, `_`, `-`, a dot and a space, as one with a
+    `~`, which one system may read otherwise than another; in a file the change edited, an error that left one line as
+    another of the same text broke reads as that line moved; a coroutine kept under a name and never awaited is not
+    named, nor is a future or another awaitable dropped; and a method marked `@override` whose parent's method another
+    file's change removed is not named where the change added its line or its mark."""
 
     id = "radius-types"
     severity = "major"
@@ -178,12 +155,10 @@ class RadiusTypes(TreeRule):
 
     def check(self, tree: Tree) -> list[Hit]:
         hits = []
-        # Read once, and only where a name is asked about: a read for each name took 1.6 s for 200, on google-adk.
-        provided = functools.cache(functools.partial(_set_by_project, tree))
         for path, found in sorted(tree.diagnostics.items()):
             if not self.reads(path):
                 continue
-            found = _unprovided(tree, path, _certain(tree, path, _unguarded(tree, path, found)), provided)
+            found = _certain(tree, path, _unguarded(tree, path, found))
             # At most `PER_FILE` listed, the rest counted in one finding, as `types` lists pyrefly's.
             shown = sorted(found[:PER_FILE], key=lambda item: item.line)
             added = tree.added.get(path, frozenset())
@@ -207,8 +182,6 @@ class RadiusTypes(TreeRule):
             return Hit(path, item.line, item.source, title=title, fix=AWAIT_FIX, why=AWAIT_WHY)
         if added and item.code in CALLED_ACROSS:
             return Hit(path, item.line, item.source, title=title, fix=CALL_FIX, why=CALL_WHY)
-        if added and item.lacks:
-            return Hit(path, item.line, item.source, title=title, fix=NAME_FIX, why=NAME_WHY)
         return Hit(path, item.line, item.source, title=title)
 
 
@@ -221,53 +194,6 @@ def _unguarded(tree: Tree, path: str, found: Sequence[Diagnostic]) -> Sequence[D
         return found
     guarded = {name.lineno for node, held in guarded_imports(module, names=True) if held for name in node.names}
     return [item for item in found if item.code != LACKS_NAME or item.line not in guarded]
-
-
-def _unprovided(
-    tree: Tree, path: str, found: Sequence[Diagnostic], provided: Callable[[], tuple[set[str], set[str]]]
-) -> Sequence[Diagnostic]:
-    """`found` without each name the standard library lacks that the code provides for: one in a `try` that names the
-    error it raises, its fallback for another Python among them, or under a `contextlib.suppress` that does, and one
-    the project sets on that module, as `provided` says. A broad `except` provides for none: a misspelt name stays
-    unseen longest in an error's own path. Nor a private name: Python has most that the stubs leave out, as
-    `typing._GenericAlias`."""
-    found = [item for item in found if not (item.lacks and item.lacks[1].startswith("_"))]
-    module = tree.parsed.get(path)
-    if module is None or not any(item.lacks for item in found):
-        return found
-    tried: set[int] = set()
-    for node in nodes_in(module, ast.Try, ast.TryStar, ast.With):
-        if isinstance(node, ast.With):
-            held = [item.context_expr for item in node.items if isinstance(item.context_expr, ast.Call)]
-            kinds = [kind for call in held if _last(call.func) == "suppress" for kind in call.args]
-        else:
-            kinds = [kind for one in node.handlers if one.type for kind in getattr(one.type, "elts", [one.type])]
-        if any(_last(kind) in LACKS_ERROR for kind in kinds):
-            tried.update(range(node.lineno, (node.end_lineno or node.lineno) + 1))
-    names, modules = provided()
-    return [
-        item
-        for item in found
-        if item.lacks is None or not (item.line in tried or item.lacks[1] in names or item.lacks[0] in modules)
-    ]
-
-
-def _last(node: ast.expr) -> str:
-    """The last part of the name `node` spells, `suppress` for `contextlib.suppress`."""
-    return name_of(node).rpartition(".")[2]
-
-
-def _set_by_project(tree: Tree) -> tuple[set[str], set[str]]:
-    """Each name the project's code, a test's aside, sets on an object, `logging.TRACE = 5`, and each module it sets
-    any name on through `setattr(logging, …)`, as many projects add a level of their own. Reproduced: such a level was
-    a major where it was set and where it was read. Known limits, since the text alone is read: a name set on another
-    object counts too, `app.version = …` for `sqlite3.version`, which then goes unnamed, and a `setattr` on the module
-    under another name does not."""
-    texts = [tree.sources[path] for path in tree.parsed]
-    return (
-        {name for text in texts for name in SET.findall(text)},
-        {module for text in texts for module in SET_BY_CALL.findall(text)},
-    )
 
 
 def _certain(tree: Tree, path: str, found: Sequence[Diagnostic]) -> Sequence[Diagnostic]:

@@ -40,10 +40,10 @@ from ..core.text import (
 from ..core.text import fence as make_fence
 from ..core.verdict import (
     DELETED_QUOTED,
-    SYNTAX_CLAIMED,
     Outcome,
     Sourced,
     at_bar,
+    claims_syntax_error,
     drop_ungrounded,
     fix_parts,
     without_fences,
@@ -1711,7 +1711,7 @@ def _not_found(
         found
         for identity, found in previous.findings.items()
         if identity not in found_now
-        and not (identity in claims and SYNTAX_CLAIMED.search(f"{found.get('title')}\n{found.get('why')}"))
+        and not (identity in claims and claims_syntax_error(str(found.get("title")), str(found.get("severity"))))
         and found.get("check") in checks
         and in_scope(str(found.get("file", "")), scope, exclude)
     ]
