@@ -523,10 +523,11 @@ a change to `collect/change.py` or `core/blast.py`, `scripts/codegraph_crosschec
 
 `tests/test_docs.py` reads the docs the way a reader does: every guide (this file, `GUIDE.md` and the Markdown under
 `.github/`; not `README.md`, which names other repositories' paths) names only backticked paths with a folder in them
-that the working tree holds; `README.md` names each module at the package's root; and
-`GUIDE.md` holds every flag the parser takes and no other, the checks as `--list-checks` prints them, every JSON field
-in order, and each limit the number its constant holds. A new flag, check, field or limit fails the suite until the
-guide says it. The docs state no static counts of the repository's current state and carry no dates.
+that the working tree holds; `README.md` names each module at the package's root and, in its module table, of each
+package, each shipped check, and the checks of `default` as `config.toml` lists them; and `GUIDE.md` holds every flag
+the parser takes and no other, the checks as `--list-checks` prints them, every JSON field in order, and each limit the
+number its constant holds. A new flag, check, field or limit fails the suite until the guide says it. The docs state no
+static counts of the repository's current state and carry no dates.
 
 ## Copilot's files
 

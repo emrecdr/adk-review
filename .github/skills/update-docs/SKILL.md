@@ -5,10 +5,11 @@ description: Keep the docs true after a change to the reviewer — find every gu
 
 # Keep the docs true after a change
 
-The suite holds part of the docs to the code and no more. `tests/test_docs.py` checks that `GUIDE.md` holds every
-flag, check, JSON field and limit as the code has them, that each guide but `README.md` names only paths the working
-tree holds, and that `README.md` names each module at the package's root; `tests/test_copilot.py` holds the files under
-`.github/` to their format. What a sentence says a module or a command does, no test reads, so read it yourself:
+The suite holds part of the docs to the code and no more. `tests/test_docs.py` checks that `GUIDE.md` holds every flag,
+check, JSON field and limit as the code has them, that each guide but `README.md` names only paths the working tree
+holds, and that `README.md` names each module at the package's root and of each package, each shipped check and the
+checks of `default`; `tests/test_copilot.py` holds the files under `.github/` to their format. What a sentence says a
+module or a command does, no test reads, so read it yourself:
 
 1. Name what the change made stale: a function, type or flag renamed or added, a file moved, a CI step added, a
    default or an exit code changed.

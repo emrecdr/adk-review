@@ -113,7 +113,8 @@ miss: a new flag, check, JSON field or limit the guide does not say.
   wrote with no markup, and opens no link in a model's words on the screen: the comment's and the hand-off's file opens
   in the app the system picks. Its own guide is `tui/README.md`.
 - The docs are tested (`tests/test_docs.py`): every guide names only paths the working tree has, `README.md` names each
-  module at the package's root, and `GUIDE.md` holds every flag, check, JSON field and limit as the code has them.
+  module at the package's root and of each package, each shipped check and the checks of `default`, and `GUIDE.md` holds
+  every flag, check, JSON field and limit as the code has them.
 - `root_agent.name` equals the folder name, `adk_review`. Never name a sub-package module `agent.py`: ADK's nested
   loader would take it for an agent. `adk_review/judge/config.py` is the only file that builds a provider's model
   (Gemini a plain model string, Copilot `LiteLlm("github_copilot/…")`, where a Claude model is offered its schema as one
