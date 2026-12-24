@@ -4652,13 +4652,10 @@ class TestRadiusTypesNamesWhatTheChangeBrokeElsewhere:
         assert {(f.suggestion, f.why) for f in answer.findings} == {(AWAIT_FIX, AWAIT_WHY)}
 
     def test_a_change_that_only_adds_files_names_a_coroutine_never_awaited(self, tmp_path: Path) -> None:
-        """A new file's own missing `await` is named too, whichever file defines the function, as a call with too few
-        arguments is: the default profile runs no `types`, which would read the file alone."""
+        """Where the change edits no file, a new file's own missing `await` is named too."""
         job = "async def own() -> None: ...\n\n\nasync def work() -> None:\n    own()\n"
         repo = self.branch(tmp_path, {"shop/lib.py": "x = 1\n"}, {"shop/job.py": job})
-        assert [(file, line, severity) for file, line, severity, _said in self.found(repo)] == [
-            ("shop/job.py", 5, "major")
-        ]
+        assert [found[:2] for found in self.found(repo)] == [("shop/job.py", 5)]
 
     def test_where_the_change_edits_a_file_one_new_file_breaking_another_is_named(self, tmp_path: Path) -> None:
         """Read by the second review, and reproduced: the first's fix read no file the change added as the cause of

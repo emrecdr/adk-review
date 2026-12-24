@@ -52,16 +52,15 @@ NOT_ON_ADDED_LINES = ("is marked as an override, but no parent class has a match
 #: named there, and each wrong call planted named. A TypedDict that may hold extra items unpacked into a call is left
 #: out by its words, above: measured on litellm, it runs.
 CALLED_ACROSS = ("missing-argument", "bad-argument-count", "unexpected-keyword")
-#: Of those, the kinds named on a line the change added whatever function the call names, one of its own file or a
+#: The kinds named on a line the change added whatever function the call names, one of its own file or a
 #: builtin among them: too many arguments or too few. Read by an outside audit, and reproduced: `len(parts, 99)` and
 #: `self.charge()` added were named by no rule the default profile runs, `types` reading them alone. Measured as this
 #: rule runs pyrefly, over 1.22 million lines of google-adk, pydantic, httpx and litellm: 12 such calls named that were
 #: not before, 8 under an ignore comment their authors wrote, which no rule honours; and replayed over 350 commits of
-#: this repository and google-adk, nothing named that was not before. And a coroutine never awaited, whichever file
-#: defines its function: planted in new code, no rule named it. Measured as this rule runs pyrefly, over whole snapshots
-#: of google-adk, litellm, Home Assistant, the MCP SDK, autogen and this repository, over their history: it named five
-#: calls, all in one version of google-adk, `build_graph(...)` for `await build_graph(...)`, a defect a later commit
-#: fixed, and nothing else.
+#: this repository and google-adk, nothing named that was not before. And a coroutine never awaited, which no
+#: rule named in new code. Measured the same way, over whole snapshots from the history of google-adk, litellm, Home
+#: Assistant, the MCP SDK, autogen and this repository: five calls named, all in one version of google-adk,
+#: `build_graph(...)` for `await build_graph(...)`, which a later commit fixed.
 ANY_FUNCTION = ("missing-argument", "bad-argument-count", NEVER_AWAITED)
 #: The kind of an import of a name its module lacks, which a `try` catching ImportError may guard.
 LACKS_NAME = "missing-module-attribute"

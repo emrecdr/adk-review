@@ -11,7 +11,7 @@ import re
 from pathlib import Path
 
 import pytest
-from conftest import ROOT, as_json, in_the_working_tree
+from conftest import ROOT, as_json, catalog, in_the_working_tree, profiles_of
 
 PACKAGE = ROOT / "adk_review"
 #: The guides a reader or an assistant follows, held to the paths they name. `README.md` names other repositories'
@@ -80,17 +80,15 @@ def test_the_readme_names_every_module_at_the_packages_root() -> None:
 def test_the_readme_lists_the_default_profile_each_shipped_check_and_each_packages_modules() -> None:
     """Found by reading the README against the code: its list of the default profile lacked a rule, its text on the
     shipped rules lacked that one and others, and its module table named one file of `deliver/`. No test read them."""
-    from adk_review.judge.catalog import CONFIG, catalog, load_config
-
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
 
     def part(start: str, end: str) -> str:
         return readme.split(start, 1)[1].split(end, 1)[0]
 
     rules, guidelines = part("- `default` runs when", "\n- `default-rules` ").split("the guidelines", 1)
-    listed = [f"rule.{name}" for name in re.findall(r"`rule\.([\w-]+)`", rules)]
+    listed = re.findall(r"`(rule\.[\w-]+)`", rules)
     listed += [f"guideline.{name}" for name in re.findall(r"`([\w-]+)`", guidelines)]
-    assert sorted(listed) == sorted(load_config(CONFIG)["profiles"]["default"]), "README.md's list of `default`"
+    assert sorted(listed) == sorted(profiles_of()["default"]), "README.md's list of `default`"
 
     shipped = part("The rules shipped with the reviewer", "A profile is a list in `config.toml`")
     undescribed = [check for check in catalog().ids() if f"`{check.split('.', 1)[1]}`" not in shipped]
