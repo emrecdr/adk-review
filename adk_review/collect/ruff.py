@@ -15,6 +15,7 @@ import json
 import os
 import re
 import subprocess
+import sys
 import sysconfig
 import tempfile
 import threading
@@ -47,6 +48,8 @@ _LEAD_IN = re.compile(r"(?:^|(?<=[.!?\x00]))[^.!?\x00]*:\s*\x00")
 _SENTENCES = re.compile(rf".{{0,{RUFF_REASON_MAX_CHARS - 1}}}[.!?](?=\s|$)", re.DOTALL)
 
 
+#: Ruff's code for a name nothing defines.
+UNDEFINED = "F821"
 #: The most characters one command line that runs ruff holds, its program's path among them: Windows holds a command
 #: line to 32,767. Read by an audit: every file's path on one line failed from about 2,230 Python files, and each rule
 #: that reads ruff was named as one whose file could not be written.
@@ -294,13 +297,25 @@ def _ruffed(
         # had changed, never a file it is named. `--ignore-noqa`: an inline noqa comment in the branch silenced it.
         # `--no-cache`: nothing is written beside the files, which Windows could hold open when the folder goes.
         argv = [ruff, "check", "--no-fix", "--no-cache", "--isolated", "--exit-zero", "--ignore-noqa"]
-        argv += ["--select", ",".join(select), *(["--ignore", ",".join(ignore)] if ignore else [])]
-        argv += ["--line-length", str(line_length)] if line_length else []
         argv += ["--output-format", "json-lines"]
+        chosen = ["--select", ",".join(select), *(["--ignore", ",".join(ignore)] if ignore else [])]
+        chosen += ["--line-length", str(line_length)] if line_length else []
         # Closed before the folder goes, a reader that stopped early stopping ruff: measured on Windows, which deletes
         # no file a process holds open, the folder's removal failed under a ruff still running, and its error was named.
-        with closing(_answers(_batches(argv, targets), tmp)) as answer:
-            return _parsed(answer, sources, lambda: explanations(ruff))
+        with closing(_answers(_batches([*argv, *chosen], targets), tmp)) as answer:
+            found = _parsed(answer, sources, lambda: explanations(ruff))
+        if not any(d.code == UNDEFINED for said in found.values() for d in said):
+            return found
+        # Told no version, ruff reads an old Python, where a class named in an annotation above its own end is
+        # undefined: such a name stays only where ruff says so too of the Python the reviewer runs on. Read by review:
+        # told a version for every code, ruff called imports of litellm's that its annotations read unused.
+        newer = ["--select", UNDEFINED, "--target-version", f"py{sys.version_info.major}{sys.version_info.minor}"]
+        with closing(_answers(_batches([*argv, *newer], targets), tmp)) as answer:
+            still = {path: {(d.line, d.column) for d in said} for path, said in _parsed(answer, sources).items()}
+        return {
+            path: [d for d in said if d.code != UNDEFINED or (d.line, d.column) in still.get(path, ())]
+            for path, said in found.items()
+        }
 
 
 def _batches(argv: list[str], targets: Sequence[str]) -> Iterator[list[str]]:

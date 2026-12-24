@@ -1090,7 +1090,9 @@ runs from.
   `__init__.py` where the branch's is one — and named to ruff one by one: a `.venv/` the branch changed is linted,
   `x.py` beside `X.py/y.py` collides on no disk, and a `nul.py` or `a:b.py`, which Windows cannot hold, is linted like
   any other. Ruff lints what the collector read and no more: a file not read whole is the hole of each rule that reads
-  ruff. What a code means, its severity and its fix, is the rule's: an `assert` is major in library code, where `python
+  ruff. An undefined name, F821, is kept only where ruff names it too when told the Python the reviewer runs on: told
+  no version, ruff takes an old one, and a class named in an annotation above its own end, which Python 3.14 runs, was a
+  major. What a code means, its severity and its fix, is the rule's: an `assert` is major in library code, where `python
   -O` strips it, and left out of a test, where it is how pytest checks, its S101 and `assert False`'s B011 dropped
   before anything is counted. In a Databricks notebook, a file whose first line is `# Databricks notebook source`, F821
   on a name Databricks defines in every notebook, `spark`, `dbutils` or `display` among the six, is dropped the same

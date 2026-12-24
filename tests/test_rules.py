@@ -1054,6 +1054,22 @@ class TestTheLintRule:
         found = ruff_rule_findings(Lint(), [_entry("app.py", "# header\r# rest\nimport os\n")])
         assert [(f.line, "F401" in f.title) for f in found] == [(2, True)], [(f.line, f.title) for f in found]
 
+    def test_a_class_named_in_an_annotation_above_its_own_end_is_no_undefined_name(self) -> None:
+        """Read by an outside report's check, and reproduced: told no version, ruff reads an old Python, where such a
+        class was an undefined name, a major, though Python 3.14 runs it. Read by review: told a version for every
+        code, ruff called an import read in an annotation above it unused and redefined, and a newer syntax an error."""
+        from adk_review.judge.rules.lint import Lint
+
+        node = "class Node:\n    def child(self) -> Node:\n        return Node()\n\n\ndef bad() -> Missing: ...\n"
+        text = "import json\n\n\ndef load(cls: json.JSONDecoder) -> None: ...\n\n\nimport json\n\njson.dumps(1)\n"
+        files = [
+            _entry("node.py", node),
+            _entry("twice.py", text),
+            _entry("lazy.py", "lazy import json\n\njson.dumps(1)\n"),
+        ]
+        found = [(f.file, f.line, f.title.split()[1]) for f in ruff_rule_findings(Lint(), files)]
+        assert found == [("node.py", 6, "F821"), ("twice.py", 7, "E402")], "the name no line defines, alone"
+
     def test_ruff_findings_on_the_planted_files_with_their_lines(self, demo_repo: Path) -> None:
         from adk_review.collect.git import collect_evidence
 

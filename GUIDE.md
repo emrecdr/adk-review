@@ -740,6 +740,10 @@ run on 3.14, is no syntax error to `lint`: no check that parses names it, and no
 ruff's rules still read it, but `lint` cannot weigh there a string ruff names as a possible password, S105 to S107,
 and keeps it as a major.
 
+`lint` names an undefined name, F821, only where the Python the reviewer runs on has none by it, whatever
+`requires-python` says. A class named in an annotation above its own end runs on 3.14, so `lint` does not name it, and
+it is a `NameError` on 3.13. Run the project's own tests on each Python it supports.
+
 `callers` reads a function or a class defined directly at a module's top. It skips one defined under an `if`, a
 `with`, a loop or a `try` there: measured over six projects, 11 of their 3,442 Python files define one so.
 `radius-types` still names a call that no longer fits such a function, and the guidelines are shown its callers.
