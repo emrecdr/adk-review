@@ -25,6 +25,8 @@ the steps:
    rules' too, before the fold — one verifier a call of whole files,
    a second graph run like the first; refuted findings are dropped and named,
    a security rule's kept and named as disputed, unjudged ones kept and named.
+   Before it, code sets aside a guideline's finding that calls valid code a
+   syntax error, and names it.
 5. A blast radius (`core/blast.py`): what at the head depends on each changed
    file, read from the syntax tree, told to the guidelines beside the diff and
    heading the report; the verdict never reads it.
