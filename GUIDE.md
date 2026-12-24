@@ -268,8 +268,10 @@ default profile: name it with `--check rule.types`, or run `rules-only` or `full
 nothing awaits: `save(row)` where the code means `await save(row)`, or `if allowed():`, a condition that is then always
 true. The code of the function never runs, and Python only warns. It names one on a line the change added, whichever
 file defines the function, and one on a line the change left alone where the change made the function async. Not named:
-a coroutine kept under a name and never awaited, a future or another awaitable, a function of an installed package,
-which the reviewer does not read, and any in a test's file or under `--all`.
+a coroutine kept under a name and never awaited, unless a condition tests the name, a future or another awaitable, a
+function of an installed package, which the reviewer does not read, and any in a test's file or under `--all`. It also
+names a call that is right where a decorator runs the coroutine and pyrefly cannot tell: one annotated to return the
+function it was given, or an installed package's on a class. Annotate your own decorator with what it returns.
 
 `broken-uses` names code the change left alone that still uses a name the change took away: a function, a method, a
 class or a module renamed, moved or removed, and a call, a read, a base class, a decorator, a type, an import or a pytest
@@ -1023,7 +1025,7 @@ the pull request holds no comment twice unless you paste one.
 
 So let Copilot review the pull request, and run every rule in the pipeline, with no model call:
 
-    adk-review --head feature/x --base main --profile rules-only
+    adk-review . --head feature/x --base main --profile rules-only
 
 Before you paste a comment that `--comment` wrote, leave out each point Copilot already made.
 

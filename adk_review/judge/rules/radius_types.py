@@ -71,9 +71,10 @@ CALL_FIX = (
 CALL_WHY = "Python raises a TypeError at this call when the code runs."
 #: What a coroutine never awaited needs, and why, on a line the change added or one it left alone alike.
 AWAIT_FIX = (
-    "Write `await` before the call. Where the function around it is not async, make it async, or use `asyncio.run()`."
+    "Write `await` before the call, or before the name that keeps its coroutine. "
+    "Where the function around it is not async, make it async, or use `asyncio.run()`."
 )
-AWAIT_WHY = "Python makes a coroutine at this call and drops it, so the code of the function never runs."
+AWAIT_WHY = "A coroutine runs only where something awaits it, and as a condition it is always true."
 
 
 class RadiusTypes(TreeRule):
