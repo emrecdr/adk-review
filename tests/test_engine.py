@@ -1867,80 +1867,88 @@ def said(row: dict[str, str]) -> str:
         from adk_review.core.findings import Finding
         from adk_review.core.verdict import Outcome, Sourced, set_misread_aside
 
-        item = Sourced("guideline.security", Finding.model_validate(self.finding(**told)), lines)
+        found = Finding.model_validate(self.finding(**told))
+        item = Sourced("guideline.security", found, lines, deleted=found.evidence.startswith("-"))
         outcome = Outcome(kept=[item])
         set_misread_aside(outcome, lambda paths: dict.fromkeys(paths, text))
         assert (outcome.kept, outcome.misread) in (([item], []), ([], [item])), "kept or named apart, never lost"
         return bool(outcome.misread)
 
-    def test_a_finding_whose_own_code_is_the_same_program_is_set_aside_however_its_code_is_laid(self) -> None:
-        """A model's code covers its quote, more or less of the function, with the file's indentation or its own, in a
-        fence or not. Python 3.12 took a quote inside an f-string's braces, another line models call an error."""
+    def test_a_claim_whose_code_only_puts_brackets_round_a_clauses_types_is_set_aside(self) -> None:
+        """The one form measured, in the words and the layout recorded, and as a report of an earlier version gives it
+        back: the code is the lines the finding stands on, the brackets its only change."""
         fixed = self.TRIED.replace(self.BARE, self.BRACKETS)
         assert self.aside((8, 8)), "the line alone, as quoted"
         assert self.aside((6, 9), evidence=self.TRIED, code=fixed), "the whole block, as quoted"
-        assert self.aside((8, 8), code=fixed), "more than the quote holds"
-        assert self.aside((6, 9), evidence=self.TRIED), "the one line of a longer quote"
+        assert self.aside((6, 9), evidence=" ".join(self.TRIED.split()), code=fixed), "its quote on a report's one line"
+        both = f"-{self.BRACKETS}\n{self.BARE}"
+        assert self.aside((7, 8), evidence=both), "beside the line a formatter took them off"
         assert self.aside((8, 8), code=self.BRACKETS.strip()), "no indentation of the file's"
         assert self.aside((8, 8), code=f"```python\n{self.BRACKETS}\n```"), "in a fence of the model's own"
-        quote, code = '    return f"{row["cents"]} cents"', "    return f\"{row['cents']} cents\""
-        assert self.aside((13, 13), evidence=quote, code=code, title="Syntax error in said: nested quotes")
-        for title in (
-            "Incorrect exception syntax in cents_of",
-            "SyntaxError in cents_of",
-            "Invalid syntax: no brackets",
-        ):
+        refused = "  # a cell int() refuses"
+        noted = {"evidence": self.BARE + refused, "code": self.BRACKETS + refused}
+        assert self.aside((8, 8), self.ROWS.replace(self.BARE, self.BARE + refused), **noted), "its comment as it was"
+        group = {"evidence": "except* KeyError, ValueError:", "code": "except* (KeyError, ValueError):"}
+        assert self.aside((3, 3), f"try:\n    day = 1\n{group['evidence']}\n    day = 2\n", **group), "a group's clause"
+        for title in ("Incorrect exception syntax in cents_of", "SyntaxError in cents_of"):
             assert self.aside((8, 8), title=title, severity="major"), title
 
     def test_a_finding_that_can_be_true_is_never_set_aside(self) -> None:
-        """Only what Python itself proves wrong goes: a finding stays where its file does not parse, where its code
-        changes the program or gives back the lines as they stand, where it has no code or no line, and where it names
-        another problem. A fault of SQL in a string, or an error a handler hides, is a syntax error in words alone."""
-        broken = self.ROWS.replace(self.BARE, "    except KeyError ValueError:")
-        assert not self.aside((8, 8), broken, evidence="    except KeyError ValueError:"), "a real syntax error"
-        outside = {
-            "evidence": "return total, 1",
-            "code": "    return (total, 1)",
-            "title": "SyntaxError: return outside",
-        }
-        assert not self.aside((2, 2), "total = 0\nreturn total, 1\n", **outside), (
-            "the parser passes it, Python does not"
+        """Only what Python proves wrong goes. Read by review, and reproduced: held to any code that gives Python the
+        same program, a true finding on what Python does not read was set aside, a comment or a line of a notebook's
+        own, and the review approved. Another form of a false claim stays a finding too: code proves this one alone."""
+
+        def stays(why: str, lines: tuple[int, int] | None = (8, 8), text: str = self.ROWS, **told: str) -> None:
+            assert not self.aside(lines, text, **told), why
+
+        stays("no comma is a real syntax error", text=self.ROWS.replace(self.BARE, "    except KeyError ValueError:"))
+        named = self.ROWS.replace(self.BARE, "    except KeyError, ValueError as exc:")
+        stays("and so is an `as` with no brackets", text=named, code="    except (KeyError, ValueError) as exc:")
+        stays("another line of the file is no Python", text=f"{self.ROWS}def (:\n")
+        body = "try:\n    day = 1\nexcept KeyError, ValueError:\n{}\n"
+        code = "except (KeyError, ValueError):\n    {}"
+        stays("the clause's body is not indented", (3, 4), body.format("day = 2"), code=code.format("day = 2"))
+        outside = {"title": "SyntaxError: a return outside a function", "code": code.format("return 2")}
+        stays("the parser passes it, Python does not", (3, 4), body.format("    return 2"), **outside)
+
+        stays("a line more", code=f"{self.BRACKETS}\n        log.warning(row)")
+        stays("a comment more", code=f"{self.BRACKETS}  # a cell int() refuses")
+        stays("the lines given back", (6, 9), code=self.TRIED)
+        inside = (
+            f"def day_of(row):\n    try:\n        day = int(row)\n{self.BARE}\n        day = 0\n        return day\n"
         )
-        logged = self.BRACKETS + "\n        log.warning(row)"
-        assert not self.aside((8, 8), code=logged, title="cents_of hides a SyntaxError"), "a changed program"
-        assert not self.aside((6, 9), evidence=self.TRIED, code=self.TRIED), "the lines given back"
-        spaced = "def read(row):\n    held = row\n    \n    return held\n"
-        back = {"title": "read hides a SyntaxError", "code": "    held = row\n\n    return held"}
-        assert not self.aside((2, 4), spaced, **back), "given back too, but for a blank line's spaces"
-        assert not self.aside((8, 8), code=""), "no code to hold it to"
-        assert not self.aside(None), "no line to hold it to"
-        assert not self.aside((8, 8), title="cents_of hides a bad row"), "another problem, whatever its reason says"
-        assert not self.aside((8, 8), title="Mixed except syntax in cents_of", severity="minor"), "how the code reads"
-        order = {"title": "and and or read two ways", "why": "Valid syntax, but a reader takes the other order."}
-        order |= {"evidence": "    return a and b or c", "code": "    return (a and b) or c"}
-        assert not self.aside((2, 2), "def read(a, b, c):\n    return a and b or c\n", **order), "true, and says so"
-        day = {"title": "Invalid escape raises SyntaxWarning", "why": "A later Python makes it a SyntaxError."}
-        day |= {"evidence": 'DAY = "\\d"', "code": 'DAY = "\\\\d"'}
-        assert not self.aside((1, 1), 'DAY = "\\d"\n', **day), "Python warns there"
-        noted = f"{self.BARE}  # a cell int() refuses"
-        assert not self.aside((8, 8), code=noted, title="cents_of hides a SyntaxError"), "a comment is a change"
-        for head, code in (
+        code = f"{self.BRACKETS}\n        day = 0\n    return day"
+        stays("a line moved out of the clause", (4, 6), inside, title="Wrong syntax: the return is in it", code=code)
+        sql = 'def read(db):\n    try:\n        return db.all("SELECT day cents")\n    except KeyError, ValueError:\n'
+        code = "\n".join(sql.replace("day cents", "day, cents").replace(self.BARE, self.BRACKETS).splitlines()[1:])
+        stays("the SQL too", (2, 4), f"{sql}        return 0\n", title="SQL syntax error in read", code=code)
+
+        star = {"title": "Invalid syntax: a star needs brackets", "code": "except (*ERRORS, KeyError):"}
+        group = "ERRORS = (OSError, ValueError)\ntry:\n    day = 1\nexcept *ERRORS, KeyError:\n    day = 2\n"
+        stays("a star with no brackets makes it a group's clause", (4, 4), group, **star)
+        stays("brackets round nothing", text=self.ROWS.replace(self.BARE, "    except ( ):"), code="    except  :")
+
+        script = f'SCRIPT = """\n{body.format("    day = 2")}"""\n'
+        stays("a script in a string, for another Python", (4, 4), script, title="Syntax error in SCRIPT on Python 3.8")
+        for line, fixed in (
+            ("%sql DELETE FROM rows WHERE day IN (1 2)", "%sql DELETE FROM rows WHERE day IN (1, 2)"),
+            ("!rm -rf $DIR/ tmp", '!rm -rf "$DIR/"tmp'),
+            ("%pip install foo>1 bar", '%pip install "foo>1" bar'),
             ("LIMIT = 1  # noqa E501", "LIMIT = 1  # noqa: E501"),
-            ("#/usr/bin/env python3", "#!/usr/bin/env python3"),
         ):
-            told = {"title": "Invalid syntax in a comment", "evidence": head, "code": code}
-            assert not self.aside((1, 1), f"{head}\n", **told), "Python reads no comment, and another program does"
-        kept = f"{self.BRACKETS}  # a cell int() refuses"
-        assert self.aside((8, 8), self.ROWS.replace(self.BARE, noted), evidence=noted, code=kept), (
-            "its comment as it was"
-        )
-        sql = '    db.execute("SELECT day cents FROM rows")\n'
-        told = {"evidence": sql, "code": sql.replace("day cents", "day, cents"), "title": "SQL syntax error in read"}
-        assert not self.aside((2, 2), f"def read(db):\n{sql}", **told), "the same words, and another program"
-        json_told = {"file": "day.json", "evidence": '  "day": 1,', "code": '  "day": 1'}
-        assert not self.aside((2, 2), '{\n  "day": 1,\n}\n', **json_told), "JSON takes no comma there, Python does"
+            told = {"title": "Invalid syntax", "evidence": line, "code": fixed}
+            stays("a line Python does not read", (2, 2), f"# Databricks notebook source\n{line}\nday = 1\n", **told)
+        quotes = {"title": "Syntax error in said: nested quotes", "code": "    return f\"{row['cents']} cents\""}
+        stays("another form, which nothing here proves", (13, 13), **quotes)
+        stays("a file that is no Python", file="rows.md")
+
+        stays("no code to hold it to", code="")
+        stays("no line to hold it to", None)
+        stays("another problem, whatever its reason says", title="cents_of hides a bad row")
+        stays("how the code reads", title="Mixed except syntax in cents_of", severity="minor")
+
         deep = f"{self.ROWS}\nTOTAL = {' + '.join(['1'] * 3000)}\n"
-        assert not self.aside((8, 8), deep), "nested too deep to compare, and nothing raised"
+        self.aside((8, 8), deep)  # nested past what some systems' Python compiles: kept or set aside, nothing raised
 
     def test_a_files_text_is_asked_for_only_where_a_finding_calls_it_a_syntax_error(self) -> None:
         """The head's texts are let go before the model calls, so each is a read of git: none for a review whose
@@ -2010,17 +2018,17 @@ def said(row: dict[str, str]) -> str:
         assert [f["fingerprint"] for f in data["misread"]] == [earlier["misread"][0]["fingerprint"]], data["misread"]
         assert not [told for told, _turns in asked if told.startswith(THE_VERIFIER)], "nothing left to verify"
 
-    def test_a_claim_set_aside_never_stands_for_an_earlier_finding_of_other_words(
+    def test_a_claim_set_aside_never_stands_for_an_earlier_finding(
         self, cli, fake_provider, tmp_path: Path, capsys
     ) -> None:
-        """A finding is known again by its check, its file and its quote. Read by review, and reproduced: a false claim
-        on the line an earlier blocker quotes stood for it, was set aside, and the review approved, the blocker named
-        nowhere. The earlier one is carried and checked again, as where the guideline named nothing. An earlier claim
-        of the same words is the same finding, listed once."""
+        """A finding is known again by its check, its file and its quote. Read by review twice, and reproduced: a false
+        claim on the line an earlier blocker quotes stood for it, was set aside, and the review approved, the blocker
+        named nowhere; told apart by its title, one that names a syntax of its own was lost still. The earlier one is
+        carried and checked again, as where the guideline named nothing, and set aside where it is such a claim."""
         repo = branched(tmp_path, {"README.md": "rows\n"}, {"rows.py": self.ROWS})
         first, second = tmp_path / "first.json", tmp_path / "second.json"
         argv = [str(repo), "--head", "change", "--base", "main", "--check", "guideline.security", "--no-verify"]
-        true = {"title": "cents_of hides a bad row", "why": "None reads as no row.", "code": ""}
+        true = {"title": "cents_of hides a cell's syntax error", "why": "None reads as no row.", "code": ""}
         fake_provider.answers_when(THE_GUIDELINES, {"findings": [self.finding(**true)]})
         assert cli.main([*argv, "--json", str(first)]) == 1
         earlier = json.loads(first.read_text(encoding="utf-8"))
@@ -2037,12 +2045,12 @@ def said(row: dict[str, str]) -> str:
             return code, [f["title"] for f in data["findings"]], [f["title"] for f in data["misread"]]
 
         claim = self.finding()["title"]
-        assert again() == (1, ["cents_of hides a bad row"], [claim])
+        assert again() == (1, [true["title"]], [claim])
         fake_provider.answers_when(THE_VERIFIER, REFUTED)
         assert again() == (0, [], [claim]), "refuted, the earlier one is named apart, and holds no verdict back"
         said = {**earlier["findings"][0], "title": claim, "why": "It is invalid syntax.", "code": self.BRACKETS}
         first.write_text(json.dumps({**earlier, "findings": [said]}), encoding="utf-8")
-        assert again() == (0, [], [claim]), "an earlier version's report holds the claim itself"
+        assert again() == (0, [], [claim, claim]), "an earlier version's report holds the claim itself"
 
 
 class TestTheFences:

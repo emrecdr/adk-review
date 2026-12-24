@@ -60,8 +60,9 @@ _EVERY_SYSTEM = 'python-platform = "all"\n'
 #: module does. The pinned pyrefly's words: a test holds them.
 _MISSING = frozenset({"missing-attribute", "missing-module-attribute"})
 _LACKED = re.compile(r"(?:attribute|import) `([^`]+)`(?: (?:in module|from) `([^`]+)`)?")
-#: A class a file defines, and each name in the type pyrefly quotes first where an object lacks one, `Box | None`.
-_CLASS = re.compile(r"^[ \t]*class[ \t]+(\w+)", re.MULTILINE)
+#: A class a file defines, or a `NewType` it makes, which pyrefly names by its own name, and each name in the type
+#: pyrefly quotes first where an object lacks one, `Box | None`.
+_CLASS = re.compile(r"""(?:^[ \t]*class[ \t]+|\bNewType\(\s*["'])(\w+)""", re.MULTILINE)
 _NAME = re.compile(r"\w+")
 #: What pyrefly says of a key in the configuration above it does not take, and runs on: read by review, a release
 #: that renamed `enabled-ignores` would honour a branch's ignore comments again, unseen.

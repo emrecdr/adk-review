@@ -583,7 +583,7 @@ strings are as safe as the text report's, and plain text: a reader that renders 
 | `folded` | Each finding folded into another on the same lines, and the check it folded into. |
 | `dropped` | Each finding dropped for a quote the diff does not bear out. |
 | `dropped_at_fail_on` | How many of those sit at or above the bar. |
-| `misread` | Each guideline's finding set aside, since it calls valid code a syntax error and its own corrected code gives Python the same program: never at the bar, and no hole. |
+| `misread` | Each guideline's finding set aside, since it calls an `except` clause with no brackets a syntax error, which Python 3.14 runs, as "Limits" says: never at the bar, and no hole. |
 | `verified` | Whether the second model checked the findings, as it does unless `--no-verify`. |
 | `refuted` | Each finding a verifier refuted, and why. |
 | `refuted_at_fail_on` | How many of those sit at or above the bar, but one carried from the previous review: each holds the verdict back, as a dropped one does. |
@@ -606,7 +606,7 @@ in one place. The TUI's Findings tab shows the same, as its tiers.
 | This review found it, new since the earlier one or found by both | By this review | `findings`, `since_previous` `new` or `seen` | New |
 | Not found again, and its quoted lines are gone from the head | No: its code is gone | `resolved`, counted fixed | Resolved |
 | Not found again, a guideline's, its lines still at the head, and both reviews of the same branches by name or of the same commits | By the verifier, with or without `--verify`, one call for each 12 | Held: `findings`, `carried`. Refuted: `refuted`, dropped. Not judged: `findings`, unverified | New |
-| Found or carried, and it calls valid code a syntax error | By code, as "Limits" says | `misread`, never counted fixed | Not shown |
+| As the row above, and it calls valid code a syntax error | By code, as "Limits" says | `misread`, never counted fixed | Not shown |
 | Not found again, its lines still at the head, and not carried | No | `unchanged`, with its reason in `why_unchanged`; the report counts them | Unchanged |
 | Its check did not run this time, or its file is outside the scope | Not compared | Nowhere, and never counted fixed | Not shown |
 | This review has a hole | Not compared | Nothing counted fixed | Not shown |
@@ -860,12 +860,12 @@ and a person's review, most of all for code that reads text or paths, and for co
 
 A guideline can also call code a syntax error that Python 3.14 runs. Measured on a clean change that holds
 `except KeyError, ValueError:`, with no brackets, three reviews on `gpt-4.1`: each guideline called the line a syntax
-error, nine of nine. Code proves such a claim wrong where Python compiles the file and the guideline's own corrected
-code gives it the same program. The report then names the finding as set aside. It is never at the bar, it is no hole,
-and the comment and the hand-off leave it out. The claim stays a finding where its title does not name the syntax, and
-where it comes with no corrected code, or with code that changes a comment, or more than signs and spaces. A minor stays
-one too: it is about how the code reads. In a project that supports an older Python, the claim can be true. Run
-`ruff check` in the project's folder to find out: it reads `requires-python` and names each such line.
+error, nine of nine. Code sets this one claim aside: a major or a blocker whose title names the syntax, and whose
+corrected code only puts brackets around the types, in a file Python compiles. The report names each one. It is never at
+the bar, it is no hole, and the comment and the hand-off leave it out. In a project that supports an older Python, the
+claim can be true. Run `ruff check` in the project's folder to find out: it reads `requires-python` and names each such
+line. A false claim about other code stays a finding. `lint` names a real syntax error as `invalid-syntax`, so look for
+that before you change the line.
 
 `guideline.requirements` is a model's reading of the work items. Measured on six labelled changes, three runs each on
 `gpt-4.1`, it named each line that went against a criterion, six of six. It rated a line that did only part of what a

@@ -406,7 +406,7 @@ def usd_total(amounts: list[tuple[int, str]]) -> int:
         None,
     ),
     # Measured live on `gpt-4.1`, three reviews under `default`: each guideline called this `except` a syntax error, in
-    # nine answers of nine, before `set_misread_aside` held such a claim to the program. A finding here is one it left.
+    # nine answers of nine, before `set_misread_aside` set such a claim aside. A finding here is one it left.
     "clean-except-no-brackets": (
         {
             "src/payments/charge.py": CHARGE + '''

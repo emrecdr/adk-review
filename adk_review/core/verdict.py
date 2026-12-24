@@ -646,59 +646,49 @@ def already_done(finding: Finding, lines: Lines, deleted: bool, hunk: list[tuple
 
 #: What the title of a finding that calls code a syntax error holds: `Syntax error`, `Incorrect exception syntax`.
 _SYNTAX = re.compile(r"\bsyntax(?:error)?\b", re.IGNORECASE)
-#: A row's words, and from its first `#` on, all it holds: Python reads no comment, and another program does.
-_WORD = re.compile(r"#.*\S|\w+")
-
-
-def claims_syntax_error(title: str, severity: str) -> bool:
-    """Whether a finding calls code a syntax error: a defect, at major or above, by its title. Never by its reason: read
-    by review, and reproduced, a true finding whose reason said `Valid syntax, but a reader takes the other order`, or
-    `A later Python makes it a SyntaxError`, was set aside. Nor is a minor one, on how the code reads, such a claim."""
-    return severity in RANK and at_or_above(severity, "major") and _SYNTAX.search(title) is not None
+#: An `except` clause with its types in brackets, which Python 3.14 takes without them too, but before an `as` and
+#: around a star, `(*ERRORS, KeyError)`.
+_BRACKETED = re.compile(r"\b(except\*?)\s*\((\w[^()*]*)\):")
 
 
 def set_misread_aside(outcome: Outcome, texts: Callable[[Collection[str]], Mapping[str, str]]) -> None:
-    """Move to `misread` each guideline's finding that calls valid Python a syntax error, as `claims_syntax_error` says,
-    where its own code, put over the lines it corrects, gives Python the same program. Measured live on `gpt-4.1`, over
-    a clean change that holds `except KeyError, ValueError:`, which Python 3.14 runs: each guideline called it a syntax
-    error in each review, in its title each time, the verifier held each one it was asked of, and each review ended in a
-    blocker. Neither half is proof alone: a finding on code that hides a `SyntaxError`, or on SQL in a string, says the
-    word too, and a fix that changes nothing can stand under a true finding. `texts` gives the head's text of each file
-    asked for, read only where a finding makes the claim."""
+    """Move to `misread` each guideline's finding, at major or above, whose title calls code a syntax error and whose
+    own code only puts brackets round the types of an `except` clause that Python reads without them. Measured live on
+    `gpt-4.1`, over a clean change that holds `except KeyError, ValueError:`, which Python 3.14 runs: each guideline
+    called it a syntax error in each review, the verifier held each one it was asked of, and each review ended in a
+    blocker. No other form is set aside: read by review, and reproduced, held to any code that gives Python the same
+    program, true findings went too, on a comment, on a notebook's `%sql` line, on how `a and b or c` reads. `texts`
+    gives the head's text of each file asked for, read only where a finding makes the claim."""
     claimed = [
         item
         for item in outcome.kept
-        if item.from_guideline and claims_syntax_error(item.finding.title, item.finding.severity)
+        if item.from_guideline and at_or_above(item.finding.severity, "major") and _SYNTAX.search(item.finding.title)
     ]
     heads = texts({item.finding.file for item in claimed}) if claimed else {}
-    misread = [item for item in claimed if _same_program(item, heads.get(item.finding.file))]
+    misread = [item for item in claimed if _only_brackets(item, heads.get(item.finding.file, ""))]
     outcome.misread += misread
     outcome.kept = [item for item in outcome.kept if item not in misread]
 
 
-def _same_program(item: Sourced, head: str | None) -> bool:
-    """Whether `head`, the text of the finding's file, is valid, and the finding's code changes lines of it and leaves
-    Python the same program. The lines it corrects are as many as it holds, with one of its quote's among them, and
-    each holds the same words and the same comment: `# noqa E501` made `# noqa: E501` is a true fix, though Python reads
-    neither. Each line keeps the file's indentation, whatever the model gave it."""
-    if not (item.lines and head is not None and is_python_text(item.finding.file, head) and (tree := parse(head))):
+def _only_brackets(item: Sourced, head: str) -> bool:
+    """Whether the finding's code is the lines it stands on in `head`, its file's text, but for the brackets of an
+    `except` clause, and Python compiles the file and reads a clause there: a string can hold one for another Python."""
+    if item.lines is None or not is_python_text(item.finding.file, head):
         return False
-    rows, code = lines_of(head), [line.strip() for line in _unfenced(item.finding.code.strip()).splitlines()]
-    words, said = [_WORD.findall(row) for row in rows], [_WORD.findall(line) for line in code]
+    first, last = item.lines
+    if item.deleted and item.finding.evidence.startswith("-"):
+        first += 1  # git numbers a deleted line as the one before it, which the quote does not hold
+    stood = textwrap.dedent("\n".join(lines_of(head)[first - 1 : last]))
+    given = textwrap.dedent(_unfenced(item.finding.code.strip("\n")))
+    if given == stood or _BRACKETED.sub(r"\1 \2:", given) != _BRACKETED.sub(r"\1 \2:", stood):
+        return False
+    if (tree := parse(head)) is None:
+        return False
     try:
         compile(tree, PARSED_AS, "exec", dont_inherit=True)  # refuses a `return` outside a function, which parses
-        for start in range(max(item.lines[0] - len(code), 0), item.lines[1]):
-            stood = rows[start : start + len(code)]
-            if words[start : start + len(code)] != said:
-                continue
-            if code == [row.strip() for row in stood]:  # the lines given back prove nothing
-                continue
-            laid = [row[: len(row) - len(row.lstrip())] + line for row, line in zip(stood, code, strict=True)]
-            changed = parse("\n".join([*rows[:start], *laid, *rows[start + len(code) :]]))
-            return changed is not None and ast.compare(tree, changed)
-    except SyntaxError, ValueError, RecursionError:  # not valid, or nested too deep to compare: nothing proven
-        pass
-    return False
+    except SyntaxError, ValueError, RecursionError:
+        return False
+    return any(isinstance(node, ast.ExceptHandler) and first <= node.lineno <= last for node in ast.walk(tree))
 
 
 def _branch_side(code: str) -> str:

@@ -43,7 +43,6 @@ from ..core.verdict import (
     Outcome,
     Sourced,
     at_bar,
-    claims_syntax_error,
     drop_ungrounded,
     fix_parts,
     without_fences,
@@ -1701,17 +1700,18 @@ def _not_found(
     # A finding already in a touched file is still found: listed apart, it is never fixed by being so. Nor is one a
     # verifier refuted: a check still found it. Each is counted on from the kept ones, as one of two findings of
     # one check, file and quote: read by review of another tool's report, counted from none again, the second of two
-    # alike that changed its list had the first's identity, and its own read as fixed. But one set aside as a false
-    # claim is an earlier one again only where that is a claim too: read by review, and reproduced, one on the quote of
-    # an earlier blocker stood for it, and the review approved.
+    # alike that changed its list had the first's identity, and its own read as fixed. But this run's own false claim
+    # stands for no earlier finding: read by review, and reproduced, one on the quote of an earlier blocker did, and
+    # the review approved. One carried is the earlier finding itself.
     held = _held_identities(outcome)
-    claims = {held.pop(id(item)) for item in outcome.misread}
+    for item in outcome.misread:
+        if not item.carried:
+            del held[id(item)]
     found_now = {*identities, *held.values()}
     return [
         found
         for identity, found in previous.findings.items()
         if identity not in found_now
-        and not (identity in claims and claims_syntax_error(str(found.get("title")), str(found.get("severity"))))
         and found.get("check") in checks
         and in_scope(str(found.get("file", "")), scope, exclude)
     ]

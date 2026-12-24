@@ -4733,18 +4733,20 @@ class TestRadiusTypesNamesWhatTheChangeBrokeElsewhere:
     def test_what_the_change_leaves_to_one_system_is_named_where_other_code_reads_it(self, tmp_path: Path) -> None:
         """Moved under a test of the system, a function, a method or an attribute is missing where the code that still
         reads it runs on another. Read by a simplify pass, and reproduced: a method and an attribute went unnamed as
-        another system's, since pyrefly's words for one name its class and no module."""
+        another system's, since pyrefly's words for one name its class and no module; and by review, a method of a
+        `NewType` of the class, which pyrefly names by its own name."""
+        top, mine = "import sys\nfrom typing import NewType\n\n", '\n\nMine = NewType("Mine", Box)\n'
         lib = (
-            "import sys\n\n\ndef keys() -> int:\n    return 1\n\n\nclass Box:\n    def __init__(self) -> None:\n"
-            "        self.handle = 1\n\n    def keys(self) -> int:\n        return 1\n"
+            f"{top}\ndef keys() -> int:\n    return 1\n\n\nclass Box:\n    def __init__(self) -> None:\n"
+            f"        self.handle = 1\n\n    def keys(self) -> int:\n        return 1\n{mine}"
         )
         moved = (
-            'import sys\n\nif sys.platform == "win32":\n\n    def keys() -> int:\n        return 1\n\n\n'
+            f'{top}if sys.platform == "win32":\n\n    def keys() -> int:\n        return 1\n\n\n'
             'class Box:\n    def __init__(self) -> None:\n        if sys.platform == "win32":\n'
             '            self.handle = 1\n\n    if sys.platform == "win32":\n\n'
-            "        def keys(self) -> int:\n            return 1\n"
+            f"        def keys(self) -> int:\n            return 1\n{mine}"
         )
-        app = "from shop.lib import Box, keys\n\nkeys()\nBox().keys()\nprint(Box().handle)\n"
+        app = "from shop.lib import Box, Mine, keys\n\nkeys()\nBox().keys()\nprint(Box().handle)\nMine(Box()).keys()\n"
         other = "from shop import lib\n\nlib.keys()\nlib.Box().keys()\n"
         repo = self.branch(
             tmp_path,
@@ -4752,7 +4754,7 @@ class TestRadiusTypesNamesWhatTheChangeBrokeElsewhere:
             {"shop/lib.py": moved, "shop/other.py": other + "LIMIT = 1\n"},
         )
         assert [found[:2] for found in self.found(repo)] == [
-            *(("shop/app.py", line) for line in (1, 4, 5)),
+            *(("shop/app.py", line) for line in (1, 4, 5, 6)),
             *(("shop/other.py", line) for line in (3, 4)),
         ], "in a file the change left alone, and on the lines it kept of one it changed"
 

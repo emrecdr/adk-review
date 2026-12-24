@@ -269,8 +269,8 @@ The order is the architecture: evidence and rules first, the guidelines' judgeme
    bound on the calls in flight. Every request is scrubbed of credentials before it is sent, and the branch's text
    sits between two marker lines it cannot forge.
 5. **Ground what the guidelines found.** A finding stays only where its quote is whole lines of its own file's diff; the
-   rest are dropped and counted. One that calls valid code a syntax error is set aside and named, where its own
-   corrected code gives Python the same program. Unless `--no-verify`, a second model judges each rule's finding and
+   rest are dropped and counted. One that calls an `except` clause with no brackets a syntax error, which Python 3.14
+   runs, is set aside and named. Unless `--no-verify`, a second model judges each rule's finding and
    each guideline finding no rule already made, several files a call, and one it refutes is dropped and named. A
    security rule's stays, named as disputed, and so does one on a line the verifier was not shown in the change, named
    with why; one judged against work items, which no verifier is shown, is asked of none. In the same call it writes a
@@ -1212,10 +1212,11 @@ runs from.
 - **Python decides what a syntax error is, never a model.** Measured live on Copilot (gpt-4.1), three reviews of a clean
   change that holds `except KeyError, ValueError:`, which Python 3.14 runs: each guideline called it a syntax error,
   nine of nine, the verifier held each one it was asked of, and each review ended in a blocker. So `set_misread_aside`
-  holds a guideline's major or blocker whose title says so to Python: where the file compiles, and the finding's own
-  corrected code, put over the lines it corrects with the same words in each, is the same program, the claim is wrong.
-  The title alone is no proof, since a finding on code that hides a `SyntaxError`, or on SQL in a string, says it too.
-  Its reason is not read: a true finding's says `valid syntax, but …`.
+  sets that claim aside, and no other: its title names the syntax, its code only puts the brackets there, and Python
+  compiles the file and reads the clause. It first took any code that gives Python the same program, and three reviews
+  in a row found a true finding it lost: an earlier review's blocker on the same line, one whose reason said
+  `valid syntax, but …`, and one on a notebook's `%sql` line. Build the form that was measured, never the class it
+  seems to belong to.
 - **The second opinion never removes silently.** `--verify` is the one place a model can remove a finding, so the
   reason is in the report, and a verifier that fails, answers `unsure`, names no judgement for a finding, or refutes
   one that stands on no line of the change it was shown, leaves the finding in place, named with why: one past the diff
