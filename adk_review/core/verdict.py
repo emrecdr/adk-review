@@ -671,26 +671,24 @@ def set_misread_aside(outcome: Outcome, texts: Callable[[Collection[str]], Mappi
 
 
 def _only_brackets(item: Sourced, head: str) -> bool:
-    """Whether the finding's code is the lines it quotes, as `head`, its file's text, holds them, with brackets put
-    round the types of each `except` clause that has none, and nothing else changed, in a file Python compiles. A line
-    is such a clause only where Python reads as one every line that grounding reads as the same: read by review, and
-    reproduced, a script in a string, for another Python, holds one too, and a true finding was about that one."""
+    """Whether the finding's code is lines of `head`, its file's text, up to the last one it quotes, with brackets put
+    round the types of each `except` clause that has none, and nothing else changed, in a file Python compiles. How
+    many lines is the code's word, never the quote's: read by review, and reproduced, a deleted line in a quote moves
+    where git numbers its start, and a report gives a quote back on one line. A clause is left as it is where the file
+    holds its words elsewhere as no clause: read by review, and reproduced, a script in a string, for another Python,
+    held them, on one line or two, and a true finding was about that one."""
     if item.lines is None or not is_python_text(item.finding.file, head) or (tree := parse(head)) is None:
         return False
     try:
         compile(tree, PARSED_AS, "exec", dont_inherit=True)  # refuses a `return` outside a function, which parses
     except SyntaxError, ValueError, RecursionError:
         return False
-    first, last = item.lines
-    if item.deleted:  # git numbers a deleted line as the one before its block, which the quote does not hold
-        first = last + 1 - sum(line[:1] != "-" for line in item.finding.evidence.split("\n"))
-    lines = lines_of(head)
+    lines, given = lines_of(head), _unfenced(item.finding.code.strip("\n")).split("\n")
     clauses = {node.lineno for node in ast.walk(tree) if isinstance(node, ast.ExceptHandler)}
-    others = {_flat(line) for number, line in enumerate(lines, 1) if number not in clauses}
-    stood = lines[first - 1 : last]
-    asked = [line if _flat(line) in others else _NO_BRACKETS.sub(r"\1 (\2):", line) for line in stood]
-    given = _unfenced(item.finding.code.strip("\n"))
-    return asked != stood and textwrap.dedent("\n".join(asked)) == textwrap.dedent(given)
+    others = "".join(_flat("\n".join(line for number, line in enumerate(lines, 1) if number not in clauses)))
+    stood = lines[: item.lines[1]][-len(given) :]
+    asked = [line if "".join(_flat(line)) in others else _NO_BRACKETS.sub(r"\1 (\2):", line) for line in stood]
+    return asked != stood and textwrap.dedent("\n".join(asked)) == textwrap.dedent("\n".join(given))
 
 
 def _branch_side(code: str) -> str:

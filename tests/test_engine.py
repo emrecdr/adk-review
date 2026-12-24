@@ -1876,7 +1876,9 @@ def said(row: dict[str, str]) -> str:
 
     def test_a_claim_whose_code_only_puts_brackets_round_a_clauses_types_is_set_aside(self) -> None:
         """The one form measured, in the words and the layout recorded, and as a report of an earlier version gives it
-        back: the code is the lines the finding stands on, the brackets its only change."""
+        back: the code is the file's own lines, up to the last one quoted, the brackets its only change. How many is
+        the code's word. Read by review twice, and reproduced: counted from the quote, a deleted line in it moved where
+        they start, and the false blocker came back."""
         fixed = self.TRIED.replace(self.BARE, self.BRACKETS)
         assert self.aside((8, 8)), "the line alone, as quoted"
         assert self.aside((6, 9), evidence=self.TRIED, code=fixed), "the whole block, as quoted"
@@ -1884,11 +1886,18 @@ def said(row: dict[str, str]) -> str:
         both = f"-{self.BRACKETS}\n{self.BARE}"
         assert self.aside((7, 8), evidence=both), "beside the line a formatter took them off"
         assert self.aside((6, 8), evidence=both), "and where the change replaced the line above it too"
+        assert self.aside((7, 8), evidence=" ".join(both.split())), "both on a report's one line"
+        gone = {"evidence": f"-{self.BRACKETS}\n        return None", "code": f"{self.BRACKETS}\n        return None"}
+        assert self.aside((7, 9), **gone), "the old line alone, with the one below it"
+        above = f'        return int(row["cents"])\n{self.BARE}'
+        assert self.aside((6, 8), evidence=f"-{self.BRACKETS}\n{above}"), "a line of the quote's left out above it"
+        assert self.aside((8, 8), code=above.replace(self.BARE, self.BRACKETS)), "one above it that is not quoted"
         quote = f"{self.BARE}\n        return None\n    except TypeError:\n        raise"
         code, told = quote.replace(self.BARE, self.BRACKETS), f"def read(row):\n    try:\n        row()\n{quote}\n"
         assert self.aside((4, 7), told, evidence=quote, code=code), "beside a clause of one type, which needs none"
         assert self.aside((8, 8), code=self.BRACKETS.strip()), "no indentation of the file's"
         assert self.aside((8, 8), code=f"```python\n{self.BRACKETS}\n```"), "in a fence of the model's own"
+        assert self.aside((8, 8), code=f"\n{self.BRACKETS}\n\n"), "blank lines round it"
         refused = "  # a cell int() refuses"
         noted = {"evidence": self.BARE + refused, "code": self.BRACKETS + refused}
         assert self.aside((8, 8), self.ROWS.replace(self.BARE, self.BARE + refused), **noted), "its comment as it was"
@@ -1916,9 +1925,7 @@ def said(row: dict[str, str]) -> str:
         stays("the parser passes it, Python does not", (3, 4), body.format("    return 2"), **outside)
 
         stays("a line more", code=f"{self.BRACKETS}\n        log.warning(row)")
-        stays("fewer lines than it quotes", (6, 9), evidence=self.TRIED)
-        fewer = f'-{self.BRACKETS}\n        return int(row["cents"])\n{self.BARE}'
-        stays("nor beside a deleted one", (6, 8), evidence=fewer)
+        stays("another end than its quote's", (6, 9), evidence=self.TRIED)
         stays("nothing asked for", (7, 7), code='        return int(row["cents"])')
         stays("a comment more", code=f"{self.BRACKETS}  # a cell int() refuses")
         stays("the lines given back", (6, 9), code=self.TRIED)
@@ -1945,6 +1952,9 @@ def said(row: dict[str, str]) -> str:
         stays("the same clause in the program too", (8, 8), f"{self.ROWS}\nSCRIPT = {script}\n", **old)
         spaced = script.replace("KeyError, ", "KeyError,")
         stays("nor where the two differ in a space", (8, 8), f"{self.ROWS}\nSCRIPT = {spaced}\n", **old)
+        split = script.replace("KeyError, ", "KeyError,\n    ")
+        two = {"evidence": "except KeyError,\n    ValueError:", **old}
+        stays("nor in a line's end", (8, 8), f"{self.ROWS}\nSCRIPT = {split}\n", **two)
         inline = f'{self.BARE} host.run("except OSError, KeyError:")'
         code = f'{self.BRACKETS} host.run("except (OSError, KeyError):")'
         same = self.ROWS.replace(f"{self.BARE}\n        return None", inline)
@@ -2020,9 +2030,11 @@ def said(row: dict[str, str]) -> str:
     ) -> None:
         """A report an earlier version wrote holds such a blocker as a finding, and `--previous` carries it to a review
         whose guidelines name nothing: set aside the same way, with no verifier asked, and neither fixed nor passed
-        over."""
-        repo = branched(tmp_path, {"README.md": "rows\n"}, {"rows.py": self.ROWS})
-        fake_provider.answers_when(THE_GUIDELINES, {"findings": [self.finding()]})
+        over. Its quote is the usual one on a real change, the old line beside the new, which a report gives back on
+        one line."""
+        repo = branched(tmp_path, {"rows.py": self.ROWS.replace(self.BARE, self.BRACKETS)}, {"rows.py": self.ROWS})
+        quote = f"-{self.BRACKETS}\n+{self.BARE}"
+        fake_provider.answers_when(THE_GUIDELINES, {"findings": [self.finding(evidence=quote)]})
         first, second = tmp_path / "first.json", tmp_path / "second.json"
         argv = [str(repo), "--head", "change", "--base", "main", "--check", "guideline.security"]
         assert cli.main([*argv, "--json", str(first)]) == 0

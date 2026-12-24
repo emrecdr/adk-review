@@ -862,12 +862,12 @@ and a person's review, most of all for code that reads text or paths, and for co
 A guideline can also call code a syntax error that Python 3.14 runs. Measured on a clean change that holds
 `except KeyError, ValueError:`, with no brackets, three reviews on `gpt-4.1`: each guideline called the line a syntax
 error, nine of nine. Code sets this one claim aside: a major or a blocker whose title names the syntax, and whose
-corrected code is the lines it quotes with brackets put around the types, in a file Python compiles. The report names
-each one. It is never at the bar, it is no hole, and the comment and the hand-off leave it out. In a project that
-supports an older Python, the claim can be true. Run `ruff check` in the project's folder to find out: it reads
-`requires-python` and names each such line. Every other false claim stays a finding: one about other code, and one whose
-corrected code is missing, or is longer, shorter or indented in another way than its quote. `lint` names a real syntax
-error as `invalid-syntax`, so look for that before you change the line.
+corrected code only puts brackets around the types, in a file Python compiles. The report names each one. It is never at
+the bar, it is no hole, and the comment and the hand-off leave it out. In a project that supports an older Python, the
+claim can be true. Run `ruff check` in the project's folder to find out: it reads `requires-python` and names each such
+line. Every other false claim stays a finding: one about other code, one whose corrected code is missing, ends on
+another line than its quote or is indented in another way, and one about a clause that a string or a comment of the file
+holds too. `lint` names a real syntax error as `invalid-syntax`, so look for that before you change the line.
 
 `guideline.requirements` is a model's reading of the work items. Measured on six labelled changes, three runs each on
 `gpt-4.1`, it named each line that went against a criterion, six of six. It rated a line that did only part of what a
