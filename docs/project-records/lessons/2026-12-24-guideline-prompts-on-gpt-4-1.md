@@ -1,6 +1,6 @@
 ---
 title: "gpt-4.1 misses the subtle defects of a change, and a better prompt is not enough"
-status: draft
+status: active
 date: 2026-12-24
 applies_to:
   - "adk_review/judge/guidelines/*.py"
@@ -17,17 +17,19 @@ Two live tests on Copilot, `gpt-4.1`, over nine real major defects that our own 
    It kept 16 findings over 14 changes, five of them healthy, and none was a real problem.
 2. A test of the ceiling, 18 calls. Each call held one function or a few, the one rule the defect breaks and the facts
    it needs. It was asked of the faulty code and of the fixed code. The model saw 6 of 9 defects. It called 3 of the 9
-   fixed versions broken, each for a reason the code does not bear out.
+   fixed versions broken.
 
-The bar was set before the second test: at least 6 seen, and at most 2 wrong. It was missed by one.
+The bar was set before the second test: at least 6 seen, and at most 2 wrong. It was missed by one. Each version was
+then run on the input that decides its rule: all nine faulty ones break it, and all nine fixed ones keep it.
 
 The defects stand in these commits: 120fd08, c4b492c (two), cc9031b, 78db1d7, 7939239, fb4b3f2, 7575b92 and ac5eca0.
 
 ## Why
 
-A named rule helps: 0 of 9 became 6 of 9. But the rules were written with each defect known, and a review does not know
-them. With the rule in hand, the model still misread a third of the healthy code. A review asks many such questions of
-healthy code, so its false findings would outnumber the real ones. The deeper cause is unknown.
+The second test gave the model both the rule and the few functions that matter. Which of the two helped is unknown. A
+review has neither: each rule was written with its defect known. Even so, the model misread a third of the healthy code.
+A review asks many such questions of healthy code, so its false findings would likely outnumber the real ones. The
+deeper cause is unknown.
 
 Limits: one run of each, nine defects, one project, whose code is dense.
 
