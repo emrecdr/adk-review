@@ -270,8 +270,10 @@ or else the branch `origin/HEAD` names.
 
 Evidence is gathered in Python first, the rules run as one `FunctionNode` before the guidelines in both shapes
 (`judge/checks.py`, every rule through `run_rule`), or straight from the driver through the same `run_rules` where no
-guideline follows, and code decides the verdict. Around them: retries, a token ceiling, a second opinion, on unless
-`--no-verify` (`judge/verify.py`: before the fold, one verifier a call of whole files that hold findings, up to
+guideline follows, and code decides the verdict. Around them: retries, a token ceiling, a guideline's finding that
+calls valid code a syntax error set aside, never at the bar nor a hole (`Outcome.misread`, `set_misread_aside`: its
+words say so, and its own code, put over the lines it corrects, is the same program to Python), a second opinion, on
+unless `--no-verify` (`judge/verify.py`: before the fold, one verifier a call of whole files that hold findings, up to
 `CHUNK_FINDINGS_MAX` findings and `CHUNK_CAP_CHARS` of the block a call, asked of every finding of the change, a rule's
 and a guideline's, shown each of its files' parts of the block once or the whole block, the calls into what the change
 touched and the definitions it calls or overrides; a refuted finding dropped and named, a security rule's kept as

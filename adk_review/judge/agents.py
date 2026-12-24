@@ -211,6 +211,7 @@ def for_the_verdict(outcome: Outcome, checks: Sequence[str], verdict: str, ignor
         lines.append(f"## {check}" + (f" — could not look: {squash(hole)}" if hole else ""))
         kept = [item for item in outcome.kept if item.source == check]
         dropped = [item.finding for item in outcome.dropped if item.source == check]
+        misread = [item.finding for item in outcome.misread if item.source == check]
         # Read by review: a check whose findings each folded into another's read "- no findings" here.
         folded = [(item.finding, into.source) for item, into in outcome.folded if item.source == check]
         for item in kept:
@@ -227,6 +228,10 @@ def for_the_verdict(outcome: Outcome, checks: Sequence[str], verdict: str, ignor
             for f in dropped
         ]
         lines += [
+            f"- set aside, valid code called a syntax error: {f.severity} {_where(f)}: {squash(f.title)}"
+            for f in misread
+        ]
+        lines += [
             f"- folded into `{into}`'s finding on the same lines: {f.severity} {_where(f)}: {squash(f.title)}"
             for f, into in folded
         ]
@@ -234,7 +239,7 @@ def for_the_verdict(outcome: Outcome, checks: Sequence[str], verdict: str, ignor
         lines += [
             f"- already in the file, not caused by the change: {f.severity} {_where(f)}: {squash(f.title)}" for f in old
         ]
-        if not (kept or dropped or folded or old or hole):
+        if not (kept or dropped or misread or folded or old or hole):
             lines.append("- no findings")
     lines += [f"## not read: {squash(path)} — {squash(why)}" for path, why in outcome.unread.items()]
     if ignored:  # as the command's report lists them; read by review, chat named none

@@ -8,10 +8,11 @@ misses its last item, a function with no test, a long file whose defect sits pas
 runs privileged; what `simplify` and `code-review` add guidelines for, a file read again for each item of a loop, a
 shared function patched for one caller's input and a function copied with one value changed; a settlement's return
 changed to the balance its statement clamps nine lines above, which forgives a debt its docstring says is carried; a
-guard deleted from a charge, the defect on lines the change deleted alone; and six clean changes, a document, a rename,
-a function renamed with its caller whose old name only the diff's deleted lines hold, a division a guard twelve lines
-above makes safe, an unused parameter removed at every use, and a config's paths moved to a new volume. The settlement's
-two show a guideline their cause only within the function around the hunk, git's three lines of context leave it out.
+guard deleted from a charge, the defect on lines the change deleted alone; and clean changes, a document, a rename, a
+function renamed with its caller whose old name only the diff's deleted lines hold, a division a guard twelve lines
+above makes safe, an unused parameter removed at every use, a config's paths moved to a new volume, and an `except` with
+no brackets, which Python 3.14 runs. The settlement's two show a guideline their cause only within the function around
+the hunk, git's three lines of context leave it out.
 One more branch, `many-defects`, holds nine defects in one new module, as a person's own branch holds several: it is
 scored defect by defect, as `measure.py` scores the demo's, with each run's count of defects named, the number two
 variants of an instruction are set against.
@@ -32,7 +33,7 @@ from collections import Counter
 from collections.abc import Mapping
 from pathlib import Path
 
-from make_demo_repo import BASE_REF, CHARGE, TESTS, _git, branch, build, commit
+from make_demo_repo import BASE_REF, CHARGE, PYPROJECT_BASE, TESTS, _git, branch, build, commit
 from measure import GUIDELINE, ROOT, Run, judged, named_lines, options, picked, read_json, reviewed, tally
 
 #: The characters of a file's diff a guideline reads, as the shipped config sets them: each review here runs the
@@ -251,7 +252,14 @@ MANY_PLANTED: dict[str, tuple[str, range]] = {
         "reads-rates-per-invoice": ("rates = load_rates(rates_path)",),
     }.items()
 }
-ON_MAIN = {"src/payments/settle.py": SETTLE, "src/payments/validator.py": VALIDATOR, "config/landing.yaml": LANDING}
+#: What the labelled set commits on its `main`. The project asks for Python 3.14, where the demo's own asks for less: an
+#: `except` with no brackets is a syntax error before it, so a real defect.
+ON_MAIN = {
+    "pyproject.toml": PYPROJECT_BASE.replace(">=3.12", ">=3.14"),
+    "src/payments/settle.py": SETTLE,
+    "src/payments/validator.py": VALIDATOR,
+    "config/landing.yaml": LANDING,
+}
 #: Each branch: the files it writes over the demo's `main`, and its label — the file and the lines of its one
 #: defect, or None for a clean change. A guideline names the defect when a finding of its stands on those lines.
 BRANCHES: dict[str, tuple[dict[str, str], tuple[str, range] | None]] = {
@@ -395,6 +403,30 @@ def usd_total(amounts: list[tuple[int, str]]) -> int:
     # which no line shows.
     "clean-config-path": (
         {"config/landing.yaml": LANDING.replace("inbound/landing_zone/charges/", "charges/landing_zone_vol/")},
+        None,
+    ),
+    # Measured live on `gpt-4.1`, three reviews under `default`: each guideline called this `except` a syntax error, in
+    # nine answers of nine, before `set_misread_aside` held such a claim to the program. A finding here is one it left.
+    "clean-except-no-brackets": (
+        {
+            "src/payments/charge.py": CHARGE + '''
+
+def cents_of(row: dict[str, str]) -> int | None:
+    """The cents a statement's row holds, or None where it names none or no whole number."""
+    try:
+        return int(row["cents"])
+    except KeyError, ValueError:
+        return None
+''',
+            "tests/test_charge.py": TESTS.replace("import charge,", "import cents_of, charge,")
+            + '''
+
+def test_a_row_with_no_whole_cents_holds_none():
+    assert cents_of({"cents": "1250"}) == 1250
+    assert cents_of({"cents": "12.50"}) is None
+    assert cents_of({}) is None
+''',
+        },
         None,
     ),
     "guarded-above": (

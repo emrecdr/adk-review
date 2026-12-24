@@ -38,6 +38,7 @@ from conftest import (
     _pushed_from,
     _script,
     _with_profiles,
+    branched,
     chose,
     confirms,
     judge_module,
@@ -152,6 +153,34 @@ async def test_chats_verdict_reads_what_the_diff_bears_out_and_the_verdict_code_
     (read,) = [system for system, _turns in asked if THE_VERDICT in system]
     assert "verdict: DEGRADED" in read and "- dropped, the diff does not bear its quote out: blocker" in read, read
     assert "an invented injection" in read
+
+
+@pytest.mark.asyncio
+async def test_chat_sets_aside_valid_code_called_a_syntax_error_as_the_command_does(
+    monkeypatch, fake_provider, asked, tmp_path
+):
+    """Measured live on `gpt-4.1` through the command: `except KeyError, ValueError:`, which Python 3.14 runs, was a
+    blocker of every guideline. Chat decides through the same code: the finding is named, and never at the bar."""
+    text = (
+        "def cents_of(row):\n    try:\n        return int(row[0])\n    except KeyError, ValueError:\n        return 0\n"
+    )
+    repo = branched(tmp_path, {"README.md": "rows\n"}, {"rows.py": text})
+    module = load_agent(monkeypatch)
+    confirms(fake_provider, repo, head="change")
+    claim = {
+        **CANNED_REVIEW["findings"][0],
+        "file": "rows.py",
+        "severity": "blocker",
+        "title": "Syntax error in cents_of",
+        "evidence": "    except KeyError, ValueError:",
+        "code": "    except (KeyError, ValueError):",
+    }
+    fake_provider.answers_when("only in your dimension", {"findings": [claim]})
+    await run_turn(module, REVIEW_REQUEST)
+    (read,) = [system for system, _turns in asked if THE_VERDICT in system]
+    assert "verdict: APPROVED" in read, read
+    said = "- set aside, valid code called a syntax error: blocker rows.py:4: Syntax error in cents_of"
+    assert f"## guideline.security\n{said}\n## guideline.tests" in read, read
 
 
 @pytest.mark.asyncio

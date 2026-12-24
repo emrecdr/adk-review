@@ -268,12 +268,13 @@ The order is the architecture: evidence and rules first, the guidelines' judgeme
 4. **Let the guidelines judge the change.** Each is an ADK agent with a role of its own, and they run at once under a
    bound on the calls in flight. Every request is scrubbed of credentials before it is sent, and the branch's text
    sits between two marker lines it cannot forge.
-5. **Ground what the guidelines found.** A finding stays only where its quote is whole lines of its own file's diff;
-   the rest are dropped and counted. Unless `--no-verify`, a second model judges each rule's finding and each guideline
-   finding no rule already made, several files a call, and one it refutes is dropped and named. A security rule's
-   stays, named as disputed, and so does one on a line the verifier was not shown in the change, named with why; one
-   judged against work items, which no verifier is shown, is asked of none. In the same call it writes a short fix for
-   each finding it holds that has none yet, or an outline of a larger one.
+5. **Ground what the guidelines found.** A finding stays only where its quote is whole lines of its own file's diff; the
+   rest are dropped and counted. One that calls valid code a syntax error is set aside and named, where its own
+   corrected code gives Python the same program. Unless `--no-verify`, a second model judges each rule's finding and
+   each guideline finding no rule already made, several files a call, and one it refutes is dropped and named. A
+   security rule's stays, named as disputed, and so does one on a line the verifier was not shown in the change, named
+   with why; one judged against work items, which no verifier is shown, is asked of none. In the same call it writes a
+   short fix for each finding it holds that has none yet, or an outline of a larger one.
 6. **Fold and decide.** Findings on the same lines fold into one, the most severe reading kept whole. The verdict is
    code's: a kept finding at or above `--fail-on` is `REQUEST_CHANGES`, exit 1. A hole — a check that failed or could
    not look, a changed file no check can read whole, or where a guideline runs one it was not shown whole, unless the
@@ -710,8 +711,9 @@ about each one no rule already made, and writes its fix.
 
 The text report goes to stdout: the verdict under the title, a table of the findings under it, the most severe first,
 what was reviewed, under `--all` the project's health, the blast radius, a section for each check that found something
-or failed, one line for those that found nothing, then what was dropped, refuted, disputed, folded, redacted and spent,
-and last the next steps, by the verdict and what was kept. "The report" in `GUIDE.md` lists it line by line. Beside it:
+or failed, one line for those that found nothing, then what was dropped, set aside, refuted, disputed, folded, redacted
+and spent, and last the next steps, by the verdict and what was kept. "The report" in `GUIDE.md` lists it line by line.
+Beside it:
 
 - Under `--all`, where the files are the project, a Health section measures it by code alone: the files read whole,
   the source and the tests in files and lines, the share of the source's function lines in each McCabe complexity
@@ -1205,6 +1207,12 @@ runs from.
   by an exception that escaped its agent, never comes back, but it ends its run, so each run starts with nothing
   reserved: the verifiers' calls are checked only against tokens still in flight. The refused guideline is named,
   everything found is reported, exit 3: the ceiling ends the spending, never the report.
+- **Python decides what a syntax error is, never a model.** Measured live on Copilot (gpt-4.1), three reviews of a clean
+  change that holds `except KeyError, ValueError:`, which Python 3.14 runs: each guideline called it a syntax error,
+  nine of nine, the verifier held each one it was asked of, and each review ended in a blocker. So `set_misread_aside`
+  holds a guideline's finding that says so to Python: where the file compiles, and the finding's own corrected code, put
+  over the lines it corrects with the same words in each, is the same program, the claim is wrong. The words alone are
+  no proof, since a finding on code that hides a `SyntaxError`, or on SQL in a string, says them too.
 - **The second opinion never removes silently.** `--verify` is the one place a model can remove a finding, so the
   reason is in the report, and a verifier that fails, answers `unsure`, names no judgement for a finding, or refutes
   one that stands on no line of the change it was shown, leaves the finding in place, named with why: one past the diff

@@ -534,18 +534,18 @@ project's health; the blast radius; a section for each check that found somethin
 fix, a guideline's reason beside each of its findings, each other reading of the same lines, by another check or the
 same one, under the finding it repeats with its own place, a count of its own listed under another finding, or that it
 failed, and why, then one line naming the checks that found nothing; then what a previous review found and this one no
-longer does (with `--previous`), the findings dropped for a quote the diff does not bear out, how many it flagged
-possibly already done, what the verifier refuted, disputed or could not judge (with `--verify`), how many duplicates
-were folded, how many secrets were redacted, and the spend; where `guideline.intent` ran, the checklist: each claim the
-pull request and its work items make, by its label, done, partly done, not seen in the change or unclear from the code,
-where it was said, the lines that bear a done one out and the model's note, or why it could not be made, which never
-decides the verdict; then the next steps, by the verdict and what was kept: that a degraded review needs what it could
-not check checked by hand, what to fix, then to commit and review that commit (to stage and run the same command again,
-under `--staged`), what is worth a look, and the flags that write the findings as a comment or for a coding agent, or
-that there is nothing to fix. Every string the branch wrote is made safe to print: no credential, no control character
-or other character a reader cannot see, no CI runner's command, no HTML comment, and no HTML tag outside a code span.
-Progress goes to stderr, never into the report. Under `--quiet` a review that passes prints nothing, and one that does
-not prints the whole report and names each file it wrote.
+longer does (with `--previous`), the findings dropped for a quote the diff does not bear out, those set aside for
+calling valid code a syntax error, how many it flagged possibly already done, what the verifier refuted, disputed or
+could not judge (with `--verify`), how many duplicates were folded, how many secrets were redacted, and the spend; where
+`guideline.intent` ran, the checklist: each claim the pull request and its work items make, by its label, done, partly
+done, not seen in the change or unclear from the code, where it was said, the lines that bear a done one out and the
+model's note, or why it could not be made, which never decides the verdict; then the next steps, by the verdict and what
+was kept: that a degraded review needs what it could not check checked by hand, what to fix, then to commit and review
+that commit (to stage and run the same command again, under `--staged`), what is worth a look, and the flags that write
+the findings as a comment or for a coding agent, or that there is nothing to fix. Every string the branch wrote is made
+safe to print: no credential, no control character or other character a reader cannot see, no CI runner's command, no
+HTML comment, and no HTML tag outside a code span. Progress goes to stderr, never into the report. Under `--quiet` a
+review that passes prints nothing, and one that does not prints the whole report and names each file it wrote.
 
 A guideline's quote shows each line as the head holds it, except a line the change deleted, which keeps its `-`, as a
 diff prints it: the code a deleted line shows is gone from the branch. Where a finding quotes a line that starts with
@@ -585,6 +585,7 @@ strings are as safe as the text report's, and plain text: a reader that renders 
 | `folded` | Each finding folded into another on the same lines, and the check it folded into. |
 | `dropped` | Each finding dropped for a quote the diff does not bear out. |
 | `dropped_at_fail_on` | How many of those sit at or above the bar. |
+| `misread` | Each guideline's finding set aside, since it calls valid code a syntax error and its own corrected code gives Python the same program: never at the bar, and no hole. |
 | `verified` | Whether the second model checked the findings, as it does unless `--no-verify`. |
 | `refuted` | Each finding a verifier refuted, and why. |
 | `refuted_at_fail_on` | How many of those sit at or above the bar, but one carried from the previous review: each holds the verdict back, as a dropped one does. |
@@ -607,6 +608,7 @@ in one place. The TUI's Findings tab shows the same, as its tiers.
 | This review found it, new since the earlier one or found by both | By this review | `findings`, `since_previous` `new` or `seen` | New |
 | Not found again, and its quoted lines are gone from the head | No: its code is gone | `resolved`, counted fixed | Resolved |
 | Not found again, a guideline's, its lines still at the head, and both reviews of the same branches by name or of the same commits | By the verifier, with or without `--verify`, one call for each 12 | Held: `findings`, `carried`. Refuted: `refuted`, dropped. Not judged: `findings`, unverified | New |
+| Found or carried, and it calls valid code a syntax error | By code, as "Limits" says | `misread`, never counted fixed | Not shown |
 | Not found again, its lines still at the head, and not carried | No | `unchanged`, with its reason in `why_unchanged`; the report counts them | Unchanged |
 | Its check did not run this time, or its file is outside the scope | Not compared | Nowhere, and never counted fixed | Not shown |
 | This review has a hole | Not compared | Nothing counted fixed | Not shown |
@@ -855,6 +857,14 @@ helper, three runs each on `gpt-4.1`, `guideline.correctness` named 12 of 15. It
 input or order of events shows. Measured on eight changes to this project that held nine real defects, one run each on
 `gpt-4.1`, it named none of the nine. So a report with no finding is no proof that a change is correct. Keep your tests
 and a person's review, most of all for code that reads text or paths, and for code that handles a failed call.
+
+A guideline can also call code a syntax error that Python 3.14 runs. Measured on a clean change that holds
+`except KeyError, ValueError:`, with no brackets, three reviews on `gpt-4.1`: each guideline called the line a syntax
+error, nine of nine. Code proves such a claim wrong where Python compiles the file and the guideline's own corrected
+code gives it the same program. The report then names the finding as set aside. It is never at the bar, it is no hole,
+and the comment and the hand-off leave it out. The claim stays a finding where it comes with no corrected code, or with
+code that changes more than signs and spaces. In a project that supports an older Python, the claim can be true. Run
+`ruff check` in the project's folder to find out: it reads `requires-python` and names each such line.
 
 `guideline.requirements` is a model's reading of the work items. Measured on six labelled changes, three runs each on
 `gpt-4.1`, it named each line that went against a criterion, six of six. It rated a line that did only part of what a

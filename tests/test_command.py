@@ -1132,6 +1132,8 @@ class TestThePreviousReportAndTheHandoff:
         moved, *kept = whole["findings"]
         folded = again({**whole, "findings": kept, "folded": [{**moved, "into": kept[0]["check"]}]})
         assert {f["since_previous"] for f in folded["findings"]} == {"seen"}, "a finding folded last time was found"
+        aside = again({**whole, "findings": kept, "misread": [moved]})
+        assert {f["since_previous"] for f in aside["findings"]} == {"seen"}, "and so was one set aside last time"
 
     def test_a_finding_in_a_file_the_previous_review_left_unread_or_kept_out_is_not_new(self, tmp_path: Path) -> None:
         """Read by review: a file the previous review did not read whole, cut at the diff cap or skipped, held findings

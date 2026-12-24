@@ -669,6 +669,23 @@ def test_the_labelled_sets_rename_with_its_callers_is_clean_and_names_the_old_na
     assert not any(line.startswith("+") and "format_amount" in line for line in diff), "and added nowhere"
 
 
+def test_the_labelled_sets_except_with_no_brackets_is_code_its_own_project_runs(labelled_repo) -> None:
+    """A model that learned Python before 3.14 can call `except KeyError, ValueError:` a syntax error. The labelled set
+    holds the line as a clean change, so a live run counts such a claim where code does not set it aside. It is clean
+    only where the project asks for 3.14: under the demo's own 3.12 the line is a real defect."""
+    import labelled_set as labelled
+
+    name, (repo, made) = "clean-except-no-brackets", labelled_repo
+    assert name in made and labelled.BRANCHES[name][1] is None, "a clean change: nothing to find"
+
+    diff = _git_in(repo, "diff", "main", made[name]).splitlines()
+    assert "+    except KeyError, ValueError:" in diff, diff
+    ast.parse(_git_in(repo, "show", f"{made[name]}:src/payments/charge.py"))
+    assert 'requires-python = ">=3.14"' in _git_in(repo, "show", "main:pyproject.toml")
+    tests = _git_in(repo, "show", f"{made[name]}:tests/test_charge.py")
+    assert "cents_of({})" in tests and 'cents_of({"cents": "12.50"})' in tests, "each error it catches has its test"
+
+
 def test_the_copilot_login_is_a_command_of_the_install(monkeypatch, tmp_path: Path) -> None:
     """Measured by walking a first run: the Copilot refusal told an installed user to run `scripts/copilot_login.py`,
     which `uv tool install` never installs and `uv run` needs the checkout for, so the default arm had no way in. The

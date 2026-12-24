@@ -9,6 +9,7 @@ import json
 import os
 import re
 import shlex
+import sys
 import textwrap
 from collections import Counter
 from collections.abc import Callable, Iterable, Mapping, Sequence
@@ -2011,6 +2012,13 @@ def render(
     # Named with the quote, so a reader can tell a guideline that invented one from one that merely paraphrased: in a
     # code span, as the guideline wrote it, never as prose, which breaks a tag's `<`.
     lines += _named((item, f"quoted {_quoted(item.finding, 120)}") for item in outcome.dropped)
+    if outcome.misread:
+        lines += [
+            f"- findings set aside, valid code called a syntax error: {len(outcome.misread)}",
+            f"  - Python {sys.version_info.major}.{sys.version_info.minor} reads the branch's code and the suggested "
+            "code as the same program. A project on an older Python can need the suggested code.",
+            *_named((item, f"at {_spot(item.finding)}") for item in outcome.misread),
+        ]
     if flagged := sum(item.done for item in outcome.kept):
         lines.append(f"- findings flagged possibly already done, their suggested code already in the branch: {flagged}")
     # Where `--verify` ran, and where a verifier judged only the findings carried from the earlier review.
@@ -2413,7 +2421,7 @@ class Earlier:
 
         seen = [
             found["fingerprint"]
-            for name in ("folded", "old_findings", "refuted", "disputed", "unverified")
+            for name in ("folded", "old_findings", "misread", "refuted", "disputed", "unverified")
             for found in listed(name)
             if isinstance(found, dict) and isinstance(found.get("fingerprint"), str)
         ]
@@ -2626,7 +2634,12 @@ def _held_identities(outcome: Outcome) -> dict[int, str]:
     """Each finding a review found and did not keep, folded, already in the files or refuted, by its id: its identity
     counted on from the kept ones, as `--previous` counts it. Read by review: the hand-off and the JSON gave two alike
     one fingerprint where the kept ones count each."""
-    held = [*(item for item, _into in outcome.folded), *outcome.old, *(item for item, _why in outcome.refuted)]
+    held = [
+        *(item for item, _into in outcome.folded),
+        *outcome.old,
+        *outcome.misread,
+        *(item for item, _why in outcome.refuted),
+    ]
     return dict(zip(map(id, held), _identified([*outcome.kept, *held])[len(outcome.kept) :], strict=True))
 
 
@@ -2799,7 +2812,7 @@ def coded(outcome: Outcome) -> set[str]:
     folded = (item for item, _into in outcome.folded)
     return {
         item.finding.file
-        for item in (*outcome.kept, *outcome.old, *outcome.dropped, *folded, *judged)
+        for item in (*outcome.kept, *outcome.old, *outcome.dropped, *outcome.misread, *folded, *judged)
         if item.finding.code
     }
 
@@ -2882,6 +2895,7 @@ def as_data(
         ],
         "dropped": [_found(item, added, heads=heads) for item in outcome.dropped],
         "dropped_at_fail_on": at_bar(outcome.dropped, fail_on),
+        "misread": [_found(item, added, held[id(item)], heads) for item in outcome.misread],
         "verified": outcome.verified,
         "refuted": _reasoned(outcome.refuted, added, named, heads),
         "refuted_at_fail_on": at_bar(outcome.refuted_own(), fail_on),

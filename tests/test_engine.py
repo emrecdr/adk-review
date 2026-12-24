@@ -1825,6 +1825,166 @@ class TestWhatTheBranchAlreadyHolds:
         capsys.readouterr()
 
 
+class TestValidCodeCalledASyntaxError:
+    """Measured live on `gpt-4.1`, over a clean change that holds `except KeyError, ValueError:`, which Python 3.14
+    runs: each guideline of the default profile called the line a syntax error in each review, the verifier held each
+    one it was asked of, and each review ended in a blocker, exit 1. The code each suggested, brackets round the two
+    names, gives Python the same program, which proves the claim wrong."""
+
+    ROWS = '''"""Rows of a statement."""
+
+
+def cents_of(row: dict[str, str]) -> int | None:
+    """The cents a row holds, or None."""
+    try:
+        return int(row["cents"])
+    except KeyError, ValueError:
+        return None
+
+
+def said(row: dict[str, str]) -> str:
+    return f"{row["cents"]} cents"
+'''
+    BARE, BRACKETS = "    except KeyError, ValueError:", "    except (KeyError, ValueError):"
+    TRIED = '    try:\n        return int(row["cents"])\n' + BARE + "\n        return None"
+
+    def finding(self, **told: str) -> dict:
+        """A guideline's blocker on the line, in the words `gpt-4.1` gave it live, but for what `told` says."""
+        return {
+            "file": "rows.py",
+            "severity": "blocker",
+            "title": "Syntax error in except clause in cents_of",
+            "evidence": self.BARE,
+            "why": "This is invalid syntax in Python 3 and will cause a SyntaxError at runtime.",
+            "suggestion": "Use parentheses: except (KeyError, ValueError):",
+            "code": self.BRACKETS,
+            **told,
+        }
+
+    def aside(self, lines: tuple[int, int] | None, text: str = ROWS, **told: str) -> bool:
+        """Whether a finding of `lines`, `told` its own words, is set aside where the head's file reads `text`."""
+        from adk_review.core.findings import Finding
+        from adk_review.core.verdict import Outcome, Sourced, set_misread_aside
+
+        item = Sourced("guideline.security", Finding.model_validate(self.finding(**told)), lines)
+        outcome = Outcome(kept=[item])
+        set_misread_aside(outcome, lambda paths: dict.fromkeys(paths, text))
+        assert (outcome.kept, outcome.misread) in (([item], []), ([], [item])), "kept or named apart, never lost"
+        return bool(outcome.misread)
+
+    def test_a_finding_whose_own_code_is_the_same_program_is_set_aside_however_its_code_is_laid(self) -> None:
+        """A model's code covers its quote, more or less of the function, with the file's indentation or its own, in a
+        fence or not. Python 3.12 took a quote inside an f-string's braces, another line models call an error."""
+        fixed = self.TRIED.replace(self.BARE, self.BRACKETS)
+        assert self.aside((8, 8)), "the line alone, as quoted"
+        assert self.aside((6, 9), evidence=self.TRIED, code=fixed), "the whole block, as quoted"
+        assert self.aside((8, 8), code=fixed), "more than the quote holds"
+        assert self.aside((6, 9), evidence=self.TRIED), "the one line of a longer quote"
+        assert self.aside((8, 8), code=self.BRACKETS.strip()), "no indentation of the file's"
+        assert self.aside((8, 8), code=f"```python\n{self.BRACKETS}\n```"), "in a fence of the model's own"
+        quote, code = '    return f"{row["cents"]} cents"', "    return f\"{row['cents']} cents\""
+        told = {"title": "Nested quotes in said", "why": "This is not valid Python 3.14 syntax."}
+        assert self.aside((13, 13), evidence=quote, code=code, **told), "its reason alone says so"
+
+    def test_a_finding_that_can_be_true_is_never_set_aside(self) -> None:
+        """Only what Python itself proves wrong goes: a finding stays where its file does not parse, where its code
+        changes the program or gives back the lines as they stand, where it has no code or no line, and where it names
+        another problem. A fault of SQL in a string, or an error a handler hides, is a syntax error in words alone."""
+        broken = self.ROWS.replace(self.BARE, "    except KeyError ValueError:")
+        assert not self.aside((8, 8), broken, evidence="    except KeyError ValueError:"), "a real syntax error"
+        outside = {
+            "evidence": "return total, 1",
+            "code": "    return (total, 1)",
+            "title": "SyntaxError: return outside",
+        }
+        assert not self.aside((2, 2), "total = 0\nreturn total, 1\n", **outside), (
+            "the parser passes it, Python does not"
+        )
+        logged = self.BRACKETS + "\n        log.warning(row)"
+        assert not self.aside((8, 8), code=logged, title="cents_of hides a SyntaxError"), "a changed program"
+        assert not self.aside((6, 9), evidence=self.TRIED, code=self.TRIED), "the lines given back"
+        assert not self.aside((8, 8), code=""), "no code to hold it to"
+        assert not self.aside(None), "no line to hold it to"
+        assert not self.aside((8, 8), title="cents_of hides a bad row", why="None reads as no row."), "another problem"
+        noted = f"{self.BARE}  # a cell int() refuses"
+        assert not self.aside((8, 8), code=noted, title="cents_of hides a SyntaxError"), "a comment is a change"
+        sql = '    db.execute("SELECT day cents FROM rows")\n'
+        told = {"evidence": sql, "code": sql.replace("day cents", "day, cents"), "title": "SQL syntax error in read"}
+        assert not self.aside((2, 2), f"def read(db):\n{sql}", **told), "the same words, and another program"
+        json_told = {"file": "day.json", "evidence": '  "day": 1,', "code": '  "day": 1'}
+        assert not self.aside((2, 2), '{\n  "day": 1,\n}\n', **json_told), "JSON takes no comma there, Python does"
+        deep = f"{self.ROWS}\nTOTAL = {' + '.join(['1'] * 3000)}\n"
+        assert not self.aside((8, 8), deep), "nested too deep to compare, and nothing raised"
+
+    def test_a_files_text_is_asked_for_only_where_a_finding_calls_it_a_syntax_error(self) -> None:
+        """The head's texts are let go before the model calls, so each is a read of git: none for a review whose
+        guidelines call nothing a syntax error, and one file a claim. A text git does not give back proves nothing. A
+        rule's finding is code's own word, ruff's among them, and is never asked about."""
+        from adk_review.core.findings import Finding
+        from adk_review.core.verdict import Outcome, Sourced, set_misread_aside
+
+        def outcome(source: str, **told: str) -> Outcome:
+            return Outcome(kept=[Sourced(source, Finding.model_validate(self.finding(**told)), (8, 8))])
+
+        asked: list[set[str]] = []
+
+        def none_read(paths) -> dict[str, str]:
+            asked.append(set(paths))
+            return {}
+
+        plain = outcome("guideline.tests", title="No test for cents_of", why="A bad row goes unseen.")
+        for found in (Outcome(), plain, outcome("rule.lint")):
+            set_misread_aside(found, none_read)
+        assert asked == [], asked
+        claimed = outcome("guideline.security")
+        set_misread_aside(claimed, none_read)
+        assert asked == [{"rows.py"}] and len(claimed.kept) == 1 and not claimed.misread, "no text, no proof"
+
+    def test_a_clean_change_a_guideline_calls_a_syntax_error_is_approved_and_the_finding_named(
+        self, cli, fake_provider, asked, tmp_path: Path, capsys
+    ) -> None:
+        """The recorded reviews' shape, through the command: no blocker, no hole, no verifier asked, and each finding
+        named in the report and the JSON, never silently gone."""
+        repo = branched(tmp_path, {"README.md": "rows\n"}, {"rows.py": self.ROWS})
+        fake_provider.answers_when(THE_GUIDELINES, {"findings": [self.finding()]})
+        report, tab = tmp_path / "r.json", tmp_path / "r.xml"
+        code = cli.main([str(repo), "--head", "change", "--base", "main", "--json", str(report), "--junit", str(tab)])
+        out, data = capsys.readouterr().out, json.loads(report.read_text(encoding="utf-8"))
+        assert (code, data["verdict"], data["findings"]) == (0, "APPROVED", []), out
+        assert [f["check"] for f in data["misread"]] == [
+            "guideline.security",
+            "guideline.tests",
+            "guideline.complexity",
+        ]
+        assert data["refuted"] == [] and data["dropped_at_fail_on"] == data["refuted_at_fail_on"] == 0
+        assert "- findings set aside, valid code called a syntax error: 3\n  - Python 3.14 reads " in out, out
+        assert "  - `guideline.security`: Syntax error in except clause in cents_of" in out, out
+        assert not [told for told, _turns in asked if told.startswith(THE_VERIFIER)], "nothing left to verify"
+        assert "<failure" not in tab.read_text(encoding="utf-8") and "<error" not in tab.read_text(encoding="utf-8")
+
+    def test_an_earlier_reviews_finding_that_calls_valid_code_a_syntax_error_is_set_aside_too(
+        self, cli, fake_provider, asked, tmp_path: Path, capsys
+    ) -> None:
+        """A report an earlier version wrote holds such a blocker as a finding, and `--previous` carries it to a review
+        whose guidelines name nothing: set aside the same way, with no verifier asked, and neither fixed nor passed
+        over."""
+        repo = branched(tmp_path, {"README.md": "rows\n"}, {"rows.py": self.ROWS})
+        fake_provider.answers_when(THE_GUIDELINES, {"findings": [self.finding()]})
+        first, second = tmp_path / "first.json", tmp_path / "second.json"
+        argv = [str(repo), "--head", "change", "--base", "main", "--check", "guideline.security"]
+        assert cli.main([*argv, "--json", str(first)]) == 0
+        earlier = json.loads(first.read_text(encoding="utf-8"))
+        first.write_text(json.dumps({**earlier, "findings": earlier["misread"], "misread": []}), encoding="utf-8")
+        fake_provider.rules.clear()
+        fake_provider.answers_when(THE_GUIDELINES, {"findings": []})
+        asked.clear()
+        code = cli.main([*argv, "--previous", str(first), "--json", str(second)])
+        out, data = capsys.readouterr().out, json.loads(second.read_text(encoding="utf-8"))
+        assert (code, data["findings"], data["resolved"], data["unchanged"]) == (0, [], [], []), out
+        assert [f["fingerprint"] for f in data["misread"]] == [earlier["misread"][0]["fingerprint"]], data["misread"]
+        assert not [told for told, _turns in asked if told.startswith(THE_VERIFIER)], "nothing left to verify"
+
+
 class TestTheFences:
     """Every untrusted section a model reads sits between two marker lines carrying a nonce only this process knows,
     and the instruction ends with a reminder after it: a sentence at the top is no boundary."""

@@ -1,7 +1,8 @@
 """Everything between the guidelines' raw answers and a verdict: grounding, folding, deciding. Pure, and counted.
 
-Every narrowing is counted and printed, including zeros, so a reader can see
-what was removed and why. Nothing here calls a model or a process.
+Every narrowing is counted and printed, including zeros, but for the rare
+`misread`, printed where it happened, so a reader can see what was removed
+and why. Nothing here calls a model or a process.
 """
 
 from __future__ import annotations
@@ -12,17 +13,18 @@ import re
 import textwrap
 import unicodedata
 from bisect import bisect_left, bisect_right
-from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from functools import lru_cache
 from typing import TYPE_CHECKING, NamedTuple
 
-from .blast import parse, parse_or_stop
+from .blast import PARSED_AS, parse, parse_or_stop
 from .evidence import Entry
 from .findings import RANK, Checked, Finding, Review, at_or_above
 from .profiles import guideline_id
+from .rules import is_python_text
 from .secrets import scrub
-from .text import REASON_MAX_CHARS, cut_at, squash
+from .text import REASON_MAX_CHARS, cut_at, lines_of, squash
 
 if TYPE_CHECKING:
     from .intent import Intent
@@ -83,6 +85,9 @@ class Outcome:
 
     kept: list[Sourced] = field(default_factory=list)
     dropped: list[Sourced] = field(default_factory=list)
+    #: A guideline's finding that calls valid code a syntax error, as `set_misread_aside` proves: listed apart, and
+    #: never at the bar nor a hole.
+    misread: list[Sourced] = field(default_factory=list)
     #: What was already in the files the change touched, not caused by it: listed apart, never at the bar.
     old: list[Sourced] = field(default_factory=list)
     errors: dict[str, str] = field(default_factory=dict)  # source -> why that rule or guideline could not look
@@ -636,6 +641,54 @@ def already_done(finding: Finding, lines: Lines, deleted: bool, hunk: list[tuple
         seen = [line.rstrip() for line in textwrap.dedent("\n".join(raws[at][1:] for at in run)).splitlines()]
         if seen == wanted:
             return True
+    return False
+
+
+#: A guideline's words that call code a syntax error: `SyntaxError`, `invalid syntax`, `not valid Python 3.14 syntax`.
+_SYNTAX_CLAIMED = re.compile(r"syntax\s?error|valid (?:\S+ ){0,3}syntax", re.IGNORECASE)
+_WORD = re.compile(r"\w+")
+
+
+def set_misread_aside(outcome: Outcome, texts: Callable[[Collection[str]], Mapping[str, str]]) -> None:
+    """Move to `misread` each guideline's finding that calls valid Python a syntax error: its words say so, and its own
+    code, put over the lines it corrects, gives Python the same program. Measured live on `gpt-4.1`, over a clean change
+    that holds `except KeyError, ValueError:`, which Python 3.14 runs: each guideline called it a syntax error in each
+    review, the verifier held each one it was asked of, and each review ended in a blocker. Neither half is proof
+    alone: a finding on code that hides a `SyntaxError`, or on SQL in a string, says the words too, and a fix that
+    changes nothing can stand under a true finding. `texts` gives the head's text of each file asked for, read only
+    where a finding says the words."""
+    claimed = [
+        item
+        for item in outcome.kept
+        if item.from_guideline and _SYNTAX_CLAIMED.search(f"{item.finding.title}\n{item.finding.why}")
+    ]
+    heads = texts({item.finding.file for item in claimed}) if claimed else {}
+    outcome.misread = [item for item in claimed if _same_program(item, heads.get(item.finding.file))]
+    aside = set(map(id, outcome.misread))
+    outcome.kept = [item for item in outcome.kept if id(item) not in aside]
+
+
+def _same_program(item: Sourced, head: str | None) -> bool:
+    """Whether `head`, the text of the finding's file, is valid, and the finding's code changes lines of it and leaves
+    Python the same program. The lines it corrects are as many as it holds, with one of its quote's among them, and
+    each holds the same words: a comment added is another change, and each line keeps the file's indentation, whatever
+    the model gave it."""
+    if not (item.lines and head is not None and is_python_text(item.finding.file, head) and (tree := parse(head))):
+        return False
+    rows, code = lines_of(head), [line.strip() for line in _unfenced(item.finding.code.strip()).splitlines()]
+    try:
+        compile(tree, PARSED_AS, "exec", dont_inherit=True)  # refuses a `return` outside a function, which parses
+        for start in range(max(item.lines[0] - len(code), 0), item.lines[1]):
+            stood = rows[start : start + len(code)]
+            if [_WORD.findall(row) for row in stood] != [_WORD.findall(line) for line in code]:
+                continue
+            laid = [row[: len(row) - len(row.lstrip())] + line for row, line in zip(stood, code, strict=True)]
+            if laid == [row.rstrip() for row in stood]:  # the lines given back prove nothing
+                continue
+            changed = parse("\n".join([*rows[:start], *laid, *rows[start + len(code) :]]))
+            return changed is not None and ast.compare(tree, changed)
+    except SyntaxError, ValueError, RecursionError:  # not valid, or nested too deep to compare: nothing proven
+        pass
     return False
 
 

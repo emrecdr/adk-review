@@ -1367,6 +1367,8 @@ def _judged(
 
     from google.adk.runners import InMemoryRunner
 
+    from .collect.git import texts_at_head
+    from .core.verdict import set_misread_aside
     from .judge.agents import BLAST, CLAIMS, DIFF, IGNORED, WORK_ITEMS, for_the_guidelines
     from .judge.graph import build_app
     from .judge.plugins import ONE_TURN, Progress, accounted
@@ -1426,6 +1428,8 @@ def _judged(
         # Before the verifier and the fold: read by review, carried after them, one was judged by no verifier, and one
         # this run found again in other words, under another fingerprint, was counted twice at the bar.
         outcome.kept += carried_over(earlier, outcome, chosen.ids(), evidence)
+        # Before the verifier too: measured live, it held each finding that called valid code a syntax error.
+        set_misread_aside(outcome, lambda paths: texts_at_head(evidence["preflight"], paths))
         unshown = frozenset(chosen.work_item_readers())
         # Asked by the owner: an earlier finding stands again only where a verifier holds it, `--verify` or not: with
         # it off, the carried alone are asked, about one call for each 12, and none where nothing was carried.

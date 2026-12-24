@@ -21,13 +21,23 @@ from typing import TYPE_CHECKING
 from google.adk.runners import InMemoryRunner
 from google.genai import types
 
+from ..collect.git import texts_at_head
 from ..core.evidence import Entry, entry
 from ..core.findings import RANK, Checked, Review, Severity, outline
 from ..core.intent import NOTHING_SHOWN, Checklist, Claims, Intent, checked
 from ..core.profiles import state_key
 from ..core.rules import AnyRule
-from ..core.verdict import Outcome, Sourced, decide, drop_ungrounded, fold, from_rules, not_read
-from .agents import DIFF, FINDINGS, IGNORED, QUOTABLE, for_the_verdict, read_back, unjudged
+from ..core.verdict import (
+    Outcome,
+    Sourced,
+    decide,
+    drop_ungrounded,
+    fold,
+    from_rules,
+    not_read,
+    set_misread_aside,
+)
+from .agents import DIFF, FINDINGS, IGNORED, QUOTABLE, SCOPE, for_the_verdict, read_back, unjudged
 from .checks import NAME as CHECKS
 from .config import RUN_DEADLINE_S
 
@@ -164,7 +174,9 @@ def build_grounding(checks: Catalog, fail_on: str) -> FunctionNode:
             for guideline in checks.guidelines:
                 state.pop(key := state_key(guideline.check_id), None)
                 errors[key] = why
-        ctx.state[FINDINGS] = decided(state, errors, checks, fail_on)
+        state[SCOPE] = ctx.state.get(SCOPE)  # a `temp:` key, which no event of the session keeps
+        # In a thread, as the checks gather: it can ask git for a file's text.
+        ctx.state[FINDINGS] = await asyncio.to_thread(decided, state, errors, checks, fail_on)
 
     return FunctionNode(func=ground, name="grounded")
 
@@ -183,6 +195,7 @@ def decided(state: Mapping, errors: Mapping[str, str], checks: Catalog, fail_on:
     outcome = read_guidelines(
         run, files, tuple(guideline.check_id for guideline in checks.guidelines), holes, checks.caps()
     )
+    set_misread_aside(outcome, lambda paths: texts_at_head(state[SCOPE], paths))
     fold(outcome, rules, checks.ids(), checks.tidies())
     verdict, _code = decide(outcome, fail_on)
     return for_the_verdict(outcome, checks.ids(), verdict, state.get(IGNORED) or ())
