@@ -60,6 +60,7 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import functools
 import gc
 import hashlib
 import json
@@ -1427,11 +1428,14 @@ def _judged(
         if checklists:  # one, guideline.intent: `Outcome.intent` holds one checklist
             outcome.intent = read_checklist(run, checklists[0], args.claims, evidence["files"])
             outcome.unread = unread
+        # Before the verifier: measured live, it held each finding that called valid code a syntax error.
+        texts = functools.partial(texts_at_head, evidence["preflight"])
+        set_misread_aside(outcome, texts)
         # Before the verifier and the fold: read by review, carried after them, one was judged by no verifier, and one
-        # this run found again in other words, under another fingerprint, was counted twice at the bar.
+        # this run found again in other words, under another fingerprint, was counted twice at the bar. And after this
+        # run's own claims are aside: read by review, and reproduced, one stood for an earlier blocker, then was gone.
         outcome.kept += carried_over(earlier, outcome, chosen.ids(), evidence)
-        # Before the verifier too: measured live, it held each finding that called valid code a syntax error.
-        set_misread_aside(outcome, lambda paths: texts_at_head(evidence["preflight"], paths))
+        set_misread_aside(outcome, texts)  # the earlier review's claims, as an older version kept them
         unshown = frozenset(chosen.work_item_readers())
         # Asked by the owner: an earlier finding stands again only where a verifier holds it, `--verify` or not: with
         # it off, the carried alone are asked, about one call for each 12, and none where nothing was carried.

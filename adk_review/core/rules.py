@@ -91,6 +91,9 @@ class Diagnostic:
     #: Why the code matters, in the sentences of the "Why is this bad?" part of ruff's own page for it. None where the
     #: page holds none or ruff could not give its pages.
     explained: str | None = None
+    #: The module of the standard library that lacks a name the line reads or imports, and the name, as pyrefly says
+    #: it: `("ssl", "wrap_socket")`. None for all else, a module of the tree that bears a standard one's name among it.
+    lacks: tuple[str, str] | None = None
 
 
 class AnyRule(ABC):

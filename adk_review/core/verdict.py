@@ -645,7 +645,7 @@ def already_done(finding: Finding, lines: Lines, deleted: bool, hunk: list[tuple
 
 
 #: A guideline's words that call code a syntax error: `SyntaxError`, `invalid syntax`, `not valid Python 3.14 syntax`.
-_SYNTAX_CLAIMED = re.compile(r"syntax\s?error|valid (?:\S+ ){0,3}syntax", re.IGNORECASE)
+SYNTAX_CLAIMED = re.compile(r"syntax\s?error|valid (?:\S+ ){0,3}syntax", re.IGNORECASE)
 _WORD = re.compile(r"\w+")
 
 
@@ -660,11 +660,12 @@ def set_misread_aside(outcome: Outcome, texts: Callable[[Collection[str]], Mappi
     claimed = [
         item
         for item in outcome.kept
-        if item.from_guideline and _SYNTAX_CLAIMED.search(f"{item.finding.title}\n{item.finding.why}")
+        if item.from_guideline and SYNTAX_CLAIMED.search(f"{item.finding.title}\n{item.finding.why}")
     ]
     heads = texts({item.finding.file for item in claimed}) if claimed else {}
-    outcome.misread = [item for item in claimed if _same_program(item, heads.get(item.finding.file))]
-    outcome.kept = [item for item in outcome.kept if item not in outcome.misread]
+    misread = [item for item in claimed if _same_program(item, heads.get(item.finding.file))]
+    outcome.misread += misread
+    outcome.kept = [item for item in outcome.kept if item not in misread]
 
 
 def _same_program(item: Sourced, head: str | None) -> bool:

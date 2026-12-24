@@ -38,7 +38,16 @@ from ..core.text import (
     squash,
 )
 from ..core.text import fence as make_fence
-from ..core.verdict import DELETED_QUOTED, Outcome, Sourced, at_bar, drop_ungrounded, fix_parts, without_fences
+from ..core.verdict import (
+    DELETED_QUOTED,
+    SYNTAX_CLAIMED,
+    Outcome,
+    Sourced,
+    at_bar,
+    drop_ungrounded,
+    fix_parts,
+    without_fences,
+)
 from .threads import AUTHOR_MAX_CHARS, DECIDED_STATUSES, OPEN_STATUSES, THREAD_MAX_CHARS, THREADS_SHOWN, OpenThread
 from .work_items import NO_WORK_ITEMS, WORK_ITEM_MAX_CHARS, WORK_ITEMS_SHOWN, WorkItem, WorkItems
 
@@ -1692,12 +1701,17 @@ def _not_found(
     # A finding already in a touched file is still found: listed apart, it is never fixed by being so. Nor is one a
     # verifier refuted: a check still found it. Each is counted on from the kept ones, as one of two findings of
     # one check, file and quote: read by review of another tool's report, counted from none again, the second of two
-    # alike that changed its list had the first's identity, and its own read as fixed.
-    found_now = {*identities, *_held_identities(outcome).values()}
+    # alike that changed its list had the first's identity, and its own read as fixed. But one set aside as a false
+    # claim is an earlier one again only where that is a claim too: read by review, and reproduced, one on the quote of
+    # an earlier blocker stood for it, and the review approved.
+    held = _held_identities(outcome)
+    claims = {held.pop(id(item)) for item in outcome.misread}
+    found_now = {*identities, *held.values()}
     return [
         found
         for identity, found in previous.findings.items()
         if identity not in found_now
+        and not (identity in claims and SYNTAX_CLAIMED.search(f"{found.get('title')}\n{found.get('why')}"))
         and found.get("check") in checks
         and in_scope(str(found.get("file", "")), scope, exclude)
     ]
@@ -2644,8 +2658,9 @@ def _held_identities(outcome: Outcome) -> dict[int, str]:
 
 
 def _identified(items: Sequence[Sourced]) -> list[str]:
-    """Each finding's fingerprint, the occurrences of one check, file and quote counted in the order given."""
-    seen: Counter[str] = Counter()
+    """Each finding's fingerprint, the occurrences of one check, file and quote counted in the order given, after the
+    carried ones, as one set aside may share an earlier one's quote."""
+    seen = Counter(item.carried for item in items if item.carried)
     found = []
     for item in items:
         if item.carried:  # its earlier identity: the report keeps its quote cut and on one line, no fingerprint's text

@@ -50,6 +50,8 @@ UNCHANGED = "The model quoted only lines that the change did not touch."
 #: An HTML comment, a closing one missing too: a template's prompts, and read by research, a known way to hide words
 #: from the person and show them to a model.
 HTML_COMMENT = re.compile(r"<!--.*?(?:-->|\Z)", re.DOTALL)
+#: What a person's quoted text says where an HTML comment stood: a cut a reader sees, and no hidden word.
+COMMENT_CUT = "<!-- … -->"
 _HEADING = re.compile(r"#{1,6}(?:\s|$)")
 #: A list's marker and a ticked box, each only where the line starts: probed by review, unanchored, each was cut
 #: wherever it first stood, and "the limit to 5. Then" lost its number.

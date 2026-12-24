@@ -83,17 +83,7 @@ CALLED_ACROSS = ("missing-argument", "bad-argument-count", "unexpected-keyword")
 ANY_FUNCTION = ("missing-argument", "bad-argument-count", NEVER_AWAITED)
 #: The kind of an import of a name its module lacks, which a `try` catching ImportError may guard.
 LACKS_NAME = "missing-module-attribute"
-#: Pyrefly's words for a public name a module of the standard library lacks, read or imported: one Python removed, or
-#: one misspelt. Named on each line the change added: found by planting them, no rule the default profile runs named
-#: one it read, and no rule at all one it imported. Measured over 2.5 million lines of installed packages, read as if a
-#: change had added them: 11 lines named, one of them wrong code, one a name the stubs pyrefly reads leave out, and the
-#: rest a branch or an annotation this Python never runs. The stubs leave out private names, so none is named. The
-#: pinned pyrefly's words: a test holds them.
-STANDARD_LACKS = re.compile(
-    r"(?:No attribute|Could not import) `(?P<name>(?!_)\w+)` (?:in module|from) "
-    rf"`(?P<module>(?:{'|'.join(sorted(sys.stdlib_module_names))})(?:\.\w+)*)`"
-)
-#: What an `except` names where its `try` provides for a name the running Python lacks.
+#: What an `except` or a `contextlib.suppress` names where it provides for a name the running Python lacks.
 LACKS_ERROR = frozenset({"AttributeError", "ImportError", "ModuleNotFoundError"})
 #: A name code sets on an object, though not on `self`: `self.clock = …` sets nothing on `time`.
 SET = re.compile(r"\.(?<=\w\.)(?<!\bself\.)(\w+)\s*=(?!=)")
@@ -110,7 +100,11 @@ AWAIT_FIX = (
     "Where the function around it is not async, make it async, or use `asyncio.run()`."
 )
 AWAIT_WHY = "A coroutine runs only where something awaits it, and as a condition it is always true."
-#: What a name the standard library lacks needs, and why, on a line the change added.
+#: What a public name the standard library lacks needs, and why, on a line the change added that reads or imports it:
+#: one Python removed, or one misspelt. Found by planting them: no rule the default profile runs named one it read, and
+#: no rule at all one it imported. Measured over 2.5 million lines of installed packages, read as if a change had added
+#: them: 11 lines named, one of them wrong code, one a name the stubs pyrefly reads leave out, and the rest a branch or
+#: an annotation this Python never runs.
 NAME_FIX = "Use a name this module has. The module's documentation says what replaced an old one."
 NAME_WHY = (
     f"Python {sys.version_info.major}.{sys.version_info.minor} has no such name on any system, "
@@ -166,7 +160,6 @@ class RadiusTypes(TreeRule):
             "added_unless": NOT_ON_ADDED_LINES,
             "called": CALLED_ACROSS,
             "anywhere": ANY_FUNCTION,
-            "standard": STANDARD_LACKS,
             "tests": False,
         }
     )
@@ -214,7 +207,7 @@ class RadiusTypes(TreeRule):
             return Hit(path, item.line, item.source, title=title, fix=AWAIT_FIX, why=AWAIT_WHY)
         if added and item.code in CALLED_ACROSS:
             return Hit(path, item.line, item.source, title=title, fix=CALL_FIX, why=CALL_WHY)
-        if added and STANDARD_LACKS.search(item.message):
+        if added and item.lacks:
             return Hit(path, item.line, item.source, title=title, fix=NAME_FIX, why=NAME_WHY)
         return Hit(path, item.line, item.source, title=title)
 
@@ -234,24 +227,34 @@ def _unprovided(
     tree: Tree, path: str, found: Sequence[Diagnostic], provided: Callable[[], tuple[set[str], set[str]]]
 ) -> Sequence[Diagnostic]:
     """`found` without each name the standard library lacks that the code provides for: one in a `try` that names the
-    error it raises, its fallback for another Python among them, and one the project sets on that module, as
-    `provided` says. A broad `except` provides for none: a misspelt name stays unseen longest in an error's own
-    path."""
+    error it raises, its fallback for another Python among them, or under a `contextlib.suppress` that does, and one
+    the project sets on that module, as `provided` says. A broad `except` provides for none: a misspelt name stays
+    unseen longest in an error's own path. Nor a private name: Python has most that the stubs leave out, as
+    `typing._GenericAlias`."""
+    found = [item for item in found if not (item.lacks and item.lacks[1].startswith("_"))]
     module = tree.parsed.get(path)
-    if module is None or not any(STANDARD_LACKS.search(item.message) for item in found):
+    if module is None or not any(item.lacks for item in found):
         return found
     tried: set[int] = set()
-    for node in nodes_in(module, ast.Try, ast.TryStar):
-        kinds = [kind for one in node.handlers if one.type for kind in getattr(one.type, "elts", [one.type])]
-        if any(name_of(kind).rsplit(".", 1)[-1] in LACKS_ERROR for kind in kinds):
+    for node in nodes_in(module, ast.Try, ast.TryStar, ast.With):
+        if isinstance(node, ast.With):
+            held = [item.context_expr for item in node.items if isinstance(item.context_expr, ast.Call)]
+            kinds = [kind for call in held if _last(call.func) == "suppress" for kind in call.args]
+        else:
+            kinds = [kind for one in node.handlers if one.type for kind in getattr(one.type, "elts", [one.type])]
+        if any(_last(kind) in LACKS_ERROR for kind in kinds):
             tried.update(range(node.lineno, (node.end_lineno or node.lineno) + 1))
     names, modules = provided()
     return [
         item
         for item in found
-        if (said := STANDARD_LACKS.search(item.message)) is None
-        or not (item.line in tried or said["name"] in names or said["module"] in modules)
+        if item.lacks is None or not (item.line in tried or item.lacks[1] in names or item.lacks[0] in modules)
     ]
+
+
+def _last(node: ast.expr) -> str:
+    """The last part of the name `node` spells, `suppress` for `contextlib.suppress`."""
+    return name_of(node).rpartition(".")[2]
 
 
 def _set_by_project(tree: Tree) -> tuple[set[str], set[str]]:

@@ -22,7 +22,7 @@ import sysconfig
 import tempfile
 import threading
 from collections import Counter, defaultdict
-from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Container, Iterable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path, PurePath, PurePosixPath
 
@@ -56,9 +56,10 @@ disable-project-excludes-heuristics = true
 #: Added to the configuration above where pyrefly is asked again, by `_without_other_systems`: with it, pyrefly reads
 #: the code with the names of every system, and without it, with Linux's alone.
 _EVERY_SYSTEM = 'python-platform = "all"\n'
-#: The kinds of a name pyrefly finds missing, and its words for the module that lacks one, by its first part.
+#: The kinds of a name pyrefly finds missing, and its words for one: the name, and the module that lacks it, where a
+#: module does. The pinned pyrefly's words: a test holds them.
 _MISSING = frozenset({"missing-attribute", "missing-module-attribute"})
-_LACKING = re.compile(r"(?:in module|from) `([^`.]+)")
+_LACKED = re.compile(r"(?:attribute|import) `([^`]+)`(?: (?:in module|from) `([^`]+)`)?")
 #: A class a file defines, and each name in the type pyrefly quotes first where an object lacks one, `Box | None`.
 _CLASS = re.compile(r"^[ \t]*class[ \t]+(\w+)", re.MULTILINE)
 _NAME = re.compile(r"\w+")
@@ -128,28 +129,43 @@ def _without_other_systems(
     on litellm. A name the project's own module lacks is not asked about, nor one an object of a class `texts` defines
     lacks: one it defines for Windows alone is missing where the code that reads it runs on another system. Read by a
     simplify pass, and reproduced: a method the change left to Windows was asked about, and went unnamed. Known limit:
-    what a class of the project inherits for Windows alone from a library's is named. Measured over 2.5 million lines
-    of installed packages: of 2,560 missing names, the 69 left out were another system's, and pyrefly said the rest in
-    the same words twice."""
+    what a class of the project inherits for Windows alone from a library's is named. The two answers are compared by
+    the name, never by all pyrefly's words: read by review, and reproduced, they quote the object's type, a wider one
+    with every system's names, and a call the change broke went unnamed. Measured over 2.5 million lines of installed
+    packages: of 2,880 missing names, the 67 left out were each right on another system."""
 
     @functools.cache
     def classes() -> frozenset[str]:
         return frozenset(name for text in texts.values() for name in _CLASS.findall(text))
 
     def asked(one: Diagnostic) -> bool:
-        if one.code not in _MISSING:
-            return False
-        if module := _LACKING.search(one.message):
-            return module[1] in sys.stdlib_module_names
+        name, module = _lacked(one.code, one.message)
+        if module or not name:
+            return one.lacks is not None
         return classes().isdisjoint(_NAME.findall(one.message.partition("`")[2].partition("`")[0]))
 
     if not any(asked(one) for ones in found.values() for one in ones):
         return found
-    missing = {(path, one.line, one.message) for path, one in again()}
+    missing = {(path, one.line, _lacked(one.code, one.message)[0]) for path, one in again()}
     return {
-        path: [one for one in ones if not asked(one) or (path, one.line, one.message) in missing]
+        path: [one for one in ones if not asked(one) or (path, one.line, _lacked(one.code, one.message)[0]) in missing]
         for path, ones in found.items()
     }
+
+
+def _lacked(kind: str, message: str) -> tuple[str, str]:
+    """The name that pyrefly's words for a diagnostic of `kind` say is missing, and the module that lacks it, each ""
+    where they say none."""
+    said = _LACKED.search(message) if kind in _MISSING else None
+    return (said[1], said[2] or "") if said else ("", "")
+
+
+def _lacks(kind: str, message: str, own: Container[str] = ()) -> tuple[str, str] | None:
+    """What `Diagnostic.lacks` holds, as pyrefly says it. Never a name of a module the tree holds, one of `own`, which
+    pyrefly reads in a standard one's place: read by review, and reproduced, beside a project's `logging.py` working
+    code that calls the standard `logging` was a major."""
+    name, module = _lacked(kind, message)
+    return (module, name) if module.partition(".")[0] in sys.stdlib_module_names and module not in own else None
 
 
 def _run(
@@ -259,7 +275,8 @@ def _parsed(
             continue
         line = rows.lines[number - 1] if 0 < number <= len(rows.lines) else ""
         message = _LITERAL.sub("'…'", squash(error["concise_description"]))
-        found.setdefault(path, []).append(Diagnostic(number, line, error["name"], message))
+        diagnostic = Diagnostic(number, line, error["name"], message, lacks=_lacks(error["name"], message))
+        found.setdefault(path, []).append(diagnostic)
     return found
 
 
@@ -289,7 +306,6 @@ def radius(
     evidence: Evidence,
     ignored: Collection[str],
     added_kinds: Collection[str],
-    standard: re.Pattern[str],
     tests: bool = True,
     added_unless: Collection[str] = (),
     called: Collection[str] = (),
@@ -301,8 +317,8 @@ def radius(
     override's, where another file the change touched is its cause, or, of the kinds `called`, a call's arguments,
     where the function it calls is another file's of the tree, or, of the kinds `anywhere`, whatever function it calls,
     and pyrefly's words for it hold none of `added_unless`: what the `types` rule, reading each changed file alone,
-    cannot see across files. And each on an added line whose words `standard` matches, those for a name the standard
-    library lacks, which `types` grades a minor and names no import of. A test's file is in neither run
+    cannot see across files. And each on an added line for a name the standard library lacks, `Diagnostic.lacks`,
+    which `types` grades a minor and names no import of. A test's file is in neither run
     where `tests` is False: measured on ADK, half its bytes tests, a run took 0.96 s where it took 1.59. Nothing under
     `--all` or `--try`, which have no base, where the change touches no Python file it reads, nor where the head was not
     read. Measured over ADK, 31 method edits: 24 named, none wrongly, 0.5 s a run; over this repository's last 195
@@ -349,7 +365,8 @@ def radius(
         # a root, and its configuration written above the review's own folder.
         listed = {path for path in {*head, *base} if _plain(path)}
         roots = _roots(listed)
-        whole = functools.partial(_whole, pyrefly, ignored=ignored, roots=roots, apart=_apart(roots, listed))
+        modules = _modules(head, roots)
+        whole = functools.partial(_whole, pyrefly, ignored, roots, _apart(roots, listed), modules)
         with ThreadPoolExecutor(max_workers=2) as pool:
             later = pool.submit(whole, base)
             (now, lost_now), (before, lost_before) = whole(head), later.result()
@@ -361,7 +378,6 @@ def radius(
     lost = {at: why for path, why in lost_before.items() if (at := renamed.get(path, path)) in head} | lost_now
     # Only a file the base's tree holds as git held it is numbered by its diff: one left as the head holds it is not.
     numbered = frozenset(renamed.values())
-    modules = _modules(head, roots)
 
     @functools.cache
     def own(path: str) -> frozenset[str]:
@@ -381,7 +397,6 @@ def radius(
         called=frozenset(called),
         anywhere=frozenset(anywhere),
         elsewhere=lambda path, message: _called_elsewhere(path, message, modules, own(path)),
-        standard=standard,
         edited=bool(altered),
         numbered=numbered,
     )
@@ -409,7 +424,6 @@ def _compared(
     called: Collection[str],
     anywhere: Collection[str],
     elsewhere: Callable[[str, str], bool],
-    standard: re.Pattern[str],
     edited: bool,
     numbered: Collection[str],
 ) -> dict[str, list[Diagnostic]] | str:
@@ -419,9 +433,9 @@ def _compared(
     hole of it. One on a line the change added is named where its kind is one of `added_kinds` and its words hold none
     of `added_unless`, and its file imports from another the change touched, where it `edited` a file, or, of the kinds
     `called`, the function it names is another file's, as `elsewhere` says, or it is of the kinds `anywhere`; and one
-    whose words `standard` matches. `numbered` names the changed files whose base text the base's tree holds. Known
-    limit: a file that imports a touched file has each error of those kinds named on its added lines, those of its own
-    among them, as `types` names them too."""
+    for a name the standard library lacks. `numbered` names the changed files whose base text the base's tree holds.
+    Known limit: a file that imports a touched file has each error of those kinds named on its added lines, those of
+    its own among them, as `types` names them too."""
     touched = {f["path"] for f in files} | {f["old"] for f in files if "old" in f}
     # Read by review, and reproduced: where the change edited no file, a new file that imported another new file had
     # each of its own errors named, as if that file caused them. What it added breaks nothing that was there, so a
@@ -460,7 +474,7 @@ def _compared(
 
     def charged(path: str, one: Diagnostic) -> bool:
         kept = one.code in added_kinds and not any(said in one.message for said in added_unless)
-        return standard.search(one.message) is not None or (
+        return one.lacks is not None or (
             kept and (reaches(path) or one.code in anywhere or (one.code in called and elsewhere(path, one.message)))
         )
 
@@ -576,16 +590,17 @@ def _new(
 
 def _whole(
     pyrefly: str,
-    texts: Mapping[str, str],
     ignored: Collection[str],
     roots: Sequence[str],
     apart: Sequence[str],
+    own: Container[str],
+    texts: Mapping[str, str],
     every_system: bool = False,
 ) -> tuple[dict[Found, Ranged], dict[str, str]]:
     """Pyrefly over `texts` laid out as one tree with the reviewer's configuration: each diagnostic of a kind not
     `ignored`, by its key and the order pyrefly gave it in, on git's line, with the lines its range covers; and each
     file pyrefly checked nothing in, with the system's reason where it refused to write it, "" where it is too deeply
-    nested."""
+    nested. `own` are the modules the head holds, by their dotted names."""
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         laid, lost = written(tmp, texts)
         if not laid:  # no file a run could read: nothing to check, where pyrefly would refuse an empty project
@@ -606,7 +621,9 @@ def _whole(
         number, line = rows[path].place(error["line"])
         stop = rows[path].place(error.get("stop_line") or error["line"])[0]
         message = _LITERAL.sub("'…'", squash(error["concise_description"]))
-        diagnostic = Diagnostic(number, line, error["name"], message, last=stop)  # the rule weighs its range
+        lacks = _lacks(error["name"], message, own)
+        # Its last line too, as the rule weighs its range.
+        diagnostic = Diagnostic(number, line, error["name"], message, last=stop, lacks=lacks)
         found[(path, error["name"], squash(line), index)] = (
             diagnostic,
             range(_decorated(rows[path], number), stop + 1),

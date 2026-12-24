@@ -9,7 +9,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from ..core.intent import HTML_COMMENT
+from ..core.intent import COMMENT_CUT, HTML_COMMENT
 from .answer import read_answer
 
 #: The file's schema: a number the reader holds the file to.
@@ -89,5 +89,6 @@ def _thread(raw: object) -> OpenThread:
         author, text = (comment.get(key) if isinstance(comment, dict) else None for key in ("author", "text"))
         if not isinstance(author, str) or not isinstance(text, str):
             raise ValueError("a comment with no author or text")
-        said.append((author, HTML_COMMENT.sub("", text)))  # the page shows a person none, so no agent reads one
+        # The page shows a person none, so no agent reads one.
+        said.append((author, HTML_COMMENT.sub(COMMENT_CUT, text)))
     return OpenThread(file, line, status, tuple(said))

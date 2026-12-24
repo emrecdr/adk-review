@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+import textwrap
 from collections.abc import Generator
 from pathlib import Path
 
@@ -2384,15 +2385,17 @@ class TestTypesReadsWhatPyreflyFinds:
     def test_a_name_another_system_has_is_no_finding(self) -> None:
         """Measured on made-up changes, and reproduced: pyrefly reads code as Linux code, so in working Windows code it
         called a function, a constant and an attribute of a class missing, and each was a finding. A name no system
-        has is one still."""
+        has is one still, an attribute of an object that another system gives another type among them."""
         from adk_review.judge.rules.types import Types
 
         text = (
-            "import msvcrt\nimport os\nimport signal\n\n\ndef stop(path: str) -> None:\n    msvcrt.getch()\n"
-            "    print(signal.CTRL_BREAK_EVENT, os.stat(path).st_file_attributes)\n    os.getcwdd()\n"
+            "import msvcrt\nimport os\nimport signal\nimport sys\n\n\ndef stop(path: str) -> None:\n"
+            "    msvcrt.getch()\n    print(signal.CTRL_BREAK_EVENT, os.stat(path).st_file_attributes)\n"
+            "    os.getcwdd()\n\n\nhome = None if sys.platform == 'win32' else 'x'\nhome.formatt()\n"
+            "print(os._AddedDllDirectory)\n"
         )
         found = ruff_rule_findings(Types(), [_entry("shop/keys.py", text)])
-        assert [(f.line, f.severity) for f in found] == [(9, "minor")], [(f.line, f.title) for f in found]
+        assert [(f.line, f.severity) for f in found] == [(10, "minor"), (14, "minor")], [f.title for f in found]
 
     def test_pyrefly_is_asked_again_only_where_the_change_added_the_name(self, monkeypatch) -> None:
         """Measured over this repository's commits: of the reviews that asked it of every system's names, almost all
@@ -4753,6 +4756,41 @@ class TestRadiusTypesNamesWhatTheChangeBrokeElsewhere:
             *(("shop/other.py", line) for line in (3, 4)),
         ], "in a file the change left alone, and on the lines it kept of one it changed"
 
+    def test_a_missing_name_is_named_whatever_type_another_system_gives_its_object(self, tmp_path: Path) -> None:
+        """Pyrefly's words for a missing attribute quote its object's type, a wider one with the names of every system.
+        Read by review, and reproduced: a call the change broke went unnamed where its object is None on Windows
+        alone, since the words of the two runs were compared whole."""
+        lib = 'import sys\n\n\ndef home():\n    if sys.platform == "win32":\n        return None\n    return "x"\n'
+        repo = self.branch(
+            tmp_path,
+            {"shop/lib.py": lib, "shop/app.py": "from shop.lib import home\n\nhome().format(1)\n"},
+            {"shop/lib.py": lib.replace('"x"', 'b"x"')},
+        )
+        assert [found[:2] for found in self.found(repo)] == [("shop/app.py", 3)]
+
+    def test_a_module_of_the_project_is_its_own_whatever_standard_module_bears_its_name(self, tmp_path: Path) -> None:
+        """Pyrefly reads a module of the tree before the standard library's of the same name. Read by review, and
+        reproduced: beside a project's `logging.py`, working code that calls the standard `logging` was a major; and a
+        function `platform/lib.py` left to Windows went unnamed, as another system's, where other code imports it. Nor
+        does an attribute of that name, set on any object, provide for it."""
+        keys = "def keys() -> int:\n    return 1\n"
+        repo = self.branch(
+            tmp_path,
+            {
+                "app/api/__init__.py": "",
+                "app/logging.py": "LEVEL = 1\n",
+                "app/main.py": "def put(page) -> None:\n    page.keys = 2\n",
+                "platform/lib.py": keys,
+                "job.py": "from platform.lib import keys\n\nkeys()\n",
+            },
+            {
+                "app/main.py": "import logging\nfrom logging import getLogger\n\n\ndef put(page) -> None:\n"
+                "    page.keys = 2\n    logging.info(getLogger(__name__))\n",
+                "platform/lib.py": f'import sys\n\nif sys.platform == "win32":\n\n{textwrap.indent(keys, "    ")}',
+            },
+        )
+        assert [found[:2] for found in self.found(repo)] == [("job.py", 1)]
+
     def test_a_name_the_standard_library_lacks_is_named_wherever_the_change_reads_it(self, tmp_path: Path) -> None:
         """Measured over names Python removed, and reproduced: a line the change added that read one, or a misspelt
         one, was named by no rule the default profile runs, and one it imported by no rule at all, though the code
@@ -4784,21 +4822,23 @@ class TestRadiusTypesNamesWhatTheChangeBrokeElsewhere:
             "        self.clock = time.clock()\n\n    def run(self) -> None:\n        try:\n"
             "            print(self.clock)\n        except Exception:\n            print(traceback.format_exec())\n"
             f"\n\ntry:\n    time.clock()\nexcept {'.'.join(['a'] * 900)}:\n    pass\n"
+            "with contextlib.suppress(KeyError), open('x'):\n    time.clock()\n"
         )
         test = "import time\n\ntime.clock = time.perf_counter\nsetattr(traceback, 'format_exec', None)\n"
         repo = self.branch(tmp_path, {"shop/lib.py": "x = 1\n"}, {"shop/job.py": job, "tests/test_job.py": test})
-        assert [found[:2] for found in self.found(repo)] == [("shop/job.py", line) for line in (7, 13, 17)]
+        assert [found[:2] for found in self.found(repo)] == [("shop/job.py", line) for line in (7, 13, 17, 21)]
 
     def test_a_name_the_standard_library_lacks_is_left_alone_where_the_code_provides_for_it(
         self, tmp_path: Path
     ) -> None:
         """Each form is working code: a level the project itself sets on `logging`, by its name or through `setattr`,
         read in another file too, which was a major before in a file that imported another changed one; a name read or
-        imported under a `try` that names its error, or in the fallback of one; one an older Python alone reads; and a
-        private name, which the stubs pyrefly reads leave out."""
+        imported under a `try` that names its error, or in the fallback of one, or under `contextlib.suppress`, which
+        read by review was a major; one an older Python alone reads; and a private name, which the stubs pyrefly reads
+        leave out, in a file that imports another changed one too, where it was a major."""
         logs = (
             "import logging\nimport os as system\nimport threading\n\nfrom shop.lib import LEVEL\n\n"
-            "logging.TRACE = LEVEL\nprint(logging.TRACE)\nsystem.level=1\n\n\n"
+            "logging.TRACE = LEVEL\nprint(logging.TRACE, threading._register_atexit)\nsystem.level=1\n\n\n"
             "def add(name: str) -> None:\n    setattr(threading, name, LEVEL)\n"
         )
         job = (
@@ -4809,6 +4849,8 @@ class TestRadiusTypesNamesWhatTheChangeBrokeElsewhere:
             "try:\n    from asyncio import coroutine\nexcept ImportError:\n    coroutine = None\n"
             "try:\n    from math import gcd\nexcept ImportError:\n    from fractions import gcd\n"
             "if sys.version_info >= (3, 14):\n    text = ast.Constant\nelse:\n    text = ast.Str\n"
+            "with contextlib.suppress(KeyError, AttributeError):\n    text = ast.Str\n"
+            "with suppress(ImportError):\n    from asyncio import coroutine\n"
         )
         repo = self.branch(
             tmp_path,

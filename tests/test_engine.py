@@ -1988,6 +1988,40 @@ def said(row: dict[str, str]) -> str:
         assert [f["fingerprint"] for f in data["misread"]] == [earlier["misread"][0]["fingerprint"]], data["misread"]
         assert not [told for told, _turns in asked if told.startswith(THE_VERIFIER)], "nothing left to verify"
 
+    def test_a_claim_set_aside_never_stands_for_an_earlier_finding_of_other_words(
+        self, cli, fake_provider, tmp_path: Path, capsys
+    ) -> None:
+        """A finding is known again by its check, its file and its quote. Read by review, and reproduced: a false claim
+        on the line an earlier blocker quotes stood for it, was set aside, and the review approved, the blocker named
+        nowhere. The earlier one is carried and checked again, as where the guideline named nothing. An earlier claim
+        of the same words is the same finding, listed once."""
+        repo = branched(tmp_path, {"README.md": "rows\n"}, {"rows.py": self.ROWS})
+        first, second = tmp_path / "first.json", tmp_path / "second.json"
+        argv = [str(repo), "--head", "change", "--base", "main", "--check", "guideline.security", "--no-verify"]
+        true = {"title": "cents_of hides a bad row", "why": "None reads as no row.", "code": ""}
+        fake_provider.answers_when(THE_GUIDELINES, {"findings": [self.finding(**true)]})
+        assert cli.main([*argv, "--json", str(first)]) == 1
+        earlier = json.loads(first.read_text(encoding="utf-8"))
+        fake_provider.rules.clear()
+        fake_provider.answers_when(THE_GUIDELINES, {"findings": [self.finding()]})
+
+        def again() -> tuple[int, list[str], list[str]]:
+            code = cli.main([*argv, "--previous", str(first), "--json", str(second)])
+            data = json.loads(second.read_text(encoding="utf-8"))
+            capsys.readouterr()
+            assert not data["resolved"] and not data["unchanged"], data
+            told = [found["fingerprint"] for key in ("findings", "misread", "refuted") for found in data[key]]
+            assert len(set(told)) == len(told), "each its own identity"
+            return code, [f["title"] for f in data["findings"]], [f["title"] for f in data["misread"]]
+
+        claim = self.finding()["title"]
+        assert again() == (1, ["cents_of hides a bad row"], [claim])
+        fake_provider.answers_when(THE_VERIFIER, REFUTED)
+        assert again() == (0, [], [claim]), "refuted, the earlier one is named apart, and holds no verdict back"
+        said = {**earlier["findings"][0], "title": claim, "why": "It is invalid syntax.", "code": self.BRACKETS}
+        first.write_text(json.dumps({**earlier, "findings": [said]}), encoding="utf-8")
+        assert again() == (0, [], [claim]), "an earlier version's report holds the claim itself"
+
 
 class TestTheFences:
     """Every untrusted section a model reads sits between two marker lines carrying a nonce only this process knows,

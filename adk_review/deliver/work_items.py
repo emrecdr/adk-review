@@ -9,7 +9,7 @@ import re
 from dataclasses import dataclass
 from html.parser import HTMLParser
 
-from ..core.intent import HTML_COMMENT, said
+from ..core.intent import COMMENT_CUT, HTML_COMMENT, said
 from .answer import read_answer
 
 #: The most work items the hand-off quotes, in the file's order, the rest counted.
@@ -100,13 +100,14 @@ def as_text(html: str) -> str:
     dash, each entity read, the spaces in a line made one, no blank lines but one between blocks, and a tag HTML has
     not, `Result<Order>`, kept as written, a script's and a style's among them: read by an audit and by review, one
     hid every word after it, and a security story names one. A field with no HTML in it, as Azure DevOps keeps one
-    written in Markdown, is quoted as written, but for a comment its page hides: read as HTML, its spaces and its
-    `<...>` were lost."""
+    written in Markdown, is quoted as written: read as HTML, its spaces and its `<...>` were lost. A comment its page
+    hides is cut from it, the cut named, and a field that holds nothing else is empty, as a template's is."""
     reader = _Reader()
     reader.feed(html)
     reader.close()
     if not reader.html:
-        return "\n".join(line.rstrip() for line in HTML_COMMENT.sub("", html).splitlines()).strip("\n")
+        text = HTML_COMMENT.sub(COMMENT_CUT, html) if HTML_COMMENT.sub("", html).strip() else ""
+        return "\n".join(line.rstrip() for line in text.splitlines()).strip("\n")
     if STYLESHEET.search(html):  # rich text, where a tag typed is kept escaped: a paired one is pasted markup
         reader = _Reader()
         reader.feed(STYLESHEET.sub("", html))
