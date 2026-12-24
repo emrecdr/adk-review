@@ -264,6 +264,13 @@ a call does not take, a missing attribute, a value of the wrong type passed or r
 take, added, compared, indexed or iterated, a minor. No branch's ignore comment silences it, though `@no_type_check` on a function does. It is in no
 default profile: name it with `--check rule.types`, or run `rules-only` or `full`.
 
+`radius-types` names what the change broke elsewhere, as its row above says, and a call of an async function that
+nothing awaits: `save(row)` where the code means `await save(row)`, or `if allowed():`, a condition that is then always
+true. The code of the function never runs, and Python only warns. It names one on a line the change added, whichever
+file defines the function, and one on a line the change left alone where the change made the function async. Not named:
+a coroutine kept under a name and never awaited, a future or another awaitable, a function of an installed package,
+which the reviewer does not read, and any in a test's file or under `--all`.
+
 `broken-uses` names code the change left alone that still uses a name the change took away: a function, a method, a
 class or a module renamed, moved or removed, and a call, a read, a base class, a decorator, a type, an import or a pytest
 fixture's request that reached it at the base and reaches nothing at the head. It reads a map of the base and one of
@@ -896,7 +903,8 @@ in a file the change itself edited, where a line may have moved, an error gone f
 same text is read as moved, never as new: measured, a push's review took 0.6 s more on this repository; on ADK's 815
 files, 0.9 s more where `rule.callers` read the head anyway and 1.8 s where it did not; on litellm's 2,776, 2.4 s and
 4.9 s; and where a push only adds Python files, which `rule.radius-types` reads for a call with arguments its function
-does not take, 0.15 s on this repository and 2.2 s on ADK; under `--all`, which has no base, it reads the
+does not take and a coroutine never awaited, 0.15 s on this repository and 2.2 s on ADK; under `--all`, which has no
+base, it reads the
 head and names nothing, 4.5 s more on ADK under `default-rules`. Otherwise, where a push adds only tests or files
 other than Python, they read the changed files alone: a name a line of a new test takes from a module that does not
 define it is named where a review reads the head, as one with a guideline does, and not by this hook. A merge grows from more than one: the change is reviewed against each, and passes when one review

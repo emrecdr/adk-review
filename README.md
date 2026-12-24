@@ -392,7 +392,9 @@ The rules shipped with the reviewer are written as a project writes its own:
   the change added takes from a module that does not define it), and the tree rule
   `radius-types` (what a type checker says the change broke elsewhere: a method, an attribute, a parameter or a type, in
   a file the change left alone or on a line of a changed file it kept, or on one it added where another file's change
-  breaks it or where it calls another file's function with arguments it does not take, or any function with too many or too few, a test's file aside, read from pyrefly over the head's tree and the base's, each diagnostic the head holds
+  breaks it, where it calls another file's function with arguments it does not take or any function with too many or
+  too few, or where it never awaits a coroutine, a test's file aside, read from pyrefly over the head's tree and the
+  base's, each diagnostic the head holds
   and the base did not), and the tree rule `broken-uses` (what codegraph's diff of the code map says the change broke: a
   use of a name it removed or moved, a pytest fixture's request among them, a call whose arguments cannot fit what it
   runs, and an import of a name its module binds no way, each only where the base did not hold it so);

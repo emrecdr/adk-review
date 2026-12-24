@@ -1,9 +1,9 @@
 """What a change breaks where no diff shows it, as pyrefly reads the head's tree against the base's: a method, an
 attribute, a parameter or a type the change altered, in a file it left alone or on a line of a changed file it kept;
-and a call the change added whose arguments do not fit another file's function, touched or not, or that gives any
-function too many or too few. `types` reads each
-changed file alone, a name it imports read as `Any`, `callers` reads no types, and `broken-uses` only the classes
-codegraph reads, so a call through any other object, `store.repo().get_user(3)`, is read here or nowhere.
+a call the change added whose arguments do not fit another file's function, touched or not, or that gives any function
+too many or too few; and a call of an async function that nothing awaits. `types` reads each changed file alone, a
+name it imports read as `Any`, `callers` reads no types, and `broken-uses` only the classes codegraph reads, so a call
+through any other object, `store.repo().get_user(3)`, is read here or nowhere.
 """
 
 from __future__ import annotations
@@ -14,6 +14,8 @@ from types import MappingProxyType
 
 from ..rule_helpers import PER_FILE, UNPACKED_EXTRA, Diagnostic, Entry, Hit, Tree, TreeRule, guarded_imports, is_test
 
+#: The kind of a call of an async function that nothing awaits, or that a condition reads as it is: its code never runs.
+NEVER_AWAITED = "unused-coroutine"
 #: The kinds named on a line the change added: what a call, an attribute, a value or an override breaks across files,
 #: which `types` cannot see, reading each changed file alone, a base class from another file `Any`. Read by review, and
 #: reproduced: `bad-override` was left out as the change's own, and an override another file's change broke was named
@@ -33,6 +35,7 @@ ON_ADDED_LINES = (
     "not-iterable",
     "unsupported-operation",
     "bad-override",
+    NEVER_AWAITED,
 )
 #: Pyrefly's words for a diagnostic of those kinds that is no other file's doing, never named on a line the change
 #: added: a method marked `@override` that no parent pyrefly reads holds, and a TypedDict that may hold extra items
@@ -54,8 +57,12 @@ CALLED_ACROSS = ("missing-argument", "bad-argument-count", "unexpected-keyword")
 #: `self.charge()` added were named by no rule the default profile runs, `types` reading them alone. Measured as this
 #: rule runs pyrefly, over 1.22 million lines of google-adk, pydantic, httpx and litellm: 12 such calls named that were
 #: not before, 8 under an ignore comment their authors wrote, which no rule honours; and replayed over 350 commits of
-#: this repository and google-adk, nothing named that was not before.
-ANY_FUNCTION = ("missing-argument", "bad-argument-count")
+#: this repository and google-adk, nothing named that was not before. And a coroutine never awaited, whichever file
+#: defines its function: planted in new code, no rule named it. Measured as this rule runs pyrefly, over whole snapshots
+#: of google-adk, litellm, Home Assistant, the MCP SDK, autogen and this repository, over their history: it named five
+#: calls, all in one version of google-adk, `build_graph(...)` for `await build_graph(...)`, a defect a later commit
+#: fixed, and nothing else.
+ANY_FUNCTION = ("missing-argument", "bad-argument-count", NEVER_AWAITED)
 #: The kind of an import of a name its module lacks, which a `try` catching ImportError may guard.
 LACKS_NAME = "missing-module-attribute"
 #: What a call the change added that does not fit its function's parameters needs, and why.
@@ -63,6 +70,11 @@ CALL_FIX = (
     "Change the call to fit the parameters of the function it calls. Or change those parameters, and every caller."
 )
 CALL_WHY = "Python raises a TypeError at this call when the code runs."
+#: What a coroutine never awaited needs, and why, on a line the change added or one it left alone alike.
+AWAIT_FIX = (
+    "Write `await` before the call. Where the function around it is not async, make it async, or use `asyncio.run()`."
+)
+AWAIT_WHY = "Python makes a coroutine at this call and drops it, so the code of the function never runs."
 
 
 class RadiusTypes(TreeRule):
@@ -74,7 +86,8 @@ class RadiusTypes(TreeRule):
     added is named where it is a call's, an attribute's or an override's that does not fit a parent pyrefly names,
     caused by another file the change touched, or a call's arguments that do not fit a function another file of the
     tree defines, touched or not, which `types`, reading the file alone, cannot see across files, or too many or too
-    few for any function, which `types` names too where a profile runs it; an import a `try` guards against
+    few for any function, which `types` names too where a profile runs it, or a call of an async function that nothing
+    awaits, which no other rule names; an import a `try` guards against
     `ImportError` is left alone, as `callers` leaves it; and a test's file is not read. Measured
     over ADK, 31 method edits: 24 named, at 59 call sites and 4 kept lines of the edited file, none wrongly; over this
     repository's last 195 commits, none wrongly, and one true break named, a value that may be None passed where a
@@ -85,7 +98,8 @@ class RadiusTypes(TreeRule):
     runs on lacks, newer or removed, reads as a missing attribute, as in `types`; a file is in neither run where its
     path holds a name of other characters than letters, digits, `_`, `-`, a dot and a space, as one with a `~`, which
     one system may read otherwise than another; in a file the change edited, an error that left one line as another
-    of the same text broke reads as that line moved; and a method marked `@override` whose parent's method another
+    of the same text broke reads as that line moved; a coroutine kept under a name and never awaited is not named, nor
+    is a future or another awaitable dropped; and a method marked `@override` whose parent's method another
     file's change removed is not named where the change added its line or its mark."""
 
     id = "radius-types"
@@ -150,6 +164,8 @@ class RadiusTypes(TreeRule):
         why, since that call is the change's to correct. Read by review: it carried the rule's, which tell the person
         to fit the code to what the change made, where the change's own call is what does not fit."""
         title = f"{item.code} {item.message}"
+        if item.code == NEVER_AWAITED:
+            return Hit(path, item.line, item.source, title=title, fix=AWAIT_FIX, why=AWAIT_WHY)
         if added and item.code in CALLED_ACROSS:
             return Hit(path, item.line, item.source, title=title, fix=CALL_FIX, why=CALL_WHY)
         return Hit(path, item.line, item.source, title=title)

@@ -4617,6 +4617,49 @@ class TestRadiusTypesNamesWhatTheChangeBrokeElsewhere:
         answer = run_rules(collect_evidence(str(repo), BASE, "change"), [RadiusTypes()])["rule.radius-types"]
         assert {f.suggestion for f in answer.findings} == {CALL_FIX}
 
+    def test_a_coroutine_the_change_never_awaits_is_named(self, tmp_path: Path) -> None:
+        """Found by planting defects, and reproduced: a call of an async function with no `await`, whose code then never
+        runs, was named only on a line the change left alone, where the change made the function async. On a line the
+        change added no rule named it. Each correct use is left alone: awaited, handed to a task or to `asyncio.run`,
+        kept under a name, and a function a decorator of the project makes synchronous. One the base held is old."""
+        from adk_review.collect.git import collect_evidence
+        from adk_review.judge.checks import run_rules
+        from adk_review.judge.rules.radius_types import AWAIT_FIX, AWAIT_WHY, RadiusTypes
+
+        lib = (
+            "import asyncio\nimport functools\n\n\ndef flush() -> None: ...\n\n\n"
+            "async def save(n: int) -> bool: ...\n\n\ndef blocking(fn):\n    @functools.wraps(fn)\n"
+            "    def run(*args):\n        return asyncio.run(fn(*args))\n\n    return run\n"
+        )
+        old = "from shop.lib import flush, save\n\n\ndef stop() -> None:\n    save(1)\n    flush()\n"
+        job = (
+            "import asyncio\n\nfrom shop.lib import blocking, save\n\n\nasync def own() -> None: ...\n\n\n"
+            "@blocking\nasync def main() -> None: ...\n\n\nasync def work() -> None:\n"
+            "    save(1)\n    own()\n    asyncio.sleep(1)\n    if save(2):\n        await own()\n"
+            "    await save(3)\n    task = asyncio.create_task(save(4))\n    later = save(5)\n"
+            "    await asyncio.gather(task, later)\n    main()\n\n\nasyncio.run(work())\n"
+        )
+        repo = self.branch(
+            tmp_path,
+            {"shop/lib.py": lib, "shop/old.py": old},
+            {"shop/lib.py": lib.replace("def flush", "async def flush"), "shop/job.py": job},
+        )
+        answer = run_rules(collect_evidence(str(repo), BASE, "change"), [RadiusTypes()])["rule.radius-types"]
+        assert sorted((f.file, f.line, f.severity) for f in answer.findings) == [
+            *(("shop/job.py", line, "major") for line in (14, 15, 16, 17)),
+            ("shop/old.py", 6, "major"),
+        ], answer
+        assert {(f.suggestion, f.why) for f in answer.findings} == {(AWAIT_FIX, AWAIT_WHY)}
+
+    def test_a_change_that_only_adds_files_names_a_coroutine_never_awaited(self, tmp_path: Path) -> None:
+        """A new file's own missing `await` is named too, whichever file defines the function, as a call with too few
+        arguments is: the default profile runs no `types`, which would read the file alone."""
+        job = "async def own() -> None: ...\n\n\nasync def work() -> None:\n    own()\n"
+        repo = self.branch(tmp_path, {"shop/lib.py": "x = 1\n"}, {"shop/job.py": job})
+        assert [(file, line, severity) for file, line, severity, _said in self.found(repo)] == [
+            ("shop/job.py", 5, "major")
+        ]
+
     def test_where_the_change_edits_a_file_one_new_file_breaking_another_is_named(self, tmp_path: Path) -> None:
         """Read by the second review, and reproduced: the first's fix read no file the change added as the cause of
         another's errors, so where the change also edited a file, a new file's misuse of another new file's class,
