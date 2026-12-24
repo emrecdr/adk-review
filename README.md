@@ -1192,13 +1192,14 @@ runs from.
   by an exception that escaped its agent, never comes back, but it ends its run, so each run starts with nothing
   reserved: the verifiers' calls are checked only against tokens still in flight. The refused guideline is named,
   everything found is reported, exit 3: the ceiling ends the spending, never the report.
-- **The second opinion never removes silently.** `--verify` is the one place a model can remove a finding, so the reason
-  is in the report, and a verifier that fails, answers `unsure`, names no judgement for a finding or refutes one
-  without being shown its line, as past the diff cap, leaves the finding in place, named with why. Measured with every
-  rule over this repository whole, 429 of 472 findings stood in a file cut at that cap. It runs before the fold, on
-  every rule's finding of the change, since a rule matches a pattern and a line can match it and mean something else,
-  and on each guideline's finding but one that only says again what a rule found, no more severely, which the fold folds
-  into the rule's as it would without `--verify`. Measured
+- **The second opinion never removes silently.** `--verify` is the one place a model can remove a finding, so the
+  reason is in the report, and a verifier that fails, answers `unsure`, names no judgement for a finding, or refutes
+  one that stands on no line it was shown, leaves the finding in place, named with why: one past the diff cap, one
+  whose use the calls name by its line alone, or one at no line, which names a file or counts what it does not list.
+  Measured with every rule over this repository whole, 429 of 472 findings stood in a file cut at that cap. It runs
+  before the fold, on every rule's finding of the change, since a rule matches a pattern and a line can match it and
+  mean something else, and on each guideline's finding but one that only says again what a rule found, no more
+  severely, which the fold folds into the rule's as it would without `--verify`. Measured
   live on Copilot before that: 2 of 5 verifier calls judged a guideline's reading of a key the secrets rule had found. A
   rule about what leaks, runs or steers sets `security = True`, and its finding a verifier refutes is kept, at the bar
   as before, and named as disputed: the verifier reads the branch's own text, which could tell it a real key is a test's
@@ -1209,7 +1210,7 @@ runs from.
   findings a guideline made, none was refuted before, and 3 and 4 after; of 9 written for real defects those changes
   held, every one was held, before and after. A wider wording, for a rule's finding too and for one that only says what
   the change does, refuted one of those nine and both notices of `steering-files` on the demo; this one refutes one of
-  the two notices, which stays, as disputed. Eight true findings of a missing test, over five changes that held none,
+  the two notices, which stays in the report. Eight true findings of a missing test, over five changes that held none,
   were held by both, in one run before and two after; the verifier drafted no test before, and one for 14 of the 16
   after, which no report offers to apply on the code it tests. Not measured on Gemini. The verifier is the guidelines'
   shape again, one agent per file that holds a finding, its findings numbered, under the same plugins, so the

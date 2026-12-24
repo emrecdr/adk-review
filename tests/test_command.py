@@ -3097,6 +3097,7 @@ class TestTheJsonReport:
                 "guideline.security",
                 "class TestIt:\n    async def test_it(self):\n        pass",
             ),
+            at("in camel case", "guideline.security", "def testCharge():\n    assert charge(2) == 4"),
             at("no test", "guideline.correctness", "def test_link(to=None):", "b.py", (1, 1), "def test_link(to):"),
         ]
         files = [{"path": path, "added_at": frozenset({1, 2})} for path in ("a.py", "b.py", "tests/test_a.py")]
@@ -3105,7 +3106,7 @@ class TestTheJsonReport:
         heads["tests/test_a.py"] = "def test_charge():\n    assert charge(2) == 3\n"
         data = as_json(Outcome(kept=kept), files, checks=checks, heads=heads)
         said = {f["title"]: f["suggestable"] for f in data["findings"]}
-        tests = {"new test": False, "bare assert": False, "another's": False, "another's, in a class": False}
+        tests = dict.fromkeys(("new test", "bare assert", "another's", "another's, in a class", "in camel case"), False)
         assert said == {**tests, "in a test": True, "rename": True, "no test": True}, said
 
     def test_a_suggestion_that_repeats_a_line_it_leaves_beside_it_is_offered_none(self) -> None:
@@ -4272,8 +4273,9 @@ class TestTheVerifiersFix:
 
     def test_a_fix_that_elides_lines_in_a_comment_is_an_outline_too(self) -> None:
         """Read by review: a model leaves lines out as `# ... unchanged ...` as often as with `...` alone, and either
-        parses, so a suggestion applied as written deleted them. A code line whose comment holds `...` is no elision."""
-        from adk_review.core.findings import Finding
+        parses, so a suggestion applied as written deleted them. A code line whose comment holds `...` is no elision.
+        Read by review: a definition whose body is `...` on its own line is, where the model does not say so."""
+        from adk_review.core.findings import Finding, outline
         from adk_review.core.verdict import Sourced
         from adk_review.judge.verify import drafted
 
@@ -4284,6 +4286,13 @@ class TestTheVerifiersFix:
             drafted(item, f"def f(x):\n{elided}\n    return x + 1", {})
             marks[elided.strip()] = item.sample
         assert marks == {"# ... unchanged ...": True, "...  # the rest as before": True, "return x  # wait...": False}
+        for stub in (
+            "def read(row): ...",
+            "    async def write(self, row) -> None: ...  # as before",
+            "class Row: ...",
+        ):
+            assert outline(f"{stub}\n\n\ndef charge(row):\n    return read(row)"), stub
+        assert not outline("def f(x: tuple[int, ...] = ()) -> None:\n    return g(x, ...)")
 
     def test_a_guidelines_own_code_that_elides_lines_is_an_outline_too(
         self, cli, demo_repo: Path, tmp_path: Path, fake_provider

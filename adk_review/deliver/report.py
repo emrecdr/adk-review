@@ -2685,8 +2685,8 @@ def _found(
     }
 
 
-#: The first line of a test, as pytest and unittest name one.
-_A_TEST = re.compile(r"^[^\S\n]*(?:async\s+)?def test_", re.MULTILINE)
+#: The first line of a test, as pytest and unittest find one: a function whose name starts with `test`.
+_A_TEST = re.compile(r"^[^\S\n]*(?:async\s+)?def test", re.MULTILINE)
 
 
 def _suggestable(

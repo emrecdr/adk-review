@@ -1387,19 +1387,23 @@ class TestTheSecondOpinion:
         assert told in str(build_verifier(0).instruction)
 
     @pytest.mark.parametrize(
-        ("line", "evidence", "ends"),
+        ("file", "line", "evidence", "ends"),
         [
-            pytest.param(2, "+    run(command, shell=True)", "refuted", id="shown-in-the-change"),
-            pytest.param(900, "+    run(command, shell=True)", "unverified", id="past-the-diff-cap"),
-            pytest.param(900, "    total(1)", "refuted", id="shown-among-the-calls"),
-            pytest.param(None, "tests/", "refuted", id="at-no-line"),
+            pytest.param("a.py", 2, "+    run(command, shell=True)", "refuted", id="shown-in-the-change"),
+            pytest.param("a.py", 900, "+    run(command, shell=True)", "unverified", id="past-the-diff-cap"),
+            pytest.param("b.py", 7, "    total(1)", "refuted", id="shown-among-the-calls"),
+            pytest.param("c.py", 7, "    total(1)", "unverified", id="named-among-them-by-its-line-alone"),
+            pytest.param("b.py", 9, "    total(1)", "unverified", id="a-line-like-one-shown"),
+            pytest.param("a.py", None, "S602 x10 on lines 901, 902", "unverified", id="at-no-line"),
         ],
     )
     @pytest.mark.parametrize("security", [False, True])
     def test_a_line_a_verifier_was_not_shown_is_never_refuted(
-        self, monkeypatch, line: int | None, evidence: str, ends: str, security: bool
+        self, monkeypatch, file: str, line: int | None, evidence: str, ends: str, security: bool
     ) -> None:
-        """Reproduced offline: a finding past the diff cap was dropped on the word of a verifier shown no line of it."""
+        """Reproduced offline: a finding past the diff cap was dropped on the word of a verifier shown no line of it.
+        Read by review: so was a use the calls name by its line alone, where another file's shown line read the same,
+        and a finding at no line, which counts the lines it does not list."""
         from adk_review.core.verdict import Outcome
         from adk_review.judge.verify import NOT_SHOWN, Judgements
 
@@ -1408,7 +1412,7 @@ class TestTheSecondOpinion:
 
         verify = importlib.import_module("adk_review.judge.verify")
         monkeypatch.setattr(verify, "judge_calls", refutes)
-        found, outcome = sourced("major", line=line, evidence=evidence), Outcome()
+        found, outcome = sourced("major", file=file, line=line, evidence=evidence), Outcome()
         rules = [found]
         verify.second_opinion(
             outcome,
@@ -1416,7 +1420,8 @@ class TestTheSecondOpinion:
             "",
             [],
             asyncio.run,
-            callers="- `b.py` calls `total()` from `a.py`:\n   7 |     total(1)",
+            callers="- `b.py` calls `total()` from `a.py`:\n   6 |\n   7 |     total(1)\n"
+            "- 1 more use of `total`: `c.py:7`",
             security=frozenset({"rule.lint"}) if security else frozenset(),
             quotable={"a.py": [[(1, " def go(command):"), (2, "+    run(command, shell=True)")]]},
         )
@@ -1438,6 +1443,26 @@ class TestTheSecondOpinion:
         out = capsys.readouterr().out
         assert "- **major** lint: S602" in out, out
         assert f"— {NOT_SHOWN}" in out.split("could not judge, kept:", 1)[1], out
+
+    def test_a_break_the_calls_name_by_its_line_alone_is_kept_whatever_a_verifier_says(
+        self, cli, fake_provider, tmp_path: Path
+    ) -> None:
+        """Read by review, and reproduced: six files make one call that the change breaks, three are shown and three
+        named by their line. A verifier that refuted all six dropped all six, and the review approved."""
+        fake_provider.answers_when(THE_VERIFIER, REFUTED)
+        call = "from app.a import total\n\n\ndef go(amount):\n    return total(amount, 0.2)\n"
+        before = {"app/__init__.py": "", "app/a.py": "def total(amount, rate):\n    return amount * rate\n"}
+        before |= {f"app/c{number}.py": call for number in range(6)}
+        repo = branched(tmp_path, before, {"app/a.py": "def total(amount):\n    return amount\n"})
+        kept = tmp_path / "report.json"
+        cli.main([str(repo), "--head", "change", "--base", "main", "--fail-on", "major", "--json", str(kept)])
+        report = json.loads(kept.read_text(encoding="utf-8"))
+        ended = {
+            how: [found["file"] for found in report[how] if found["check"] == "rule.broken-uses"]
+            for how in ("refuted", "unverified")
+        }
+        assert ended["refuted"] == ["app/c0.py", "app/c1.py", "app/c2.py"], ended
+        assert ended["unverified"] == ["app/c3.py", "app/c4.py", "app/c5.py"], ended
 
     def test_a_verifier_that_fails_leaves_the_finding_and_names_why(
         self, demo_repo: Path, cli, fake_provider, capsys
