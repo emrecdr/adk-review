@@ -4453,7 +4453,7 @@ class TestRadiusTypesNamesWhatTheChangeBrokeElsewhere:
         roots = pyrefly._roots(set(texts))
         program = pyrefly.beside() or pyrefly.on_path("pyrefly")
         assert program, "pyrefly ships with the reviewer"
-        laid = pyrefly.written(str(tmp_path), texts)
+        laid, _ = pyrefly.written(str(tmp_path), texts)
         errors = pyrefly._errors(program, str(tmp_path), roots, apart=pyrefly._apart(roots, set(texts)))
         assert {pyrefly._written_as(error["path"], laid) for error in errors} == {"svc2/app/main.py"}
 
@@ -4862,6 +4862,29 @@ class TestRadiusTypesNamesWhatTheChangeBrokeElsewhere:
         assert "pyrefly checked nothing in shop/service.py" in (answer.could_not_look or ""), answer
         assert "far.py" not in (answer.could_not_look or ""), "a file the change does not reach is no hole of it"
 
+    def test_a_file_the_system_refuses_to_write_is_a_hole_where_the_change_reaches_it(self, tmp_path: Path) -> None:
+        """Reproduced: a file the system refused to write was left out with no word, so the call the change broke in it
+        went unnamed and the review approved. A name longer than any system holds in one folder is refused on each.
+        Built by git's own plumbing, as no disk can hold it."""
+        from adk_review.collect.git import collect_evidence
+        from adk_review.judge.checks import run_rules
+        from adk_review.judge.rules.radius_types import RadiusTypes
+
+        long, far = f"shop/{'s' * 300}.py", f"shop/{'f' * 300}.py"
+        repo = self.branch(tmp_path, {"shop/repo.py": self.REPO}, {})
+        _git_in(repo, "checkout", "-q", BASE)
+        for name, text in ((long, self.SERVICE), (far, "x = 1\n")):
+            blob = _git_in(repo, "hash-object", "-w", "--stdin", stdin=text)
+            _git_in(repo, "update-index", "--add", "--cacheinfo", f"100644,{blob},{name}")
+        _git_in(repo, "commit", "-qm", "two names no disk holds")
+        _git_in(repo, "checkout", "-q", "-B", "change")
+        _committed(repo, "shop/repo.py", self.RENAMED)
+        answer = run_rules(collect_evidence(str(repo), BASE, "change"), [RadiusTypes()])["rule.radius-types"]
+        why = answer.could_not_look or ""
+        said = f"Set `TMPDIR` to another folder with a short path. The system refused to write a copy of {long} ("
+        assert why.startswith(said), answer
+        assert far not in why, "a file the change does not reach is no hole of it"
+
     def test_a_class_a_package_passes_on_reaches_the_file_that_defines_it(self, tmp_path: Path) -> None:
         """Read by review: a package's `__init__.py` that passes a class on is the common layout, and a call on an
         added line through it was left to `types`, since only the import's own file was asked whether the change
@@ -4941,7 +4964,7 @@ class TestRadiusTypesNamesWhatTheChangeBrokeElsewhere:
             *("pkg/x./y.py", "pkg/x /y.py", " pkg/y.py", "pkg/nul .py", "pkg/A.py", "pkg/a.py"),
         )
         kept = [".github/scripts/x.py", "my scripts/x.py", "my-dir/x.py", "pkg/.hidden.py", "pkg/ok.py"]
-        assert sorted(written(str(tmp_path), dict.fromkeys((*refused, *kept), "x = 1\n"))) == kept
+        assert sorted(written(str(tmp_path), dict.fromkeys((*refused, *kept), "x = 1\n"))[0]) == kept
         assert sorted(p.relative_to(tmp_path).as_posix() for p in tmp_path.rglob("*.py")) == kept
 
     def test_pyrefly_that_cannot_run_is_this_rules_hole_alone(self, tmp_path: Path, monkeypatch) -> None:

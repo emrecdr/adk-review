@@ -299,7 +299,7 @@ def radius(
     # The base's diagnostics under each file's path at the head, so the two runs name a file alike; and a file the
     # head no longer holds no hole: read by review, a branch that deleted one pyrefly gave up on could not be pushed.
     before = {(renamed.get(p, p), kind, line, order): found for (p, kind, line, order), found in before.items()}
-    lost = (gave_now | {renamed.get(path, path) for path in gave_before}) & head.keys()
+    lost = {at: why for path, why in gave_before.items() if (at := renamed.get(path, path)) in head} | gave_now
     # Only a file the base's tree holds as git held it is numbered by its diff: one left as the head holds it is not.
     numbered = frozenset(renamed.values())
     modules = _modules(head, roots)
@@ -332,7 +332,7 @@ def _compared(
     imports: Callable[[str], Mapping[str, tuple[str, str | None]]],
     now: Mapping[Found, Ranged],
     before: Mapping[Found, Ranged],
-    lost: Collection[str],
+    lost: Mapping[str, str],
     *,
     added_kinds: Collection[str],
     added_unless: Collection[str],
@@ -343,14 +343,14 @@ def _compared(
     numbered: Collection[str],
 ) -> dict[str, list[Diagnostic]] | str:
     """The head's run against the base's, by `_new`, each diagnostic placed first by `_placed`, but for each file
-    pyrefly checked nothing in, too deeply nested, left out of both alike: where the change touched one or it reaches a
-    file the change touched, the rule could not look there, as `types` says of one, and a file the change does not
-    reach is no hole of it. One on a line the change added is named where its kind is one of `added_kinds` and its
-    words hold none of `added_unless`, and its file imports from another the change touched, where it `edited` a
-    file, or, of the kinds `called`, the function it names is another file's, as `elsewhere` says, or it is of the
-    kinds `anywhere`; `numbered` names
-    the changed files whose base text the base's tree holds. Known limit: a file that imports a touched file has each
-    error of those kinds named on its added lines, those of its own among them, as `types` names them too."""
+    pyrefly checked nothing in, `lost`, left out of both alike: where the change touched one or it reaches a file the
+    change touched, the rule could not look there, as `types` says of one, and a file the change does not reach is no
+    hole of it. One on a line the change added is named where its kind is one of `added_kinds` and its words hold none
+    of `added_unless`, and its file imports from another the change touched, where it `edited` a file, or, of the kinds
+    `called`, the function it names is another file's, as `elsewhere` says, or it is of the kinds `anywhere`;
+    `numbered` names the changed files whose base text the base's tree holds. Known limit: a file that imports a
+    touched file has each error of those kinds named on its added lines, those of its own among them, as `types` names
+    them too."""
     touched = {f["path"] for f in files} | {f["old"] for f in files if "old" in f}
     # Read by review, and reproduced: where the change edited no file, a new file that imported another new file had
     # each of its own errors named, as if that file caused them. What it added breaks nothing that was there, so a
@@ -380,8 +380,8 @@ def _compared(
                 file, name = passed
         return False
 
-    if unread := sorted(path for path in lost if path in touched or reaches(path)):
-        return f"pyrefly checked nothing in {', '.join(unread)}: it is nested too deeply for pyrefly"
+    if unread := {path: lost[path] for path in sorted(lost) if path in touched or reaches(path)}:
+        return _not_checked(unread)
     now = {key: found for key, found in now.items() if key[0] not in lost}
     before = {key: found for key, found in before.items() if key[0] not in lost}
     added = {f["path"]: f["added_at"] for f in files}
@@ -392,6 +392,20 @@ def _compared(
         return kept and (reaches(path) or one.code in anywhere or (one.code in called and elsewhere(path, one.message)))
 
     return _new(*placed, added, charged)
+
+
+def _not_checked(unread: Mapping[str, str]) -> str:
+    """Why pyrefly checked nothing in the files `unread`, each with the system's reason where it refused to write a copy
+    of it, "" where it is too deeply nested. The reason last, as the rule's caller ends the sentence."""
+    nested = ", ".join(path for path, why in unread.items() if not why)
+    refused = ", ".join(f"{path} ({why})" for path, why in unread.items() if why)
+    said = (
+        f"pyrefly checked nothing in {nested}: it is nested too deeply for pyrefly" if nested else "",
+        f"Set `TMPDIR` to another folder with a short path. The system refused to write a copy of {refused}"
+        if refused
+        else "",
+    )
+    return ". ".join(filter(None, said))
 
 
 def _placed(
@@ -490,23 +504,23 @@ def _new(
 
 def _whole(
     pyrefly: str, texts: Mapping[str, str], ignored: Collection[str], roots: Sequence[str], apart: Sequence[str]
-) -> tuple[dict[Found, Ranged], set[str]]:
+) -> tuple[dict[Found, Ranged], dict[str, str]]:
     """Pyrefly over `texts` laid out as one tree with the reviewer's configuration: each diagnostic of a kind not
     `ignored`, by its key and the order pyrefly gave it in, on git's line, with the lines its range covers; and each
-    file pyrefly checked nothing in, too deeply nested."""
+    file pyrefly checked nothing in, with the system's reason where it refused to write it, "" where it is too deeply
+    nested."""
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
-        laid = written(tmp, texts)
+        laid, gave_up = written(tmp, texts)
         if not laid:  # no file a run could read: nothing to check, where pyrefly would refuse an empty project
-            return {}, set()
+            return {}, gave_up
         errors = _errors(pyrefly, tmp, roots, apart=apart)
     found: dict[Found, Ranged] = {}
     # A file's lines, made where pyrefly names one: measured, every file's took 47% of the write.
     rows: dict[str, Rows] = {}
-    gave_up: set[str] = set()
     for index, error in enumerate(errors):
         path = _written_as(error["path"], laid)
         if path is not None and _gave_up(error):
-            gave_up.add(path)
+            gave_up[path] = ""
             continue
         if error["name"] in ignored or path is None:
             continue
@@ -647,15 +661,17 @@ def _plain(path: str) -> bool:
     )
 
 
-def written(folder: str, texts: Mapping[str, str]) -> set[str]:
+def written(folder: str, texts: Mapping[str, str]) -> tuple[set[str], dict[str, str]]:
     """Each Python file of `texts` written into `folder` at its path, the tree laid out as the head holds it, so an
     import from any root finds it. Never a path outside the folder, a name one system reads otherwise than another, or
     one that another differs from only in case: a branch names its own paths. Read by review: written only where each
     folder was a name Python imports, a package under `my-app/`, a root `_roots` names, was checked nowhere. Nor under
     a folder named as the configuration is, in any case: read by review, such a folder took its place, and the run
-    failed. A file the disk refuses is left out, as a file the head's read left out is. The paths written."""
+    failed. The paths written, and each the system refused with its reason: read by an audit, and reproduced, one was
+    left out with no word, and a call the change broke in it was approved."""
     folded = Counter(path.casefold() for path in texts)
     laid: set[str] = set()
+    refused: dict[str, str] = {}
     for path, text in texts.items():
         parts = PurePosixPath(path).parts
         if not path.endswith(".py") or folded[path.casefold()] > 1 or not _plain(path):
@@ -666,10 +682,11 @@ def written(folder: str, texts: Mapping[str, str]) -> set[str]:
         try:
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_text(text, encoding="utf-8", newline="")
-        except OSError:
+        except OSError as exc:  # a path longer than the system takes, Windows' 260 characters by default, say
+            refused[path] = exc.strerror or type(exc).__name__
             continue
         laid.add(path)
-    return laid
+    return laid, refused
 
 
 def identity() -> str:

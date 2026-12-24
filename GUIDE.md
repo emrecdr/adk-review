@@ -751,6 +751,11 @@ it is a `NameError` on 3.13. It fails on 3.14 too where a decorator reads the an
 `with`, a loop or a `try` there: measured over six projects, 11 of their 3,442 Python files define one so.
 `radius-types` still names a call that no longer fits such a function, and the guidelines are shown its callers.
 
+`radius-types` reads a copy of the project's Python files, written into the system's temporary folder. Where the system
+refuses to write one that the change touches or that imports what it touches, the rule is a hole, exit 3, and names it.
+Windows refuses a path past 260 characters unless its long paths are on. Set `TMPDIR` to a folder that exists and has a
+short path, `C:\t`, and run the review again.
+
 `named-secrets` names a value under `credentials` or a key by its kind, `private_key`, `signing_key` or `access_key`,
 only where it has a key's own shape: 20 characters or more that change between capitals, letters and digits. A path or
 plain words there is no finding, but the redaction hides it where it stands in one of the two forms below.
