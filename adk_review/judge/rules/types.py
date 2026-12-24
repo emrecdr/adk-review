@@ -12,7 +12,7 @@ decorator it does not read builds; the rest minor. Not read, as known limits: a 
 kept, a caller of a function whose signature it changed among them, which `radius-types` reads; code under a platform or
 a version pyrefly does not take, as Linux and the Python the reviewer runs on, or under `if not TYPE_CHECKING:`; and a
 function a branch marks `@no_type_check`. And a call to an API that Python lacks, newer or removed, reads as a missing
-attribute."""
+attribute, but not one that another system has, `msvcrt.getch` among them: pyrefly is asked of each again."""
 
 from __future__ import annotations
 

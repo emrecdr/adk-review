@@ -261,7 +261,8 @@ other check, and a `# MAGIC` line is no commented-out code. The same lines in a 
 runs pyrefly on each changed Python file alone, a name it imports from beyond itself read as `Any`, and keeps what it
 finds on the lines the change added: a call missing an argument or given too many by position, a major, and a keyword
 a call does not take, a missing attribute, a value of the wrong type passed or returned, or one an operation cannot
-take, added, compared, indexed or iterated, a minor. No branch's ignore comment silences it, though `@no_type_check` on a function does. It is in no
+take, added, compared, indexed or iterated, a minor. A name that another system alone has, as `msvcrt.getch` on
+Windows, is no finding. No branch's ignore comment silences it, though `@no_type_check` on a function does. It is in no
 default profile: name it with `--check rule.types`, or run `rules-only` or `full`.
 
 `radius-types` names what the change broke elsewhere, as its row above says, and a call of an async function that
@@ -272,6 +273,15 @@ a coroutine the change keeps under a name and never awaits, a future or another 
 package, which the reviewer does not read, and any in a test's file or under `--all`. It also names a call that is right
 where a decorator runs the coroutine and pyrefly cannot tell: one annotated to return the function it was given, or an
 installed package's on a class. Annotate your own decorator with what it returns.
+
+`radius-types` also names a public name that the standard library lacks, where a line the change added reads or imports
+it: `ast.Str`, which Python 3.14 removed, or a misspelt `os.getcwdd()`. The Python the reviewer runs on decides, so it
+names one that a later Python adds too. A name that Windows or macOS alone has is no finding. Nor is one that the code
+provides for: in a `try` whose `except` names `ImportError`, `ModuleNotFoundError` or `AttributeError`, or one the
+project sets itself, as `logging.TRACE = 5`. An old name under the `else` of `if hasattr(...)` is still named: ask
+`sys.version_info` there, which the rule reads. Not named: the old names of `collections`, as `collections.Mapping`; a
+module that Python removed, as `distutils`, which reads as a package the reviewer does not hold; and any name in a
+test's file or under `--all`.
 
 `broken-uses` names code the change left alone that still uses a name the change took away: a function, a method, a
 class or a module renamed, moved or removed, and a call, a read, a base class, a decorator, a type, an import or a pytest
@@ -915,7 +925,9 @@ in a file the change itself edited, where a line may have moved, an error gone f
 same text is read as moved, never as new: measured, a push's review took 0.6 s more on this repository; on ADK's 815
 files, 0.9 s more where `rule.callers` read the head anyway and 1.8 s where it did not; on litellm's 2,776, 2.4 s and
 4.9 s; and where a push only adds Python files, which `rule.radius-types` reads for a call with arguments its function
-does not take and a coroutine never awaited, 0.15 s on this repository and 2.2 s on ADK; under `--all`, which has no
+does not take, a coroutine never awaited and a name the standard library lacks, 0.15 s on this repository and 2.2 s on
+ADK; where the rule is about to name a missing name, pyrefly reads the head again, with every system's names, in 0.7 s
+on ADK and 6.4 s on litellm; under `--all`, which has no
 base, it reads the
 head and names nothing, 4.5 s more on ADK under `default-rules`. Otherwise, where a push adds only tests or files
 other than Python, they read the changed files alone: a name a line of a new test takes from a module that does not

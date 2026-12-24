@@ -1,14 +1,17 @@
 """What a change breaks where no diff shows it, as pyrefly reads the head's tree against the base's: a method, an
 attribute, a parameter or a type the change altered, in a file it left alone or on a line of a changed file it kept;
 a call the change added whose arguments do not fit another file's function, touched or not, or that gives any function
-too many or too few; and a call of an async function that nothing awaits. `types` reads each changed file alone, a
-name it imports read as `Any`, `callers` reads no types, and `broken-uses` only the classes codegraph reads, so a call
-through any other object, `store.repo().get_user(3)`, is read here or nowhere.
+too many or too few; a call of an async function that nothing awaits; and a name the standard library lacks that the
+change reads or imports. `types` reads each changed file alone, a name it imports read as `Any`, `callers` reads no
+types, and `broken-uses` only the classes codegraph reads, so a call through any other object,
+`store.repo().get_user(3)`, is read here or nowhere.
 """
 
 from __future__ import annotations
 
 import ast
+import re
+import sys
 from collections import Counter
 from collections.abc import Sequence
 from types import MappingProxyType
@@ -78,6 +81,18 @@ CALLED_ACROSS = ("missing-argument", "bad-argument-count", "unexpected-keyword")
 ANY_FUNCTION = ("missing-argument", "bad-argument-count", NEVER_AWAITED)
 #: The kind of an import of a name its module lacks, which a `try` catching ImportError may guard.
 LACKS_NAME = "missing-module-attribute"
+#: Pyrefly's words for a public name a module of the standard library lacks, read or imported: one Python removed, or
+#: one misspelt. Named on each line the change added: found by planting them, no rule the default profile runs named
+#: one it read, and no rule at all one it imported. Measured over 2.5 million lines of installed packages, read as if a
+#: change had added them: 11 lines named, one of them wrong code, one a name the stubs pyrefly reads leave out, and the
+#: rest a branch or an annotation this Python never runs. The stubs leave out private names, so none is named. The
+#: pinned pyrefly's words: a test holds them.
+STANDARD_LACKS = re.compile(
+    r"(?:No attribute|Could not import) `(?P<name>(?!_)\w+)` (?:in module|from) "
+    rf"`(?P<module>(?:{'|'.join(sorted(sys.stdlib_module_names))})(?:\.\w+)*)`"
+)
+#: What an `except` names where its `try` provides for a name the running Python lacks.
+LACKS_ERROR = re.compile(r"\b(?:Attribute|Import|ModuleNotFound)Error\b")
 #: What a call the change added that does not fit its function's parameters needs, and why.
 CALL_FIX = (
     "Change the call to fit the parameters of the function it calls. Or change those parameters, and every caller."
@@ -89,6 +104,12 @@ AWAIT_FIX = (
     "Where the function around it is not async, make it async, or use `asyncio.run()`."
 )
 AWAIT_WHY = "A coroutine runs only where something awaits it, and as a condition it is always true."
+#: What a name the standard library lacks needs, and why, on a line the change added.
+NAME_FIX = "Use a name this module has. The module's documentation says what replaced an old one."
+NAME_WHY = (
+    f"Python {sys.version_info.major}.{sys.version_info.minor} has no such name on any system, "
+    "so the code that reads it raises an error."
+)
 
 
 class RadiusTypes(TreeRule):
@@ -101,20 +122,22 @@ class RadiusTypes(TreeRule):
     caused by another file the change touched, or a call's arguments that do not fit a function another file of the
     tree defines, touched or not, which `types`, reading the file alone, cannot see across files, or too many or too
     few for any function, which `types` names too where a profile runs it, or a call of an async function that nothing
-    awaits, which no other rule names; an import a `try` guards against
-    `ImportError` is left alone, as `callers` leaves it; and a test's file is not read. Measured
-    over ADK, 31 method edits: 24 named, at 59 call sites and 4 kept lines of the edited file, none wrongly; over this
-    repository's last 195 commits, none wrongly, and one true break named, a value that may be None passed where a
-    string is taken, which the next commit fixed; and on litellm, a parameter added first in `get_secret` shifted 11
-    calls' arguments that `callers` reads as fitting. Known limits: code without types reads as `Any`, and a use of it
-    is not checked; a name an installed package holds reads as `Any` too; a tree the head's read did not hold whole is
-    a floor; code loaded by name, `importlib` or `getattr`, is invisible to it; a call to an API the Python the reviewer
-    runs on lacks, newer or removed, reads as a missing attribute, as in `types`; a file is in neither run where its
-    path holds a name of other characters than letters, digits, `_`, `-`, a dot and a space, as one with a `~`, which
-    one system may read otherwise than another; in a file the change edited, an error that left one line as another
-    of the same text broke reads as that line moved; a coroutine kept under a name and never awaited is not named, nor
-    is a future or another awaitable dropped; and a method marked `@override` whose parent's method another
-    file's change removed is not named where the change added its line or its mark."""
+    awaits, which no other rule names, or a public name the standard library lacks on every system, read or imported,
+    where the code does not provide for it, as `_unprovided` says; an import a `try` guards against `ImportError` is
+    left alone, as `callers` leaves it; and a test's file is not read. Measured over ADK, 31 method edits: 24 named, at
+    59 call sites and 4 kept lines of the edited file, none wrongly; over this repository's last 195 commits, none
+    wrongly, and one true break named, a value that may be None passed where a string is taken, which the next commit
+    fixed; and on litellm, a parameter added first in `get_secret` shifted 11 calls' arguments that `callers` reads as
+    fitting. Known limits: code without types reads as `Any`, and a use of it is not checked; a name an installed
+    package holds reads as `Any` too; a tree the head's read did not hold whole is a floor; code loaded by name,
+    `importlib` or `getattr`, is invisible to it; a standard name newer than the Python the reviewer runs on reads as
+    missing, and so does an old one behind a test pyrefly does not read, as the `else` of a `hasattr`, while an old one
+    its stubs still hold, as `collections.Mapping`, is not named; a file is in neither run where its path holds a name
+    of other characters than letters, digits, `_`, `-`, a dot and a space, as one with a `~`, which one system may read
+    otherwise than another; in a file the change edited, an error that left one line as another of the same text broke
+    reads as that line moved; a coroutine kept under a name and never awaited is not named, nor is a future or another
+    awaitable dropped; and a method marked `@override` whose parent's method another file's change removed is not named
+    where the change added its line or its mark."""
 
     id = "radius-types"
     severity = "major"
@@ -137,6 +160,7 @@ class RadiusTypes(TreeRule):
             "added_unless": NOT_ON_ADDED_LINES,
             "called": CALLED_ACROSS,
             "anywhere": ANY_FUNCTION,
+            "standard": STANDARD_LACKS,
             "tests": False,
         }
     )
@@ -158,7 +182,7 @@ class RadiusTypes(TreeRule):
         for path, found in sorted(tree.diagnostics.items()):
             if not self.reads(path):
                 continue
-            found = _certain(tree, path, _unguarded(tree, path, found))
+            found = _unprovided(tree, path, _certain(tree, path, _unguarded(tree, path, found)))
             # At most `PER_FILE` listed, the rest counted in one finding, as `types` lists pyrefly's.
             shown = sorted(found[:PER_FILE], key=lambda item: item.line)
             added = tree.added.get(path, frozenset())
@@ -182,6 +206,8 @@ class RadiusTypes(TreeRule):
             return Hit(path, item.line, item.source, title=title, fix=AWAIT_FIX, why=AWAIT_WHY)
         if added and item.code in CALLED_ACROSS:
             return Hit(path, item.line, item.source, title=title, fix=CALL_FIX, why=CALL_WHY)
+        if added and STANDARD_LACKS.search(item.message):
+            return Hit(path, item.line, item.source, title=title, fix=NAME_FIX, why=NAME_WHY)
         return Hit(path, item.line, item.source, title=title)
 
 
@@ -194,6 +220,34 @@ def _unguarded(tree: Tree, path: str, found: Sequence[Diagnostic]) -> Sequence[D
         return found
     guarded = {name.lineno for node, held in guarded_imports(module, names=True) if held for name in node.names}
     return [item for item in found if item.code != LACKS_NAME or item.line not in guarded]
+
+
+def _unprovided(tree: Tree, path: str, found: Sequence[Diagnostic]) -> Sequence[Diagnostic]:
+    """`found` without each name the standard library lacks that the code provides for: one in a `try` that names the
+    error it raises, its fallback for another Python among them, and one the project sets on that module. A broad
+    `except` provides for none: a misspelt name stays unseen longest in an error's own path."""
+    module = tree.parsed.get(path)
+    if module is None or not any(STANDARD_LACKS.search(item.message) for item in found):
+        return found
+    tried: set[int] = set()
+    for node in nodes_in(module, ast.Try, ast.TryStar):
+        if any(LACKS_ERROR.search(ast.unparse(handler.type)) for handler in node.handlers if handler.type):
+            tried.update(range(node.lineno, (node.end_lineno or node.lineno) + 1))
+    return [
+        item
+        for item in found
+        if (said := STANDARD_LACKS.search(item.message)) is None
+        or not (item.line in tried or _set_by_project(tree, said["module"], said["name"]))
+    ]
+
+
+def _set_by_project(tree: Tree, module: str, name: str) -> bool:
+    """Whether the project's code, a test's aside, sets `name` on `module` of the standard library: `logging.TRACE = 5`,
+    or any name through `setattr(logging, …)`, as many projects add a level of their own. Reproduced: such a level
+    was a major where it was set and where it was read."""
+    store = re.compile(rf"\b(?!self\.)\w+\.{name}\s*=(?!=)")  # `self.clock = …` sets nothing on `time`
+    texts = (tree.sources[path] for path in tree.parsed)
+    return any(f"setattr({module}," in text or (name in text and store.search(text)) for text in texts)
 
 
 def _certain(tree: Tree, path: str, found: Sequence[Diagnostic]) -> Sequence[Diagnostic]:

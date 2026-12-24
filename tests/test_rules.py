@@ -2381,6 +2381,19 @@ class TestTypesReadsWhatPyreflyFinds:
         text += "    Path(source).copy(target)\n"
         assert not list(ruff_rule_findings(Types(), [_entry("shop/files.py", text)]))
 
+    def test_a_name_another_system_has_is_no_finding(self) -> None:
+        """Measured on made-up changes, and reproduced: pyrefly reads code as Linux code, so in working Windows code it
+        called a function, a constant and an attribute of a class missing, and each was a finding. A name no system
+        has is one still."""
+        from adk_review.judge.rules.types import Types
+
+        text = (
+            "import msvcrt\nimport os\nimport signal\n\n\ndef stop(path: str) -> None:\n    msvcrt.getch()\n"
+            "    print(signal.CTRL_BREAK_EVENT, os.stat(path).st_file_attributes)\n    os.getcwdd()\n"
+        )
+        found = ruff_rule_findings(Types(), [_entry("shop/keys.py", text)])
+        assert [(f.line, f.severity) for f in found] == [(9, "minor")], [(f.line, f.title) for f in found]
+
     def test_a_string_literal_pyrefly_names_never_reaches_a_finding(self) -> None:
         """Read by review: pyrefly names a literal's value in its message, escaped, `Literal['\\nAKIA...\\n']`, so
         a key no shape of the scrub's read there reached the report and the chat's verdict in clear."""
@@ -4571,16 +4584,15 @@ class TestRadiusTypesNamesWhatTheChangeBrokeElsewhere:
     def test_a_change_that_only_adds_files_names_its_wrong_calls_into_another_file_alone(self, tmp_path: Path) -> None:
         """Read by review, and reproduced: with the head read for a change that only adds Python files, a new file that
         imported another new file had each of its own type errors named at major, as if that file caused them, a value
-        of the wrong type and a missing attribute of the standard library among them. A file the change added causes no
-        error of another it added: what a new file gets wrong of its own is `types`'s. Its wrong call into another file
-        is still named, with the fix a call needs."""
+        of the wrong type among them. A file the change added causes no error of another it added: what a new file gets
+        wrong of its own is `types`'s. Its wrong call into another file is still named, with the fix a call needs."""
         from adk_review.collect.git import collect_evidence
         from adk_review.judge.checks import run_rules
         from adk_review.judge.rules.radius_types import RadiusTypes
 
         job = (
             "import os\n\nfrom shop.helper import helper\nfrom shop.lib import total\n\n"
-            'x: int = "s"\nos.getcwdx()\nhelper(1, 2)\ntotal()\n'
+            'x: int = "s"\nos.getcwd().nope()\nhelper(1, 2)\ntotal()\n'
         )
         repo = self.branch(
             tmp_path,
@@ -4686,6 +4698,97 @@ class TestRadiusTypesNamesWhatTheChangeBrokeElsewhere:
             tmp_path, {"shop/lib.py": lib, "shop/gate.py": gate}, {"shop/lib.py": f"async {lib}", "shop/job.py": job}
         )
         assert [found[:2] for found in self.found(repo)] == [("shop/gate.py", 6), ("shop/job.py", 20)]
+
+    def test_a_name_another_system_has_is_not_missing(self, tmp_path: Path) -> None:
+        """Measured on made-up changes, and reproduced: pyrefly reads code as Linux code, so working Windows code that
+        imports another changed file had each name of Windows alone named a major in the default profile, a class's
+        attribute among them. A name no system has is named still."""
+        keys = "import msvcrt\nimport os\nimport signal\n\nfrom shop.lib import LIMIT\n"
+        added = (
+            "\n\ndef stop(path: str) -> int:\n    msvcrt.getch()\n    print(signal.CTRL_BREAK_EVENT)\n"
+            "    return os.stat(path).st_file_attributes + LIMIT\n\n\n''.nope()\n"
+        )
+        repo = self.branch(
+            tmp_path,
+            {"shop/lib.py": "LIMIT = 1\n", "shop/keys.py": keys},
+            {"shop/lib.py": "LIMIT = 2\n", "shop/keys.py": keys + added},
+        )
+        assert [found[:2] for found in self.found(repo)] == [("shop/keys.py", 14)]
+
+    def test_a_function_the_change_leaves_to_one_system_is_named_where_other_code_reads_it(
+        self, tmp_path: Path
+    ) -> None:
+        """A name of the project's own module is asked about once: moved under a test of the system, it is missing
+        where the code that still imports it runs on another."""
+        lib = "import sys\n\n\ndef keys() -> int:\n    return 1\n"
+        moved = 'import sys\n\nif sys.platform == "win32":\n\n    def keys() -> int:\n        return 1\n'
+        users = {
+            "shop/app.py": "from shop.lib import keys\n\nkeys()\n",
+            "shop/other.py": "from shop import lib\n\nlib.keys()\n",
+        }
+        repo = self.branch(tmp_path, {"shop/lib.py": lib, **users}, {"shop/lib.py": moved})
+        assert [found[:2] for found in self.found(repo)] == [("shop/app.py", 1), ("shop/other.py", 3)]
+
+    def test_a_name_the_standard_library_lacks_is_named_wherever_the_change_reads_it(self, tmp_path: Path) -> None:
+        """Measured over names Python removed, and reproduced: a line the change added that read one, or a misspelt
+        one, was named by no rule the default profile runs, and one it imported by no rule at all, though the code
+        fails when it runs."""
+        from adk_review.collect.git import collect_evidence
+        from adk_review.judge.checks import run_rules
+        from adk_review.judge.rules.radius_types import NAME_FIX, NAME_WHY, RadiusTypes
+
+        job = (
+            "import ast\nimport inspect\nimport os.path\nfrom pkgutil import (\n    find_loader,\n    walk_packages,\n"
+            ")\n\nprint(ast.Str)\ninspect.getargspec(print)\nos.path.exist('x')\nprint(find_loader, walk_packages)\n"
+        )
+        repo = self.branch(tmp_path, {"shop/lib.py": "x = 1\n"}, {"shop/job.py": job})
+        answer = run_rules(collect_evidence(str(repo), BASE, "change"), [RadiusTypes()])["rule.radius-types"]
+        assert [(f.file, f.line, f.severity) for f in answer.findings] == [
+            ("shop/job.py", line, "major") for line in (5, 9, 10, 11)
+        ], answer
+        assert {(f.suggestion, f.why) for f in answer.findings} == {(NAME_FIX, NAME_WHY)}
+
+    def test_a_name_the_standard_library_lacks_is_named_where_the_code_provides_for_another(
+        self, tmp_path: Path
+    ) -> None:
+        """A broad `except` provides for no name: an error's own path is where a misspelt one stays unseen. An
+        attribute of the project's own object, or a test that sets the name, sets none on the module."""
+        job = (
+            "import time\nimport traceback\n\n\nclass Job:\n    def __init__(self) -> None:\n"
+            "        self.clock = time.clock()\n\n    def run(self) -> None:\n        try:\n"
+            "            print(self.clock)\n        except Exception:\n            print(traceback.format_exec())\n"
+        )
+        test = "import time\n\ntime.clock = time.perf_counter\nsetattr(traceback, 'format_exec', None)\n"
+        repo = self.branch(tmp_path, {"shop/lib.py": "x = 1\n"}, {"shop/job.py": job, "tests/test_job.py": test})
+        assert [found[:2] for found in self.found(repo)] == [("shop/job.py", 7), ("shop/job.py", 13)]
+
+    def test_a_name_the_standard_library_lacks_is_left_alone_where_the_code_provides_for_it(
+        self, tmp_path: Path
+    ) -> None:
+        """Each form is working code: a level the project itself sets on `logging`, by its name or through `setattr`,
+        read in another file too, which was a major before in a file that imported another changed one; a name read or
+        imported under a `try` that names its error, or in the fallback of one; one an older Python alone reads; and a
+        private name, which the stubs pyrefly reads leave out."""
+        logs = (
+            "import logging\nimport os as system\nimport threading\n\nfrom shop.lib import LEVEL\n\n"
+            "logging.TRACE = LEVEL\nprint(logging.TRACE)\nsystem.level=1\n\n\n"
+            "def add(name: str) -> None:\n    setattr(threading, name, LEVEL)\n"
+        )
+        job = (
+            "import ast\nimport logging\nimport os\nimport sys\nimport threading\nimport time\n\n"
+            "print(logging.TRACE, os.level, threading.NOTE, sys._MEIPASS)\n"
+            "try:\n    text = ast.Str\nexcept (AttributeError, KeyError):\n    text = None\n"
+            "try:\n    clock = time.perf_counter\nexcept AttributeError:\n    clock = time.clock\n"
+            "try:\n    from asyncio import coroutine\nexcept ImportError:\n    coroutine = None\n"
+            "try:\n    from math import gcd\nexcept ImportError:\n    from fractions import gcd\n"
+            "if sys.version_info >= (3, 14):\n    text = ast.Constant\nelse:\n    text = ast.Str\n"
+        )
+        repo = self.branch(
+            tmp_path,
+            {"shop/lib.py": "LEVEL = 1\n"},
+            {"shop/lib.py": "LEVEL = 5\n", "shop/logs.py": logs, "shop/job.py": job},
+        )
+        assert self.found(repo) == []
 
     def test_a_change_that_only_adds_files_names_a_coroutine_never_awaited(self, tmp_path: Path) -> None:
         """Where the change edits no file, a new file's own missing `await` is named too."""

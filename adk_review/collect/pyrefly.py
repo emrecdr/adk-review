@@ -22,7 +22,7 @@ import sysconfig
 import tempfile
 import threading
 from collections import Counter, defaultdict
-from collections.abc import Callable, Collection, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path, PurePath, PurePosixPath
 
@@ -53,6 +53,12 @@ preset = "default"
 enabled-ignores = []
 disable-project-excludes-heuristics = true
 """
+#: Added to the configuration above where pyrefly is asked again, by `_without_other_systems`: with it, pyrefly reads
+#: the code with the names of every system, and without it, with Linux's alone.
+_EVERY_SYSTEM = 'python-platform = "all"\n'
+#: The kinds of a name pyrefly finds missing, and its words for the module that lacks one, by its first part.
+_MISSING = frozenset({"missing-attribute", "missing-module-attribute"})
+_LACKING = re.compile(r"(?:in module|from) `([^`.]+)")
 #: What pyrefly says of a key in the configuration above it does not take, and runs on: read by review, a release
 #: that renamed `enabled-ignores` would honour a branch's ignore comments again, unseen.
 _UNTAKEN = "Extra keys found in config:"
@@ -86,8 +92,11 @@ def diagnose(evidence: Change, kinds: Collection[str]) -> dict[str, list[Diagnos
         for f in evidence["files"]
         if f["path"] in texts
     }
+    run = functools.partial(_run, pyrefly, texts, added, frozenset(kinds))
     try:
-        return _run(pyrefly, texts, added, frozenset(kinds))
+        return _without_other_systems(
+            run(), lambda: ((path, one) for path, ones in run(every_system=True).items() for one in ones)
+        )
     except (OSError, _UnreadError, subprocess.SubprocessError) as exc:
         return _why(exc, "the changed files")
 
@@ -104,8 +113,36 @@ def _why(exc: Exception, read: str) -> str:
     return str(exc)
 
 
+def _without_other_systems(
+    found: dict[str, list[Diagnostic]], again: Callable[[], Iterable[tuple[str, Diagnostic]]]
+) -> dict[str, list[Diagnostic]]:
+    """`found` without each missing name that another system has. Measured, and reproduced: pyrefly reads code as Linux
+    code, so in working Windows code it called `msvcrt.getch` and `os.stat(path).st_file_attributes` missing, each a
+    major under `radius-types`. `again` asks it of the same files with the names of every system, and only where a
+    missing name is about to be named: each large package measured holds some, and asked in every run it took 6 s more
+    on litellm. A name the project's own module lacks is not asked about: one it defines for Windows alone is missing
+    where the code that reads it runs on another system. Measured over 2.5 million lines of installed packages: of
+    2,560 missing names, the 69 left out were another system's, and pyrefly said the rest in the same words twice."""
+
+    def asked(one: Diagnostic) -> bool:
+        module = _LACKING.search(one.message)
+        return one.code in _MISSING and (module is None or module[1] in sys.stdlib_module_names)
+
+    if not any(asked(one) for ones in found.values() for one in ones):
+        return found
+    missing = {(path, one.line, one.message) for path, one in again()}
+    return {
+        path: [one for one in ones if not asked(one) or (path, one.line, one.message) in missing]
+        for path, ones in found.items()
+    }
+
+
 def _run(
-    pyrefly: str, texts: dict[str, str], added: dict[str, Collection[int]], kinds: frozenset[str]
+    pyrefly: str,
+    texts: dict[str, str],
+    added: dict[str, Collection[int]],
+    kinds: frozenset[str],
+    every_system: bool = False,
 ) -> dict[str, list[Diagnostic]]:
     """Pyrefly over each file's text, written into a temporary directory: its diagnostics of `kinds` by path, or it
     raises for `diagnose` to name. A folder that will not go is left to the system's own cleaning, as ruff's is."""
@@ -113,24 +150,26 @@ def _run(
         # No path given: the folder holds the files alone, and read by an audit, every file's path on one command
         # line failed past Windows' 32,767 characters, from about 2,230 Python files.
         _, sources = laid_out(tmp, texts)
-        errors = _errors(pyrefly, tmp, (".",))
+        errors = _errors(pyrefly, tmp, (".",), every_system=every_system)
     return _parsed(errors, sources, added, kinds)
 
 
-def _errors(pyrefly: str, folder: str, roots: Sequence[str], apart: Sequence[str] = ()) -> list[dict]:
+def _errors(
+    pyrefly: str, folder: str, roots: Sequence[str], apart: Sequence[str] = (), every_system: bool = False
+) -> list[dict]:
     """Pyrefly's errors over `folder`, the reviewer's configuration written there with `roots`. Each root `apart` gets
     its own configuration, itself first among the roots but a folder in it that holds a package of its own name, which
     `_roots` puts before the top: read by review, Django's `mysite/mysite/` in a service read apart was read as the
     package `mysite` again. Pyrefly reads each file by the nearest, each such root named to it, as pyrefly applies a
     folder's own configuration only to a folder it is given. `_UnreadError` where its answer was not read."""
-    Path(folder, "pyrefly.toml").write_text(_config(roots), encoding="utf-8")
+    Path(folder, "pyrefly.toml").write_text(_config(roots, every_system), encoding="utf-8")
     first = roots[: roots.index(".")] if "." in roots else []
     for root in (apart := [root for root in apart if Path(folder, root).is_dir()]):
         inner = [other for other in first if other.startswith(f"{root}/")]
         own = [*inner, root, *(other for other in roots if other != root and other not in inner)]
         # Each path from the root by its parts alone: `relpath` reads the working folder, which may be gone.
         listed = [PurePosixPath(other).relative_to(root, walk_up=True).as_posix() for other in own]
-        Path(folder, root, "pyrefly.toml").write_text(_config(listed), encoding="utf-8")
+        Path(folder, root, "pyrefly.toml").write_text(_config(listed, every_system), encoding="utf-8")
     # The paths after `--`: read by review, a folder named like a flag, `--extend-project-excludes`, was read as one.
     chosen, targets = ((), ("--", ".", *apart)) if apart else (("-c", "pyrefly.toml"), ())
     argv = [pyrefly, "check", *chosen, "--output-format", "json", "--summary=none", "--progress-bar", "no"]
@@ -232,6 +271,7 @@ def radius(
     evidence: Evidence,
     ignored: Collection[str],
     added_kinds: Collection[str],
+    standard: re.Pattern[str],
     tests: bool = True,
     added_unless: Collection[str] = (),
     called: Collection[str] = (),
@@ -242,8 +282,9 @@ def radius(
     file it kept, and on a line it added where its kind is one of `added_kinds`, a call's, an attribute's or an
     override's, where another file the change touched is its cause, or, of the kinds `called`, a call's arguments,
     where the function it calls is another file's of the tree, or, of the kinds `anywhere`, whatever function it calls,
-    and pyrefly's words for it hold none of `added_unless`:
-    what the `types` rule, reading each changed file alone, cannot see across files. A test's file is in neither run
+    and pyrefly's words for it hold none of `added_unless`: what the `types` rule, reading each changed file alone,
+    cannot see across files. And each on an added line whose words `standard` matches, those for a name the standard
+    library lacks, which `types` grades a minor and names no import of. A test's file is in neither run
     where `tests` is False: measured on ADK, half its bytes tests, a run took 0.96 s where it took 1.59. Nothing under
     `--all` or `--try`, which have no base, where the change touches no Python file it reads, nor where the head was not
     read. Measured over ADK, 31 method edits: 24 named, none wrongly, 0.5 s a run; over this repository's last 195
@@ -311,7 +352,7 @@ def radius(
         module = tree.parsed.get(path)
         return _top_names(module) if isinstance(module, ast.Module) else frozenset()
 
-    return _compared(
+    named = _compared(
         evidence["files"],
         tree.imports,
         now,
@@ -322,9 +363,22 @@ def radius(
         called=frozenset(called),
         anywhere=frozenset(anywhere),
         elsewhere=lambda path, message: _called_elsewhere(path, message, modules, own(path)),
+        standard=standard,
         edited=bool(altered),
         numbered=numbered,
     )
+    if isinstance(named, str):
+        return named
+    try:
+        return _without_other_systems(
+            named,
+            lambda: (
+                (path, one)
+                for (path, *_), (one, _lines) in _whole(pyrefly, head, ignored, roots, apart, True)[0].items()
+            ),
+        )
+    except (OSError, _UnreadError, subprocess.SubprocessError) as exc:
+        return _why(exc, "the head's tree")
 
 
 def _compared(
@@ -339,6 +393,7 @@ def _compared(
     called: Collection[str],
     anywhere: Collection[str],
     elsewhere: Callable[[str, str], bool],
+    standard: re.Pattern[str],
     edited: bool,
     numbered: Collection[str],
 ) -> dict[str, list[Diagnostic]] | str:
@@ -347,10 +402,10 @@ def _compared(
     change touched, the rule could not look there, as `types` says of one, and a file the change does not reach is no
     hole of it. One on a line the change added is named where its kind is one of `added_kinds` and its words hold none
     of `added_unless`, and its file imports from another the change touched, where it `edited` a file, or, of the kinds
-    `called`, the function it names is another file's, as `elsewhere` says, or it is of the kinds `anywhere`;
-    `numbered` names the changed files whose base text the base's tree holds. Known limit: a file that imports a
-    touched file has each error of those kinds named on its added lines, those of its own among them, as `types` names
-    them too."""
+    `called`, the function it names is another file's, as `elsewhere` says, or it is of the kinds `anywhere`; and one
+    whose words `standard` matches. `numbered` names the changed files whose base text the base's tree holds. Known
+    limit: a file that imports a touched file has each error of those kinds named on its added lines, those of its own
+    among them, as `types` names them too."""
     touched = {f["path"] for f in files} | {f["old"] for f in files if "old" in f}
     # Read by review, and reproduced: where the change edited no file, a new file that imported another new file had
     # each of its own errors named, as if that file caused them. What it added breaks nothing that was there, so a
@@ -389,7 +444,9 @@ def _compared(
 
     def charged(path: str, one: Diagnostic) -> bool:
         kept = one.code in added_kinds and not any(said in one.message for said in added_unless)
-        return kept and (reaches(path) or one.code in anywhere or (one.code in called and elsewhere(path, one.message)))
+        return standard.search(one.message) is not None or (
+            kept and (reaches(path) or one.code in anywhere or (one.code in called and elsewhere(path, one.message)))
+        )
 
     return _new(*placed, added, charged)
 
@@ -503,7 +560,12 @@ def _new(
 
 
 def _whole(
-    pyrefly: str, texts: Mapping[str, str], ignored: Collection[str], roots: Sequence[str], apart: Sequence[str]
+    pyrefly: str,
+    texts: Mapping[str, str],
+    ignored: Collection[str],
+    roots: Sequence[str],
+    apart: Sequence[str],
+    every_system: bool = False,
 ) -> tuple[dict[Found, Ranged], dict[str, str]]:
     """Pyrefly over `texts` laid out as one tree with the reviewer's configuration: each diagnostic of a kind not
     `ignored`, by its key and the order pyrefly gave it in, on git's line, with the lines its range covers; and each
@@ -513,7 +575,7 @@ def _whole(
         laid, gave_up = written(tmp, texts)
         if not laid:  # no file a run could read: nothing to check, where pyrefly would refuse an empty project
             return {}, gave_up
-        errors = _errors(pyrefly, tmp, roots, apart=apart)
+        errors = _errors(pyrefly, tmp, roots, apart=apart, every_system=every_system)
     found: dict[Found, Ranged] = {}
     # A file's lines, made where pyrefly names one: measured, every file's took 47% of the write.
     rows: dict[str, Rows] = {}
@@ -625,13 +687,13 @@ def _apart(roots: Sequence[str], paths: Collection[str]) -> list[str]:
     return [root for root in roots if root != "." and any(seen[name] > 1 for name in held[root])]
 
 
-def _config(roots: Sequence[str]) -> str:
+def _config(roots: Sequence[str], every_system: bool = False) -> str:
     """The reviewer's configuration with where an import starts: the tree's top for a file alone, each root over a
     tree. Each root written as TOML reads a string, JSON's escapes but each character as itself, DEL aside: read by
     review, JSON wrote one past U+FFFF as two UTF-16 halves, which TOML refuses, and a package under `𠀀/` left the
     radius unable to look; and TOML refuses a raw DEL too."""
     listed = json.dumps(list(roots), ensure_ascii=False).replace("\x7f", "\\u007f")
-    return f"search-path = {listed}\n{CONFIG}"
+    return f"search-path = {listed}\n{CONFIG}{_EVERY_SYSTEM if every_system else ''}"
 
 
 def _decorated(rows: Rows, number: int) -> int:

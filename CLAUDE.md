@@ -209,7 +209,8 @@ change added (`tree.added`), what each import binds (`tree.imports`), the paths 
 names a tool, its diagnostics by path (`tree.diagnostics`: `radius-types` names `pyrefly-radius`, pyrefly over the
 head's tree and the base's, what is new in a file or on a line the change left alone, or on an added line another
 file's change breaks or calling another file's function with arguments it does not take, or any function with too
-many or too few, or never awaiting a coroutine; `broken-uses` names `codegraph-diff`, codegraph's diff of the code
+many or too few, or never awaiting a coroutine, or reading a name the standard library lacks on every system, asked of
+pyrefly twice since it reads code as Linux's; `broken-uses` names `codegraph-diff`, codegraph's diff of the code
 map, each use the change left alone of a name it removed or moved, and each call whose arguments cannot fit what it runs
 or import of a name its module defines no way that the base did not hold so); the head is read whole only
 where a tree
