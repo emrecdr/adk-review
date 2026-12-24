@@ -120,6 +120,7 @@ try:
         fold,
         from_rules,
         not_read,
+        set_misread_aside,
     )
     from .deliver.junit import render_junit
     from .deliver.pull_request import NO_PULL_REQUEST, PullRequestText, read_pull_request
@@ -1370,7 +1371,6 @@ def _judged(
     from google.adk.runners import InMemoryRunner
 
     from .collect.git import texts_at_head
-    from .core.verdict import set_misread_aside
     from .judge.agents import BLAST, CLAIMS, DIFF, IGNORED, WORK_ITEMS, for_the_guidelines
     from .judge.graph import build_app
     from .judge.plugins import ONE_TURN, Progress, accounted

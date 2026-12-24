@@ -6172,6 +6172,7 @@ class TestWhatAnAuditFound:
             await pilot.pause()
             assert (log.scroll_y, drawn) == (40, [200]), "drawn once, when shown, and the reader's place kept"
             await pilot.resize_terminal(80, 24)
+            await _until(pilot, lambda: log.scrollable_content_region.width < 80, "the new width")
             app._report_says(report, markdown=True)
             await pilot.pause()
             fits()

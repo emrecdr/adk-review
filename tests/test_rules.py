@@ -4715,19 +4715,31 @@ class TestRadiusTypesNamesWhatTheChangeBrokeElsewhere:
         )
         assert [found[:2] for found in self.found(repo)] == [("shop/keys.py", 14)]
 
-    def test_a_function_the_change_leaves_to_one_system_is_named_where_other_code_reads_it(
-        self, tmp_path: Path
-    ) -> None:
-        """A name of the project's own module is asked about once: moved under a test of the system, it is missing
-        where the code that still imports it runs on another."""
-        lib = "import sys\n\n\ndef keys() -> int:\n    return 1\n"
-        moved = 'import sys\n\nif sys.platform == "win32":\n\n    def keys() -> int:\n        return 1\n'
-        users = {
-            "shop/app.py": "from shop.lib import keys\n\nkeys()\n",
-            "shop/other.py": "from shop import lib\n\nlib.keys()\n",
-        }
-        repo = self.branch(tmp_path, {"shop/lib.py": lib, **users}, {"shop/lib.py": moved})
-        assert [found[:2] for found in self.found(repo)] == [("shop/app.py", 1), ("shop/other.py", 3)]
+    def test_what_the_change_leaves_to_one_system_is_named_where_other_code_reads_it(self, tmp_path: Path) -> None:
+        """Moved under a test of the system, a function, a method or an attribute is missing where the code that still
+        reads it runs on another. Read by a simplify pass, and reproduced: a method and an attribute went unnamed as
+        another system's, since pyrefly's words for one name its class and no module."""
+        lib = (
+            "import sys\n\n\ndef keys() -> int:\n    return 1\n\n\nclass Box:\n    def __init__(self) -> None:\n"
+            "        self.handle = 1\n\n    def keys(self) -> int:\n        return 1\n"
+        )
+        moved = (
+            'import sys\n\nif sys.platform == "win32":\n\n    def keys() -> int:\n        return 1\n\n\n'
+            'class Box:\n    def __init__(self) -> None:\n        if sys.platform == "win32":\n'
+            '            self.handle = 1\n\n    if sys.platform == "win32":\n\n'
+            "        def keys(self) -> int:\n            return 1\n"
+        )
+        app = "from shop.lib import Box, keys\n\nkeys()\nBox().keys()\nprint(Box().handle)\n"
+        other = "from shop import lib\n\nlib.keys()\nlib.Box().keys()\n"
+        repo = self.branch(
+            tmp_path,
+            {"shop/lib.py": lib, "shop/app.py": app, "shop/other.py": other},
+            {"shop/lib.py": moved, "shop/other.py": other + "LIMIT = 1\n"},
+        )
+        assert [found[:2] for found in self.found(repo)] == [
+            *(("shop/app.py", line) for line in (1, 4, 5)),
+            *(("shop/other.py", line) for line in (3, 4)),
+        ], "in a file the change left alone, and on the lines it kept of one it changed"
 
     def test_a_name_the_standard_library_lacks_is_named_wherever_the_change_reads_it(self, tmp_path: Path) -> None:
         """Measured over names Python removed, and reproduced: a line the change added that read one, or a misspelt

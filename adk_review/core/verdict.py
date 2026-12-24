@@ -664,8 +664,7 @@ def set_misread_aside(outcome: Outcome, texts: Callable[[Collection[str]], Mappi
     ]
     heads = texts({item.finding.file for item in claimed}) if claimed else {}
     outcome.misread = [item for item in claimed if _same_program(item, heads.get(item.finding.file))]
-    aside = set(map(id, outcome.misread))
-    outcome.kept = [item for item in outcome.kept if id(item) not in aside]
+    outcome.kept = [item for item in outcome.kept if item not in outcome.misread]
 
 
 def _same_program(item: Sourced, head: str | None) -> bool:
@@ -682,9 +681,9 @@ def _same_program(item: Sourced, head: str | None) -> bool:
             stood = rows[start : start + len(code)]
             if [_WORD.findall(row) for row in stood] != [_WORD.findall(line) for line in code]:
                 continue
-            laid = [row[: len(row) - len(row.lstrip())] + line for row, line in zip(stood, code, strict=True)]
-            if laid == [row.rstrip() for row in stood]:  # the lines given back prove nothing
+            if code == [row.strip() for row in stood]:  # the lines given back prove nothing
                 continue
+            laid = [row[: len(row) - len(row.lstrip())] + line for row, line in zip(stood, code, strict=True)]
             changed = parse("\n".join([*rows[:start], *laid, *rows[start + len(code) :]]))
             return changed is not None and ast.compare(tree, changed)
     except SyntaxError, ValueError, RecursionError:  # not valid, or nested too deep to compare: nothing proven

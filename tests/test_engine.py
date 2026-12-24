@@ -669,9 +669,10 @@ class TestRetriesOnBothArms:
         `REQUEST_TIMEOUT_S` and a run pass its own. The second call runs in the time the first left, and is sent only
         where that time is at least what the first took."""
         config = importlib.import_module("adk_review.judge.config")
-        monkeypatch.setattr(config, "REQUEST_TIMEOUT_S", 1.0)
+        # A busy machine took 0.4 s and more around the wait, measured, so the first call passed its own deadline.
+        monkeypatch.setattr(config, "REQUEST_TIMEOUT_S", 5.0)
         slow = ({"content": _MISFIT}, "stop"), ({"content": _MISFIT}, "stop")
-        reply = await _asked_of(monkeypatch, tmp_path, "gpt-4.1", *slow, wait=0.6)
+        reply = await _asked_of(monkeypatch, tmp_path, "gpt-4.1", *slow, wait=2.6)
         assert len(reply.sent) == 1 and reply.text == _MISFIT, reply
 
     @pytest.mark.asyncio
@@ -1903,6 +1904,9 @@ def said(row: dict[str, str]) -> str:
         logged = self.BRACKETS + "\n        log.warning(row)"
         assert not self.aside((8, 8), code=logged, title="cents_of hides a SyntaxError"), "a changed program"
         assert not self.aside((6, 9), evidence=self.TRIED, code=self.TRIED), "the lines given back"
+        spaced = "def read(row):\n    held = row\n    \n    return held\n"
+        back = {"title": "read hides a SyntaxError", "code": "    held = row\n\n    return held"}
+        assert not self.aside((2, 4), spaced, **back), "given back too, but for a blank line's spaces"
         assert not self.aside((8, 8), code=""), "no code to hold it to"
         assert not self.aside(None), "no line to hold it to"
         assert not self.aside((8, 8), title="cents_of hides a bad row", why="None reads as no row."), "another problem"

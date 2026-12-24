@@ -10,10 +10,11 @@ types, and `broken-uses` only the classes codegraph reads, so a call through any
 from __future__ import annotations
 
 import ast
+import functools
 import re
 import sys
 from collections import Counter
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from types import MappingProxyType
 
 from ..rule_helpers import (
@@ -179,10 +180,12 @@ class RadiusTypes(TreeRule):
 
     def check(self, tree: Tree) -> list[Hit]:
         hits = []
+        # Each name looked for once: measured on google-adk, 200 reads of one name took 1.6 s.
+        provided = functools.cache(functools.partial(_set_by_project, tree))
         for path, found in sorted(tree.diagnostics.items()):
             if not self.reads(path):
                 continue
-            found = _unprovided(tree, path, _certain(tree, path, _unguarded(tree, path, found)))
+            found = _unprovided(tree, path, _certain(tree, path, _unguarded(tree, path, found)), provided)
             # At most `PER_FILE` listed, the rest counted in one finding, as `types` lists pyrefly's.
             shown = sorted(found[:PER_FILE], key=lambda item: item.line)
             added = tree.added.get(path, frozenset())
@@ -222,10 +225,13 @@ def _unguarded(tree: Tree, path: str, found: Sequence[Diagnostic]) -> Sequence[D
     return [item for item in found if item.code != LACKS_NAME or item.line not in guarded]
 
 
-def _unprovided(tree: Tree, path: str, found: Sequence[Diagnostic]) -> Sequence[Diagnostic]:
+def _unprovided(
+    tree: Tree, path: str, found: Sequence[Diagnostic], provided: Callable[[str, str], bool]
+) -> Sequence[Diagnostic]:
     """`found` without each name the standard library lacks that the code provides for: one in a `try` that names the
-    error it raises, its fallback for another Python among them, and one the project sets on that module. A broad
-    `except` provides for none: a misspelt name stays unseen longest in an error's own path."""
+    error it raises, its fallback for another Python among them, and one the project sets on that module, as
+    `provided` says. A broad `except` provides for none: a misspelt name stays unseen longest in an error's own
+    path."""
     module = tree.parsed.get(path)
     if module is None or not any(STANDARD_LACKS.search(item.message) for item in found):
         return found
@@ -237,14 +243,16 @@ def _unprovided(tree: Tree, path: str, found: Sequence[Diagnostic]) -> Sequence[
         item
         for item in found
         if (said := STANDARD_LACKS.search(item.message)) is None
-        or not (item.line in tried or _set_by_project(tree, said["module"], said["name"]))
+        or not (item.line in tried or provided(said["module"], said["name"]))
     ]
 
 
 def _set_by_project(tree: Tree, module: str, name: str) -> bool:
     """Whether the project's code, a test's aside, sets `name` on `module` of the standard library: `logging.TRACE = 5`,
     or any name through `setattr(logging, …)`, as many projects add a level of their own. Reproduced: such a level
-    was a major where it was set and where it was read."""
+    was a major where it was set and where it was read. Known limits, since the text alone is read: a name set on
+    another object counts too, `app.version = …` for `sqlite3.version`, which then goes unnamed, and a `setattr` on the
+    module under another name does not."""
     store = re.compile(rf"\b(?!self\.)\w+\.{name}\s*=(?!=)")  # `self.clock = …` sets nothing on `time`
     texts = (tree.sources[path] for path in tree.parsed)
     return any(f"setattr({module}," in text or (name in text and store.search(text)) for text in texts)

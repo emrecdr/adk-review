@@ -59,6 +59,9 @@ _EVERY_SYSTEM = 'python-platform = "all"\n'
 #: The kinds of a name pyrefly finds missing, and its words for the module that lacks one, by its first part.
 _MISSING = frozenset({"missing-attribute", "missing-module-attribute"})
 _LACKING = re.compile(r"(?:in module|from) `([^`.]+)")
+#: A class a file defines, and each name in the type pyrefly quotes first where an object lacks one, `Box | None`.
+_CLASS = re.compile(r"^[ \t]*class[ \t]+(\w+)", re.MULTILINE)
+_NAME = re.compile(r"\w+")
 #: What pyrefly says of a key in the configuration above it does not take, and runs on: read by review, a release
 #: that renamed `enabled-ignores` would honour a branch's ignore comments again, unseen.
 _UNTAKEN = "Extra keys found in config:"
@@ -95,7 +98,7 @@ def diagnose(evidence: Change, kinds: Collection[str]) -> dict[str, list[Diagnos
     run = functools.partial(_run, pyrefly, texts, added, frozenset(kinds))
     try:
         return _without_other_systems(
-            run(), lambda: ((path, one) for path, ones in run(every_system=True).items() for one in ones)
+            run(), texts, lambda: ((path, one) for path, ones in run(every_system=True).items() for one in ones)
         )
     except (OSError, _UnreadError, subprocess.SubprocessError) as exc:
         return _why(exc, "the changed files")
@@ -114,19 +117,31 @@ def _why(exc: Exception, read: str) -> str:
 
 
 def _without_other_systems(
-    found: dict[str, list[Diagnostic]], again: Callable[[], Iterable[tuple[str, Diagnostic]]]
+    found: dict[str, list[Diagnostic]],
+    texts: Mapping[str, str],
+    again: Callable[[], Iterable[tuple[str, Diagnostic]]],
 ) -> dict[str, list[Diagnostic]]:
     """`found` without each missing name that another system has. Measured, and reproduced: pyrefly reads code as Linux
     code, so in working Windows code it called `msvcrt.getch` and `os.stat(path).st_file_attributes` missing, each a
     major under `radius-types`. `again` asks it of the same files with the names of every system, and only where a
     missing name is about to be named: each large package measured holds some, and asked in every run it took 6 s more
-    on litellm. A name the project's own module lacks is not asked about: one it defines for Windows alone is missing
-    where the code that reads it runs on another system. Measured over 2.5 million lines of installed packages: of
-    2,560 missing names, the 69 left out were another system's, and pyrefly said the rest in the same words twice."""
+    on litellm. A name the project's own module lacks is not asked about, nor one an object of a class `texts` defines
+    lacks: one it defines for Windows alone is missing where the code that reads it runs on another system. Read by a
+    simplify pass, and reproduced: a method the change left to Windows was asked about, and went unnamed. Known limit:
+    what a class of the project inherits for Windows alone from a library's is named. Measured over 2.5 million lines
+    of installed packages: of 2,560 missing names, the 69 left out were another system's, and pyrefly said the rest in
+    the same words twice."""
+
+    @functools.cache
+    def classes() -> frozenset[str]:
+        return frozenset(name for text in texts.values() for name in _CLASS.findall(text))
 
     def asked(one: Diagnostic) -> bool:
-        module = _LACKING.search(one.message)
-        return one.code in _MISSING and (module is None or module[1] in sys.stdlib_module_names)
+        if one.code not in _MISSING:
+            return False
+        if module := _LACKING.search(one.message):
+            return module[1] in sys.stdlib_module_names
+        return classes().isdisjoint(_NAME.findall(one.message.partition("`")[2].partition("`")[0]))
 
     if not any(asked(one) for ones in found.values() for one in ones):
         return found
@@ -331,16 +346,16 @@ def radius(
         # a root, and its configuration written above the review's own folder.
         listed = {path for path in {*head, *base} if _plain(path)}
         roots = _roots(listed)
-        apart = _apart(roots, listed)
+        whole = functools.partial(_whole, pyrefly, ignored=ignored, roots=roots, apart=_apart(roots, listed))
         with ThreadPoolExecutor(max_workers=2) as pool:
-            later = pool.submit(_whole, pyrefly, base, ignored, roots, apart)
-            (now, gave_now), (before, gave_before) = _whole(pyrefly, head, ignored, roots, apart), later.result()
+            later = pool.submit(whole, base)
+            (now, lost_now), (before, lost_before) = whole(head), later.result()
     except (OSError, _UnreadError, subprocess.SubprocessError) as exc:
         return _why(exc, "the head's tree")
     # The base's diagnostics under each file's path at the head, so the two runs name a file alike; and a file the
     # head no longer holds no hole: read by review, a branch that deleted one pyrefly gave up on could not be pushed.
     before = {(renamed.get(p, p), kind, line, order): found for (p, kind, line, order), found in before.items()}
-    lost = {at: why for path, why in gave_before.items() if (at := renamed.get(path, path)) in head} | gave_now
+    lost = {at: why for path, why in lost_before.items() if (at := renamed.get(path, path)) in head} | lost_now
     # Only a file the base's tree holds as git held it is numbered by its diff: one left as the head holds it is not.
     numbered = frozenset(renamed.values())
     modules = _modules(head, roots)
@@ -372,10 +387,8 @@ def radius(
     try:
         return _without_other_systems(
             named,
-            lambda: (
-                (path, one)
-                for (path, *_), (one, _lines) in _whole(pyrefly, head, ignored, roots, apart, True)[0].items()
-            ),
+            head,
+            lambda: ((path, one) for (path, *_), (one, _lines) in whole(head, every_system=True)[0].items()),
         )
     except (OSError, _UnreadError, subprocess.SubprocessError) as exc:
         return _why(exc, "the head's tree")
@@ -454,15 +467,14 @@ def _compared(
 def _not_checked(unread: Mapping[str, str]) -> str:
     """Why pyrefly checked nothing in the files `unread`, each with the system's reason where it refused to write a copy
     of it, "" where it is too deeply nested. The reason last, as the rule's caller ends the sentence."""
-    nested = ", ".join(path for path, why in unread.items() if not why)
-    refused = ", ".join(f"{path} ({why})" for path, why in unread.items() if why)
-    said = (
-        f"pyrefly checked nothing in {nested}: it is nested too deeply for pyrefly" if nested else "",
-        f"Set `TMPDIR` to another folder with a short path. The system refused to write a copy of {refused}"
-        if refused
-        else "",
-    )
-    return ". ".join(filter(None, said))
+    said = []
+    if nested := ", ".join(path for path, why in unread.items() if not why):
+        said.append(f"pyrefly checked nothing in {nested}: it is nested too deeply for pyrefly")
+    if refused := ", ".join(f"{path} ({why})" for path, why in unread.items() if why):
+        said.append(
+            f"Set `TMPDIR` to another folder with a short path. The system refused to write a copy of {refused}"
+        )
+    return ". ".join(said)
 
 
 def _placed(
@@ -572,9 +584,9 @@ def _whole(
     file pyrefly checked nothing in, with the system's reason where it refused to write it, "" where it is too deeply
     nested."""
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
-        laid, gave_up = written(tmp, texts)
+        laid, lost = written(tmp, texts)
         if not laid:  # no file a run could read: nothing to check, where pyrefly would refuse an empty project
-            return {}, gave_up
+            return {}, lost
         errors = _errors(pyrefly, tmp, roots, apart=apart, every_system=every_system)
     found: dict[Found, Ranged] = {}
     # A file's lines, made where pyrefly names one: measured, every file's took 47% of the write.
@@ -582,7 +594,7 @@ def _whole(
     for index, error in enumerate(errors):
         path = _written_as(error["path"], laid)
         if path is not None and _gave_up(error):
-            gave_up[path] = ""
+            lost[path] = ""
             continue
         if error["name"] in ignored or path is None:
             continue
@@ -596,7 +608,7 @@ def _whole(
             diagnostic,
             range(_decorated(rows[path], number), stop + 1),
         )
-    return found, gave_up
+    return found, lost
 
 
 #: Where pyrefly names the function whose parameters a call's arguments do not fit: "in function `shop.lib.total`",

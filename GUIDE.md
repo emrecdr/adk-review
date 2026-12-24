@@ -280,12 +280,13 @@ installed package's on a class. Annotate your own decorator with what it returns
 
 `radius-types` also names a public name that the standard library lacks, where a line the change added reads or imports
 it: `ast.Str`, which Python 3.14 removed, or a misspelt `os.getcwdd()`. The Python the reviewer runs on decides, so it
-names one that a later Python adds too. A name that Windows or macOS alone has is no finding. Nor is one that the code
-provides for: in a `try` whose `except` names `ImportError`, `ModuleNotFoundError` or `AttributeError`, or one the
-project sets itself, as `logging.TRACE = 5`. An old name under the `else` of `if hasattr(...)` is still named: ask
-`sys.version_info` there, which the rule reads. Not named: the old names of `collections`, as `collections.Mapping`; a
-module that Python removed, as `distutils`, which reads as a package the reviewer does not hold; and any name in a
-test's file or under `--all`.
+names one that a later Python adds too. A name of the library that Windows or macOS alone has is no finding. Nor is one
+that the code provides for: in a `try` whose `except` names `ImportError`, `ModuleNotFoundError` or `AttributeError`, or
+one the project sets itself, as `logging.TRACE = 5`. An old name under the `else` of `if hasattr(...)` is still named:
+ask `sys.version_info` there, which the rule reads. Not named: the old names of `collections`, as `collections.Mapping`;
+a module that Python removed, as `distutils`, which reads as a package the reviewer does not hold; and any name in a
+test's file or under `--all`. A function, a method or an attribute that your change leaves to Windows alone, under
+`if sys.platform == "win32":`, is named where code that every system runs still reads it.
 
 `broken-uses` names code the change left alone that still uses a name the change took away: a function, a method, a
 class or a module renamed, moved or removed, and a call, a read, a base class, a decorator, a type, an import or a pytest
