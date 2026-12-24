@@ -8,14 +8,28 @@ through any other object, `store.repo().get_user(3)`, is read here or nowhere.
 
 from __future__ import annotations
 
+import ast
 from collections import Counter
 from collections.abc import Sequence
 from types import MappingProxyType
 
-from ..rule_helpers import PER_FILE, UNPACKED_EXTRA, Diagnostic, Entry, Hit, Tree, TreeRule, guarded_imports, is_test
+from ..rule_helpers import (
+    PER_FILE,
+    UNPACKED_EXTRA,
+    Diagnostic,
+    Entry,
+    Hit,
+    Tree,
+    TreeRule,
+    guarded_imports,
+    is_test,
+    nodes_in,
+)
 
 #: The kind of a call of an async function that nothing awaits, or that a condition reads as it is: its code never runs.
 NEVER_AWAITED = "unused-coroutine"
+#: Pyrefly's words for one that a condition reads. A test holds them.
+IN_A_CONDITION = "used as a condition"
 #: The kinds named on a line the change added: what a call, an attribute, a value or an override breaks across files,
 #: which `types` cannot see, reading each changed file alone, a base class from another file `Any`. Read by review, and
 #: reproduced: `bad-override` was left out as the change's own, and an override another file's change broke was named
@@ -144,7 +158,7 @@ class RadiusTypes(TreeRule):
         for path, found in sorted(tree.diagnostics.items()):
             if not self.reads(path):
                 continue
-            found = _unguarded(tree, path, found)
+            found = _certain(tree, path, _unguarded(tree, path, found))
             # At most `PER_FILE` listed, the rest counted in one finding, as `types` lists pyrefly's.
             shown = sorted(found[:PER_FILE], key=lambda item: item.line)
             added = tree.added.get(path, frozenset())
@@ -180,6 +194,24 @@ def _unguarded(tree: Tree, path: str, found: Sequence[Diagnostic]) -> Sequence[D
         return found
     guarded = {name.lineno for node, held in guarded_imports(module, names=True) if held for name in node.names}
     return [item for item in found if item.code != LACKS_NAME or item.line not in guarded]
+
+
+def _certain(tree: Tree, path: str, found: Sequence[Diagnostic]) -> Sequence[Diagnostic]:
+    """`found` without each coroutine that a condition on a line the change added reads by a name, `if self.pending:`:
+    pyrefly keeps the type the name was last given across a call that sets it to None. Read by review, and reproduced:
+    a right check was named a major. A condition that is the call itself, `if allowed():`, is always true."""
+    module = tree.parsed.get(path)
+    if module is None or not any(IN_A_CONDITION in item.message for item in found):
+        return found
+    calls = set()
+    for node in nodes_in(module, ast.If, ast.While, ast.IfExp, ast.Assert):
+        test = node.test
+        while isinstance(test, ast.UnaryOp):  # `not allowed()`
+            test = test.operand
+        if isinstance(test, ast.Call):
+            calls.add(test.lineno)
+    named = tree.added.get(path, frozenset()) - calls
+    return [item for item in found if IN_A_CONDITION not in item.message or item.line not in named]
 
 
 def _counted(path: str, rest: Sequence[Diagnostic]) -> Hit:

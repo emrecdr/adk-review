@@ -4667,6 +4667,26 @@ class TestRadiusTypesNamesWhatTheChangeBrokeElsewhere:
         ], answer
         assert {(f.suggestion, f.why) for f in answer.findings} == {(AWAIT_FIX, AWAIT_WHY)}
 
+    def test_a_condition_on_a_name_is_named_only_where_the_change_made_its_value_a_coroutine(
+        self, tmp_path: Path
+    ) -> None:
+        """Read by review, and reproduced: pyrefly keeps the type an attribute was last given across a method call that
+        sets it to None, so a right check of it, added, was a major. A call in the condition is always true, and so is
+        a name on a line the change left alone, whose function it made async."""
+        lib = "def allowed() -> bool: ...\n"
+        gate = "from shop.lib import allowed\n\n\ndef enter() -> int:\n    ok = allowed()\n    return 1 if ok else 0\n"
+        job = (
+            "from collections.abc import Coroutine\nfrom typing import Any\n\nfrom shop.lib import allowed\n\n\n"
+            "class Job:\n    pending: Coroutine[Any, Any, bool] | None = None\n\n    def drop(self) -> None:\n"
+            "        self.pending = None\n\n    def go(self) -> None:\n        self.pending = allowed()\n"
+            "        self.drop()\n        if self.pending:\n            self.pending.close()\n"
+            "        while not self.pending:\n            break\n        if not allowed():\n            self.drop()\n"
+        )
+        repo = self.branch(
+            tmp_path, {"shop/lib.py": lib, "shop/gate.py": gate}, {"shop/lib.py": f"async {lib}", "shop/job.py": job}
+        )
+        assert [found[:2] for found in self.found(repo)] == [("shop/gate.py", 6), ("shop/job.py", 20)]
+
     def test_a_change_that_only_adds_files_names_a_coroutine_never_awaited(self, tmp_path: Path) -> None:
         """Where the change edits no file, a new file's own missing `await` is named too."""
         job = "async def own() -> None: ...\n\n\nasync def work() -> None:\n    own()\n"
