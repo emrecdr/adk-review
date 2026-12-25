@@ -5214,6 +5214,14 @@ class TestTheModesBesideAReview:
         cli.main(["--try", str(project), "--check", "rule.no-print"])
         assert "--try leaves out shut.py: not read: Permission denied" in capsys.readouterr().err
 
+    def test_a_file_with_a_byte_order_mark_is_tried_as_a_review_reads_it(self, cli, tmp_path: Path, capsys) -> None:
+        """Reproduced: `--try` read a file with its byte-order mark, which Python's parser refuses in a text, so a rule
+        that reads the file's tree found nothing in it, where the same file without the mark was named."""
+        app = tmp_path / "app.py"
+        app.write_text("import logging\n\n\ndef login(password):\n    logging.info(password)\n", encoding="utf-8-sig")
+        assert cli.main(["--try", str(app), "--check", "rule.sensitive-logging"]) == 0, "a major, below the bar"
+        assert "`password` is written to the log whole" in capsys.readouterr().out
+
     def test_a_rule_is_tried_on_files_on_disk_and_explained_by_its_own_examples(
         self, cli, tmp_path: Path, capsys
     ) -> None:

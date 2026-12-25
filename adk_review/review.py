@@ -107,7 +107,7 @@ try:
     from .core.paths import matches
     from .core.profiles import DEFAULT, expanded
     from .core.rules import is_python_text
-    from .core.text import kinds_of, short_ref
+    from .core.text import kinds_of, short_ref, without_bom
     from .core.verdict import (
         EXIT_CLEAN,
         EXIT_DEGRADED,
@@ -287,7 +287,7 @@ def _on_disk(paths: Sequence[str], third_party: Sequence[str] = ()) -> tuple[dic
                 skipped.append((name, f"over {MAX_FILE_BYTES:,} bytes"))
                 continue
             try:
-                found[name] = file.read_text(encoding="utf-8")
+                found[name] = without_bom(file.read_text(encoding="utf-8"))
             except UnicodeDecodeError:
                 skipped.append((name, "not UTF-8 text"))
             except OSError as exc:  # read by an audit: a file it may not read was called not UTF-8

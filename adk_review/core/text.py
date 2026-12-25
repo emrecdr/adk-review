@@ -35,6 +35,13 @@ WHY_MAX_CHARS = 800
 CODE_MAX_CHARS = 1_200
 
 
+def without_bom(text: str) -> str:
+    """A file's text without the byte-order mark some Windows editors open a file with, as Python's import reads it.
+    Reproduced: its parser refuses the mark in a text, so each rule that reads a file's tree passed over a marked file
+    in silence. Two marks stay: Python refuses the second, and lint names it."""
+    return text if text.startswith("\ufeff\ufeff") else text.removeprefix("\ufeff")
+
+
 #: The first line Databricks writes in a notebook kept as a `.py` source file.
 DATABRICKS_MARK = "# Databricks notebook source"
 

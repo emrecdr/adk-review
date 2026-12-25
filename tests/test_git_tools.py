@@ -29,6 +29,8 @@ from conftest import (
     _link_on_branch,
     _link_staged,
     _script,
+    branched,
+    catalog,
     gathered,
     missing_objects,
     run_review,
@@ -684,6 +686,60 @@ class TestWhatABranchCannotHide:
         evidence = collect_evidence(str(repo), BASE, HEAD)
         assert token not in scrub(evidence["diff"])[0], "never sent to a model"
         assert run_rules(evidence, [Secrets()])["rule.secrets"].findings, "found"
+
+    def test_a_byte_order_mark_hides_nothing(self, tmp_path: Path) -> None:
+        """Reproduced: some Windows editors open each file they save with a byte-order mark. Python's import takes it
+        off, and its parser refuses it in a text, so each rule that reads a file's tree passed over one in silence, and
+        a notebook's `%pip` was named as a syntax error. A password with no quotes on the first line opened no line a
+        credential's shape reads: no rule found it, the change was approved, and redaction let it through to the model.
+        Marked or not, the same files get the same answer from every rule, and the password is never sent."""
+        from adk_review.collect.git import collect_evidence
+        from adk_review.core.secrets import scrub
+        from adk_review.judge.checks import run_rules
+
+        password = "Summer2024" + "!x9Qz"
+        lib, kept = "def pay(a):\n    return a\n", f"db.password={password}\nregion=eu\n"
+        before = {
+            "shop/lib.py": lib,
+            "shop/app.py": "from shop.lib import pay\n\npay(1)\n",
+            "deploy/kept.properties": kept,
+            "deploy/removed.properties": kept,
+        }
+        after = {
+            "shop/lib.py": lib.replace("(a)", "(a, b)"),
+            "shop/login.py": "import logging\n\n\ndef login(password):\n    logging.info(password)\n",
+            "shop/client.py": 'dict(url="https://api.example.com/v1/accounts", token="Bearer ")\n',
+            "shop/__init__.py": "",
+            "jobs/cell.py": "# %%\n%pip install x\nimport os\n\nos.getcwd()\n",
+            "deploy/added.properties": kept,
+            "deploy/kept.properties": kept.replace("eu", "us"),
+            "deploy/removed.properties": "region=eu\n",
+        }
+
+        def answers(name: str, mark: str) -> dict:
+            (tmp_path / name).mkdir()
+            files = ({path: mark + text for path, text in held.items()} for held in (before, after))
+            evidence = collect_evidence(str(branched(tmp_path / name, *files)), "main", "change")
+            assert password not in scrub(evidence["diff"])[0], f"{name}: never sent to a model"
+            return {
+                check: (sorted((f.file, f.line, f.title) for f in answer.findings), answer.could_not_look)
+                for check, answer in run_rules(evidence, catalog().rules).items()
+            }
+
+        plain, marked = answers("plain", ""), answers("marked", chr(0xFEFF))
+        assert marked == plain
+        found = {check for check, (findings, _why) in plain.items() if findings}
+        assert {"rule.callers", "rule.named-secrets", "rule.sensitive-logging"} <= found, found
+
+    def test_a_second_byte_order_mark_is_named_as_python_refuses_it(self, tmp_path: Path) -> None:
+        """A tool that adds a mark to a file that has one writes two, and Python refuses to import that file. Ruff takes
+        one mark off itself, so with one taken off before it read the file, no rule named the error."""
+        from adk_review.collect.git import collect_evidence
+        from adk_review.judge.checks import run_rules
+
+        repo = branched(tmp_path, {"app.py": "x = 1\n"}, {"app.py": chr(0xFEFF) * 2 + "x = 2\n"})
+        found = run_rules(collect_evidence(str(repo), "main", "change"), catalog().rules)["rule.lint"].findings
+        assert [(f.file, f.line) for f in found] == [("app.py", 1)], found
 
     def test_a_binary_file_the_bases_attributes_diff_as_text_is_not_read(self, tmp_path: Path) -> None:
         """Read by an outside audit, and reproduced: where the base's `.gitattributes` sets `diff` on Python files, git

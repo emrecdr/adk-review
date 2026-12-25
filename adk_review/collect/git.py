@@ -36,7 +36,7 @@ from ..core.evidence import LINK_UNREAD, Entry, Evidence, Failure, unreleased
 from ..core.paths import Links, UnfollowedError, in_review, in_scope, matches
 from ..core.rules import PYTHON_SUFFIXES, Tree, is_python_text
 from ..core.secrets import holds_private_key
-from ..core.text import lines_of
+from ..core.text import lines_of, without_bom
 from .change import (
     BINARY_UNREAD,
     KEY_UNREAD,
@@ -828,7 +828,7 @@ def _blobs(resolved: dict, shas: Sequence[str]) -> list[str | None]:
         if len(header) == 3:  # else `<name> missing`, and no content follows
             size = int(header[2])
             raw = out[at : at + size]
-            text = raw.decode("utf-8", errors="replace")
+            text = without_bom(raw.decode("utf-8", errors="replace"))
             texts[index] = _Binary(text) if b"\x00" in raw[:BINARY_BYTES] else text
             at += size + 1
     return texts
