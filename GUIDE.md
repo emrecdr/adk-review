@@ -623,7 +623,9 @@ in one place. The TUI's Findings tab shows the same, as its tiers.
 
 An earlier review's own unchanged finding is carried and checked again as its kept ones are. A finding already in the
 files before the change, `old_findings`, is the base's, listed apart, and the TUI's Old tier: it is never counted fixed
-or unchanged, and one found again is `seen`.
+or unchanged, and one found again is `seen`. A claim that the earlier review set aside, `misread`, was no open point:
+the next finding on its line is `new`. An earlier finding that quotes a line the change deleted is counted fixed once no
+check finds it again, since the head no longer holds that line.
 
 `why_unchanged` names one reason, the one the carry acted on:
 

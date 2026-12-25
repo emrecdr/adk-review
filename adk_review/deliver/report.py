@@ -2360,7 +2360,7 @@ READS_SCHEMAS = frozenset({2, SCHEMA})
 @dataclass(frozen=True)
 class Earlier:
     """A previous review as `read_previous` read it: its kept findings by fingerprint; the fingerprints it found and
-    did not keep, folded under another, already in the files, misread or refuted; and what it looked at: the checks it
+    did not keep, folded under another, already in the files or refuted; and what it looked at: the checks it
     ran, None where its report names none, those that could not look, its scope, the files no check read, skipped or
     set aside as third-party, and those it did not show the guidelines whole. Each set a sorted tuple, so the cache key
     that holds it reads the same each run, and read through a set made once: read by review, a tuple scanned for each
@@ -2417,11 +2417,11 @@ class Earlier:
 
     @classmethod
     def read(cls, kept: dict[str, dict], data: dict) -> Earlier:
-        """A previous report's kept findings and what it says it found and did not keep, and looked at: the
-        fingerprints of its folded, old, misread, refuted, disputed and unverified findings; the checks it ran, None
-        where it names none; those that could not look; the scope it read and left out; the files no check read, skipped
-        or third-party; and those not read whole, which it shows the guidelines alone. Each made safe as the report's
-        findings are."""
+        """A previous report's kept findings and what it says it found and did not keep, and looked at: the fingerprints
+        of its folded, old, refuted, disputed and unverified findings, but of no claim it set aside, `misread`, since
+        the next finding on that line may be a true one; the checks it ran, None where it names none; those that could
+        not look; the scope it read and left out; the files no check read, skipped or third-party; and those not read
+        whole, which it shows the guidelines alone. Each made safe as the report's findings are."""
 
         def listed(key: str) -> list:
             found = data.get(key)
@@ -2436,7 +2436,7 @@ class Earlier:
 
         seen = [
             found["fingerprint"]
-            for name in ("folded", "old_findings", "misread", "refuted", "disputed", "unverified")
+            for name in ("folded", "old_findings", "refuted", "disputed", "unverified")
             for found in listed(name)
             if isinstance(found, dict) and isinstance(found.get("fingerprint"), str)
         ]
@@ -2647,13 +2647,13 @@ def fingerprint(item: Sourced, occurrence: int = 0) -> str:
 
 def _held_identities(outcome: Outcome) -> dict[int, str]:
     """Each finding a review found and did not keep, folded, already in the files, misread or refuted, by its id: its
-    identity counted on from the kept ones, as `--previous` counts it. Read by review: the hand-off and the JSON gave
-    two alike one fingerprint where the kept ones count each."""
+    identity counted on from the kept ones, as `--previous` counts it, a misread one's last, so that it takes no
+    other's. Read by review: the hand-off and the JSON gave two alike one fingerprint where the kept ones count each."""
     held = [
         *(item for item, _into in outcome.folded),
         *outcome.old,
-        *outcome.misread,
         *(item for item, _why in outcome.refuted),
+        *outcome.misread,
     ]
     return dict(zip(map(id, held), _identified([*outcome.kept, *held])[len(outcome.kept) :], strict=True))
 

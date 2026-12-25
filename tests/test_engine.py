@@ -2083,6 +2083,39 @@ def said(row: dict[str, str]) -> str:
         first.write_text(json.dumps({**earlier, "findings": [said]}), encoding="utf-8")
         assert again() == (0, [], [claim, claim]), "an earlier version's report holds the claim itself"
 
+    def test_a_claim_set_aside_and_a_finding_on_its_line_are_told_apart_in_a_second_review(
+        self, cli, fake_provider, tmp_path: Path, capsys
+    ) -> None:
+        """Read by review, and reproduced: a blocker found for the first time was `seen`, where the earlier review had
+        only set a claim aside on its line; and a finding made again and refuted was listed as unchanged too, since a
+        claim beside it took its identity."""
+        repo = branched(tmp_path, {"README.md": "rows\n"}, {"rows.py": self.ROWS})
+        argv = [str(repo), "--head", "change", "--base", "main", "--check", "guideline.security"]
+        claim = self.finding()
+        true = self.finding(title="cents_of hides a bad row", why="None reads as no row.", code="", severity="major")
+
+        def review(name: str, *findings: dict, previous: str | None = None) -> dict:
+            fake_provider.rules.clear()
+            fake_provider.answers_when(THE_GUIDELINES, {"findings": list(findings)})
+            fake_provider.answers_when(THE_VERIFIER, REFUTED)
+            earlier = ["--previous", str(tmp_path / previous)] if previous else ["--no-verify"]
+            cli.main([*argv, *earlier, "--json", str(tmp_path / name)])
+            capsys.readouterr()
+            return json.loads((tmp_path / name).read_text(encoding="utf-8"))
+
+        assert len(review("claimed.json", claim)["misread"]) == 1
+        found = review("found.json", true)["findings"]
+        again = review("again.json", claim, true, previous="found.json")
+        assert [f["fingerprint"] for f in again["refuted"]] == [found[0]["fingerprint"]]
+        assert (again["unchanged"], again["resolved"]) == ([], [])
+        fake_provider.rules.clear()
+        fake_provider.answers_when(THE_GUIDELINES, {"findings": [true]})
+        cli.main(
+            [*argv, "--no-verify", "--previous", str(tmp_path / "claimed.json"), "--json", str(tmp_path / "n.json")]
+        )
+        new = json.loads((tmp_path / "n.json").read_text(encoding="utf-8"))["findings"]
+        assert [f["since_previous"] for f in new] == ["new"], "the author was shown no open point before"
+
 
 class TestTheFences:
     """Every untrusted section a model reads sits between two marker lines carrying a nonce only this process knows,
