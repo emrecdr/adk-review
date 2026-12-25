@@ -1,12 +1,13 @@
 ---
 name: code-review
-description: Review a branch before it merges, in rounds by validated majors as the owner's finishing rule asks - each finding reproduced first, given a severity, and fixed or declined with its reason. Use on a branch, a pull request or a diff of this repository.
+description: Review a branch before it merges, in rounds by validated majors as the owner's finishing rule asks - each finding reproduced before it is fixed, given a severity, and fixed or declined with its reason. Use on a branch, a pull request or a diff of this repository.
 ---
 
 # Review a branch
 
 <!-- shared word for word by codegraph, adk-spec and adk-review, front matter and title too; changed only together -->
-Report a finding only after reproducing it with a probe or a test that fails first; say what was checked and how.
+Report each defect that you cannot rule out, with the input or the state that would show it; its severity says how much
+it matters. Say whether you reproduced it, and how.
 
 ## The owner's rule
 
@@ -25,7 +26,9 @@ agent asks the owner whether to stop it, saying how long it has run, how far it 
 what it recommends. Then, before `develop` merges into `main` and before calling the work finished:
 
 1. **Simplify, once.** Run `/simplify --fix` on the branch's diff. Apply what holds up. One pass only.
-2. **Review round 1.** Run `/code-review xhigh` on the branch. Only round 1 runs at `xhigh`.
+2. **Review round 1.** Run `/code-review xhigh --include-nits --include-pre-existing` on the branch, from the commit
+   the last review round ran on, so that what an earlier release changed after its last round is read too. Only round 1
+   runs at `xhigh`.
 3. **Validate every finding before fixing it.** Reproduce it with a probe or a test that fails first. A finding that
    does not reproduce is reported, never fixed.
 4. **Fix every valid finding.** Use the smallest sound fix. Where a fix would be large and the case is rare, a
@@ -42,6 +45,8 @@ what it recommends. Then, before `develop` merges into `main` and before calling
    - **Round 4, then round 5,** run only where the round before found a major that the previous round's own fixes
      caused: code review alone, with `/code-review high`, over those fixes alone.
    - **Never run a sixth round.**
+   - **Every round** runs with `--include-nits --include-pre-existing`, as the command leaves those findings out without
+     them. The severity that counts is this repository's own definition, not the command's label.
 6. **Gate and merge.** Run lint, the type check and the full test suite, then commit, push and wait for CI on all
    platforms. Merge `develop` into `main` only when CI is green.
 7. **Clean up** once `main` holds the work: delete each merged feature branch, here and on `origin`, with its worktree,
@@ -63,7 +68,10 @@ takes it in.
 
 Steps 2 to 5 of the rule, for an agent without Claude Code's `/code-review`.
 
-- **Scope:** the branch's diff against `main`, after the simplify pass.
+- **Scope:** after the simplify pass, the branch's diff from the commit the last review round ran on. The release's
+  commit or tag names it in its message (`Last review round: <sha>`); a release with no round repeats the line of the
+  one before. Where none names it, start at an earlier commit that is surely read. Rounds 2 and 3 start at the same
+  commit as round 1.
 - **Each finding** carries: the file and line; what is wrong; its **severity**, one of blocker, major, minor,
   pre-existing or nit, where a blocker or a major is a real defect at major severity or above, as this repository
   defines it below; **how it was validated**, the probe or the test that fails first; and its **verdict**: valid, not

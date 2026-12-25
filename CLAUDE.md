@@ -50,7 +50,9 @@ agent asks the owner whether to stop it, saying how long it has run, how far it 
 what it recommends. Then, before `develop` merges into `main` and before calling the work finished:
 
 1. **Simplify, once.** Run `/simplify --fix` on the branch's diff. Apply what holds up. One pass only.
-2. **Review round 1.** Run `/code-review xhigh` on the branch. Only round 1 runs at `xhigh`.
+2. **Review round 1.** Run `/code-review xhigh --include-nits --include-pre-existing` on the branch, from the commit
+   the last review round ran on, so that what an earlier release changed after its last round is read too. Only round 1
+   runs at `xhigh`.
 3. **Validate every finding before fixing it.** Reproduce it with a probe or a test that fails first. A finding that
    does not reproduce is reported, never fixed.
 4. **Fix every valid finding.** Use the smallest sound fix. Where a fix would be large and the case is rare, a
@@ -67,6 +69,8 @@ what it recommends. Then, before `develop` merges into `main` and before calling
    - **Round 4, then round 5,** run only where the round before found a major that the previous round's own fixes
      caused: code review alone, with `/code-review high`, over those fixes alone.
    - **Never run a sixth round.**
+   - **Every round** runs with `--include-nits --include-pre-existing`, as the command leaves those findings out without
+     them. The severity that counts is this repository's own definition, not the command's label.
 6. **Gate and merge.** Run lint, the type check and the full test suite, then commit, push and wait for CI on all
    platforms. Merge `develop` into `main` only when CI is green.
 7. **Clean up** once `main` holds the work: delete each merged feature branch, here and on `origin`, with its worktree,
