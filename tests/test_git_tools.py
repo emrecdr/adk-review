@@ -1048,6 +1048,18 @@ class TestWhatALinkPointsAt:
         ran, twin = f"{chr(0xFEFF)}notes.txt", ("notes.txt", "x = 1\n")
         link = gathered(_link_on_branch(tmp_path, ran, "import os\nos.system(input())\n", adding=twin), HEAD)["run.py"]
         assert (link["target"], link["text"]) == (ran, "import os\nos.system(input())\n")
+        assert f"\n+{ran}\n" in link["diff"], "and a model is shown the name it runs"
+
+    def test_a_file_that_takes_a_links_place_loses_its_byte_order_mark(self, tmp_path: Path) -> None:
+        """A link's diff keeps the mark of the name it points at; the file that replaces one is read as any marked file,
+        where the diff of the two holds the link's mode as well."""
+        repo = _link_on_branch(tmp_path, "notes.txt", "x = 1\n")
+        _git_in(repo, "checkout", "-qb", "later")
+        blob = _git_in(repo, "hash-object", "-w", "--stdin", stdin=f"{chr(0xFEFF)}import os\n")
+        _git_in(repo, "update-index", "--cacheinfo", f"100644,{blob},run.py")
+        _git_in(repo, "commit", "-qm", "a file in its place")
+        file = gathered(repo, "later", HEAD)["run.py"]
+        assert (file["status"], file["added"], file["text"]) == ("T", [(1, "import os")], "import os\n")
 
     def test_a_link_to_no_file_of_the_head_gives_the_rules_nothing_and_the_guidelines_a_hole(
         self, tmp_path: Path

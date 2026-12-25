@@ -41,6 +41,7 @@ _BREAKS = re.compile("[\r\x0b\x0c\x1c-\x1e\x85\u2028\u2029]")
 LINK_MODE, SUBMODULE_MODE = "120000", "160000"
 BINARY = re.compile(r"^Binary files .* differ$", re.MULTILINE)
 SUBMODULE = re.compile(rf"^(?:new file mode|index \S+) {SUBMODULE_MODE}$", re.MULTILINE)
+_LINK = re.compile(rf"^(?:new file mode|index \S+) {LINK_MODE}$", re.MULTILINE)
 
 
 #: A hunk header and the text git prints after it: its guess at the function around the hunk, a line from above it, cut
@@ -74,7 +75,9 @@ def readable(diff: str) -> str:
     further down stays, since Python refuses it: read by review, with it gone, a model was shown valid code under lint's
     true finding of a syntax error."""
     diff = diff.replace("\r\n", "\n")
-    if "\ufeff" in diff:  # few hold one, and measured, the two passes doubled what each diff costs here
+    # Few hold one, and measured, the two passes doubled what each diff costs here. A link's line is a path, which keeps
+    # its own.
+    if "\ufeff" in diff and not _LINK.search(headers(diff)):
         for line_1 in _BOMS:
             diff = line_1.sub(r"\1", diff)
     return _BREAKS.sub(lambda m: m.group().encode("unicode_escape").decode() + " ", diff)
