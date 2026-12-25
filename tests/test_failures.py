@@ -1769,6 +1769,51 @@ def test_what_a_tag_of_a_tag_and_a_merged_signed_tag_say_is_read(tmp_path, monke
     assert f"{merge[:9]}, the tag it merges, line " in capsys.readouterr().out
 
 
+def test_a_byte_order_mark_hides_no_password_from_the_pre_push_hook(tmp_path, monkeypatch, capsys, cli) -> None:
+    """Reproduced: a message an editor saves with a byte-order mark keeps it in git, and a password with no quotes right
+    after the mark opened no line a credential's shape reads, so the push went through: in a commit's message, a tag's
+    and the tag's a merge carries, and on the first line of a file a merge itself wrote, two columns before it."""
+    import io
+
+    push = importlib.import_module("adk_review.push")
+    remote, work = _pushed_from(tmp_path)
+    leak = f"{chr(0xFEFF)}db.password={'Summer2024' + '!x9Qz'}"
+    first = _committed(work, "a.properties", "region=eu\n")
+    _git_in(work, "push", "-q", "origin", "main")
+    monkeypatch.chdir(work)
+    monkeypatch.setattr(push, "review", cli.main)
+
+    def places(ref: str, held: str = first) -> list[str]:
+        """Where the hook finds a credential in a push of `ref`, each place without its commit."""
+        name = f"refs/tags/{ref}" if ref.startswith("v") else f"refs/heads/{ref}"
+        local = _git_in(work, "rev-parse", ref)
+        monkeypatch.setattr(sys, "stdin", io.StringIO(f"{name} {local} {name} {held}\n"))
+        code, said = push.main(["origin", str(remote)]), capsys.readouterr().out
+        found = [line.split(", ", 1)[1].split(": ")[0] for line in said.splitlines() if "(rule.named-secrets)" in line]
+        assert code == bool(found), said
+        return found
+
+    _git_in(work, "checkout", "-q", "-b", "said")
+    _committed(work, "b.py", "b = 1\n", leak)
+    assert places("said") == ["its message, line 1"]
+    _git_in(work, "tag", "-a", "v1", "-m", leak, first)
+    assert places("v1", "0" * 40) == ["its message, line 1"]
+
+    _git_in(work, "checkout", "-q", "-b", "side", "main")
+    side = _committed(work, "a.properties", "region=us\n", "on the side")
+    _git_in(work, "checkout", "-q", "-b", "merged", "main")
+    _committed(work, "a.properties", "region=uk\n", "on this branch")
+    signed = f"object {side}\ntype commit\ntag v2\ntagger t <t@t> 1700000000 +0000\n\n{leak}\n"
+    signed += "-----BEGIN PGP SIGNATURE-----\nabc\n-----END PGP SIGNATURE-----\n"
+    _git_in(work, "update-ref", "refs/tags/v2", _git_in(work, "mktag", stdin=signed))
+    _git_in(work, "merge", "-q", "--no-commit", "-X", "ours", "v2")
+    (work / "a.properties").write_text(f"{leak}\n", encoding="utf-8", newline="\n")
+    _git_in(work, "add", "a.properties")
+    _git_in(work, "commit", "-q", "-m", "merge the side")
+    _committed(work, "a.properties", "region=eu\n", "take it out")
+    assert places("merged") == ["the tag it merges, line 6", "a.properties:1"]
+
+
 def test_a_merge_of_what_the_remote_holds_stops_only_on_what_is_new_to_it(tmp_path, monkeypatch, capsys, cli) -> None:
     """Read by review: a merge was reviewed against each base it grows from, and passed when one review did, so a
     merge of two branches the remote held, each with a file no rule can read, stopped though it added nothing: each

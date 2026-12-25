@@ -331,7 +331,9 @@ _GENERIC = (
     (
         "generic_secret",  # a named value unquoted, a `.env`, YAML or Dockerfile line, holding a digit
         re.compile(
-            r"(?im)^([+ -]?[^\S\n]*(?:(?:export|env|arg)[^\S\n]+)?[\w.-]{0,80}?"
+            # Past a byte-order mark, as each shape here that opens on a line: a file's is taken off where git gives
+            # its text, and one stays that opens a commit's or a tag's message.
+            r"(?im)^([+ -]?\ufeff*[^\S\n]*(?:(?:export|env|arg)[^\S\n]+)?[\w.-]{0,80}?"
             + _NAMED
             + r"\s*[:=]\s*)(?=[^\s#]*\d)"  # never a spaced `:=`, which gives a name a variable in Go
             + _STAND_IN
@@ -382,11 +384,11 @@ _PATTERNS_REST = (*_VENDOR_REST, *_GENERIC)
 #: matched, where 30-odd do. A comment line that ends in one, or one on a line of its own in a docstring, matches: its
 #: file is shown to no model, which fails safe. Read by an audit, 0 of 10,523 installed text files held either.
 _HOLDS_KEY = re.compile(
-    r"^[+\- ]?[ \t]*(?:" + _KEY_HEADER + "|" + _KEY_FOOTER + r"|PuTTY-User-Key-File-[23]:|" + _KEY_BASE64 + ")"
+    r"^[+\- ]?\ufeff*[ \t]*(?:" + _KEY_HEADER + "|" + _KEY_FOOTER + r"|PuTTY-User-Key-File-[23]:|" + _KEY_BASE64 + ")"
     r"|(?:" + _KEY_HEADER + "|" + _KEY_FOOTER + r")[ \t]*\r?$"
     # Its tail one class: read by review, two runs of blanks side by side took 1.9 s for 16,000 spaces, quadratic.
-    r"|^[+\- ]?[ \t]*[bBrRuUfF]{0,2}(?P<quote>[\"'])(?:" + _KEY_HEADER + "|" + _KEY_FOOTER + r")(?:\\r)?\\n(?P=quote)"
-    r"[ \t,+)\]};\\]*(?:#[^\r\n]*)?\r?$"
+    r"|^[+\- ]?\ufeff*[ \t]*[bBrRuUfF]{0,2}(?P<quote>[\"'])(?:" + _KEY_HEADER + "|" + _KEY_FOOTER + r")(?:\\r)?\\n"
+    r"(?P=quote)[ \t,+)\]};\\]*(?:#[^\r\n]*)?\r?$"
     # A key in base64 wrapped over lines whose first line follows a name, as a dotenv value holds one: a line of base64
     # goes on from it. A key in base64 on one line is hidden whole by the redaction, and its file is shown.
     r"|" + _KEY_BASE64 + r"[A-Za-z0-9+/]*+={0,2}[\"']?\r?\n[+\- ]?[ \t]*[A-Za-z0-9+/]{20,}+={0,2}[\"']?[ \t]*\r?$",
@@ -494,7 +496,7 @@ def named_values(text: str) -> list[tuple[str, str, bool]]:
 
 
 #: A name as code, a `.env` line, YAML or a Dockerfile spells it, past a diff's marker and an `export`, `ENV` or `ARG`.
-_NAME = re.compile(r"(?i)[+ -]?\s*(?:(?:export|env|arg)\s+)?([\w.-]+)")
+_NAME = re.compile(r"(?i)[+ -]?\ufeff*\s*(?:(?:export|env|arg)\s+)?([\w.-]+)")
 
 
 def _named(found: re.Match[str]) -> tuple[str, str, bool]:

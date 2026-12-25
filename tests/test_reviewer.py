@@ -455,6 +455,22 @@ class TestWhatTheSecretsGateKnows:
         holds_private_key(f'"{head}\\n"' + " " * 40_000 + "x")
         assert time.perf_counter() - started < 0.5
 
+    def test_a_byte_order_mark_before_a_credential_hides_none(self) -> None:
+        """Reproduced: a mark an editor opens a file with is taken off the file, and stays where git takes the file as a
+        commit's message or a tag's. Each shape that opens on a line ended at it: a password with no quotes was found by
+        no rule, and a PuTTY key's text held no key."""
+        from adk_review.core.secrets import holds_private_key, named_values
+
+        scrub, secret_findings = _secrets_of()
+        keys = ("PuTTY-User-Key-File-" + "3: ssh-ed25519", '"-----BEGIN ' + 'PRIVATE KEY-----\\n"')
+        for marks in (chr(0xFEFF), chr(0xFEFF) * 2):
+            for line in SECRETS.values():
+                hidden, count = scrub(line)
+                assert scrub(marks + line) == (marks + hidden, count), line
+                assert named_values(marks + line) == named_values(line), line
+                assert len(secret_findings([{"path": "x.py", "added": [(1, marks + line)]}])) == 1, line
+            assert [key for key in keys if not holds_private_key(f"+{marks}{key}\n")] == []
+
     def test_a_key_header_where_no_rule_reads_hides_nothing_after_it(self) -> None:
         """Measured before: a key's header in a file's name or on an unchanged line, and a footer further on, hid
         everything between them from every model call, and the review approved. A block's body holds key-like lines

@@ -60,8 +60,9 @@ def readable(diff: str) -> str:
     a space, so what follows opens on a word's edge as it does after a line break. Measured: a lone `\\r` in an added
     line split it, so the key after it was no added line for the rule; text after a form feed, with no diff marker,
     read as the prompt's own; and by review, a key opening a line of a file broken at a lone `\\r` or U+2028, glued to
-    the escape's last letter, matched no shape that opens on a word's edge: no rule found it, and redaction sent it. So
-    did a password with no quotes behind the byte-order mark some Windows editors open a file with, dropped here."""
+    the escape's last letter, matched no shape that opens on a word's edge: no rule found it, and redaction sent it. The
+    byte-order mark some Windows editors open a file with goes too, as it goes from the file's text. Reproduced: a line
+    rule's pattern that opens on a line passed over a `print (x)` behind one, and named a `def print(` there."""
     diff = diff.replace("\r\n", "\n")
     for sign in "+- ":  # a line of a hunk opens on its sign, so the mark stands after one
         diff = diff.replace(f"\n{sign}\ufeff", f"\n{sign}")

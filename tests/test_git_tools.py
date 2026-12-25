@@ -720,6 +720,7 @@ class TestWhatABranchCannotHide:
             (tmp_path / name).mkdir()
             files = ({path: mark + text for path, text in held.items()} for held in (before, after))
             evidence = collect_evidence(str(branched(tmp_path / name, *files)), "main", "change")
+            assert chr(0xFEFF) not in evidence["diff"], "no rule and no model reads a mark"
             assert password not in scrub(evidence["diff"])[0], f"{name}: never sent to a model"
             return {
                 check: (sorted((f.file, f.line, f.title) for f in answer.findings), answer.could_not_look)
@@ -736,9 +737,10 @@ class TestWhatABranchCannotHide:
         one mark off itself, so with one taken off before it read the file, no rule named the error."""
         from adk_review.collect.git import collect_evidence
         from adk_review.judge.checks import run_rules
+        from adk_review.judge.rules.lint import Lint
 
         repo = branched(tmp_path, {"app.py": "x = 1\n"}, {"app.py": chr(0xFEFF) * 2 + "x = 2\n"})
-        found = run_rules(collect_evidence(str(repo), "main", "change"), catalog().rules)["rule.lint"].findings
+        found = run_rules(collect_evidence(str(repo), "main", "change"), [Lint()])["rule.lint"].findings
         assert [(f.file, f.line) for f in found] == [("app.py", 1)], found
 
     def test_a_binary_file_the_bases_attributes_diff_as_text_is_not_read(self, tmp_path: Path) -> None:
@@ -982,6 +984,15 @@ class TestWhatALinkPointsAt:
         assert [(f.file, f.line) for f in found if "S605" in f.title] == [("run.py", 2)], [
             (f.title, f.line) for f in found
         ]
+
+    def test_a_link_to_a_name_that_opens_with_a_byte_order_mark_is_not_followed_to_its_twin(
+        self, tmp_path: Path
+    ) -> None:
+        """A link's text is a path, read as it stands: with the mark taken off as a file's text loses it, `run.py` read
+        as the harmless file beside the one it runs."""
+        ran, twin = f"{chr(0xFEFF)}notes.txt", ("notes.txt", "x = 1\n")
+        link = gathered(_link_on_branch(tmp_path, ran, "import os\nos.system(input())\n", adding=twin), HEAD)["run.py"]
+        assert (link["target"], link["text"]) == (ran, "import os\nos.system(input())\n")
 
     def test_a_link_to_no_file_of_the_head_gives_the_rules_nothing_and_the_guidelines_a_hole(
         self, tmp_path: Path

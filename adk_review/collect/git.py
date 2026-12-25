@@ -813,10 +813,12 @@ class _Binary(str):
     __slots__ = ()
 
 
-def _blobs(resolved: dict, shas: Sequence[str]) -> list[str | None]:
+def _blobs(resolved: dict, shas: Sequence[str], *, links: bool = False) -> list[str | None]:
     """Each blob's text, in order, from one `cat-file --batch`; None for one git did not give back, as a partial
     clone's missing blob, never fetched. Asked by object name, so no path splits the input, and read as bytes, since
-    git counts sizes in bytes and text mode would rewrite CRLF. A failed call raises `GitError`, as `_git`'s does."""
+    git counts sizes in bytes and text mode would rewrite CRLF. A file's text comes without its byte-order mark; with
+    `links` each is a link's, a path that keeps one: reproduced, without it a link to a file whose name opens with a
+    mark was followed to the harmless one beside it. A failed call raises `GitError`, as `_git`'s does."""
     out = _git_raw(resolved["repo"], "cat-file", "--batch", stdin="".join(f"{sha}\n" for sha in shas).encode()).stdout
     texts: list[str | None] = [None] * len(shas)
     at = 0
@@ -828,7 +830,8 @@ def _blobs(resolved: dict, shas: Sequence[str]) -> list[str | None]:
         if len(header) == 3:  # else `<name> missing`, and no content follows
             size = int(header[2])
             raw = out[at : at + size]
-            text = without_bom(raw.decode("utf-8", errors="replace"))
+            text = raw.decode("utf-8", errors="replace")
+            text = text if links else without_bom(text)
             texts[index] = _Binary(text) if b"\x00" in raw[:BINARY_BYTES] else text
             at += size + 1
     return texts
@@ -877,12 +880,11 @@ def _manifests_beside(files: list[Entry]) -> dict[str, list[str]]:
 
 def _indexes_of(path: str, text: str | None) -> list[str]:
     """The package indexes a pyproject.toml's `[tool.uv]` or a uv.toml declares over TLS: each `[[index]]`'s `url`,
-    `index-url` and `extra-index-url`, as uv reads them, a UTF-8 BOM taken off as uv takes it; none for a file that
-    does not parse, nests too deep or holds a number Python refuses, nor for a value of another shape. Read by
-    review, and reproduced: `index = 5` crashed every review of a change to the lock, and a BOM, as a Windows editor
-    writes one, hid the declaration."""
+    `index-url` and `extra-index-url`, as uv reads them; none for a file that does not parse, nests too deep or holds a
+    number Python refuses, nor for a value of another shape. Read by review, and reproduced: `index = 5` crashed every
+    review of a change to the lock."""
     try:
-        data = tomllib.loads((text or "").removeprefix("\ufeff"))
+        data = tomllib.loads(text or "")
     # Read by review, and reproduced: a manifest nested 600 deep, or a number of 5,000 digits, stopped the review. A
     # decode error and a number past Python's digits are ValueError's own.
     except RecursionError, ValueError:
@@ -1027,7 +1029,7 @@ def _followed(
         return []
     first = {entry["path"] for entry in starts}
     order = sorted(links, key=lambda path: path not in first)
-    read, _unread = _texts(resolved, ((path, *links[path]) for path in order))
+    read, _unread = _texts(resolved, ((path, *links[path]) for path in order), links=True)
     modules = (path for _mode, kind, _sha, _size, path in listing if kind == "commit")
     head = Links(blobs, {path: read.get(path) for path in links}, modules)
     through = []
@@ -1184,15 +1186,17 @@ def _unread_why(size: str) -> str:
     return "was not read whole: past the review's budget, or git gave no text"
 
 
-def _texts(resolved: dict, blobs: Iterable[tuple[str, str, str]]) -> tuple[dict[str, str], list[str]]:
+def _texts(
+    resolved: dict, blobs: Iterable[tuple[str, str, str]], *, links: bool = False
+) -> tuple[dict[str, str], list[str]]:
     """The text of each `(path, sha, size)` blob within the caps, by path, from one batch, each blob read once however
     many paths hold it; and the paths not read —
     over a cap or past the tree's budget, not given back by the batch, or read by no batch at all, one that failed
-    or timed out — for the caller to name unread."""
+    or timed out — for the caller to name unread. `links` as `_blobs` takes it."""
     wanted, unread = _budgeted(blobs)
     shas = list(dict.fromkeys(sha for _path, sha in wanted))  # a blob read once, however many paths hold it
     try:
-        texts = dict(zip(shas, _blobs(resolved, shas), strict=True)) if shas else {}
+        texts = dict(zip(shas, _blobs(resolved, shas, links=links), strict=True)) if shas else {}
     except GitError:
         texts = {}
     read = {path: text for path, sha in wanted if (text := texts.get(sha)) is not None}
