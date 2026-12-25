@@ -126,6 +126,9 @@ exclude one another, and each refuses a review's own flags — `--json`, `--juni
 | 130 | Stopped by Ctrl-C. |
 | 143 | Stopped by a job, with SIGTERM. The git, ruff and pyrefly the review runs stop with it, so it ends at once. |
 
+`APPROVED` is a result of the checks alone: no finding at the bar, and no hole. It is no person's approval. A change
+that needs a person's review still needs it.
+
 A hole never approves. Exit 3 outranks a kept finding at the bar, so its verdict line names the findings at the bar
 beside it. A verdict line also counts what sits below the bar, by severity, where any does, so an approval that still
 holds findings says so: ``## Verdict: APPROVED, 2 major and 1 minor below `--fail-on blocker` ``. A usage error, exit 2,
@@ -1063,7 +1066,7 @@ the pull request holds no comment twice unless you paste one.
 |---|---|---|
 | A commit and a push, before they leave your machine | This reviewer's two hooks, above | They call no model and need no key |
 | Secrets, workflow scripts and lockfiles | This reviewer, with its default profile | Code decides, the same way each time. Copilot's review leaves some files out, lockfiles among them |
-| A change to the files that instruct an agent | This reviewer, with `rules-only` or `full` | Copilot reads its instructions from the branch it reviews, so a branch can change them |
+| A change to the files that instruct an agent | This reviewer, with `rules-only` or `full` | On GitHub, Copilot reads its instructions from the branch it reviews, so a branch can change them. In Azure Repos it reads them from the target branch alone, so a change to them counts once it is merged |
 | The design, and how a change fits the whole repository | Copilot | It opens files as it reads. This reviewer's models get a capped view and no tool |
 
 So let Copilot review the pull request, and run every rule in the pipeline, with no model call:
@@ -1072,7 +1075,7 @@ So let Copilot review the pull request, and run every rule in the pipeline, with
 
 Before you paste a comment that `--comment` wrote, leave out each point Copilot already made.
 
-Copilot's review also reads the instruction files written for its coding agent. To keep a file under
+On GitHub, Copilot's review also reads the instruction files written for its coding agent. To keep a file under
 `.github/instructions/` from the review, say so at its top:
 
     ---
@@ -1084,6 +1087,8 @@ GitHub changes these facts, so read its own pages for the current ones:
 [what Copilot leaves out](https://docs.github.com/en/copilot/reference/review-excluded-files),
 [where it reads instructions](https://docs.github.com/en/copilot/tutorials/use-custom-instructions) and
 [`excludeAgent`](https://docs.github.com/en/copilot/how-tos/configure-custom-instructions/add-repository-instructions).
+For Azure Repos, read Microsoft's page:
+[where Copilot reads instructions there](https://learn.microsoft.com/en-us/azure/devops/repos/git/configure-copilot-code-review-instructions).
 
 ## More
 
