@@ -321,10 +321,10 @@ def _selection(sel: ReviewSelection) -> Selection | None:
 
 
 def models_line(sel: ReviewSelection, argv: Sequence[str]) -> str:
-    """The model and the arm the review `sel`, run by the command `argv`, would call, as its report names them, each
-    role whose model is its own beside them; that it calls none, where it runs no guideline; and nothing where the
-    reviewer would refuse the checks. A guideline the review leaves off, for no work item or no claim given, is not
-    named."""
+    """The model and the arm the review `sel`, run by the command `argv`, would call, each role whose model is its own
+    beside them; that it calls none, where it runs no guideline; and nothing where the reviewer would refuse the checks.
+    A guideline the review leaves off, for no work item or no claim given, is not named. Nor is Vertex AI or a GitHub
+    Enterprise tenant's host, which the report names: ADK's client answers that, and the screen loads none."""
     if (chosen := _selection(sel)) is None:
         return ""
     if not sel.work_items:

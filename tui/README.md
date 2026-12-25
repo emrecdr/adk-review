@@ -72,7 +72,7 @@ file there that the front end did not write stays, with its folder. The package'
 | `fetch_on_select` | Whether picking a repository fetches the branches its remote got since: `true` unless set to `false`. |
 | `output_dir` | Where each review's JSON report, comment and hand-off go: by default the state folder's `outputs`, and a relative path is read from the config's own folder. A review makes the folder as it starts, and says so where it cannot. |
 | `[defaults]` | The profile, the `--fail-on` bar, and which outputs and options are on. |
-| `[projects."<name>"]` | One repository's saved choices, written at each review the screen runs. The save keeps each setting you typed into the file meanwhile, but not your comments. |
+| `[projects."<name>"]` | One repository's saved choices, written at each review the screen runs. The save writes the screen's choices over this repository's table. It keeps each other setting you typed into the file meanwhile, but not your comments. |
 
 A `fail_on` that names no severity, a `profile` the reviewer has not, a `root_dirs` that names no folder, a switch
 that is not `true` or `false`, a number out of its range, a table or a setting the config does not know, or a file
@@ -123,7 +123,8 @@ it to read the rest. Its frame names what the review would call before you run i
 verifier or a guideline with a model of its own beside it, or `No model call` for a profile of rules alone. On Copilot
 each call is billed to your seat. A guideline that reads work items is named for a pull request read, though a review of
 one that links none leaves it off. The names are `adk_review/config.toml`'s `[models]` as the screen opened: start the
-screen again after you change them.
+screen again after you change them. The frame does not say where the calls go through Vertex AI or a GitHub Enterprise
+tenant: the report does.
 
 At the command's right, one above the other, are two buttons: Dry Run, and Run Review, which reads Stop while a review
 runs and stops it, but in the run's first second, so a double click runs one review: `Ctrl+X` stops it then. They name

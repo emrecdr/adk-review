@@ -735,6 +735,10 @@ class TestOptionsAndCliBuilder:
             await _until(pilot, says("Model: gpt-4.1 on copilot"), "no verifier asked, none named")
             app.query_one("#profile-select", Select).value = "default-rules"
             await _until(pilot, says("No model call"), "a profile of rules alone")
+            # Read by review, three times: the bar said why no review can run, and its frame still named the last model.
+            app.selected_base = app.selected_head
+            app.query_one("#profile-select", Select).value = "default"
+            await _until(pilot, says(""), "no command, so no model")
 
     @pytest.mark.asyncio
     async def test_the_model_named_follows_a_finished_review_and_a_pull_request_read(
@@ -1928,7 +1932,7 @@ class TestWhatTheCodeReviewFound:
 
     @pytest.mark.asyncio
     async def test_the_screen_keeps_working_through_an_error_and_a_long_line(self, tmp_path: Path, monkeypatch) -> None:
-        """Read by review, both reproduced: a config the screen could not write raised inside the review's worker,
+        """Read by review, both reproduced: a folder the screen could not write raised inside the review's worker,
         which ended the whole screen with a traceback; and one line of a review's progress past 64 KiB, a provider's
         error body, made reading it raise. The screen says what failed, and reads a line of any length."""
         pytest.importorskip("textual")
@@ -1943,7 +1947,7 @@ class TestWhatTheCodeReviewFound:
         def unwritable(*_args: object) -> None:
             raise PermissionError(13, "Permission denied", str(cfg))
 
-        monkeypatch.setattr(screen, "save_repo_preset", unwritable)
+        monkeypatch.setattr(screen, "make_output_dir", unwritable)
         app = screen.AdkReviewTuiApp(config_path=cfg)
         async with app.run_test(size=(140, 45)) as pilot:
             await _wait_for_branches(app, pilot)
@@ -2563,11 +2567,18 @@ class TestTheConfigReview:
         assert load_tui_config(cfg).root_dirs == opened.root_dirs, "a file gone is written from what the screen holds"
 
     @pytest.mark.asyncio
-    async def test_a_review_runs_where_its_choices_cannot_be_saved_into_a_broken_config(
-        self, tmp_path: Path, monkeypatch
+    @pytest.mark.parametrize("broken", ["no TOML", "not writable"])
+    async def test_a_review_runs_where_its_choices_cannot_be_saved(
+        self, tmp_path: Path, monkeypatch, broken: str
     ) -> None:
-        """A config the person broke while the screen is open stops no review: it says the choices are not saved."""
+        """A config the person broke while the screen is open stops no review: it says the choices are not saved. Read
+        by review, twice: one that no program can write, read-only or held open by an editor on Windows, did."""
         pytest.importorskip("textual")
+        from tui import config as settings
+
+        def held_open(*_args: object, **_how: object) -> None:
+            raise PermissionError(13, "Permission denied", str(tmp_path / ".tui.toml"))
+
         app = _payments_screen(tmp_path)
         async with app.run_test(size=(140, 45)) as pilot:
             await _wait_for_branches(app, pilot)
@@ -2575,7 +2586,10 @@ class TestTheConfigReview:
             said: list[str] = []
             monkeypatch.setattr(app, "_log_progress", lambda line, **_how: said.append(line))
             monkeypatch.setattr(app, "_stream_subprocess", _stubbed_run("APPROVED", 0))
-            app.tui_config.config_path.write_text("[workspace\n", encoding="utf-8")
+            if broken == "no TOML":
+                app.tui_config.config_path.write_text("[workspace\n", encoding="utf-8")
+            else:
+                monkeypatch.setattr(settings, "write_atomic", held_open)
             await _reviewed_once(app, pilot)
             assert app._verdict == "APPROVED", "the review ran"
         assert any("The choices are not saved" in line for line in said), said
@@ -5922,20 +5936,25 @@ class TestWhatAnAuditFound:
     @pytest.mark.parametrize("size", [(80, 24), (120, 40)])
     async def test_the_banner_shows_a_refusals_reason_whole(self, tmp_path: Path, size: tuple[int, int]) -> None:
         """Read by an audit, and reproduced: the banner had one row, so at 80 columns a refused review said only that
-        it ended with no report, and the reason, the last words, was cut with no mark. It takes the rows it needs."""
+        it ended with no report, and the reason, the last words, was cut with no mark. It takes the rows it needs, for
+        the longest message it is given too: read by review, three times, one of nearly that length lost its end."""
         pytest.importorskip("textual")
+        from tui.app import BANNER_CHARS
+
         reason = (
             "The review on adk-demo-repo ended with no report (exit code 2): review: --check names 'rule.secret', "
             "which no check has. Did you mean rule.secrets? --list-checks lists every one"
         )
+        longest = f"{reason} {'extraordinarily long ' * BANNER_CHARS}"[: BANNER_CHARS - 9] + " and ends"
         app = _payments_screen(tmp_path)
         async with app.run_test(size=size) as pilot:
             await _wait_for_branches(app, pilot)
-            app._set_banner(reason)
-            await pilot.pause()
             banner = app.query_one("#status-banner")
-            shown = " ".join("".join(part.text for part in banner.render_line(y)) for y in range(banner.size.height))
-            assert " ".join(shown.split()) == reason
+            for told in (reason, longest):
+                app._set_banner(told)
+                await pilot.pause()
+                rows = ["".join(part.text for part in banner.render_line(y)) for y in range(banner.size.height)]
+                assert " ".join(" ".join(rows).split()) == " ".join(told.split())
             app._set_banner("Finished.")
             await pilot.pause()
             assert banner.size.height == 1, "and one row for a short one, as before"

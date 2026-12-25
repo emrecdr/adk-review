@@ -1292,6 +1292,7 @@ class AdkReviewTuiApp(App[int]):
             argv, _outputs = build_review_argv(sel)
         except ValueError as exc:
             self.query_one("#cli-preview", Static).update(str(exc))
+            self.query_one("#cmd-bar").border_title = ""  # no review to run, so no model it would call
             return
         self.query_one("#cli-preview", Static).update(format_cli_command(argv))
         # On the bar's own frame, beside the button that spends it: no row more, and there while every panel is docked.
@@ -2277,11 +2278,11 @@ class AdkReviewTuiApp(App[int]):
 
     async def _save_choices(self, name: str, preset: RepoPreset) -> None:
         """A review's choices saved for its repository `name`, or why not: a config the person broke since the screen
-        read it stops no review, and is left as it is."""
+        read it, or one no program can write now, stops no review, and is left as it is."""
         try:
             self.tui_config = await asyncio.to_thread(save_repo_preset, self.tui_config, name, preset)
-        except ValueError as exc:
-            said = f"The choices are not saved: {exc}. Correct the file, then run the review again to save them."
+        except (OSError, ValueError) as exc:
+            said = f"The choices are not saved: {exc}. Correct that. Then run the review again to save them."
             self._log_progress(said)
             self.notify(said, severity="warning", timeout=6, markup=False)
 
