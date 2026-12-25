@@ -18,7 +18,7 @@ from pydantic import BaseModel, Field, field_validator
 
 from .evidence import Entry
 from .findings import Finding, Review
-from .secrets import holds_private_key
+from .secrets import holds_private_key, scrub
 from .text import WHY_MAX_CHARS, cut_at, squash
 from .verdict import drop_ungrounded
 
@@ -162,7 +162,8 @@ def said(text: str, markdown: bool = True) -> list[str]:
     criteria are read: no comment, heading, unticked box, code block, table, quote, HTML tag or lead-in, no line with
     no word, and no list marker. Only `markdown` joins a line wrapped mid-sentence and reads a table with no bar first:
     read by review, a work item's criteria, from HTML, end each line where their author did, and a table's rows there
-    are claims."""
+    are claims. Each credential is hidden before a line is joined: a password with no quotes is read only where it
+    stands alone on its line after its name, and reproduced, one in a description reached the model."""
     raw = HTML_COMMENT.sub("", text).splitlines()
     rows = [row.strip() for row in raw]
     lines, fenced, indented, tabled, last = [], "", False, False, -1
@@ -206,9 +207,9 @@ def said(text: str, markdown: bool = True) -> list[str]:
             and not lines[-1].endswith(_ENDS)
             and len(lines[-1]) + len(row) < CLAIM_MAX_CHARS
         ):
-            lines[-1], last = squash(f"{lines[-1]} {line}"), at
+            lines[-1], last = squash(f"{lines[-1]} {scrub(line)[0]}"), at
         elif any(ch.isalpha() for ch in _NO_WORDS.sub("", line)):
-            lines.append(squash(_TICKED.sub("", line, count=1)))
+            lines.append(squash(scrub(_TICKED.sub("", line, count=1))[0]))
             last = at
     return lines
 
@@ -218,7 +219,7 @@ def _claimed(source: str, text: str) -> list[str]:
     line, and a description or a work item's criteria as `said` reads each. Read by review: a title that opened with a
     tag's look, ended in a colon or was bold whole was read as layout, and made no claim."""
     if source == TITLE:
-        return [squash(text)] if any(ch.isalpha() for ch in text) else []
+        return [squash(scrub(text)[0])] if any(ch.isalpha() for ch in text) else []
     return said(text, markdown=source == DESCRIPTION)
 
 

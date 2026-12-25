@@ -794,6 +794,7 @@ read:
 
 - with no digit, `DB_PASSWORD=correcthorsebattery`: write `DB_PASSWORD="..."`;
 - with a comment or a command after it, `DB_PASSWORD=... # prod`: write `DB_PASSWORD="..." # prod`;
+- inside a sentence, a pull request's too, `set DB_PASSWORD=... first`: write `set DB_PASSWORD="..." first`;
 - as an item of a YAML list, `- password: ...`: write `- password: "..."`;
 - as an item of a Docker Compose list, `- DB_PASSWORD=...`: write `DB_PASSWORD: ...`;
 - on a Dockerfile's `ENV` line after another pair, `ENV A=1 DB_PASSWORD=...`: write `ENV A=1 DB_PASSWORD="..."`;
@@ -804,6 +805,10 @@ read:
 - after Ruby's or PHP's `=>`, `'password' => '...'`, or a Makefile's spaced `:=`, `PASSWORD := ...`;
 - in words that hold the other quote, `password = "my dog's ..."`;
 - after a prompt's text that ends in the name and a colon, `ask("Password: ", "...")`.
+
+A guideline also reads code beside the change: the lines around a call, and each function the change calls, every line
+behind its number. A password without quotes is not hidden there. Python holds one only in a string of several lines:
+write it in quotes there too.
 
 Where several folders hold a module or a package of one name, as two services that each hold a package `app` do, an
 import reads the copy in a folder above the importing file, as Python runs it, and only where exactly one folder above

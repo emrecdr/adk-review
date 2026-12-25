@@ -52,7 +52,9 @@ applyTo: "adk_review/**"
   the door: `is_test`, `matches`, `calls`, `comment_of`, `words`, `tokens`, `calls_in`, `argument`, `functions_in`,
   `imports_in`, `defined`, `classes`, `parameters` and the rest. A hit may be a `Hit` naming its own title, severity or
   fix, as `lint` does for ruff's codes. `secrets` and `lint` are written like any other rule; redaction is not a check,
-  and `core/secrets.py` keeps the shapes it scrubs with. A file's lines are numbered as git numbers them
+  and `core/secrets.py` keeps the shapes it scrubs with. A person's text is scrubbed before a number, a list's marker
+  or another line stands before it, since a password with no quotes is read only where its name opens the line
+  (`core/intent.py`'s `said`). A file's lines are numbered as git numbers them
   (`core/text.py`'s `lines_of`), and a changed file the collector did not read whole is the hole of the file rule that
   asks for its text — its lines, its module, ruff's diagnostics — and of no other, but a symbolic link, a hole for each
   line rule too until its file is read as text, since its lines are that file's, unless it names no file, a binary file

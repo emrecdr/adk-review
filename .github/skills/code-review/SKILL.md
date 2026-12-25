@@ -90,8 +90,8 @@ documented limit, a missing nicety or a nit is no major.
 ### What to check
 
 - "Did not look" never reads as "found nothing": a rule or a guideline that could not look is a hole, exit 3.
-- No secret is printed, logged or shown to a model: every quote and code is scrubbed, and a file that holds a private
-  key is shown to no model.
+- No secret is printed, logged or shown to a model: every quote and code is scrubbed, a text before a number or another
+  line stands before it, and a file that holds a private key is shown to no model.
 - Nothing is written into the repository under review; git runs read-only verbs, by its full path, in
   `_environment`, with a timeout.
 - The verdict and the exit code are decided by code, never by a model: 0 approved, 1 a finding at the bar, 2 a usage

@@ -284,6 +284,31 @@ def test_a_text_that_holds_a_private_key_gives_no_claim() -> None:
     assert [c.text for c in claims.listed] == ["Rotate the key", "Keep the old key"]
 
 
+def test_a_password_in_a_description_reaches_no_model_and_no_report(cli, demo_repo, tmp_path, asked, capsys) -> None:
+    """Reproduced, where the guide says it is hidden: a password with no quotes is read only where it stands alone on
+    its line after its name, and in a claim its number stood before it, and a line joined to it before or after it."""
+    import json
+
+    from conftest import run_review, work_items_file
+
+    alone = ("{}={}", "{}: {}", "- {}={}", "* {}={}", "1. {}={}", "- [x] {}={}", "export {}={}")
+    wrapped = "The nightly job reads the password from its own environment, which holds\n{}={}"
+    forms = (*alone, wrapped, "* {}={}\n  for the nightly job", "- [x] {}={}\n  for the nightly job", "{}={}", "{}={}")
+    named = [(f"db{n}_pass" + "word", f"winter2031x{n}") for n in range(len(forms))]
+    *said, title, criterion = (form.format(*pair) for form, pair in zip(forms, named, strict=True))
+    pull, report = tmp_path / "pr.json", tmp_path / "r.json"
+    pull.write_text(json.dumps({"title": title, "description": "\n\n".join(said)}), encoding="utf-8")
+    fields = {"System.Title": "Retry", "Microsoft.VSTS.Common.AcceptanceCriteria": f"<div>{criterion}</div>"}
+    items = work_items_file(tmp_path / "items.json", [{"id": 7, "fields": fields}])
+    argv = ("--check", "guideline.intent", "--pull-request", str(pull), "--work-items", str(items))
+    run_review(cli, demo_repo, *argv, "--json", str(report))
+    ((instruction, turns),) = asked
+    sent, printed = "\n".join([instruction, *turns]), capsys.readouterr().out + report.read_text(encoding="utf-8")
+    for form, (name, value) in zip(forms, named, strict=True):
+        assert value not in sent and value not in printed, form
+        assert name in sent and name in printed, form
+
+
 def test_a_file_cut_from_the_checklists_block_is_named_not_read(cli, demo_repo, tmp_path, monkeypatch) -> None:
     """Probed: run alone over a change too large for one run, the checklist was shown the first file and the review
     named no other unread, exit 0, so a claim done in a file it never saw read as not seen. As the dry run already

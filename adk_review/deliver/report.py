@@ -431,8 +431,9 @@ def work_item_text(item: WorkItem) -> str:
     each text field under its label, each credential hidden, each character a reader cannot see a space, and the whole
     cut at `WORK_ITEM_MAX_CHARS`."""
     head = ", ".join(part for part in (item.kind, item.state) if part)
-    # Each field made safe on its own: read by review, one field that held a key withheld the work item whole.
-    title = _comment(f"{head}: {item.title}" if head else item.title)
+    # Each field made safe on its own: read by review, one field that held a key withheld the work item whole, and a
+    # password with no quotes is read only where its name opens the line, never behind the kind and the state.
+    title = ": ".join(part for part in (_comment(head), _comment(item.title)) if part)
     parts = [title, *(f"{label}:\n{_comment(text)}" for label, text in item.texts)]
     return cut_at("\n\n".join(parts), WORK_ITEM_MAX_CHARS, sep="\n")
 

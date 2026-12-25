@@ -3994,6 +3994,19 @@ class TestTheWorkItems:
             assert body not in text and body[::-1] not in text and "withheld" in text, text
         assert "Sign in fails" in said[0] and "Sign in fails" in said[1], "the field withheld, its title kept"
 
+    def test_a_password_in_a_title_is_hidden_behind_its_kind_and_state(self) -> None:
+        """Reproduced: a password with no quotes is read only where its name opens the line, and a work item's kind and
+        state stood before its title, so the hand-off's agent and a guideline were shown it."""
+        from adk_review.deliver.report import work_item_text
+        from adk_review.deliver.work_items import WorkItem
+
+        named = "db_pass" + "word"
+        assert (
+            work_item_text(WorkItem(7, "Bug", "Active", f"{named}=winter2031x", ()))
+            == f"Bug, Active: {named}=[REDACTED]"
+        )
+        assert work_item_text(WorkItem(7, "", "", "Sign in fails", ())) == "Sign in fails"
+
     def test_a_work_item_is_quoted_up_to_its_cap(self) -> None:
         """Each string a model reads is capped, the cut named: a work item's text as a whole."""
         from adk_review.core.text import CUT_MARK
