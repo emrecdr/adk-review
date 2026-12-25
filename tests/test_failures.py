@@ -1323,7 +1323,7 @@ def test_the_pre_push_hook_reviews_what_a_push_sends_and_stops_it_at_the_bar(
     said = capsys.readouterr().out
     assert said.count("## Verdict: REQUEST_CHANGES") == 3, "the report is printed where the push stops, only there"
     # Read by an audit: the hook's last line named --no-verify alone, which skips the credential rules too.
-    assert "exit 1. Do what it says above, then push again, or push with --no-verify to skip every check" in said
+    assert "exit 1. Do what it says above. Then push again. To skip every check, push with --no-verify" in said
     assert "wrote the JSON report" not in said, "read by review: it named the hook's own JSON, in a folder gone"
     assert said.count("could not write the JSON report to") == 1, "read by review: the why went with it"
 
@@ -1457,7 +1457,7 @@ def test_the_pre_commit_hook_reviews_the_index_each_way_git_commits(tmp_path, mo
     assert commit.main([]) == 1, "a first commit, no HEAD yet, holding a key"
     said = capsys.readouterr().out
     assert "rule.secrets" in said
-    assert "exit 1. Do what it says above, then commit again, or commit with --no-verify to skip every check" in said
+    assert "exit 1. Do what it says above. Then commit again. To skip every check, commit with --no-verify" in said
     _git_in(work, "reset", "-q")
     _committed(work, "app.py", "x = 1\n")
 

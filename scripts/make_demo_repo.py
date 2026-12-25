@@ -279,7 +279,7 @@ CONFIG_FOR_ORDERS = (
 # - guideline.complexity: `validate()` nests five levels deep, where early returns would read flat.
 # - rule.no-print: `place()` prints in library code, where a logger belongs.
 # - rule.sensitive-logging: `_in_stock()` writes the stock service's password to the log whole.
-# - rule.cognitive-complexity: `bulk_discount_cents()` nests seven levels deep, where McCabe's count, 9, passes lint.
+# - rule.cognitive-complexity: `bulk_discount_cents()` nests deep, where McCabe's count passes `rule.simplify`.
 # - rule.radius-types, as above: `paid` may be None, and its attributes are read unchecked.
 ORDERS = '''"""Orders: what a customer buys, what it costs, and charging for it."""
 

@@ -10,7 +10,8 @@ hits, 13 of them a push token logged whole, where lines beside them logged eight
 by an audit, `format`, `or`, `and`, a conditional, `private_key` and a passphrase were then read too, and arithmetic but
 `+` and `%` no longer: the same 14 hits, and the same 22 over the installed packages. Read by a code review, a t-string,
 `:=`, `*`, a set, `fatal`, a `.pyw` file and a script Python runs by its first line were then read too: the same 14 hits
-over the projects' 3,800 Python files, and the same 22.
+over the projects' 3,800 Python files, and the same 22. `credentials` and a key by its kind, `signing_key` or
+`access_key`, were read next: 2 hits more over the installed packages, a list of names and a server's answer.
 
 Known limits: a count named as a credential is, `total_no_token`, or a sum of two such counts, `max_token +
 used_token`, which `+` reads as a joined string, is named. Not read: `print`; a logger no name holds,
@@ -76,6 +77,7 @@ class SensitiveLogging(FileRule):
         'log.debug(f"auth={api_key}")',
         'self.logger.warning("login failed", extra={"password": user.password})',
         'logger.debug("key {}".format(private_key))',
+        'logger.debug("signed with %s", self.signing_key)',
     )
     good = (
         'logger.info("token %s", token[:8])',

@@ -4808,7 +4808,8 @@ class TestListModels:
     ) -> None:
         """Read by a live check: `gpt-5.4-nano` and `mai-code-2-flash` were marked usable, and each review on one failed
         at its first call. Copilot's list names the addresses that serve a model, and a review calls the chat one
-        alone. One turned off too is refused: turning it on would not help. A model with none named is a chat one."""
+        alone. One turned off too is refused: turning it on would not help. A model with none named is a chat one. Read
+        by review: one that Claude's address alone serves was said to be on the Responses API."""
         cli = self._copilot(monkeypatch, tmp_path, fake_models)
         responses, chat = ["/responses", "ws:/responses"], ["/v1/messages", "/chat/completions"]
         listed = [
@@ -4821,13 +4822,14 @@ class TestListModels:
                 "policy": {"state": "disabled"},
             },
             {"id": "claude-sonnet-5.5", "capabilities": CHAT, "supported_endpoints": chat},
+            {"id": "claude-next", "capabilities": CHAT, "supported_endpoints": ["/v1/messages"]},
         ]
         fake_models.answer("/models", {"data": listed})
         assert cli.main(["--list-models"]) == 0
         out = capsys.readouterr().out
         rows = {line.split()[0]: line.split(None, 1)[1] for line in out.splitlines() if line.startswith("  ")}
-        refused = "refused: Copilot serves it on its Responses API alone, which a review does not call"
-        assert rows["gpt-5.4-nano"] == rows["mai-code-2"] == refused, out
+        refused = "refused: Copilot does not serve it on its chat address, the one a review calls"
+        assert rows["gpt-5.4-nano"] == rows["mai-code-2"] == rows["claude-next"] == refused, out
         assert (rows["claude-sonnet-5.5"], rows["gpt-4.1"]) == ("usable", "usable, the default"), out
         assert "turn it on in Copilot Chat" not in out, "none is off alone"
 

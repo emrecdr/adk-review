@@ -51,6 +51,7 @@ FIX = {
     "PLW0127": "Remove the assignment of a name to itself: it does nothing.",
     "C90": "Split the function until each part reads on its own.",
     "PLR09": "Bring the count under ruff's limit: move part of the function into one of its own.",
+    "PLR0913": "Bring the count under ruff's limit: group parameters that travel together into one object.",
 }
 
 

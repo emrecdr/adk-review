@@ -2526,7 +2526,8 @@ class TestTheCleanupAndThePitfalls:
         """Read by an audit's replay of the owner's own commits: a function's branches, returns, parameters or
         statements over ruff's limit were 41 of the 104 findings `default-rules` made, half its majors among them, and
         38 of the 41 were still in the code. Each says how the code reads, never what it does: `simplify` names it, a
-        minor with a fix of its own, and the everyday reviews do not."""
+        minor with a fix of its own, and the everyday reviews do not. Read by review: too many parameters were to be
+        fixed by a second function, which leaves them as many."""
         from adk_review.judge.rules.lint import Lint
         from adk_review.judge.rules.simplify import SIMPLER, Simplify
 
@@ -2537,6 +2538,7 @@ class TestTheCleanupAndThePitfalls:
         found = ruff_rule_findings(Simplify(), files)
         assert {code for code, _severity in _codes(found)} == counts, _codes(found)
         assert all(f.severity == "minor" and SIMPLER not in f.suggestion for f in found), found
+        assert ["PLR0913" in f.title for f in found if "into one object" in f.suggestion] == [True], found
         assert not counts & {code for code, _severity in _codes(ruff_rule_findings(Lint(), files))}
 
     def test_pitfalls_names_each_trap_at_its_severity_in_a_test_too(self) -> None:

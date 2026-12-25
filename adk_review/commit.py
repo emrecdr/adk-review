@@ -75,8 +75,8 @@ def _main(argv: Sequence[str] | None) -> int:
         return 0
     sys.stdout.write(said.getvalue())  # the review's own report, made safe as it was written
     _say(
-        f"the review of what this commit holds ended in exit {code}. Do what it says above, then commit again, "
-        "or commit with --no-verify to skip every check"
+        f"the review of what this commit holds ended in exit {code}. Do what it says above. Then commit again. "
+        "To skip every check, commit with --no-verify"
     )
     return 1
 

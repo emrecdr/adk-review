@@ -93,7 +93,7 @@ OFF = "off: not turned on for your account"
 CHAT_ENDPOINT = "/chat/completions"
 #: Why a review cannot run on a model Copilot serves at another address alone, turned on or not. Measured live: a call
 #: of `mai-code-2-flash` was answered `model_not_supported`, and one of `gpt-5.4-nano` asked for LiteLLM's proxy.
-NOT_CHAT = "refused: Copilot serves it on its Responses API alone, which a review does not call"
+NOT_CHAT = "refused: Copilot does not serve it on its chat address, the one a review calls"
 
 
 def serving() -> str:
