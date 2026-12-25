@@ -1463,7 +1463,8 @@ class TestTheSecondOpinion:
             above = sourced("major", file="a.py", line=1, evidence="+def go(command):")
             rules, outcome = [above, on_it], Outcome()
             verify.second_opinion(outcome, rules, view, [], asyncio.run, quotable={"a.py": quotable(view)})
-            assert cut and (outcome.refuted, outcome.unverified) == ([(above, "r")], [(on_it, NOT_SHOWN)]), view
+            assert cut and view.startswith(diff[: diff.rindex("+")] + "[… cut at "), view
+            assert (outcome.refuted, outcome.unverified) == ([(above, "r")], [(on_it, NOT_SHOWN)]), view
 
     def test_a_defect_past_the_diff_cap_is_kept_whatever_a_verifier_says(
         self, demo_repo: Path, cli, fake_provider, capsys

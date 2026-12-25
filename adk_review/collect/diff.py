@@ -243,7 +243,7 @@ def capped(diff: str, cap: int = DIFF_CAP_CHARS) -> tuple[str, bool]:
     verifier's word on its first half dropped a finding its second half proves."""
     if len(diff) <= cap:
         return diff, False
-    return cut_at(diff, diff.rfind("\n", 0, cap) + 1 or cap, sep="\n"), True
+    return cut_at(diff, diff.rfind("\n", 0, cap) + 1, sep="\n"), True
 
 
 def file_added(diff: str) -> dict | None:
