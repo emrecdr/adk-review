@@ -97,36 +97,47 @@ def imports_in(code: ast.AST | str) -> list[tuple[int, str]]:
 _CATCHES_IMPORT = frozenset({"ImportError", "ModuleNotFoundError", "Exception", "BaseException"})
 #: Those that catch an import of a name its module lacks: Python raises ImportError, never ModuleNotFoundError.
 _CATCHES_NAME = _CATCHES_IMPORT - {"ModuleNotFoundError"}
+#: What can catch the error of an import in its body.
+Guard = ast.Try | ast.TryStar | ast.With
+#: The calls that end the program, as an error nothing catches does.
+_QUITS = ("sys.exit", "exit", "quit")
 
 
 def guarded_imports(module: ast.Module, *, names: bool = False) -> Iterator[tuple[ast.Import | ast.ImportFrom, bool]]:
-    """Each import in the module, and whether a `try` around it catches the `ImportError` it would raise, of a name
-    its module lacks where `names` is true: its fallback runs, and the import fails nothing."""
+    """Each import in the module, and whether a `try` or a `with suppress(...)` around it catches the `ImportError` it
+    would raise, of a name its module lacks where `names` is true: its fallback runs, and the import fails nothing."""
     stack: list[tuple[ast.AST, bool]] = [(module, False)]
     while stack:
         node, guarded = stack.pop()
         if isinstance(node, ast.Import | ast.ImportFrom):
             yield node, guarded
-        elif isinstance(node, ast.Try | ast.TryStar):
-            catches = guarded or _guards(node, names)
-            stack.extend((part, catches) for part in node.body)
-            stack.extend((part, guarded) for part in [*node.handlers, *node.orelse, *node.finalbody])
         else:
-            stack.extend((child, guarded) for child in ast.iter_child_nodes(node))
+            safe = node.body if isinstance(node, Guard) and _guards(node, names) else []
+            stack.extend((child, guarded or child in safe) for child in ast.iter_child_nodes(node))
 
 
-def import_guards(module: ast.Module, *, names: bool = False) -> list[ast.Try | ast.TryStar]:
-    """Each `try` whose `except` catches the `ImportError` an import raises, of a name its module lacks where `names`
-    is true."""
-    return [node for node in ast.walk(module) if isinstance(node, ast.Try | ast.TryStar) and _guards(node, names)]
+def import_guards(module: ast.Module, *, names: bool = False) -> list[Guard]:
+    """Each `try` whose `except`, and each `with suppress(...)`, that catches the `ImportError` an import raises, of a
+    name its module lacks where `names` is true."""
+    return [node for node in ast.walk(module) if isinstance(node, Guard) and _guards(node, names)]
 
 
-def _guards(node: ast.Try | ast.TryStar, names: bool) -> bool:
-    """Whether an import that fails in `node`'s body fails nothing: the first `except` that catches it, as Python runs,
-    does not end by raising again. Read by review, and reproduced: one that raised another error in its place was read
-    as a fallback, and no rule named the import."""
+def _guards(node: Guard, names: bool) -> bool:
+    """Whether an import that fails in `node`'s body fails nothing: `contextlib.suppress` catches it, or the first
+    `except` that does, as Python runs, ends neither by raising again nor by ending the program. Read by review, and
+    reproduced: an `except` that raised another error in its place was read as a fallback, and no rule named the
+    import."""
+    if isinstance(node, ast.With):
+        calls = [item.context_expr for item in node.items if isinstance(item.context_expr, ast.Call)]
+        named = [kind for call in calls if name_of(call.func).rsplit(".", 1)[-1] == "suppress" for kind in call.args]
+        return any(_catches_import(kind, names) for kind in named)
     caught = next((handler for handler in node.handlers if _catches_import(handler.type, names)), None)
-    return caught is not None and not isinstance(caught.body[-1], ast.Raise)
+    return caught is not None and not (isinstance(caught.body[-1], ast.Raise) or _quits(caught.body[-1]))
+
+
+def _quits(statement: ast.stmt) -> bool:
+    call = statement.value if isinstance(statement, ast.Expr) else None
+    return isinstance(call, ast.Call) and name_of(call.func) in _QUITS
 
 
 def _catches_import(kind: ast.expr | None, names: bool = False) -> bool:

@@ -198,11 +198,14 @@ def test_a_definition_removed_from_a_moved_file_is_said_removed_never_moved(tmp_
 
 
 def test_an_import_a_try_guards_against_import_error_is_left_alone(tmp_path: Path, cli) -> None:
-    """Read by review: its fallback runs, where the finding said the code fails. The callers rule leaves it so too."""
+    """Read by review: its fallback runs, where the finding said the code fails. The callers rule leaves it so too.
+    Read by review, and reproduced: under `contextlib.suppress(ImportError)`, the same guard, it was named."""
     guarded = "try:\n    from fast import speedup\nexcept ImportError:\n    speedup = None\n"
+    held = "import contextlib\n\nspeedup = None\nwith contextlib.suppress(ImportError):\n    from fast import speedup\n"
     before = {
         "fast.py": "def speedup():\n    return 1\n",
         "guarded.py": guarded,
+        "held.py": held,
         "plain.py": "from fast import speedup\n",
     }
     repo = branched(tmp_path, before, {"fast.py": "def other():\n    return 1\n"})
@@ -216,6 +219,26 @@ def test_a_use_after_a_guarded_import_that_fails_in_its_try_is_left_alone(tmp_pa
     before = {"fast.py": "def speedup():\n    return 1\n", "guarded.py": guarded + "\nLATER = speedup()\n"}
     repo = branched(tmp_path, before, {"fast.py": "def other():\n    return 1\n"})
     assert [(file, line) for file, line, _title in _found(_checked(cli, repo)[1])] == [("guarded.py", 7)]
+
+
+def test_the_code_below_a_try_whose_except_leaves_is_left_alone(tmp_path: Path, cli) -> None:
+    """Read by review, and reproduced: `except ImportError: return xs`, and the use below the `try` was named, though
+    Python reaches it only where the import held. Where another `except` goes on, or the import stands under an `if`,
+    the code below runs, and a use there stays named."""
+
+    def lazy(guard: str, body: str = "        from fast import speedup\n") -> str:
+        return f"def run(xs):\n    try:\n{body}{guard}    return speedup(xs)\n"
+
+    leaves = "    except ImportError:\n        return xs\n"
+    before = {
+        "fast.py": "def speedup(xs):\n    return xs\n",
+        "leaves.py": lazy(leaves),
+        "goes_on.py": lazy(leaves + "    except OSError:\n        print(xs)\n"),
+        "maybe.py": lazy(leaves, "        if xs:\n            from fast import speedup\n"),
+    }
+    repo = branched(tmp_path, before, {"fast.py": "def other():\n    return 1\n"})
+    found = [(file, line) for file, line, _title in _found(_checked(cli, repo)[1])]
+    assert found == [("goes_on.py", 8), ("maybe.py", 7)]
 
 
 def test_the_else_of_a_try_whose_import_fails_is_left_alone(tmp_path: Path, cli) -> None:
@@ -235,18 +258,20 @@ def test_the_else_of_a_try_whose_import_fails_is_left_alone(tmp_path: Path, cli)
 
 def test_an_except_that_raises_again_guards_no_import(tmp_path: Path, cli) -> None:
     """Read by review, and reproduced: `except ImportError as exc: raise RuntimeError(...)` was read as a fallback, so
-    the file that fails where it is imported was named by no rule. Python runs the first `except` that catches it."""
+    the file that fails where it is imported was named by no rule. Python runs the first `except` that catches it. Read
+    by a later review: nor was a script whose `except` ends in `sys.exit(...)`, which ends it at each start."""
     take = "try:\n    from fast import speedup\n"
     again = "except ImportError as exc:\n    raise RuntimeError('install fast') from exc\n"
     before = {
         "fast.py": "def speedup():\n    return 1\n",
         "again.py": take + again,
+        "quits.py": f"import sys\n\n{take}except ImportError:\n    sys.exit('install fast')\n",
         "first.py": f"{take}{again}except Exception:\n    speedup = None\n",
         "falls.py": f"{take}except ImportError:\n    speedup = None\n{again.replace('ImportError', 'Exception')}",
     }
     repo = branched(tmp_path, before, {"fast.py": "def other():\n    return 1\n"})
     named = [(file, line) for file, line, _title in _found(_checked(cli, repo)[1])]
-    assert named == [("again.py", 2), ("first.py", 2)], named
+    assert named == [("again.py", 2), ("first.py", 2), ("quits.py", 4)], named
 
 
 #: A link made a file, as git prints it: the link's removal, then a second header, then the file's addition.

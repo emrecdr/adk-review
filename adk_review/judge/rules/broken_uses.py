@@ -27,6 +27,8 @@ TAKES_AWAY = ("M", "T", "R", "D")
 IMPORTS = ("broken-import", "broken-module-import", "missing-import")
 #: Those of a name its module lacks, removed or never defined: Python raises ImportError, never ModuleNotFoundError.
 NAMED = ("broken-import", "missing-import")
+#: What ends an `except` that leaves: the code below its `try` runs only where nothing failed.
+_LEAVES = (ast.Return, ast.Continue, ast.Break, ast.Raise)
 #: The names of pytest's and unittest's calls a test asks for an exception with, as a `with` item or given a lambda.
 _RAISES = ("raises", "RaisesExc", "assertRaises", "assertRaisesRegex", "assertRaisesRegexp")
 
@@ -151,14 +153,14 @@ def _names_type_error(kind: ast.expr | None) -> bool:
 def _guarded(tree: Tree, path: str, found: Sequence[Diagnostic]) -> tuple[set[tuple[int, bool]], set[int]]:
     """Each line of an import `found` names in `path` that a `try` guards, catching the `ImportError` it raises, with
     whether the import is of a name (`NAMED`), as two imports on one line may differ; and each line that never runs once
-    the import fails: those after it to the end of the innermost such `try`'s body, and that `try`'s `else:` where the
-    import is a statement of the body itself, since one under an `if` may not run. Read by review: such an import was
-    said to fail, where its fallback runs; by outside audits, a call below it in the same `try` was named, and one in
-    its `else:`; and by review, run, `except ModuleNotFoundError` was read as catching an import of a name its module
-    lacks, which raises ImportError. Known limits: `from pkg import mod` of a module the change removed raises
-    ImportError too, and such a guard is still read as catching it; and two imports joined by `;` on one line are each
-    read against the guard, so the second is named though it never runs where the guard catches the first's error:
-    codegraph's imports carry no column to order them by."""
+    the import fails: those after it to the end of the innermost such `try`'s body, and, where the import is a statement
+    of the body itself, since one under an `if` may not run, that `try`'s `else:` and, where each `except` leaves, the
+    code below the `try`. Read by review: such an import was said to fail, where its fallback runs; by outside audits, a
+    call below it in the same `try` was named, and one in its `else:`; and by review, run, `except ModuleNotFoundError`
+    was read as catching an import of a name its module lacks, which raises ImportError. Known limits: `from pkg import
+    mod` of a module the change removed raises ImportError too, and such a guard is still read as catching it; and two
+    imports joined by `;` on one line are each read against the guard, so the second is named though it never runs where
+    the guard catches the first's error: codegraph's imports carry no column to order them by."""
     module = tree.parsed.get(path)
     if module is None or all(item.code not in IMPORTS for item in found):
         return set(), set()  # a file that does not parse, or where no import is named, has no import to leave alone
@@ -174,9 +176,20 @@ def _guarded(tree: Tree, path: str, found: Sequence[Diagnostic]) -> tuple[set[tu
             inner = min(around, key=lambda guard: len(_lines(guard.body)))
             never_run |= {line for line in _lines(inner.body) if line > failed}
             direct = [part for part in inner.body if isinstance(part, ast.Import | ast.ImportFrom)]
-            if any(failed in _lines([part]) for part in direct):
+            if not isinstance(inner, ast.With) and any(failed in _lines([part]) for part in direct):
                 never_run |= set(_lines(inner.orelse))
+                if all(isinstance(handler.body[-1], _LEAVES) for handler in inner.handlers):
+                    never_run |= set(_lines(_below(module, inner)))
     return guarded, never_run
+
+
+def _below(module: ast.Module, statement: ast.stmt) -> list[ast.stmt]:
+    """The statements under `statement` in its own block."""
+    for node in ast.walk(module):
+        for block in (getattr(node, name, None) for name in ("body", "orelse", "finalbody")):
+            if isinstance(block, list) and statement in block:
+                return block[block.index(statement) + 1 :]
+    return []
 
 
 def _lines(block: Sequence[ast.stmt | ast.expr]) -> range:

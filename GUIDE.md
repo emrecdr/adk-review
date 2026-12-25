@@ -300,13 +300,14 @@ A call a test expects to raise TypeError is left alone: the last statement in `w
 a test's `try` whose `except` names TypeError, before any `self.fail()`, `pytest.fail()`, `assert False` or `raise
 AssertionError`, and a lambda given to `assertRaises(TypeError, …)`. A call is matched by its line, so another call on
 that line is left alone too. And
-it names an import of a name its plain module defines no way, unless a `try` that catches ImportError guards it:
-`except ModuleNotFoundError` does not, since Python raises ImportError for a name a module lacks. What never runs once
-such an import fails is left alone too: the lines below it in the `try`, and the `else:` of that `try` where the import
-is a statement of the `try` itself, not under an `if` or a `with` there. An `except` that ends by raising again guards
-nothing: the import is named. `callers` and `radius-types` read such a guard the same way. Two imports joined by `;` on
-one line are each read against the guard, so the second is named even where the first's caught error stops the line
-before it runs.
+it names an import of a name its plain module defines no way, unless a `try` that catches ImportError guards it, or a
+`with contextlib.suppress(ImportError):`: `except ModuleNotFoundError` does not, since Python raises ImportError for a
+name a module lacks. What never runs once such an import fails is left alone too: the lines below it in the `try` and,
+where the import is a statement of the `try` itself, not under an `if` or a `with` there, the `else:` of that `try`, and
+the code below the `try` where each `except` returns or leaves the loop. An `except` that ends by raising again, or in
+`sys.exit()`, guards nothing: the import is named. `callers` and `radius-types` read such a guard the same way. Two
+imports joined by `;` on one line are each read against the guard, so the second is named even where the first's caught
+error stops the line before it runs.
 Each is named only where the base did not hold it so. It reads tests too: a test that still imports or patches a
 renamed function, or asks for a renamed fixture, fails in the project's own run.
 Measured on 154 renames and moves planted in eight projects, a review under `default-rules` named 93% of the places a
