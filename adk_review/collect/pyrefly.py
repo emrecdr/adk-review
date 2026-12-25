@@ -163,9 +163,9 @@ def _lacked(kind: str, message: str) -> tuple[str, str]:
 
 
 def _standard(module: str, own: Container[str]) -> bool:
-    """Whether `module` is one of the standard library: never one the tree holds, `own`, which pyrefly reads in a
-    standard one's place."""
-    return module.partition(".")[0] in sys.stdlib_module_names and module not in own
+    """Whether `module` is one of the standard library, or `typing_extensions`, whose names pyrefly ships with them:
+    never one the tree holds, `own`, which pyrefly reads in a standard one's place."""
+    return module.partition(".")[0] in {*sys.stdlib_module_names, "typing_extensions"} and module not in own
 
 
 def _run(

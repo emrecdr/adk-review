@@ -14,7 +14,8 @@ revisit_by: 2027-06-22
 Two live tests on Copilot, `gpt-4.1`, over nine real major defects that our own reviews had found in this project.
 
 1. The review as shipped, `--check guideline.correctness` with the verifier, one run of each change: it named 0 of 9.
-   It kept 16 findings over 14 changes, five of them healthy, and none was a real problem.
+   It kept 16 findings over 14 changes, and none was a real problem. Eight of the changes held the nine defects, and
+   five were healthy. The last was chosen by mistake: its line got its defect only with a later commit.
 2. A test of the ceiling, 18 calls. Each call held one function or a few, the one rule the defect breaks and the facts
    it needs. It was asked of the faulty code and of the fixed code. The model saw 6 of 9 defects. It called 3 of the 9
    fixed versions broken.

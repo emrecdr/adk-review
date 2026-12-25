@@ -4799,13 +4799,15 @@ class TestRadiusTypesNamesWhatTheChangeBrokeElsewhere:
         `types`. Read by review twice, and reproduced: each form here is working code, and each was a major in a file
         that imports another changed one: a level the project sets on `logging`, a name Python has and the stubs
         pyrefly reads leave out, a name for an older Python under a `try`, the file opening with a byte-order mark, as
-        some Windows editors save it, and a module a script reads from its own folder. What the change broke beside
+        some Windows editors save it, and a module a script reads from its own folder. Nor of `typing_extensions`,
+        whose names pyrefly ships with its own release: read by review, and reproduced. What the change broke beside
         them is named."""
         mark, broken = chr(0xFEFF), "Box().open()\n"
         logs = (
             "import logging\nimport re\nimport threading\n\nfrom shop.lib import LEVEL, Box\n\n"
             "logging.TRACE = LEVEL\nlogging.log(logging.TRACE, 'x')\nprint(re.Scanner, threading._register_atexit)\n"
         )
+        typed = "import typing_extensions\n\nfrom shop.lib import Box\n\nprint(typing_extensions._TypedDictMeta)\n"
         old = (
             f"{mark}import time\n\nfrom shop.lib import Box\n\ntry:\n    now = time.clock\n"
             "except AttributeError:\n    now = time.time\n"
@@ -4819,6 +4821,7 @@ class TestRadiusTypesNamesWhatTheChangeBrokeElsewhere:
                 "shop/lib.py": lib.replace("open", "start"),
                 "shop/logs.py": logs + broken,
                 "shop/old.py": old,
+                "shop/typed.py": typed,
                 "scripts/run.py": run + broken,
             },
         )

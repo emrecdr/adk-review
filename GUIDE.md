@@ -14,9 +14,10 @@ itself, and git 2.41 or later on `PATH`, with the fix for CVE-2024-32465 (2.41.1
 later, or a distribution's build that carries it): without it, git ignores `GIT_NO_LAZY_FETCH`, and a review of a
 partial clone could fetch into it.
 
-On Windows, use Python 3.14.11 or later: give `uv sync` or `uv tool install` the flag `--python 3.14.11`. Python 3.14.0
-ignores a time limit there while it sends a program its input, so a git that hangs could stop a review for good. Before
-3.14.11, the server that `adk web` runs on could stop answering there once a client reset its connection.
+On Windows, use Python 3.14.11 or later: give `uv sync` or `uv tool install` the flag `--python 3.14.11`. That needs uv
+0.14.0 or later, the first that knows this Python. Python 3.14.0 ignores a time limit there while it sends a program its
+input, so a git that hangs could stop a review for good. Before 3.14.11, the server that `adk web` runs on could stop
+answering there once a client reset its connection.
 
 ```bash
 uv sync --locked                             # once: the reviewer, its Python and its locked dependencies
@@ -276,18 +277,22 @@ default profile: name it with `--check rule.types`, or run `rules-only` or `full
 nothing awaits: `save(row)` where the code means `await save(row)`, or `if allowed():`, a condition that is then always
 true. The code of the function never runs, and Python only warns. It names one on a line the change added, whichever
 file defines the function, and one on a line the change left alone where the change made the function async. Not named:
-a coroutine the change keeps under a name and never awaits, a future or another awaitable, a function of an installed
+a coroutine the change keeps under a name and never awaits, one it drops inside a larger expression, as
+`flag and save(row)` or `[save(row) for row in rows]`, a future or another awaitable, a function of an installed
 package, which the reviewer does not read, and any in a test's file or under `--all`. It also names a call that is right
 where a decorator runs the coroutine and pyrefly cannot tell: one annotated to return the function it was given, or an
 installed package's on a class. Annotate your own decorator with what it returns.
 
-`radius-types` leaves alone a name that a module of the standard library lacks, on a line the change added: `ast.Str`,
-which Python 3.14 removed, or a misspelt `os.getcwdd()`. No change to your project alters that module. `types` names one
-that the code reads, as a minor. No rule names one that the code only imports: your tests find it when they import the
-module. A name of the library that Windows or macOS alone has is no finding of either rule. One case differs: where a
-class of your project inherits the name, as `class WinStat(os.stat_result)` inherits `st_file_attributes`, a rule can
-still name it. A function, a method or an attribute that your change leaves to Windows alone, under
-`if sys.platform == "win32":`, is named where code that every system runs still reads it.
+`radius-types` leaves alone a name that a module of the standard library lacks, or `typing_extensions`, on a line the
+change added: `ast.Str`, which Python 3.14 removed, or a misspelt `os.getcwdd()`. No change to your project alters that
+module. `types` names one that the code reads, as a minor. No rule names one that the code only imports: your tests find
+it when they import the module. A name of the library that Windows or macOS alone has is no finding of either rule. A
+rule can still name one where a class of your project inherits it, as `class WinStat(os.stat_result)` inherits
+`st_file_attributes`, where a `NewType` does, and where a class of your project has the name of the library's class. It
+can name an argument that Windows alone takes too, as `tagname` of `mmap.mmap`. A function, a method or an attribute
+that your change leaves to Windows alone, under `if sys.platform == "win32":`, is named where code that every system
+runs still reads it. Code under `if platform.system() == "Windows":` reads as such code: test `sys.platform` or
+`os.name` there.
 
 `broken-uses` names code the change left alone that still uses a name the change took away: a function, a method, a
 class or a module renamed, moved or removed, and a call, a read, a base class, a decorator, a type, an import or a pytest
@@ -777,9 +782,10 @@ it is a `NameError` on 3.13. It fails on 3.14 too where a decorator reads the an
 `radius-types` reads a copy of the project's Python files, written into the system's temporary folder. Where the system
 refuses to write one that the change touches or that imports what it touches, the rule is a hole, exit 3, and names it.
 Windows refuses a path past 260 characters unless its long paths are on. Set `TMPDIR` to a folder that exists and has a
-short path, `C:\t`, and run the review again. A file is left out, and the report does not say so, where its path holds
-another sign than a letter, a digit, `_`, `-`, a dot or a space, as `a~b.py`, or a name Windows keeps for a device, as
-`aux.py`: rename it to have it read.
+short path, `C:\t`, and run the review again. The report does not say so where a file that the change touches imports a
+refused one: the calls between them go unchecked. A file is left out, and the report does not say so, where its path
+holds another sign than a letter, a digit, `_`, `-`, a dot or a space, as `a~b.py`, or a name Windows keeps for a
+device, as `aux.py`: rename it to have it read.
 
 `named-secrets` names a value under `credentials` or a key by its kind, `private_key`, `signing_key` or `access_key`,
 only where it has a key's own shape: 20 characters or more that change between capitals, letters and digits. A path or

@@ -86,7 +86,7 @@ CALL_WHY = "Python raises a TypeError at this call when the code runs."
 #: What a coroutine never awaited needs, and why, on a line the change added or one it left alone alike.
 AWAIT_FIX = (
     "Write `await` before the call, or before the name that keeps its coroutine. "
-    "Where the function around it is not async, make it async, or use `asyncio.run()`."
+    "Where the function around it is not async, make it async. Where no event loop runs, use `asyncio.run()` instead."
 )
 AWAIT_WHY = "A coroutine runs only where something awaits it, and as a condition it is always true."
 
