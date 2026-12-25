@@ -1642,7 +1642,7 @@ class TestWhatRanUntested:
         sent = "\n".join(system + "\n" + "\n".join(turns) for system, turns in asked)
         assert asked and "sign" in sent, "a guideline was asked of the change to sign()"
         assert [line for line in body if line[:16] in sent] == [], "no line of the key"
-        assert "- 1 more use of `sign`: `conftest.py:13`" in sent, "the call is named by its line, not shown"
+        assert "- 1 more use of `sign` of `app.py`: `conftest.py:13`" in sent, "the call is named, not shown"
 
     def test_a_key_file_a_change_only_moves_is_no_hole(self, cli, tmp_path: Path, capsys) -> None:
         """Read by review, and reproduced: a key file the change only renamed shows no line of it, and was named a

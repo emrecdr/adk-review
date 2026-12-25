@@ -304,14 +304,14 @@ each use of a function, method or class the change touched that it did not add o
 (`collect/codemap.py`'s `uses_text`: calls, a class's creation, decorators and fixtures' requests, one use a line, a
 call that only may run it, through an override or one of several classes, said to, source before tests, one step
 further outside tests, and the tests that reach it, after all of those, each line that reads or names a constant or a
-class attribute the change touched, and last, the tests that reach each function the change added or touched that no
-line it left alone uses; `collect/change.py`'s `callers_of` alone where codegraph built no map) and each definition an
-added line calls, reads as a property or overrides (`callees_text`: the map's calls and reads, each that only may run
-it said to, beside the overrides `callees_of` finds, which reads every call alone where codegraph built no map), and
-heading the report, never read by the verdict), and fences around every untrusted section the guidelines, the verifiers
-and the chat's verdict read (`judge/agents.py`: two marker lines carrying a nonce drawn once a process, a second one,
-no guideline shown it, where a guideline's own words are read, a reminder after them, the content never escaped so a
-quote still grounds).
+class attribute the change touched, and last, the tests that reach each function of a file the change added, and each it
+touched that no line it left alone uses; `collect/change.py`'s `callers_of` alone where codegraph built no map) and each
+definition an added line calls, reads as a property or overrides (`callees_text`: the map's calls and reads, each that
+only may run it said to, beside the overrides `callees_of` finds, which reads every call alone where codegraph built no
+map), and heading the report, never read by the verdict), and fences around every untrusted section the guidelines, the
+verifiers and the chat's verdict read (`judge/agents.py`: two marker lines carrying a nonce drawn once a process, a
+second one, no guideline shown it, where a guideline's own words are read, a reminder after them, the content never
+escaped so a quote still grounds).
 
 Load-bearing rules the tests enforce:
 

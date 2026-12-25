@@ -15,9 +15,9 @@ import contextlib
 import functools
 import hashlib
 from collections import defaultdict
-from collections.abc import Callable, Collection, Mapping
+from collections.abc import Callable, Collection, Container, Mapping
 from dataclasses import dataclass
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 import codegraph
 from codegraph.config import NAMES
@@ -234,12 +234,14 @@ def _gone(lost: str, moved: Mapping[str, str], held: Collection[str]) -> str:
     return f"{named}, which the change removed"
 
 
-def callers_text(mapped: CodeMap | str | None, tree: Tree | None, files: list[Entry]) -> str:
+def callers_text(
+    mapped: CodeMap | str | None, tree: Tree | None, files: list[Entry], skipped: Container[str] = ()
+) -> str:
     """Who uses the changed code, as the guidelines read it: `uses_text` where codegraph built the map and answered,
     else `callers_of`'s. Read by review: the build was guarded, but a query of the map that raised ended the review."""
     if isinstance(mapped, CodeMap) and tree is not None:
         try:
-            return uses_text(mapped, tree, files)
+            return uses_text(mapped, tree, files, skipped)
         except Exception:  # noqa: BLE001 -- codegraph's failure, read as a failed build is
             pass
     return change.callers_of(tree, files)
@@ -264,17 +266,12 @@ def _calls(mapped: CodeMap, tree: Tree, files: list[Entry]) -> list[change._Reli
     may run among them said to, and each property's getter a line it added reads, by the map, as `callees_of` takes
     them. Each module is read once for its definitions: read by review, and measured, a walk of the whole module for
     each call took 19.6 s for 8,000 calls into 4,000 functions."""
-    added = {item["path"]: set(item["added_at"]) for item in files if item["path"].endswith(".py") and item["added_at"]}
+    added = {item["path"]: item["added_at"] for item in files if item["added_at"]}
     symbols = {symbol.id: symbol for symbol in mapped.head.symbols}
     held = functools.cache(lambda path: _definitions_in(tree, path))
     found: list[change._Relied] = []
     for use in mapped.head.uses:
-        lines = added.get(use.path)
-        if (
-            not lines
-            or use.kind not in ("call", "decorator", "read")
-            or lines.isdisjoint(range(use.line, max(use.line, use.last) + 1))
-        ):
+        if use.kind not in ("call", "decorator", "read") or not _added(use, added):
             continue
         read = use.kind == "read"
         for target in (use.symbol,) if use.symbol else use.candidates:
@@ -309,7 +306,15 @@ def _node(named: Mapping[str, list[change._Definition]], symbol: codegraph.Symbo
     return next((node for node in named.get(name, ()) if symbol.first <= node.lineno <= symbol.head), None)
 
 
-def uses_text(mapped: CodeMap, tree: Tree, files: list[Entry]) -> str:
+def _added(use: codegraph.Use, added: Mapping[str, frozenset[int]]) -> bool:
+    """Whether the change added a line of `use`, a call's to the end of its arguments: it is the diff's to show then.
+    Read by review: a call over several lines whose argument the change edited was shown as one it left alone, and a
+    constant read on such a call's first line, which it did leave alone, was not shown."""
+    lines = added.get(use.path)
+    return lines is not None and not lines.isdisjoint(range(use.line, max(use.line, use.last) + 1))
+
+
+def uses_text(mapped: CodeMap, tree: Tree, files: list[Entry], skipped: Container[str] = ()) -> str:
     """Who uses each definition the change touched, as the guidelines and the verifier read it: the calls, a class's
     creation where its `__init__` changed, a property's reads, the decorations and the pytest fixtures' requests, one
     a line, each that only may run it said to, the source's before the
@@ -320,8 +325,10 @@ def uses_text(mapped: CodeMap, tree: Tree, files: list[Entry]) -> str:
     takes those first: measured over 328 commits, with each definition's lines together a cut at 12,000 characters
     took 270 of the calls the reviewer's own reading showed, and 87 in this order. What uses a constant or a class's
     attribute the change touched comes after all of those, in the same order; and last, so cut first, the tests that
-    reach each function of an added file, and each the change touched that no line it left alone uses, `_reached`."""
-    added = {item["path"]: _spanned(tree, item["path"], item["added_at"]) for item in files if item["added_at"]}
+    reach each function of an added file, and each the change touched that no line it left alone uses, `_reached`. A
+    file of `skipped`, the operator's skip list's, names nothing of its own: no guideline is shown it."""
+    added = {item["path"]: item["added_at"] for item in files if item["added_at"]}
+    files = [item for item in files if item["path"] not in skipped]
     changed = _changed(mapped, files)
     keyed = functools.cache(lambda path: holds_private_key(tree.sources.get(path, "")))
     lines: list[str] = []
@@ -352,8 +359,7 @@ def _reached(
         if symbol.kind not in ("function", "method") or is_test(symbol.path):
             continue
         if symbol.path not in new and (
-            symbol.id not in changed
-            or any(use.line not in added.get(use.path, ()) for use in head.callers(symbol.id, tests=True))
+            symbol.id not in changed or not all(_added(use, added) for use in head.callers(symbol.id, tests=True))
         ):
             continue
         if tests := _tests(head, symbol):
@@ -365,26 +371,12 @@ def _reached(
 
 
 def _tests(head: codegraph.Graph, symbol: codegraph.Symbol) -> str:
-    """The test files that reach `symbol`, through its users and pytest's fixtures, by name; blank where none does."""
+    """The test files that reach `symbol`, through its users and pytest's fixtures, by name; blank where none does. A
+    `conftest.py` is none: pytest runs no test of it, and one that requests its fixture is reached itself."""
     reached = {user.partition("::")[0] for user in head.used_by(symbol.id, tests=True, transitive=True)}
-    tests = sorted(path for path in reached if is_test(path))
+    tests = sorted(path for path in reached if is_test(path) and PurePosixPath(path).name != "conftest.py")
     more = len(tests) - TESTS_NAMED
     return ", ".join(f"`{squash(path)}`" for path in tests[:TESTS_NAMED]) + (f", and {more} more" if more > 0 else "")
-
-
-def _spanned(tree: Tree, path: str, added: frozenset[int]) -> frozenset[int]:
-    """The first line of each call in a changed file that runs over a line the change added, with the added lines: a
-    call codegraph names by its first line is the diff's to show where any of its lines is. Read by review of today's
-    calls: one over several lines whose argument the change edited was shown as one the change left alone."""
-    module = tree.parsed.get(path)
-    if not isinstance(module, ast.Module):
-        return added
-    firsts = {
-        node.lineno
-        for node in ast.walk(module)
-        if isinstance(node, ast.Call) and not added.isdisjoint(range(node.lineno, (node.end_lineno or node.lineno) + 1))
-    }
-    return added | firsts
 
 
 def _changed(mapped: CodeMap, files: list[Entry]) -> dict[str, codegraph.Symbol]:
@@ -392,11 +384,12 @@ def _changed(mapped: CodeMap, files: list[Entry]) -> dict[str, codegraph.Symbol]
     removed, where the base held it, each once and as the head names it; none in a file the change added, whose
     functions' tests `_reached` names. Outside a function and a method, each constant and class's attribute there too,
     `WIDTH, HEIGHT = 80, 24` two: an attribute a method sets is the method's change. A blank or a comment line is never
-    a class's change: there it lies between two methods. Read by review: a removed line placed by the line before it,
-    `class Billing:` above a method's changed first line, read as the class's change, and each creation of it was shown;
-    so did a blank line before a method the change added; and a function whose string changed in a blank or a `#` line
-    alone showed no caller. Where the base copy was not read, a removed line is placed at the head by the line before
-    it, as no base definition holds it, and is no constant's change: a line taken out below `LIMIT = 1` read as one."""
+    a class's change: there it lies between two methods; it is a constant's, as a line of a string may open with `#`.
+    Read by review: a removed line placed by the line before it, `class Billing:` above a method's changed first line,
+    read as the class's change, and each creation of it was shown; so did a blank line before a method the change added;
+    and a function whose string changed in a blank or a `#` line alone showed no caller. Where the base copy was not
+    read, a removed line is placed at the head by the line before it, as no base definition holds it, and is no
+    constant's change: a line taken out below `LIMIT = 1` read as one."""
     heads, bases = _by_file(mapped.head), _by_file(mapped.base)
     unread = {file.path for file in mapped.base.files if not file.parsed}
     named = {symbol.id: symbol for symbol in mapped.head.symbols}
@@ -412,8 +405,9 @@ def _changed(mapped: CodeMap, files: list[Entry]) -> dict[str, codegraph.Symbol]
         else:
             removed = (bases[old], removed_lines(diff))
         for held, lines in ((heads[path], added_lines(diff)), removed):
+            at = _by_line(held)
             for line, text in lines:
-                around = [symbol for symbol in held if symbol.first <= line <= symbol.last]
+                around = at[line]
                 inner = max(
                     (symbol for symbol in around if symbol.kind in _DEFINITIONS),
                     key=lambda symbol: (symbol.first, -symbol.last),
@@ -439,6 +433,16 @@ def _by_file(graph: codegraph.Graph) -> defaultdict[str, list[codegraph.Symbol]]
     return held
 
 
+def _by_line(symbols: list[codegraph.Symbol]) -> defaultdict[int, list[codegraph.Symbol]]:
+    """Each of one file's `symbols` by each line it stands on. Measured: with every symbol asked of every changed line,
+    a change of 12,000 constants took 9 s."""
+    held: defaultdict[int, list[codegraph.Symbol]] = defaultdict(list)
+    for symbol in symbols:
+        for line in range(symbol.first, symbol.last + 1):
+            held[line].append(symbol)
+    return held
+
+
 def _uses(
     head: codegraph.Graph,
     tree: Tree,
@@ -455,7 +459,7 @@ def _uses(
     found: dict[tuple[str, int], codegraph.Use] = {}
     constant = symbol.kind in _CONSTANTS
     for use in head.uses_of(symbol.id, tests=True) if constant else head.callers(symbol.id, tests=True):
-        if use.line in added.get(use.path, ()):
+        if _added(use, added):
             continue
         held = found.get(key := (use.path, use.line))
         if held is None or (_may(held, symbol.id) and not _may(use, symbol.id)):
@@ -478,13 +482,19 @@ def _uses(
         listed = ", ".join(f"`{squash(use.path)}:{use.line}`" for use in rest[:USES_LISTED])
         noun = "use" if len(rest) == 1 else "uses"
         lines.append(
-            f"- {len(rest)} more {noun} of `{symbol.qualname}`: {listed}" + (f", and {more} more" if more > 0 else "")
+            f"- {len(rest)} more {noun} of {_of(symbol)}: {listed}" + (f", and {more} more" if more > 0 else "")
         )
     if not constant:  # who calls what reads a constant says little of it
         lines += _further(head, symbol, users, added)
     if tests := _tests(head, symbol):
-        lines.append(f"- tests that reach `{symbol.qualname}`: {tests}")
+        lines.append(f"- tests that reach {_of(symbol)}: {tests}")
     return [_shown(tree, symbol, use) for use in shown], lines
+
+
+def _of(symbol: codegraph.Symbol) -> str:
+    """`symbol` by its name and its file, for a line apart from the uses shown. Read by review: with two files'
+    constants of one name changed, `2 more uses of `TIMEOUT`` said which of neither."""
+    return f"`{symbol.qualname}` of `{squash(symbol.path)}`"
 
 
 def _used(use: codegraph.Use, user: str) -> str:
@@ -530,20 +540,20 @@ def _further(
     head: codegraph.Graph, symbol: codegraph.Symbol, users: list[codegraph.Use], added: Mapping[str, frozenset[int]]
 ) -> list[str]:
     """The callers, outside tests, of each definition outside tests that uses the changed one, `symbol`: one step
-    further, by file and line, at most `FURTHER_SHOWN`, the rest counted, each naming `symbol`. Read by review: all
-    come after every definition's shown calls, and with two definitions changed, a line named neither."""
+    further, by file and line, at most `FURTHER_SHOWN`, the rest counted, each naming `symbol` and its file. Read by
+    review: all come after every definition's shown calls, and with two definitions changed, a line named neither."""
     known = {(use.path, use.line) for use in users}
     found: list[tuple[codegraph.Use, str]] = []
     for user in dict.fromkeys(use.user_id for use in users if use.user and not is_test(use.path)):
         for use in head.callers(user):
-            if (use.path, use.line) not in known and use.line not in added.get(use.path, ()):
+            if (use.path, use.line) not in known and not _added(use, added):
                 known.add((use.path, use.line))
                 found.append((use, user))
     lines = [
-        f"- one step further from `{symbol.qualname}`: `{squash(use.path)}:{use.line}` in "
+        f"- one step further from {_of(symbol)}: `{squash(use.path)}:{use.line}` in "
         f"`{use.user or 'the module'}` {_used(use, user)}"
         for use, user in found[:FURTHER_SHOWN]
     ]
     if (more := len(found) - FURTHER_SHOWN) > 0:
-        lines.append(f"- {more} more one step further from `{symbol.qualname}`, not shown")
+        lines.append(f"- {more} more one step further from {_of(symbol)}, not shown")
     return lines

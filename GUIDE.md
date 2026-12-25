@@ -679,7 +679,7 @@ check finds it again, since the head no longer holds that line.
 | One run of the guidelines, or of the verifiers | 600 seconds | `judge/config.py`, `RUN_DEADLINE_S` |
 | Model calls in flight at once | 3 | `judge/config.py`, `CONCURRENCY` |
 | The radius a guideline is shown | 20,000 characters | `judge/agents.py`, `BLAST_CAP_CHARS` |
-| The uses of what the change touched a guideline is shown beside the radius, and a verifier beside the change, every use shown with its lines before those named by file and line, so the cut takes these first | 20,000 characters | `judge/agents.py`, `CALLERS_CAP_CHARS` |
+| The uses of what the change touched a guideline is shown beside the radius, and a verifier beside the change: a function's, a method's and a class's, those shown with their lines before those named by file and line, then a constant's in the same order, then the tests of added functions; the cut takes the last first | 20,000 characters | `judge/agents.py`, `CALLERS_CAP_CHARS` |
 | The uses of one changed definition a guideline is shown with the lines around them, the source's before the tests', a use from each file before a second | 3 | `collect/change.py`, `CALLS_SHOWN` |
 | The lines shown around each of those uses, each way | 3 | `collect/change.py`, `CALL_CONTEXT` |
 | The further uses of one changed definition a guideline is shown by file and line alone | 10 | `collect/codemap.py`, `USES_LISTED` |
@@ -850,10 +850,13 @@ map, a call through such a hint, `bill: Billing | Card`, is shown as one that ma
 follows no such hint on a function's return, an attribute or a module variable. Nor does it follow a name bound two
 ways, such as an import with a fallback, `except ImportError: helper = None`: a call of it is shown to no guideline.
 A constant set in two places, one in each arm of an `if`, is read at the first alone: a change of the second shows no
-reader. A test file named as reaching a function may replace that function with a mock, or reach a method only through a
-call on its base class, which may run another class's. One not named may still reach it, through a call codegraph cannot
-follow. A change that only adds Python files, and `--all`, build no map: the guidelines are then shown no constant's
-readers and no test that reaches a function.
+reader. Nor does a change of a line that builds one up later, `APPS += [...]` or `APPS.append(...)`. Code moved to a new
+file names the tests that reach it, but no line left alone that uses it. A name the file defined before and now imports
+from a file the change left alone shows no user either, nor does an attribute turned into a method. A test file named as
+reaching a function may replace that function with a mock, or reach a method only through a call on its base class,
+which may run another class's. One not named may still reach it, through a call codegraph cannot follow. A change that
+only adds Python files, and `--all`, build no map: the guidelines are then shown no constant's readers and no test that
+reaches a function.
 
 The workflow rules, `pinned-actions` and `script-injection`, read a workflow line by line, as YAML is written: a key
 with its value on its line, or on the line under it, plain or as a block. A spelling written only to hide the value

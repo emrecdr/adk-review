@@ -17,8 +17,8 @@ def _module(name: str):
     return importlib.import_module(f"adk_review.collect.{name}")
 
 
-def _evidence(repo: Path, base: str | None = "main") -> dict:
-    return _module("git").collect_evidence(str(repo), base, "change", guidelines=True)
+def _evidence(repo: Path, base: str | None = "main", **how) -> dict:
+    return _module("git").collect_evidence(str(repo), base, "change", guidelines=True, **how)
 
 
 def _built(evidence: dict):
@@ -373,12 +373,12 @@ def test_one_step_further_lists_the_callers_of_a_caller_outside_tests(tmp_path: 
     text = _callers(branched(tmp_path, CHAIN, {"a.py": "def f():\n    return 2\n"}))
     assert "- `b.py` calls `f()` from `a.py`:" in text
     further = [line for line in text.splitlines() if "one step further" in line]
-    assert further == ["- one step further from `f`: `c.py:5` in `h` calls `g()`"]
+    assert further == ["- one step further from `f` of `a.py`: `c.py:5` in `h` calls `g()`"]
 
 
 def test_the_tests_that_reach_a_changed_definition_are_named_without_code(tmp_path: Path) -> None:
     text = _callers(branched(tmp_path, CHAIN, {"a.py": "def f():\n    return 2\n"}))
-    assert "- tests that reach `f`: `tests/test_b.py`, `tests/test_c.py`" in text
+    assert "- tests that reach `f` of `a.py`: `tests/test_b.py`, `tests/test_c.py`" in text
     assert "def test_" not in text
 
 
@@ -973,6 +973,49 @@ def test_a_constant_s_reads_come_after_every_line_of_a_changed_function(tmp_path
     assert text.index("- tests that reach `f`") < text.index("reads `LIMIT`"), text
 
 
+def test_a_read_on_the_first_line_of_a_call_the_change_edited_below_is_shown(tmp_path: Path) -> None:
+    """Read by review: a call counts as the change's where any of its lines is, and a constant read on its first line,
+    which the change left alone, was taken for part of it: neither the diff nor this text showed the read."""
+    rows = "".join(f"    {row},\n" for row in range(12))
+    use = f"from b import build\nfrom limits import LIMIT\n\napp = build(LIMIT,\n{rows}    {{0}})\n"
+    before = {**READ, "b.py": "def build(*rows):\n    return rows\n", "u.py": use.format(1)}
+    after = {"b.py": before["b.py"].replace("return rows", "return list(rows)"), "u.py": use.format(2)}
+    text = _callers(branched(tmp_path, before, {**after, "limits.py": READ["limits.py"].replace("100", "5")}))
+    assert "- `u.py` reads `LIMIT` from `limits.py`:" in text, text
+    assert "calls `build()`" not in text, "the call itself holds a line the change added, which the diff shows"
+
+
+def test_the_uses_past_those_shown_name_the_file_each_name_is_of(tmp_path: Path) -> None:
+    """Read by review: with two files' constants of one name changed, a line of further uses said which of neither."""
+    reads = "".join(
+        f"\n\ndef {name}{at}():\n    return {name}.TIMEOUT\n" for name in ("dev", "prod") for at in range(5)
+    )
+    names = ("dev.py", "prod.py")
+    before = {**dict.fromkeys(names, "TIMEOUT = 1\n"), "u.py": f"import dev\nimport prod\n{reads}"}
+    text = _callers(branched(tmp_path, before, dict.fromkeys(names, "TIMEOUT = 2\n")))
+    assert "- 2 more uses of `TIMEOUT` of `dev.py`: `u.py:18`, `u.py:22`" in text, text
+    assert "- 2 more uses of `TIMEOUT` of `prod.py`: `u.py:38`, `u.py:42`" in text, text
+
+
+def test_a_generated_file_the_skip_list_names_shows_no_use_of_its_own_names(tmp_path: Path) -> None:
+    """Read by review: no guideline is shown such a file, and its constants' readers and its functions' tests filled
+    the text. A line it holds is still the change's own, never one left alone."""
+    before = {
+        "a.py": "def f():\n    return 1\n",
+        "x_pb2.py": "X = 1\n",
+        "u.py": "from a import f\nfrom x_pb2 import X\n\n\ndef g():\n    return f() + X\n",
+    }
+    after = {
+        "a.py": "def f():\n    return 2\n",
+        "x_pb2.py": "from a import f\n\nX = f()\n",
+        "s_pb2_grpc.py": "def made():\n    return 1\n",
+        "tests/test_s.py": "from s_pb2_grpc import made\n\n\ndef test_s():\n    assert made()\n",
+    }
+    text = _evidence(branched(tmp_path, before, after), skip=("*_pb2.py", "*_pb2_grpc.py"))["callers"]
+    assert "- `u.py` calls `f()` from `a.py`:" in text and "x_pb2.py` calls" not in text, text
+    assert "`X`" not in text and "made" not in text, text
+
+
 def test_a_changed_alias_or_partial_says_how_each_line_uses_it(tmp_path: Path) -> None:
     kinds = "from functools import partial\n\nRow = dict[str, int]\nshow = partial(print, 1)\n"
     use = "from kinds import Row, show\n\n\ndef total(row: Row) -> int:\n    show(row)\n    return 1\n"
@@ -1027,6 +1070,20 @@ def test_a_function_of_an_added_file_names_its_tests_where_code_left_alone_uses_
     text = _callers(branched(tmp_path, before, after))
     assert "- tests that reach `made` of `new.py`: `tests/test_old.py`" in text, text
     assert "- tests that reach `B.run` of `b.py`: `tests/test_b.py`" in text, text
+
+
+def test_a_conftest_is_no_test_that_reaches_a_function(tmp_path: Path) -> None:
+    """Read by review: pytest runs no test of a `conftest.py`, and a function only its unused fixture calls was said to
+    be reached by a test."""
+    before = {
+        "a.py": "def unuser():\n    return 1\n\n\ndef user():\n    return 1\n",
+        "tests/conftest.py": "import pytest\n\nimport a\n\n\n@pytest.fixture\ndef idle():\n    return a.unuser()\n\n\n"
+        "@pytest.fixture\ndef busy():\n    return a.user()\n",
+        "tests/test_a.py": "def test_a(busy):\n    assert busy\n",
+    }
+    text = _callers(branched(tmp_path, before, {"a.py": before["a.py"].replace("return 1", "return 2")}))
+    assert "- tests that reach `user` of `a.py`: `tests/test_a.py`" in text, text
+    assert "that reach `unuser`" not in text, text
 
 
 def test_a_test_s_own_function_names_no_test_that_reaches_it(tmp_path: Path) -> None:
