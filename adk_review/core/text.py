@@ -145,7 +145,8 @@ def cut_at(text: str, limit: int, *, sep: str = " ") -> str:
     no shape, so no scrub after the cut would hide it: measured with the cut where the cap fell, 30 of an AWS secret's
     40 characters reached every guideline, and a cap a scrub did not follow sent 20 characters of a token.
 
-    `sep` sits between the kept text and the marker: a space inline, a newline after a block.
+    `sep` sits between the kept text and the marker, unless the text ends with it: a space inline, a newline after a
+    block.
     """
     if len(text) <= limit:
         return text
@@ -153,7 +154,8 @@ def cut_at(text: str, limit: int, *, sep: str = " ") -> str:
     found = spans(text[:read], cut=len(text) > read)  # one crossing the cut starts before it
     while straddled := [start for start, end in found if start < limit < end]:
         limit = min(straddled)
-    return f"{text[:limit]}{sep}{CUT_MARK}{limit:,} characters]"
+    kept = text[:limit]
+    return f"{kept}{'' if kept.endswith(sep) else sep}{CUT_MARK}{limit:,} characters]"
 
 
 def short_ref(ref: str) -> str:

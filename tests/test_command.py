@@ -3077,7 +3077,8 @@ class TestTheJsonReport:
         a test's own file; a rename, which defines a name its lines did not, is still a fix of those lines. Measured
         live on gpt-4.1: another guideline names a missing test too, and the verifier drafts the test, so code that
         holds a test or an `assert` is offered on a test's file alone, whichever check found it. Read by review: held
-        to its quote, an `assert` in the code a finding quotes excused the test that replaced that code."""
+        to its quote, an `assert` in the code a finding quotes excused the test that replaced that code; and a test
+        drafted with unittest's own checks, or `pytest.raises` alone, was offered over the code it tests."""
         from adk_review.core.findings import Finding
         from adk_review.core.verdict import Outcome, Sourced
 
@@ -3104,6 +3105,15 @@ class TestTheJsonReport:
             ),
             at("in camel case", "guideline.security", "def testCharge():\n    assert charge(2) == 4"),
             at("another's, bare", "guideline.correctness", "    assert charge(2) == 4", lines=(2, 2)),
+            at("unittest's", "guideline.correctness", "    self.assertEqual(charge(2), 4)", lines=(2, 2)),
+            at("an attribute", "guideline.correctness", "    self.assert_hostname = amount", lines=(2, 2)),
+            at("raises", "guideline.security", "    with pytest.raises(ValueError):\n        charge(-1)", lines=(2, 2)),
+            at(
+                "unittest's raises",
+                "rule.lint",
+                "    with self.assertRaises(ValueError):\n        charge(-1)",
+                lines=(2, 2),
+            ),
             at(
                 "over an assert",
                 "guideline.correctness",
@@ -3119,7 +3129,7 @@ class TestTheJsonReport:
         heads["tests/test_a.py"] = "def test_charge():\n    assert charge(2) == 3\n"
         data = as_json(Outcome(kept=kept), files, checks=checks, heads=heads)
         said = {f["title"]: f["suggestable"] for f in data["findings"]}
-        offered = {"in a test", "rename"}
+        offered = {"in a test", "rename", "an attribute"}
         assert {title for title, suggestable in said.items() if suggestable} == offered, said
 
     def test_a_suggestion_that_repeats_a_line_it_leaves_beside_it_is_offered_none(self) -> None:
@@ -4350,6 +4360,21 @@ class TestTheVerifiersFix:
         ):
             assert outline(f"{stub}\n\n\ndef charge(row):\n    return read(row)"), stub
         assert not outline("def f(x: tuple[int, ...] = ()) -> None:\n    return g(x, ...)")
+
+    def test_a_rules_line_given_back_unchanged_is_no_fix(self) -> None:
+        """Read by review: a line rule quotes its line behind the diff's `+`, so the same line given back as the fix
+        read as another, and a fix that changes nothing was offered to apply."""
+        from adk_review.core.findings import Finding
+        from adk_review.core.verdict import Sourced
+        from adk_review.judge.verify import drafted
+
+        said = {"file": "a.py", "line": 2, "severity": "major", "title": "t", "why": "w", "suggestion": "s"}
+        for quote in ("+    run(command, shell=True)", "    run(command, shell=True)"):
+            item = Sourced("rule.script-injection", Finding(**said, evidence=quote), (2, 2))
+            drafted(item, "    run(command, shell=True)", {})
+            assert (item.drafted, item.finding.code) == (False, ""), quote
+            drafted(item, "    run([command])", {})
+            assert (item.drafted, item.finding.code) == (True, "    run([command])"), quote
 
     def test_a_guidelines_own_code_that_elides_lines_is_an_outline_too(
         self, cli, demo_repo: Path, tmp_path: Path, fake_provider

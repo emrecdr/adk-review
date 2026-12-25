@@ -44,7 +44,7 @@ type Lines = tuple[int, int] | None
 #: the code to fix.
 DELETED_QUOTED = "A quoted line that starts with `-` is one the change deleted. The branch no longer holds that line."
 #: Why a finding its verifier refuted is kept unjudged: a word on a line it was not shown refutes nothing.
-NOT_SHOWN = "the verifier refuted it, but was shown no line of the change that it stands on"
+NOT_SHOWN = "the verifier refuted it, but was shown no line of the change that it stands on: check it yourself"
 
 
 @dataclass

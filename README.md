@@ -270,11 +270,11 @@ The order is the architecture: evidence and rules first, the guidelines' judgeme
    sits between two marker lines it cannot forge.
 5. **Ground what the guidelines found.** A finding stays only where its quote is whole lines of its own file's diff; the
    rest are dropped and counted. One that calls an `except` clause with no brackets a syntax error, which Python 3.14
-   runs, is set aside and named. Unless `--no-verify`, a second model judges each rule's finding and
-   each guideline finding no rule already made, several files a call, and one it refutes is dropped and named. A
-   security rule's stays, named as disputed, and so does one on a line the verifier was not shown in the change, named
-   with why; one judged against work items, which no verifier is shown, is asked of none. In the same call it writes a
-   short fix for each finding it holds that has none yet, or an outline of a larger one.
+   runs, is set aside and named. Unless `--no-verify`, a second model judges each rule's finding and each guideline's,
+   several files a call, and one it refutes is dropped and named. A security rule's stays, named as disputed, and so
+   does one on a line the verifier was not shown in the change, named with why; one judged against work items, which no
+   verifier is shown, is asked of none. In the same call it writes a short fix for each finding it holds that has none
+   yet, or an outline of a larger one.
 6. **Fold and decide.** Findings on the same lines fold into one, the most severe reading kept whole. The verdict is
    code's: a kept finding at or above `--fail-on` is `REQUEST_CHANGES`, exit 1. A hole — a check that failed or could
    not look, a changed file no check can read whole, or where a guideline runs one it was not shown whole, unless the
@@ -650,8 +650,9 @@ What a rule may do, and may not:
 - A rule whose findings change how code reads, never what it does, sets `cleanup = True`, as `simplify` does, and a
   guideline the same, as `complexity` does: the hand-off lists them as tidies, never as fixes, but a guideline's
   finding at major or above, which its model rates a real bug.
-- A rule about what leaks, runs or steers sets `security = True`, as `secrets`, `script-injection` and `steering-files`
-  do: under `--verify` a verifier may dispute its finding but never drop it, and the report names the dispute.
+- A rule about what leaks, runs or steers sets `security = True`, as `secrets` and `script-injection` do: under
+  `--verify` a verifier may dispute its finding but never drop it, and the report names the dispute. One at no line, as
+  a notice of `steering-files` is, is kept as not judged.
 - Its expectations are constants at the top of its file, beside the check, and its examples follow them: a project
   that edits a rule's constants edits its examples with them.
 - A rule that cannot look — a file not read whole, a tree not listed, a link whose file was not read or followed — is a
@@ -704,8 +705,8 @@ or `fallback`: those roles are the reviewer's own, and their settings name other
    review that names no profile.
 
 Like a rule, a guideline runs nothing; it imports `core` alone. Its findings are a model's, so they are held to the
-diff: one whose quote the diff does not bear out is dropped and counted, and unless `--no-verify` a second model is asked
-about each one no rule already made, and writes its fix.
+diff: one whose quote the diff does not bear out is dropped and counted, and unless `--no-verify` a second model is
+asked about each one, but those of a guideline that reads the work items, and writes its fix.
 
 ## Reports
 
@@ -1224,9 +1225,8 @@ runs from.
   cap, one in code the change left alone, or one at no line, which names a file or counts what it does not list.
   Measured with every rule over this repository whole, 429 of 472 findings stood in a file cut at that cap. It runs
   before the fold, on every rule's finding of the change, since a rule matches a pattern and a line can match it and
-  mean something else, and on each guideline's finding but one that only says again what a rule found, no more
-  severely, which the fold folds into the rule's as it would without `--verify`. Measured live on Copilot before that:
-  2 of 5 verifier calls judged a guideline's reading of a key the secrets rule had found. A rule about what leaks, runs
+  mean something else, and on each guideline's, one that says again what a rule found too: asked of no verifier, it
+  outlived the rule's finding a verifier refuted, so a false reading both shared stayed. A rule about what leaks, runs
   or steers sets `security = True`, and its finding a verifier refutes is kept, at the bar as before, and named as
   disputed: the verifier reads the branch's own text, which could tell it a real key is a test's fake. A guideline's
   finding that names no defect, as one that calls the change right, is refuted too, and the verifier writes its reason,
@@ -1239,9 +1239,9 @@ runs from.
   notices, which stays in the report. Eight true findings of a missing test, over five changes that held none, were
   held by both, in one run before and two after; the verifier drafted no test before, and one for 14 of the 16 after,
   which no report offers to apply on the code it tests. Not measured on Gemini. The verifier is the guidelines' shape
-  again, one agent per file that holds a finding, its findings numbered, under the same plugins, so the redaction, the
-  ledger and the ceiling cover each call; each reads its file's part of the block the guidelines read, or the whole
-  block where the guidelines were shown no part of that file, and the calls into what the change touched. The
+  again, one agent a call, each call the findings of whole files, numbered, under the same plugins, so the redaction,
+  the ledger and the ceiling cover each call; each reads its files' parts of the block the guidelines read, or the whole
+  block where the guidelines were shown no part of one of them, and the calls into what the change touched. The
   measurements that follow asked about guideline findings alone, one call a finding. Measured live on Copilot (gpt-4.1)
   over the labelled set's `clean-rename-with-callers`, a function renamed with its caller, under `full`: the marker and
   the instruction's `-` and `+` sentences ended the guidelines' asks for the rename already made, yet a guideline still

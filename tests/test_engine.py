@@ -1432,6 +1432,39 @@ class TestTheSecondOpinion:
             assert (outcome.disputed if security else outcome.refuted) == [(found, "r")]
             assert rules == ([found] if security else [])
 
+    def test_a_finding_its_verifier_was_not_shown_whole_is_kept_unjudged(self, monkeypatch) -> None:
+        """Read by review, and reproduced: a file's findings past the cut of the list its verifier reads were dropped on
+        its word, one whose quote the cut split among them; and so was one on the line the diff cap cut in two."""
+        from adk_review.collect.diff import capped, quotable
+        from adk_review.core.verdict import Outcome
+        from adk_review.judge.agents import FINDINGS_CAP_CHARS
+        from adk_review.judge.verify import NOT_JUDGED, NOT_SHOWN, Judgements, numbered
+
+        async def refutes(calls, *_rest):
+            word = {"verdict": "refuted", "reason": "r"}
+            return [Judgements(judgements=[{"number": n, **word} for n in range(len(items))]) for items, _ in calls]
+
+        verify = importlib.import_module("adk_review.judge.verify")
+        monkeypatch.setattr(verify, "judge_calls", refutes)
+        long = "x" * (FINDINGS_CAP_CHARS // 10)
+        rules = [sourced("major", file="a.py", line=n + 1, evidence=f"f({n})  # {long}") for n in range(20)]
+        held, outcome = list(rules), Outcome()
+        listed = numbered(rules).count(f"{long}\n```")
+        assert 0 < listed < len(rules), "some whole, and the rest past the cut"
+        diff = "@@ -0,0 +1,20 @@\n" + "\n".join(f"+{item.finding.evidence}" for item in rules)
+        verify.second_opinion(outcome, rules, diff, [], asyncio.run, quotable={"a.py": quotable(diff)})
+        assert [item for item, _why in outcome.refuted] == held[:listed] and rules == held[listed:]
+        assert outcome.unverified == [(item, NOT_JUDGED) for item in rules]
+
+        diff = "@@ -0,0 +1,2 @@\n+def go(command):\n+    run(command, shell=True)"
+        for cap in range(diff.index("run"), len(diff)):
+            view, cut = capped(diff, cap)
+            on_it = sourced("major", file="a.py", line=2, evidence="+    run(command, shell=True)")
+            above = sourced("major", file="a.py", line=1, evidence="+def go(command):")
+            rules, outcome = [above, on_it], Outcome()
+            verify.second_opinion(outcome, rules, view, [], asyncio.run, quotable={"a.py": quotable(view)})
+            assert cut and (outcome.refuted, outcome.unverified) == ([(above, "r")], [(on_it, NOT_SHOWN)]), view
+
     def test_a_defect_past_the_diff_cap_is_kept_whatever_a_verifier_says(
         self, demo_repo: Path, cli, fake_provider, capsys
     ) -> None:

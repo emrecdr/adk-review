@@ -236,11 +236,14 @@ def framed(path: str, shown: str) -> tuple[str, list[str]]:
 
 
 def capped(diff: str, cap: int = DIFF_CAP_CHARS) -> tuple[str, bool]:
-    """The diff as a model may read it: cut at the cap, with the cut named on a line of its own, and never inside a
-    credential, as `cut_at` never cuts. The cut comes before the scrub, and half a credential no longer matches its
-    shape: measured with the cut at the cap whatever it split, 30 of an AWS secret's 40 characters and four lines of a
-    key's body reached every guideline."""
-    return cut_at(diff, cap, sep="\n"), len(diff) > cap
+    """The diff as a model may read it: cut at the last line the cap leaves whole, with the cut named on a line of its
+    own, and never inside a credential, as `cut_at` never cuts. The cut comes before the scrub, and half a credential no
+    longer matches its shape: measured with the cut at the cap whatever it split, 30 of an AWS secret's 40 characters
+    and four lines of a key's body reached every guideline. Read by review: a line cut in two counted as shown, and a
+    verifier's word on its first half dropped a finding its second half proves."""
+    if len(diff) <= cap:
+        return diff, False
+    return cut_at(diff, diff.rfind("\n", 0, cap) + 1 or cap, sep="\n"), True
 
 
 def file_added(diff: str) -> dict | None:

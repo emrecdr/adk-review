@@ -2714,9 +2714,12 @@ def _found(
     }
 
 
-#: A line of a test: the first of one as pytest and unittest find it, a function whose name starts with `test`, or an
-#: `assert`.
-_A_TEST = re.compile(r"^[^\S\n]*(?:(?:async\s+)?def test|assert\b)", re.MULTILINE)
+#: A line of a test: the first of one as pytest and unittest find it, a function whose name starts with `test`, or a
+#: check, an `assert`, unittest's `self.assertEqual` and its like, or `pytest.raises`. The capital after `self.assert`
+#: keeps an attribute out, as urllib3's `self.assert_hostname`.
+_A_TEST = re.compile(
+    r"^[^\S\n]*(?:(?:async\s+)?def test|assert\b|(?:with\s+)?(?:self\.assert[A-Z]|pytest\.raises\b))", re.MULTILINE
+)
 
 
 def _suggestable(
@@ -2731,9 +2734,9 @@ def _suggestable(
     model's own, it is what the model wrote with its fence and its lines' trailing spaces gone. Given `heads`, each
     file's text at the head, the code must also fit the file once in place, as `_fits` says, and a file whose text was
     not read back is offered none. A test guideline's code is offered only on a test's own file, and so is any code
-    that holds a test or an `assert`: elsewhere it is a test to add, and applying it replaced the code it tests.
-    Measured live: another guideline names a missing test too, and the verifier drafts the test. A fix of code that
-    asserts is shown and not offered too: read by review, an `assert` in the quote, taken as a sign of such a fix,
+    that holds a test or a test's check, `_A_TEST`: elsewhere it is a test to add, and applying it replaced the code it
+    tests. Measured live: another guideline names a missing test too, and the verifier drafts the test. A fix of code
+    that asserts is shown and not offered too: read by review, an `assert` in the quote, taken as a sign of such a fix,
     excused a test drafted over the code."""
     code = item.finding.code
     # A carried finding's quote is the report's, one line and maybe cut: its lines cannot be read off it again.

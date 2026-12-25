@@ -70,6 +70,8 @@ RULE_REASON_MAX_CHARS = 200
 CHUNK_CAP_CHARS = 40_000
 
 
+#: The docstring below goes to the model, as the description of its answer's schema. The live measurements ran with
+#: these words: change them with a live run alone.
 class Judgement(BaseModel):
     """A verifier's word on one finding: its reason, then its verdict, then its fix. A model writes the fields in their
     order, and Copilot sorts them by name, whatever order it is sent, so the names sort so too. Measured live: the fix,
@@ -175,7 +177,7 @@ def _lines(item: Sourced) -> str:
     return str(first) if first == last else f"{first} to {last}"
 
 
-def _listed(items: Sequence[Sourced], wanted: frozenset[int] = frozenset()) -> str:
+def _entries(items: Sequence[Sourced], wanted: frozenset[int] = frozenset()) -> list[str]:
     """The findings one verifier judges, each by its number from 0, uncut: its check, severity, file, lines, title, its
     reason where a rule gave one, cut at `RULE_REASON_MAX_CHARS`, or a guideline's blocker or major did, whether its
     fix is wanted, each in `wanted` by identity, and quote, the quote in a fence its own backticks cannot close. Never
@@ -196,7 +198,12 @@ def _listed(items: Sequence[Sourced], wanted: frozenset[int] = frozenset()) -> s
         fence = make_fence(found.evidence)
         said += ["- quote:", fence, found.evidence, fence]
         shown.append("\n".join(said))
-    return "\n\n".join(shown)
+    return shown
+
+
+def _listed(items: Sequence[Sourced], wanted: frozenset[int] = frozenset()) -> str:
+    """The findings one verifier judges, as `_entries` writes each, in one text."""
+    return "\n\n".join(_entries(items, wanted))
 
 
 def numbered(items: Sequence[Sourced], wanted: frozenset[int] = frozenset()) -> str:
@@ -287,15 +294,20 @@ async def judge_calls(
     ]
 
 
-def _read(answer: Judgements | str, count: int) -> list[Judgement]:
-    """Each of a call's `count` findings' judgement, by its number: `unsure` with why where its verifier failed or named
-    no judgement for it, and the first judgement where it named two."""
+def _read(answer: Judgements | str, items: Sequence[Sourced], wanted: frozenset[int]) -> list[Judgement]:
+    """The judgement of each of a call's findings, `items`, by its number: `unsure` with why where its verifier failed
+    or named no judgement for it, and the first judgement where it named two. One on a finding `numbered` did not list
+    whole counts for none: read by review, a verifier's word dropped a finding past the cut, which it never saw."""
     if isinstance(answer, str):
-        return [Judgement(number=n, verdict="unsure", reason=answer) for n in range(count)]
+        return [Judgement(number=n, verdict="unsure", reason=answer) for n in range(len(items))]
     said: dict[int, Judgement] = {}
     for judgement in answer.judgements:
         said.setdefault(judgement.number, judgement)
-    return [said.get(n) or Judgement(number=n, verdict="unsure", reason=NOT_JUDGED) for n in range(count)]
+    listed = numbered(items, wanted)
+    return [
+        said[n] if n in said and entry in listed else Judgement(number=n, verdict="unsure", reason=NOT_JUDGED)
+        for n, entry in enumerate(_entries(items, wanted))
+    ]
 
 
 def _hunk_of(item: Sourced, quotable: Mapping[str, list[list[tuple[int, str]]]]) -> list[tuple[int, str]] | None:
@@ -329,11 +341,12 @@ def drafted(
     it quotes, read as grounding reads a guideline's own code, in the hunk of `quotable` that holds its lines: read by
     review, a minor, which a guideline gives no code, was never flagged so. `sample` where the code is an outline, as
     it is too where the code is an `outline`: read by review, a fix that left lines out parsed, and applied as a
-    suggestion it deleted them."""
+    suggestion it deleted them. A line rule quotes its line behind the diff's `+`, which is no part of the line."""
     finding = Finding.model_validate({**item.finding.model_dump(), "code": code})
     hunk = _hunk_of(item, quotable)
     item.done = hunk is not None and already_done(finding, item.lines, item.deleted, hunk)
-    if item.done or not echoes(finding.code, finding.evidence):
+    quote = finding.evidence if item.from_guideline else finding.evidence.removeprefix("+")
+    if item.done or not echoes(finding.code, quote):
         item.finding, item.drafted, item.sample = finding, True, sample or outline(finding.code)
 
 
@@ -392,7 +405,7 @@ def second_opinion(
     judged = run(judge_calls(packed, callers, plugins, callees, wanted))
     refuted: set[int] = set()  # by identity: two checks can file the same finding
     for (items, _change), answer in zip(packed, judged, strict=True):
-        for item, judgement in zip(items, _read(answer, len(items)), strict=True):
+        for item, judgement in zip(items, _read(answer, items, wanted), strict=True):
             verdict, why = judgement.verdict, judgement.reason
             if verdict == "refuted" and _hunk_of(item, quotable) is None:
                 verdict, why = "unsure", NOT_SHOWN

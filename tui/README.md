@@ -237,12 +237,12 @@ the code `suggestable`, it is a `suggestion` block, which the pull request's aut
 says so only where every line the finding stands on is one the change added, its quote holds no deleted line, the code
 is the model's own, with nothing cut, hidden or changed by the report, and it fits the file: it repeats no line it
 leaves beside it, and a Python file still parses with it in place. The tests guideline's code, and any code that holds a
-test or an `assert`, is offered only on a test's own file: elsewhere it is a test to add. Any other code is shown and
-cannot be applied, and the editor says so of the draft as it opened, and why where it knows: a code fence in it, or
-code the branch may already hold. The editor shows the lines your comment stands on, which a suggestion replaces: check
-that it fits, or delete the block. The last line names the tool, the check and the finding. Keep it: it finds the
-comment again. A comment with the same words is found too, so a finding is not posted twice, by you or by a teammate. A
-report written before this field was added drafts no suggestion: review the branch again.
+test or a test's check, such as an `assert`, is offered only on a test's own file: elsewhere it is most often a test to
+add. Any other code is shown and cannot be applied, and the editor says so of the draft as it opened, and why where it
+knows: a code fence in it, or code the branch may already hold. The editor shows the lines your comment stands on, which
+a suggestion replaces: check that it fits, or delete the block. The last line names the tool, the check and the finding.
+Keep it: it finds the comment again. A comment with the same words is found too, so a finding is not posted twice, by
+you or by a teammate. A report written before this field was added drafts no suggestion: review the branch again.
 
 **Post**, or `Ctrl+S` in the editor, asks once more, naming the file, the lines and the pull request. Then one comment
 is posted, as you, on those lines. **Copy** gives you the text to paste by hand. Nothing is sent before the
