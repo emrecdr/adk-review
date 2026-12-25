@@ -1799,6 +1799,14 @@ def test_a_byte_order_mark_hides_no_password_from_the_pre_push_hook(tmp_path, mo
     _git_in(work, "tag", "-a", "v1", "-m", leak, first)
     assert places("v1", "0" * 40) == ["its message, line 1"]
 
+    # Read by review, and reproduced: the mark's own line stays, and the text below it is made to open as a Git LFS
+    # pointer. Git LFS reads none behind a mark, and the hook, which passes a pointer by, passed the password.
+    _git_in(work, "checkout", "-q", "-b", "padded", "main")
+    _committed(work, "run.sh", f"{chr(0xFEFF)}\necho hi\n")
+    _committed(work, "run.sh", f"{chr(0xFEFF)}\n{POINTER}{' ' * 1_024}\n{leak[1:]}\n", "a pointer, by its first lines")
+    _committed(work, "run.sh", f"{chr(0xFEFF)}\necho hi\n", "take it out")
+    assert places("padded") == ["run.sh:6"]
+
     _git_in(work, "checkout", "-q", "-b", "side", "main")
     side = _committed(work, "a.properties", "region=us\n", "on the side")
     _git_in(work, "checkout", "-q", "-b", "merged", "main")

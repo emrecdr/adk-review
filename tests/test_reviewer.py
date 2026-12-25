@@ -456,9 +456,9 @@ class TestWhatTheSecretsGateKnows:
         assert time.perf_counter() - started < 0.5
 
     def test_a_byte_order_mark_before_a_credential_hides_none(self) -> None:
-        """Reproduced: a mark an editor opens a file with is taken off the file, and stays where git takes the file as a
-        commit's message or a tag's. Each shape that opens on a line ended at it: a password with no quotes was found by
-        no rule, and a PuTTY key's text held no key."""
+        """Reproduced: a mark an editor opens a file with is taken off the file's text, and stays in its diff and where
+        git takes the file as a commit's message or a tag's. Each shape that opens on a line ended at it: a password
+        with no quotes was found by no rule, and a PuTTY key's text held no key."""
         from adk_review.core.secrets import holds_private_key, named_values
 
         scrub, secret_findings = _secrets_of()

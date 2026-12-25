@@ -58,8 +58,9 @@ applyTo: "adk_review/**"
   line rule too until its file is read as text, since its lines are that file's, unless it names no file, a binary file
   or a Git LFS pointer, which the report names not read as that file is, or `scan` leaves it out, when the credential
   rules read its own path; what that rule found on the files it read stands beside the hole. No rule reads the head for
-  itself, nor takes a byte-order mark off a file: its text is read without one (`core/text.py`'s `without_bom`). A
-  rule's tests use `try_rule`, `lines_hit` and `self_check` from `judge/rule_helpers/`.
+  itself, nor takes a byte-order mark off a file: its text and its added lines come without one (`core/text.py`'s
+  `without_bom`), and its diff keeps it as git prints it. A rule's tests use `try_rule`, `lines_hit` and `self_check`
+  from `judge/rule_helpers/`.
 - A guideline names `id`, `title`, `role` (the instruction's opening: who the model is and what it judges) and
   `thinking_budget`, and `cleanup = True` where its findings change how code reads and never what it does, as
   `complexity`'s do (the hand-off lists them as tidies, and one it rates major or above as a defect); optionally

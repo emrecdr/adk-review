@@ -5216,11 +5216,15 @@ class TestTheModesBesideAReview:
 
     def test_a_file_with_a_byte_order_mark_is_tried_as_a_review_reads_it(self, cli, tmp_path: Path, capsys) -> None:
         """Reproduced: `--try` read a file with its byte-order mark, which Python's parser refuses in a text, so a rule
-        that reads the file's tree found nothing in it, where the same file without the mark was named."""
+        that reads the file's tree found nothing in it, where the same file without the mark was named; nor did a rule
+        that reads each line find what stands on the first."""
         app = tmp_path / "app.py"
-        app.write_text("import logging\n\n\ndef login(password):\n    logging.info(password)\n", encoding="utf-8-sig")
+        login = "def login(password):\n    logging.info(password)\n"
+        app.write_text(f"print(1)\nimport logging\n\n\n{login}", encoding="utf-8-sig")
         assert cli.main(["--try", str(app), "--check", "rule.sensitive-logging"]) == 0, "a major, below the bar"
         assert "`password` is written to the log whole" in capsys.readouterr().out
+        cli.main(["--try", str(app), "--check", "rule.no-print"])
+        assert "app.py:1" in capsys.readouterr().out
 
     def test_a_rule_is_tried_on_files_on_disk_and_explained_by_its_own_examples(
         self, cli, tmp_path: Path, capsys

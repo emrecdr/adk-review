@@ -75,7 +75,7 @@ from dataclasses import dataclass
 from pathlib import PurePosixPath
 
 from .evidence import Entry
-from .text import IPYTHON_OPENERS, notebook, set_aside
+from .text import IPYTHON_OPENERS, notebook, set_aside, without_bom
 
 #: A file that depends on a changed one is named; past this many, the rest are counted.
 NAMES_SHOWN = 5
@@ -170,7 +170,9 @@ def parse(source: str) -> ast.Module | None:
     """The module's syntax tree, or None for one the parser refuses: a syntax error, a null byte, nesting too deep. In a
     notebook, each line Python refuses that opens as IPython's is set aside first, as lint sets it aside: reproduced by
     review, one `%pip` line left a notebook unparsed, and the tree rules skipped it in silence, a call the change
-    broke in it unnamed. A `%` that continues an expression parses, so it is never set aside."""
+    broke in it unnamed. A `%` that continues an expression parses, so it is never set aside. A byte-order mark goes
+    first, as Python's import takes it off: a file as it was before the change, rebuilt from its diff, holds one."""
+    source = without_bom(source)
     aside: set[int] = set()
     rows: list[str] = []  # read once, at the first refusal, and only in a notebook: most modules parse at once
     while True:

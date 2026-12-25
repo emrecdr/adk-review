@@ -12,7 +12,7 @@ import re
 from bisect import bisect_left
 from collections.abc import Callable, Iterator
 
-from ..core.text import BOM, cut_at, squash
+from ..core.text import cut_at, squash, without_bom
 from ..core.text import fence as make_fence
 
 #: Every string the model reads is capped in characters, and the cut is named. Measured live on Copilot at 4,000: a
@@ -41,7 +41,6 @@ _BREAKS = re.compile("[\r\x0b\x0c\x1c-\x1e\x85\u2028\u2029]")
 LINK_MODE, SUBMODULE_MODE = "120000", "160000"
 BINARY = re.compile(r"^Binary files .* differ$", re.MULTILINE)
 SUBMODULE = re.compile(rf"^(?:new file mode|index \S+) {SUBMODULE_MODE}$", re.MULTILINE)
-_LINK = re.compile(rf"^(?:new file mode|index \S+) {LINK_MODE}$", re.MULTILINE)
 
 
 #: A hunk header and the text git prints after it: its guess at the function around the hunk, a line from above it, cut
@@ -56,31 +55,13 @@ def unguessed(diff: str) -> str:
     return _GUESS.sub(r"\1", diff)
 
 
-#: A file's byte-order mark in its diff, on line 1 of the file before the change, which opens a hunk, and on line 1 of
-#: the file after it, past the lines the change removed above that one.
-_BOMS = (
-    re.compile(r"(?m)^(@@ -1\b[^\n]*\n-)" + BOM),
-    re.compile(r"(?m)^(@@ -\S+ \+1\b[^\n]*\n(?:[-\\][^\n]*\n)*+[+ ])" + BOM),
-)
-
-
 def readable(diff: str) -> str:
     """The diff with "\\n" its only line break: a CRLF file's `\\r` dropped, every other break shown as its escape and
     a space, so what follows opens on a word's edge as it does after a line break. Measured: a lone `\\r` in an added
     line split it, so the key after it was no added line for the rule; text after a form feed, with no diff marker,
     read as the prompt's own; and by review, a key opening a line of a file broken at a lone `\\r` or U+2028, glued to
-    the escape's last letter, matched no shape that opens on a word's edge: no rule found it, and redaction sent it. The
-    byte-order mark some Windows editors open a file with goes from line 1, as it goes from the file's text: reproduced,
-    a line rule's pattern that opens on a line passed over a `print (x)` behind one, and named a `def print(` there. One
-    further down stays, since Python refuses it: read by review, with it gone, a model was shown valid code under lint's
-    true finding of a syntax error."""
-    diff = diff.replace("\r\n", "\n")
-    # Few hold one, and measured, the two passes doubled what each diff costs here. A link's line is a path, which keeps
-    # its own.
-    if "\ufeff" in diff and not _LINK.search(headers(diff)):
-        for line_1 in _BOMS:
-            diff = line_1.sub(r"\1", diff)
-    return _BREAKS.sub(lambda m: m.group().encode("unicode_escape").decode() + " ", diff)
+    the escape's last letter, matched no shape that opens on a word's edge: no rule found it, and redaction sent it."""
+    return _BREAKS.sub(lambda m: m.group().encode("unicode_escape").decode() + " ", diff.replace("\r\n", "\n"))
 
 
 def header(diff: str) -> str:
@@ -193,8 +174,13 @@ def kept_lines(diff: str) -> Iterator[tuple[int, str]]:
 
 def added_lines(diff: str) -> list[tuple[int, str]]:
     """`(new line number, text)` for every line the change added: a rule that needs "what was added, and where"
-    takes this list, never the diff."""
-    return [(number, raw[1:]) for number, raw in hunk_lines(diff) if raw[:1] == "+"]
+    takes this list, never the diff. Line 1 comes without the file's byte-order mark, as the file's text does, and the
+    diff keeps it as git prints it. Read by review, twice: with marks taken off the diff, a model was shown valid code
+    under lint's true finding of one further down a file, and a file whose blank first line kept its mark read as a Git
+    LFS pointer, so the pre-push hook passed the password below."""
+    return [
+        (number, without_bom(raw[1:]) if number == 1 else raw[1:]) for number, raw in hunk_lines(diff) if raw[:1] == "+"
+    ]
 
 
 def holds_code(text: str) -> bool:

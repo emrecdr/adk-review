@@ -331,8 +331,8 @@ _GENERIC = (
     (
         "generic_secret",  # a named value unquoted, a `.env`, YAML or Dockerfile line, holding a digit
         re.compile(
-            # Past a byte-order mark, as each shape here that opens on a line: a file's is taken off where git gives
-            # its text, and one stays that opens a commit's or a tag's message.
+            # Past a byte-order mark, as each shape here that opens on a line: a file's text comes without its own, and
+            # its diff, a commit's message and a tag's keep one.
             r"(?im)^([+ -]?\ufeff*[^\S\n]*(?:(?:export|env|arg)[^\S\n]+)?[\w.-]{0,80}?"
             + _NAMED
             + r"\s*[:=]\s*)(?=[^\s#]*\d)"  # never a spaced `:=`, which gives a name a variable in Go
