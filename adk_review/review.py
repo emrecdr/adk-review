@@ -772,6 +772,9 @@ def _terminated(_signal: int, _frame: object) -> None:
 
 
 def _overdue(_signal: int, _frame: object) -> None:
+    """The alarm's handler: the stop raised where the run stands. `_stop` stays in the loop's queue on purpose: it
+    raises the stop again where Python drops this one, as inside a weakref's callback. Where this one stands, the loop
+    meets the second as it closes, and asyncio prints the tasks it left on stderr. The exit code is the same."""
     raise Terminated
 
 
