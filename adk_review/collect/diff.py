@@ -12,7 +12,7 @@ import re
 from bisect import bisect_left
 from collections.abc import Callable, Iterator
 
-from ..core.text import cut_at, squash
+from ..core.text import BOM, cut_at, squash
 from ..core.text import fence as make_fence
 
 #: Every string the model reads is capped in characters, and the cut is named. Measured live on Copilot at 4,000: a
@@ -55,17 +55,28 @@ def unguessed(diff: str) -> str:
     return _GUESS.sub(r"\1", diff)
 
 
+#: A file's byte-order mark in its diff, on line 1 of the file before the change, which opens a hunk, and on line 1 of
+#: the file after it, past the lines the change removed above that one.
+_BOMS = (
+    re.compile(r"(?m)^(@@ -1\b[^\n]*\n-)" + BOM),
+    re.compile(r"(?m)^(@@ -\S+ \+1\b[^\n]*\n(?:[-\\][^\n]*\n)*+[+ ])" + BOM),
+)
+
+
 def readable(diff: str) -> str:
     """The diff with "\\n" its only line break: a CRLF file's `\\r` dropped, every other break shown as its escape and
     a space, so what follows opens on a word's edge as it does after a line break. Measured: a lone `\\r` in an added
     line split it, so the key after it was no added line for the rule; text after a form feed, with no diff marker,
     read as the prompt's own; and by review, a key opening a line of a file broken at a lone `\\r` or U+2028, glued to
     the escape's last letter, matched no shape that opens on a word's edge: no rule found it, and redaction sent it. The
-    byte-order mark some Windows editors open a file with goes too, as it goes from the file's text. Reproduced: a line
-    rule's pattern that opens on a line passed over a `print (x)` behind one, and named a `def print(` there."""
+    byte-order mark some Windows editors open a file with goes from line 1, as it goes from the file's text: reproduced,
+    a line rule's pattern that opens on a line passed over a `print (x)` behind one, and named a `def print(` there. One
+    further down stays, since Python refuses it: read by review, with it gone, a model was shown valid code under lint's
+    true finding of a syntax error."""
     diff = diff.replace("\r\n", "\n")
-    for sign in "+- ":  # a line of a hunk opens on its sign, so the mark stands after one
-        diff = diff.replace(f"\n{sign}\ufeff", f"\n{sign}")
+    if "\ufeff" in diff:  # few hold one, and measured, the two passes doubled what each diff costs here
+        for line_1 in _BOMS:
+            diff = line_1.sub(r"\1", diff)
     return _BREAKS.sub(lambda m: m.group().encode("unicode_escape").decode() + " ", diff)
 
 

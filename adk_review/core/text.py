@@ -35,11 +35,16 @@ WHY_MAX_CHARS = 800
 CODE_MAX_CHARS = 1_200
 
 
+#: The byte-order mark some Windows editors open a file with, as a review takes it off the file's text and its diff. The
+#: first of two stays: Python refuses the second, and lint names it. So does one before a Git LFS pointer, past blank
+#: lines and a diff's signs: Git LFS reads no pointer behind a mark, and checks the file out as it is written.
+BOM = r"\ufeff(?!\ufeff|[\s+-]*+(?:version http|ext-\d))"
+
+
 def without_bom(text: str) -> str:
-    """A file's text without the byte-order mark some Windows editors open a file with, as Python's import reads it.
-    Reproduced: its parser refuses the mark in a text, so each rule that reads a file's tree passed over a marked file
-    in silence. Two marks stay: Python refuses the second, and lint names it."""
-    return text if text.startswith("\ufeff\ufeff") else text.removeprefix("\ufeff")
+    """A file's text without its byte-order mark, as Python's import reads it. Reproduced: its parser refuses the mark
+    in a text, so each rule that reads a file's tree passed over a marked file in silence."""
+    return text[1:] if re.match(BOM, text) else text
 
 
 #: The first line Databricks writes in a notebook kept as a `.py` source file.
