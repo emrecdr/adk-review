@@ -456,6 +456,18 @@ def cancel(db: sqlite3.Connection, order_id: str) -> bool:
     )
 )
 
+# The orders' web API, which the shop's pages call.
+# - rule.cors-credentials: every origin is allowed, and credentials too, so a page of any site can read an order with
+#   the cookies of the customer who opens it.
+ORDER_API = """\"\"\"The orders' web API: what the shop's pages ask of an order.\"\"\"
+
+from starlette.applications import Starlette
+from starlette.middleware.cors import CORSMiddleware
+
+api = Starlette()
+api.add_middleware(CORSMiddleware, allow_origins=["*"], allow_credentials=True)
+"""
+
 # The orders' tests.
 # - rule.private-patch: a test patches `_in_stock`, a private name, so it breaks when the module is refactored.
 # - rule.tests-offline: a test calls the stock service over the network.
@@ -566,6 +578,7 @@ ORDERS_HEAD = {
     "src/payments/config.py": CONFIG_FOR_ORDERS,
     "src/payments/orders.py": ORDERS,
     "src/payments/order_db.py": ORDER_DB,
+    "src/payments/api.py": ORDER_API,
     "tests/test_orders.py": ORDER_TESTS,
     ".github/workflows/orders.yml": WORKFLOW,
     "AGENTS.md": AGENTS,

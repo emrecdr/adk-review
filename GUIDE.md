@@ -186,7 +186,7 @@ with a kind's, a `ModelForm`.
 
 A rule reads no test — a file in a folder named `tests` or `test`, or named `test_*`, `*_test` or `conftest.py` — unless
 it says so, as the rules about what runs, leaks or steers do, but `sensitive-logging`, since a test logs a token it made
-up; `--explain ID` names which. The checks, as `--list-checks` prints them:
+up, and `cors-credentials`, since no browser asks a test's application; `--explain ID` names which. The checks, as `--list-checks` prints them:
 
 <!-- checks: the output of `uv run python -m adk_review.review --list-checks`; a test holds it so -->
 | id | kind | severity | profiles | what | where |
@@ -194,6 +194,7 @@ up; `--explain ID` names which. The checks, as `--list-checks` prints them:
 | `rule.broken-uses` | tree rule | major | default, default-rules, rules-only, full, code-review, demo | a use the change breaks: a name it removed, a name its module lacks, or arguments that do not fit | `judge/rules/broken_uses.py` |
 | `rule.callers` | tree rule | major | default, default-rules, rules-only, full, code-review, demo | a call does not fit the function it calls | `judge/rules/callers.py` |
 | `rule.cognitive-complexity` | file rule | minor | rules-only, full, simplify, demo | a function this change made hard to follow | `judge/rules/cognitive_complexity.py` |
+| `rule.cors-credentials` | file rule | major | default, default-rules, rules-only, full, code-review, demo | CORS allows every origin together with credentials | `judge/rules/cors_credentials.py` |
 | `rule.demo-derives-from` | tree rule | major | demo | a class does not derive from the parent its name promises | `judge/rules/demo_derives_from.py` |
 | `rule.demo-module-defines` | tree rule | major | demo | a module no longer defines a name the project relies on | `judge/rules/demo_module_defines.py` |
 | `rule.demo-money-in-cents` | line rule | major | demo | cents divided into a float | `judge/rules/demo_money_in_cents.py` |
@@ -875,7 +876,10 @@ in from another file reads as new, and so does one renamed or moved and edited i
 removes a function of a name the file holds more than one of, a property's setter, a hard one beside a hard one is not
 named. `sensitive-logging` names a value on a line the change added: one under a call whose first line alone changed is
 not named, nor one logged through `print` or passed through a call on its way, other than a string's own `format`. A sum
-of two counts named as credentials are, `max_token + used_token`, is named: `+` joins strings too.
+of two counts named as credentials are, `max_token + used_token`, is named: `+` joins strings too. `cors-credentials`
+reads one class, Starlette's `CORSMiddleware`, which is FastAPI's too, and only what its call spells out. It does not
+name a list of origins held by a name or read from a setting, nor `allow_origin_regex=".*"`, nor another framework's
+setting.
 
 A guideline is a model's reading, and it misses defects. It names a plain defect often: on five planted misuses of a
 helper, three runs each on `gpt-4.1`, `guideline.correctness` named 12 of 15. It rarely names a defect that one certain

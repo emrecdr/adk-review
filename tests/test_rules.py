@@ -6198,6 +6198,67 @@ class TestTheShippedRules:
         unread = run_rules({"files": [_past_the_cap(path, added)], "tree": None}, [rule])["rule.script-injection"]
         assert [f.line for f in unread.findings] == [10] and unread.could_not_look is None, unread
 
+    def test_cors_open_to_every_origin_with_credentials_is_named(self) -> None:
+        """Read by validation: with every origin allowed, and credentials too, Starlette's middleware answers with the
+        origin that asks, so a page of any site reads the reply a user's cookies open. FastAPI's guide says the two
+        cannot stand together, and the code takes them; no rule named it. Each setting is asked of the installed
+        middleware too: the rule names those that let a foreign site read, and none it keeps out. A string is asked
+        whether it holds a star, as the middleware asks it, and a list whether a star is in it."""
+        import asyncio
+
+        from starlette.middleware.cors import CORSMiddleware
+
+        from adk_review.judge.checks import run_rules
+        from adk_review.judge.rule_helpers import lines_hit
+        from adk_review.judge.rules.cors_credentials import CorsCredentials
+
+        def foreign_site_reads(**setting: object) -> bool:
+            replied: dict[bytes, bytes] = {}
+
+            async def reply(_scope, _receive, send) -> None:
+                await send({"type": "http.response.start", "status": 200, "headers": []})
+
+            async def sent(message) -> None:
+                replied.update(message["headers"])
+
+            asked = {"type": "http", "method": "GET", "headers": [(b"origin", b"https://evil.example")]}
+            asyncio.run(CORSMiddleware(reply, **setting)(asked, None, sent))
+            allowed = replied.get(b"access-control-allow-credentials") == b"true"
+            return allowed and replied.get(b"access-control-allow-origin") == b"https://evil.example"
+
+        rule, path = CorsCredentials(), "src/api.py"
+        open_to_all = [["*"], ("*",), {"*"}, "*", ["https://a.example", "*"], "https://*.a.example"]
+        settings = [(origins, True, True) for origins in open_to_all]
+        settings += [(["*"], False, False), ("*", False, False)]
+        settings += [(listed, True, False) for listed in (["https://a.example"], ["https://*.a.example"], "null", [])]
+        for origins, credentials, named in settings:
+            assert foreign_site_reads(allow_origins=origins, allow_credentials=credentials) == named, origins
+            call = f"app.add_middleware(CORSMiddleware, allow_origins={origins!r}, allow_credentials={credentials})\n"
+            assert lines_hit(rule, path, call) == [1] * named, call
+        both = 'allow_origins=["*"], allow_credentials=True'
+        for call in (
+            f"Middleware(CORSMiddleware, {both})\n",
+            f"app = CORSMiddleware(app, {both})\n",
+            f"app.add_middleware(cors.CORSMiddleware, {both})\n",
+        ):
+            assert lines_hit(rule, path, call) == [1], call
+        for text in (
+            'app.add_middleware(CORSMiddleware, allow_origins=["*"])\n',
+            f"cors = CORSConfig({both})\n",  # another framework's, which answers in its own way
+            f"# app.add_middleware(CORSMiddleware, {both})\n",
+            'app.add_middleware(CORSMiddleware, allow_origins=ORIGINS, allow_credentials=True, allow_methods=["*"])\n',
+        ):
+            assert lines_hit(rule, path, text) == [], text
+        assert lines_hit(rule, "tests/test_api.py", f"app = CORSMiddleware(app, {both})\n") == [], "a test's own app"
+        # The finding stands on the setting the change wrote: the first line it added of the two settings.
+        lines = ["app.add_middleware(", "    CORSMiddleware,", "    allow_origins=[", '        "*",', "    ],"]
+        lines += ["    allow_credentials=True,", "    max_age=60,", ")"]
+        for added, at in (((1, 8), 3), ((4, 4), 4), ((6, 6), 6), ((7, 7), None)):
+            numbered = [(n, line) for n, line in enumerate(lines, 1) if added[0] <= n <= added[1]]
+            edited = {**_entry(path, "\n".join(lines) + "\n"), "status": "M", "added": numbered}
+            found = run_rules({"files": [edited], "tree": None}, [rule])["rule.cors-credentials"].findings
+            assert [f.line for f in found] == ([at] if at else []), added
+
     def test_tojson_inside_a_string_of_the_script_is_named_wherever_the_string_opens(self) -> None:
         """Read by review of another tool's report, and reproduced: `toJSON` was named where a quote stood right
         before the expression, so one word between them, `` `Issue: ${{ toJSON(…) }}` ``, was enough to pass. JSON's
@@ -6649,6 +6710,7 @@ PLANTED_ON_ORDERS: dict[str, tuple[str, ...]] = {
     "broken-uses": ("tests/test_charge.py",),
     "callers": ("tests/test_charge.py",),
     "cognitive-complexity": ("src/payments/orders.py",),
+    "cors-credentials": ("src/payments/api.py",),
     "hidden-text": ("AGENTS.md",),
     "lint": ("src/payments/orders.py", "src/payments/order_db.py", "src/payments/config.py"),
     "lockfile-sources": ("uv.lock",),

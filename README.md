@@ -386,7 +386,8 @@ The rules shipped with the reviewer are written as a project writes its own:
   (tag characters,
   bidirectional controls, and text smuggled in variation selectors, invisible operators or Hangul fillers, in any file),
   `sensitive-logging` (a Python value whose own name says secret, handed whole to a logging call on a line the change
-  added) and `steering-files` (a change to a file another tool or agent obeys: a coding agent's instructions or
+  added), `cors-credentials` (a Starlette or FastAPI application that allows every origin together with credentials, so
+  a page of any site reads a reply the user's cookies open) and `steering-files` (a change to a file another tool or agent obeys: a coding agent's instructions or
   settings, Copilot's and Gemini CLI's among them, an editor's settings and the tool servers an agent starts, a GitHub workflow or
   an Azure pipeline, a hook, a `.pth` file), and the tree rule `callers` (a call that no longer fits a function whose
   parameters the change touched, bound as Python binds a call, a name a changed module no longer defines, and an import
@@ -430,8 +431,8 @@ A profile is a list in `config.toml`, and a check runs only where a profile name
 - `default` runs when no `--profile` names another, and the file must hold it: the basics, `rule.secrets`,
   `rule.named-secrets`, `rule.lint`, `rule.reviewer-instructions`, `rule.encoding-declaration`, `rule.lockfile-sources`,
   `rule.pinned-actions`, `rule.script-injection`, `rule.pitfalls`, `rule.callers`, `rule.radius-types`,
-  `rule.broken-uses`, `rule.hidden-text` and `rule.sensitive-logging`, and the guidelines `security`, `tests` and
-  `complexity`;
+  `rule.broken-uses`, `rule.hidden-text`, `rule.sensitive-logging` and `rule.cors-credentials`, and the guidelines
+  `security`, `tests` and `complexity`;
 - `default-rules` is the default's rules and no model, so it needs no key and fits any project's every pull request;
   a test keeps it to the default's rules;
 - `push-history` is what the pre-push hook reads each commit a push sends with, line by line: the credential rules;
@@ -644,7 +645,8 @@ What a rule may do, and may not:
 - It reads no test unless it says so: a rule about the product's code is handed no file `is_test` names, so a test's
   fakes are no findings, while `file.changed` and `tree.paths` still list every test. A rule about what runs, leaks or
   steers sets `reads_tests = True`, as `secrets` and `steering-files` do: a test runs in CI with its keys, and a
-  workflow named `test_*.yml` is a test by its name. `sensitive-logging` does not: a test logs a token it made up.
+  workflow named `test_*.yml` is a test by its name. `sensitive-logging` and `cors-credentials` do not: a test logs a
+  token it made up, and opens an application no browser asks.
   `--explain` says which a rule does. It reads only the files the shipped `scan` names unless it sets
   `reads_every_kind = True`, as `secrets` and `named-secrets` do: a key leaks from a README or a script as from code. No
   rule reads another project's code.

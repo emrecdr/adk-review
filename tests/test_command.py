@@ -995,7 +995,7 @@ class TestTheDryRun:
         checks = "rule.secrets, rule.named-secrets, rule.lint, rule.reviewer-instructions, rule.encoding-declaration, "
         checks += "rule.lockfile-sources, rule.pinned-actions, rule.script-injection, rule.pitfalls, rule.callers, "
         checks += "rule.radius-types, rule.broken-uses, rule.hidden-text, rule.sensitive-logging, "
-        checks += "guideline.security"
+        checks += "rule.cors-credentials, guideline.security"
         assert (
             "- changed      4 file(s):" in out
             and f"- checks       {checks}, guideline.tests, guideline.complexity" in out
@@ -6092,9 +6092,8 @@ class TestWhatANewcomerReads:
             in out
         ), out
         assert out.count("- no findings") == 0 and "### rule.secrets\n" in out and "### rule.no-print" not in out
-        silent = out.split("### no findings from ", 1)[1].split("\n", 1)[0]
-        assert silent.startswith("22 checks"), silent
-        assert "`rule.no-print`" in out.split("### no findings from ", 1)[1].split("\n\n", 1)[0]
+        counted, named = out.split("### no findings from ", 1)[1].split("\n")[:2]
+        assert counted == f"{len(named.split(', '))} checks" and "`rule.no-print`" in named, (counted, named)
 
     def test_a_check_named_without_its_kind_is_pointed_at_the_nearest_id(self, demo_repo: Path, cli, capsys) -> None:
         assert run_review(cli, demo_repo, "--check", "secrets") == 2
