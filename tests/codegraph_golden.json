@@ -5053,6 +5053,757 @@
           ]
         }
       }
+    },
+    {
+      "name": "a function defined several times gives a class only where each definition that counts gives it: an overload whose return is not read leaves the call unresolved",
+      "from": "codegraph's comparison with the calls that ran in click's tests, 2026-12-25 (amb #1583, #1585), against CPython 3.14: `run()` gives ('B', 'A'); it stands for click 9.0.0.dev's src/click/types.py:411, `convert_type(type(choice)).name.upper()`, read as the first overload's `StringParamType` where the last definition returns a `FuncParamType`",
+      "files": {
+        "kinds.py": "class A:\n    def go(self):\n        return \"A\"\n\n\nclass B:\n    def go(self):\n        return \"B\"\n\n\nclass Box[T](B):\n    pass\n",
+        "use.py": "from typing import overload\n\nfrom kinds import A, Box\n\n\n@overload\ndef make(a: None) -> A: ...\n@overload\ndef make(a: int) -> Box[int]: ...\ndef make(a=None) -> Box[int]:\n    return Box()\n\n\n@overload\ndef same(a: None) -> A: ...\n@overload\ndef same(a: int) -> A: ...\ndef same(a=None):\n    return A()\n\n\ndef run():\n    return make(1).go(), same(1).go()\n"
+      },
+      "callers": {
+        "kinds.py::A.go": [
+          "use.py::run"
+        ],
+        "kinds.py::B.go": [],
+        "use.py::make": [
+          "use.py::run"
+        ]
+      },
+      "callees": {
+        "use.py::run": [
+          "kinds.py::A.go",
+          "use.py::make",
+          "use.py::same"
+        ]
+      },
+      "reads": {
+        "use.py::run": {
+          "make().go": [
+            [
+              "unresolved",
+              ""
+            ]
+          ],
+          "same().go": [
+            [
+              "local",
+              "kinds.py::A.go"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "name": "a name asked for by hasattr and gone is no broken use, as Python answers False",
+      "from": "codegraph's comparison with the calls that ran in five projects' tests, 2026-12-25 (amb #1583, #1585), against CPython 3.14: the base's `run()` runs, and `run()` gives (True, True) on the base and (False, False) on the head; it stands for netlens's tests/test_security_cred_proof.py:248, `assert hasattr(cred_proof, \"load_allowlist\")`, which gives False where the name is gone",
+      "files": {
+        "lib.py": "class Repo:\n    def old(self):\n        return 1\n\n\ndef old():\n    return 1\n",
+        "use.py": "import lib\n\n\ndef run():\n    repo = lib.Repo()\n    return hasattr(lib, \"old\"), hasattr(repo, \"old\")\n"
+      },
+      "head": {
+        "lib.py": "class Repo:\n    pass\n"
+      },
+      "broken": {
+        "uses": [],
+        "imports": [],
+        "ambiguous": [],
+        "possibly": []
+      }
+    },
+    {
+      "name": "a name read by getattr with a default and gone is no broken use, as Python gives the default",
+      "from": "codegraph's comparison with the calls that ran in five projects' tests, 2026-12-25 (amb #1583, #1585), against CPython 3.14: the base's `run()` runs, and the head's `run()` gives (None, None); it stands for adk-review's adk_review/judge/catalog.py:164, `getattr(guideline, \"thinking_budget\", None)`",
+      "files": {
+        "lib.py": "class Repo:\n    def old(self):\n        return 1\n\n\ndef old():\n    return 1\n",
+        "use.py": "import lib\n\n\ndef run():\n    repo = lib.Repo()\n    return getattr(lib, \"old\", None), getattr(repo, \"old\", None)\n"
+      },
+      "head": {
+        "lib.py": "class Repo:\n    pass\n"
+      },
+      "broken": {
+        "uses": [],
+        "imports": [],
+        "ambiguous": [],
+        "possibly": []
+      }
+    },
+    {
+      "name": "a name read by getattr with no default and gone is a broken use",
+      "from": "codegraph's comparison with the calls that ran in five projects' tests, 2026-12-25 (amb #1583, #1585), against CPython 3.14: the base's `run()` runs, and the head's `run()` raises AttributeError: module 'lib' has no attribute 'old'; it stands for rich's rich/protocol.py:34, `getattr(renderable, \"__rich__\")`, read where the object holds it",
+      "files": {
+        "lib.py": "class Repo:\n    def old(self):\n        return 1\n\n\ndef old():\n    return 1\n",
+        "use.py": "import lib\n\n\ndef run():\n    repo = lib.Repo()\n    return getattr(lib, \"old\"), getattr(repo, \"old\")\n"
+      },
+      "head": {
+        "lib.py": "class Repo:\n    pass\n"
+      },
+      "broken": {
+        "uses": [
+          [
+            "use.py",
+            "run",
+            "lib.old",
+            "read",
+            "lib.py::old"
+          ],
+          [
+            "use.py",
+            "run",
+            "repo.old",
+            "read",
+            "lib.py::Repo.old"
+          ]
+        ],
+        "imports": [],
+        "ambiguous": [],
+        "possibly": []
+      }
+    },
+    {
+      "name": "a with statement calls its item's __enter__ and __exit__, an async with its __aenter__ and __aexit__, and an item of a class not known calls neither for sure",
+      "from": "codegraph's comparison with the calls that ran in five projects' tests, 2026-12-25 (amb #1583, #1585), against CPython 3.14: `run()` gives ('sent', 'sent', 'sent'), and a profile of it shows each method run from the function that holds the `with`; it stands for httpx 0.29.0's httpx/_api.py:102, `with Client(...) as client:`",
+      "files": {
+        "lib.py": "from typing import TypeVar\n\nT = TypeVar(\"T\", bound=\"Client\")\n\n\nclass Client:\n    def __enter__(self: T) -> T:\n        return self\n\n    def __exit__(self, kind, value, trace):\n        pass\n\n    async def __aenter__(self):\n        return self\n\n    async def __aexit__(self, kind, value, trace):\n        pass\n\n    def request(self):\n        return \"sent\"\n",
+        "use.py": "import asyncio\n\nfrom lib import Client\n\n\ndef api():\n    with Client() as client:\n        return client.request()\n\n\nasync def later():\n    async with Client():\n        return \"sent\"\n\n\ndef loose(client):\n    with client:\n        return \"sent\"\n\n\ndef run():\n    return api(), asyncio.run(later()), loose(Client())\n"
+      },
+      "callers": {
+        "lib.py::Client.__enter__": [
+          "use.py::api"
+        ],
+        "lib.py::Client.__exit__": [
+          "use.py::api"
+        ],
+        "lib.py::Client.__aenter__": [
+          "use.py::later"
+        ],
+        "lib.py::Client.__aexit__": [
+          "use.py::later"
+        ]
+      },
+      "reads": {
+        "use.py::loose": {
+          "client.__enter__": [],
+          "client.__exit__": []
+        }
+      }
+    },
+    {
+      "name": "a method that returns its first parameter's type variable returns an object of its own class",
+      "from": "codegraph's comparison with the calls that ran in five projects' tests, 2026-12-25 (amb #1583, #1585), against CPython 3.14: `run()`'s first part is 'sent'; it stands for httpx 0.29.0's httpx/_client.py:1275, `def __enter__(self: T) -> T`, whose `with Client(...) as client:` calls `client.request(...)` at httpx/_api.py:109",
+      "files": {
+        "lib.py": "from typing import TypeVar\n\nT = TypeVar(\"T\", bound=\"Client\")\n\n\nclass Client:\n    def __enter__(self: T) -> T:\n        return self\n\n    def __exit__(self, kind, value, trace):\n        pass\n\n    async def __aenter__(self):\n        return self\n\n    async def __aexit__(self, kind, value, trace):\n        pass\n\n    def request(self):\n        return \"sent\"\n",
+        "use.py": "import asyncio\n\nfrom lib import Client\n\n\ndef api():\n    with Client() as client:\n        return client.request()\n\n\nasync def later():\n    async with Client():\n        return \"sent\"\n\n\ndef loose(client):\n    with client:\n        return \"sent\"\n\n\ndef run():\n    return api(), asyncio.run(later()), loose(Client())\n"
+      },
+      "callers": {
+        "lib.py::Client.request": [
+          "use.py::api"
+        ]
+      }
+    },
+    {
+      "name": "a method a with runs and the change removes is a broken use",
+      "from": "codegraph's comparison with the calls that ran in five projects' tests, 2026-12-25 (amb #1583, #1585), against CPython 3.14: the base's `run()` runs, and the head's raises TypeError: 'lib.Client' object does not support the context manager protocol (missed __exit__ method); it stands for netlens's src/netlens/cli/scan.py:175, `with ScanDashboard(...) as dash:`",
+      "files": {
+        "lib.py": "class Client:\n    def __enter__(self):\n        return self\n\n    def __exit__(self, *raised):\n        pass\n",
+        "use.py": "from lib import Client\n\n\ndef run():\n    with Client():\n        return \"held\"\n"
+      },
+      "head": {
+        "lib.py": "class Client:\n    def __enter__(self):\n        return self\n"
+      },
+      "broken": {
+        "uses": [
+          [
+            "use.py",
+            "run",
+            "Client().__exit__",
+            "call",
+            "lib.py::Client.__exit__"
+          ]
+        ],
+        "imports": [],
+        "ambiguous": [],
+        "possibly": []
+      }
+    },
+    {
+      "name": "an __exit__ that takes no arguments misfits the with that runs it",
+      "from": "codegraph's comparison with the calls that ran in five projects' tests, 2026-12-25 (amb #1583, #1585), against CPython 3.14: the base's `run()` runs, and the head's raises TypeError: Client.__exit__() takes 1 positional argument but 4 were given; it stands for netlens's src/netlens/cli/scan.py:175, `with ScanDashboard(...) as dash:`",
+      "files": {
+        "lib.py": "class Client:\n    def __enter__(self):\n        return self\n\n    def __exit__(self, *raised):\n        pass\n",
+        "use.py": "from lib import Client\n\n\ndef run():\n    with Client():\n        return \"held\"\n"
+      },
+      "head": {
+        "lib.py": "class Client:\n    def __enter__(self):\n        return self\n\n    def __exit__(self):\n        pass\n"
+      },
+      "broken": {
+        "uses": [],
+        "misfits": [
+          [
+            "use.py",
+            "run",
+            "Client().__exit__",
+            "call",
+            "lib.py::Client.__exit__",
+            "too many",
+            ""
+          ]
+        ]
+      }
+    },
+    {
+      "name": "a context manager class made a function contextlib.contextmanager decorates breaks no with over it",
+      "from": "codegraph's review round 1 of 0.5.6, 2026-12-25, against CPython 3.14: `run()` gives 'held' on the base and on the head, whose `with` runs contextlib's own `__enter__` and `__exit__`, none of the repository's; it stands for httpx 0.29.0's httpx/_client.py:1013, `with request_context(request=request):`, a function so decorated",
+      "files": {
+        "lib.py": "class held:\n    def __enter__(self):\n        return self\n\n    def __exit__(self, *raised):\n        pass\n",
+        "use.py": "from lib import held\n\n\ndef run():\n    with held():\n        return \"held\"\n"
+      },
+      "head": {
+        "lib.py": "from contextlib import contextmanager\n\n\n@contextmanager\ndef held():\n    yield\n"
+      },
+      "broken": {
+        "uses": [],
+        "imports": [],
+        "ambiguous": [],
+        "possibly": []
+      }
+    },
+    {
+      "name": "a function whose name an assignment binds again gives a call of it no class",
+      "from": "codegraph's simplify pass of 0.5.6, 2026-12-25, against CPython 3.14: `run()` gives 'B', as `make` is `other` once the module has run; no call of the code bases measured is of this shape (made up)",
+      "files": {
+        "m.py": "class A:\n    def go(self):\n        return \"A\"\n\n\nclass B:\n    def go(self):\n        return \"B\"\n\n\ndef other() -> B:\n    return B()\n\n\ndef make() -> A:\n    return A()\n\n\nmake = other\n\n\ndef run():\n    return make().go()\n"
+      },
+      "reads": {
+        "m.py::run": {
+          "make().go": [
+            [
+              "unresolved",
+              ""
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "name": "a plain function a class body calls, declared to return its parameter's type variable, gives what it is given",
+      "from": "codegraph's review round 1 of 0.5.6, 2026-12-25, against CPython 3.14: `run()` gives 'Store', as `field` returns the `Store` the class body gives it, never an object of the class that holds it, as `def __enter__(self: T) -> T` does; no call of the code bases measured is of this shape (made up)",
+      "files": {
+        "m.py": "from typing import TypeVar\n\nT = TypeVar(\"T\")\n\n\nclass Store:\n    def save(self):\n        return \"Store\"\n\n\nclass Reg:\n    def save(self):\n        return \"Reg\"\n\n    def field(value: T) -> T:\n        return value\n\n    store = field(Store())\n\n    def go(self):\n        return self.store.save()\n\n\ndef run():\n    return Reg().go()\n"
+      },
+      "reads": {
+        "m.py::Reg.go": {
+          "self.store.save": [
+            [
+              "local",
+              "m.py::Reg.store"
+            ],
+            [
+              "unresolved",
+              ""
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "name": "an import of a name its module only passes on breaks with that module, as does each behind it",
+      "from": "adk-review's planted changes, amb #1589, 2026-12-25; against CPython 3.14, each of far.py, other.py and use.py raises ModuleNotFoundError: No module named 'mid'; it stands for adk-spec's tests/test_lock.py:13 at 0e9858b, `from adk_spec.workspace.lock import LOCK, TAKING, held`, whose `LOCK` lock.py takes from layout.py",
+      "files": {
+        "core.py": "def old():\n    pass\n\n\ndef kept():\n    pass\n",
+        "mid.py": "from core import kept, old\n",
+        "use.py": "from mid import old\n",
+        "far.py": "from use import old\n",
+        "other.py": "from mid import kept\n"
+      },
+      "head": {
+        "mid.py": null
+      },
+      "broken": {
+        "uses": [],
+        "imports": [
+          [
+            "far.py",
+            "use",
+            "old",
+            "old",
+            "mid.py"
+          ],
+          [
+            "other.py",
+            "mid",
+            "kept",
+            "kept",
+            "mid.py"
+          ],
+          [
+            "use.py",
+            "mid",
+            "old",
+            "old",
+            "mid.py"
+          ]
+        ],
+        "ambiguous": [],
+        "possibly": [],
+        "missing_imports": []
+      }
+    },
+    {
+      "name": "an import of a name another module passes on breaks where the name's own module loses it",
+      "from": "adk-review's planted changes, amb #1589, 2026-12-25; against CPython 3.14, each of mid.py, use.py and far.py raises ImportError: cannot import name 'old' from 'core'; so does other.py, whose name stands: mid.py's own import says it; it stands for adk-spec's tests/test_lock.py:13 at 0e9858b, `from adk_spec.workspace.lock import LOCK, TAKING, held`, whose `LOCK` lock.py takes from layout.py",
+      "files": {
+        "core.py": "def old():\n    pass\n\n\ndef kept():\n    pass\n",
+        "mid.py": "from core import kept, old\n",
+        "use.py": "from mid import old\n",
+        "far.py": "from use import old\n",
+        "other.py": "from mid import kept\n"
+      },
+      "head": {
+        "core.py": "def kept():\n    pass\n"
+      },
+      "broken": {
+        "uses": [],
+        "imports": [
+          [
+            "far.py",
+            "use",
+            "old",
+            "old",
+            "core.py::old"
+          ],
+          [
+            "mid.py",
+            "core",
+            "old",
+            "old",
+            "core.py::old"
+          ],
+          [
+            "use.py",
+            "mid",
+            "old",
+            "old",
+            "core.py::old"
+          ]
+        ],
+        "ambiguous": [],
+        "possibly": [],
+        "missing_imports": []
+      }
+    },
+    {
+      "name": "an import behind one a fallback answers is not broken, and the one the fallback stands for is listed",
+      "from": "adk-review's planted changes, amb #1589, 2026-12-25; against CPython 3.14, use.py runs, and its `old` is None; it stands for adk-spec's tests/test_lock.py:13 at 0e9858b, `from adk_spec.workspace.lock import LOCK, TAKING, held`, whose `LOCK` lock.py takes from layout.py",
+      "files": {
+        "core.py": "def old():\n    pass\n\n\ndef kept():\n    pass\n",
+        "mid.py": "from core import kept, old\n",
+        "use.py": "from mid import old\n",
+        "far.py": "from use import old\n",
+        "other.py": "from mid import kept\n"
+      },
+      "head": {
+        "core.py": "def kept():\n    pass\n",
+        "mid.py": "from core import kept\n\ntry:\n    from core import old\nexcept ImportError:\n    old = None\n"
+      },
+      "broken": {
+        "uses": [],
+        "imports": [
+          [
+            "mid.py",
+            "core",
+            "old",
+            "old",
+            "core.py::old"
+          ]
+        ],
+        "ambiguous": [],
+        "possibly": [],
+        "missing_imports": []
+      }
+    },
+    {
+      "name": "a with over super() runs no method of a base, and one over the object itself runs its class's",
+      "from": "codegraph 0.5.7's review round 1 (2026-12-25), which asked for a case of each changed answer beside its unit test; against CPython 3.14: `Sub().go()` raises TypeError, as Python looks `__enter__` up on the type of the object and `super` holds none; `Sub().run()` runs Base's two",
+      "files": {
+        "use.py": "class Base:\n    def __enter__(self): return self\n    def __exit__(self, *a): pass\n\n\nclass Sub(Base):\n    def go(self):\n        with super(): pass\n\n    def run(self):\n        with self: pass\n"
+      },
+      "reads": {
+        "use.py::Sub.go": {
+          "super().__enter__": [],
+          "super().__exit__": []
+        },
+        "use.py::Sub.run": {
+          "self.__enter__": [
+            [
+              "local",
+              "use.py::Base.__enter__"
+            ]
+          ],
+          "self.__exit__": [
+            [
+              "local",
+              "use.py::Base.__exit__"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "name": "a method whose name its class body binds again, and a fixture whose name its module binds again, give a call no class",
+      "from": "codegraph 0.5.7's review round 1 (2026-12-25), which asked for a case of each changed answer beside its unit test; against CPython 3.14 and pytest 9.2: `Shop().run()` gives B's and `test_box` is passed B's object, as the name is the other's once the class body and the module have run; the first definition says A. No real call named",
+      "files": {
+        "shop.py": "class A:\n    def go(self): return 'A'\n\n\nclass B:\n    def go(self): return 'B'\n\n\ndef other(self): return B()\n\n\nclass Shop:\n    def make(self) -> A: return A()\n    make = other\n\n    def run(self): return self.make().go()\n",
+        "test_shop.py": "import pytest\nfrom shop import A, B, Shop\n\n\n@pytest.fixture\ndef box() -> A: return A()\n\n\n@pytest.fixture\ndef other() -> B: return B()\n\n\nbox = other\n\n\ndef test_box(box):\n    assert box.go() == 'B'\n\n\ndef test_shop():\n    assert Shop().run() == 'B'\n"
+      },
+      "reads": {
+        "shop.py::Shop.run": {
+          "self.make().go": [
+            [
+              "unresolved",
+              ""
+            ]
+          ]
+        },
+        "test_shop.py::test_box": {
+          "box.go": [
+            [
+              "unresolved",
+              ""
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "name": "a definition under TYPE_CHECKING declares the one that runs beside it where that one says nothing, and settles no class where it says another",
+      "from": "codegraph 0.5.7's review round 1 (2026-12-25), which asked for a case of each changed answer beside its unit test; against CPython 3.14: `told()` gives A's and `both()` B's, as only the `else:` runs. No real call named",
+      "files": {
+        "m.py": "from typing import TYPE_CHECKING\n\n\nclass A:\n    def go(self): return 'A'\n\n\nclass B:\n    def go(self): return 'B'\n\n\nif TYPE_CHECKING:\n    def make(a) -> A: ...\n    def made(a) -> A: ...\nelse:\n    def make(*a): return A()\n    def made(*a) -> B: return B()\n\n\ndef told(): return make(1).go()\n\n\ndef both(): return made(1).go()\n"
+      },
+      "reads": {
+        "m.py::told": {
+          "make().go": [
+            [
+              "local",
+              "m.py::A.go"
+            ]
+          ]
+        },
+        "m.py::both": {
+          "made().go": [
+            [
+              "unresolved",
+              ""
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "name": "a function's import statement written over two lines binds its package once, so an object made through it has its class",
+      "from": "codegraph 0.5.7's review round 1 (2026-12-25), which asked for a case of each changed answer beside its unit test; against CPython 3.14: `use()` runs Repo.save",
+      "files": {
+        "p/__init__.py": "",
+        "p/a.py": "class Repo:\n    def save(self): return 'saved'\n",
+        "p/b.py": "",
+        "m.py": "def use():\n    import p.a, \\\n        p.b\n    r = p.a.Repo()\n    return r.save()\n"
+      },
+      "reads": {
+        "m.py::use": {
+          "p.a.Repo": [
+            [
+              "local",
+              "p/a.py::Repo"
+            ]
+          ],
+          "r.save": [
+            [
+              "local",
+              "p/a.py::Repo.save"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "name": "an import of a name its module lacks is missing beside a method, a longer name and a parameter that hold a builtin's, never where the module writes its globals by the builtin under another name",
+      "from": "adk-review's planted changes, amb #1589 (`from click.types import nope`, beside `_try_to_convert_date`), and codegraph 0.5.7's review rounds 1 and 2, against CPython 3.14: use.py raises ImportError; late.py and later.py run",
+      "files": {
+        "lib.py": "def _try_to_convert_date(x): return x\n\n\ndef run(db): return db.exec('select 1')\n\n\nclass Held:\n    def __init__(self, vars): self.vars = vars\n",
+        "bound.py": "import builtins as b\n\nb.exec('gone = 1')\n",
+        "other.py": "from builtins import exec as run\n\nrun('gone = 1')\n",
+        "use.py": "from lib import run\n",
+        "late.py": "import bound\n",
+        "later.py": "import other\n"
+      },
+      "head": {
+        "use.py": "from lib import gone, run\n",
+        "late.py": "from bound import gone\n",
+        "later.py": "from other import gone\n"
+      },
+      "broken": {
+        "uses": [],
+        "imports": [],
+        "ambiguous": [],
+        "possibly": [],
+        "missing_imports": [
+          [
+            "use.py",
+            "lib",
+            "gone",
+            "gone"
+          ]
+        ]
+      }
+    },
+    {
+      "name": "a module split into a package of its name breaks an import of a name the package passes on no more",
+      "from": "adk-review's checks of codegraph 0.5.7 (amb #1626), codegraph 0.5.7, against CPython 3.14: `models/__init__.py` is the module `models` as `models.py` was; front.py and through.py raise ImportError, whole.py AttributeError, and fine.py runs. It stands for the usual slip of this refactoring; no real import named (a change, not a resolution)",
+      "files": {
+        "models.py": "class User:\n    def name(self): return 'n'\nclass Order:\n    def total(self): return 1\n",
+        "front.py": "from models import Order\n",
+        "through.py": "from front import Order\n",
+        "whole.py": "import models\nmodels.Order()\n",
+        "fine.py": "from models import User\nUser().name()\n"
+      },
+      "head": {
+        "models.py": null,
+        "models/__init__.py": "from .user import User\n",
+        "models/user.py": "class User:\n    def name(self): return 'n'\n",
+        "models/order.py": "class Order:\n    def total(self): return 1\n"
+      },
+      "moved": {
+        "models.py": "models/user.py"
+      },
+      "broken": {
+        "imports": [
+          [
+            "front.py",
+            "models",
+            "Order",
+            "Order",
+            "models.py::Order"
+          ],
+          [
+            "through.py",
+            "front",
+            "Order",
+            "Order",
+            "models.py::Order"
+          ]
+        ],
+        "uses": [
+          [
+            "whole.py",
+            "",
+            "models.Order",
+            "call",
+            "models.py::Order"
+          ]
+        ],
+        "ambiguous": [],
+        "missing_imports": []
+      }
+    },
+    {
+      "name": "a name removed with the import that passed it on breaks each import behind it, through a package, a star and a package's own submodule; a submodule beside a guarded star stays",
+      "from": "codegraph 0.5.7's review round 1 (2026-12-25), against CPython 3.14: front.py, behind.py, stars.py, own/__init__.py and part.py raise ImportError; beside.py and fine.py run, as does pkg/__init__.py, whose `try:` catches its star import. It stands for the usual way a public name is removed, its line in the package's `__init__.py` with it; no real import named (a change, not a resolution)",
+      "files": {
+        "core.py": "def old(): pass\n\n\ndef kept(): pass\n",
+        "star.py": "from core import *\n",
+        "pkg/__init__.py": "from core import kept, old\n\ntry:\n    from ._speed import *\nexcept ImportError:\n    pass\n",
+        "pkg/_speed.py": "def fast(): pass\n",
+        "pkg/util.py": "",
+        "own/__init__.py": "from . import part\n",
+        "own/part.py": "",
+        "front.py": "from pkg import old\n",
+        "behind.py": "from front import old\n",
+        "stars.py": "from star import old\n",
+        "part.py": "from own import part\n",
+        "beside.py": "from pkg import util\n",
+        "fine.py": "from pkg import kept\n"
+      },
+      "head": {
+        "core.py": "def kept(): pass\n",
+        "pkg/__init__.py": "from core import kept\n\ntry:\n    from ._speed import *\nexcept ImportError:\n    pass\n",
+        "pkg/_speed.py": null,
+        "own/part.py": null
+      },
+      "broken": {
+        "uses": [],
+        "imports": [
+          [
+            "behind.py",
+            "front",
+            "old",
+            "old",
+            "core.py::old"
+          ],
+          [
+            "front.py",
+            "pkg",
+            "old",
+            "old",
+            "core.py::old"
+          ],
+          [
+            "own/__init__.py",
+            ".",
+            "part",
+            "part",
+            "own/part.py"
+          ],
+          [
+            "part.py",
+            "own",
+            "part",
+            "part",
+            "own/part.py"
+          ],
+          [
+            "pkg/__init__.py",
+            "._speed",
+            "*",
+            "*",
+            "pkg/_speed.py"
+          ],
+          [
+            "stars.py",
+            "star",
+            "old",
+            "old",
+            "core.py::old"
+          ]
+        ],
+        "ambiguous": [],
+        "possibly": [],
+        "missing_imports": []
+      }
+    },
+    {
+      "name": "a module in a folder of its name that loses a name breaks an import of it, and each behind that; a submodule named as its package is asked for nothing",
+      "from": "codegraph 0.5.7's review round 2, against CPython 3.14: tab/run.py and tab/far.py, each run from tab/, raise ImportError; use.py runs, as `from x import x` gives the submodule x/x.py, whose own import is guarded",
+      "files": {
+        "tab/tab/__init__.py": "def tab(): pass\n",
+        "tab/run.py": "from tab import tab\n",
+        "tab/far.py": "from run import tab\n",
+        "core.py": "def x(): pass\n",
+        "x/__init__.py": "",
+        "x/x.py": "try:\n    from core import x\nexcept ImportError:\n    pass\n",
+        "use.py": "from x import x\n"
+      },
+      "head": {
+        "tab/tab/__init__.py": "def tab2(): pass\n",
+        "core.py": ""
+      },
+      "broken": {
+        "uses": [],
+        "imports": [
+          [
+            "tab/far.py",
+            "run",
+            "tab",
+            "tab",
+            "tab/tab/__init__.py::tab"
+          ],
+          [
+            "tab/run.py",
+            "tab",
+            "tab",
+            "tab",
+            "tab/tab/__init__.py::tab"
+          ],
+          [
+            "x/x.py",
+            "core",
+            "x",
+            "x",
+            "core.py::x"
+          ]
+        ],
+        "ambiguous": [],
+        "possibly": [],
+        "missing_imports": []
+      }
+    },
+    {
+      "name": "a module's own open removed breaks a call of it, never a patch of it, which creates a builtin's name",
+      "from": "codegraph 0.5.7's review round 2, against CPython 3.14 and pytest 9.2: `mock.patch` creates a builtin's name on a module that lacks it, so test_patch passes, and test_call raises AttributeError",
+      "files": {
+        "lib.py": "def open(): pass\n",
+        "test_lib.py": "import lib\nfrom unittest import mock\n\n\ndef test_patch():\n    with mock.patch('lib.open'): pass\n    with mock.patch.object(lib, 'open'): pass\n    assert not hasattr(lib, 'open') or lib\n\n\ndef test_call(): lib.open()\n"
+      },
+      "head": {
+        "lib.py": ""
+      },
+      "broken": {
+        "uses": [
+          [
+            "test_lib.py",
+            "test_call",
+            "lib.open",
+            "call",
+            "lib.py::open"
+          ]
+        ],
+        "imports": [],
+        "ambiguous": [],
+        "possibly": [
+          [
+            "test_lib.py",
+            "test_patch",
+            "lib.open",
+            6
+          ],
+          [
+            "test_lib.py",
+            "test_patch",
+            "lib.open",
+            7
+          ],
+          [
+            "test_lib.py",
+            "test_patch",
+            "lib.open",
+            8
+          ]
+        ]
+      }
+    },
+    {
+      "name": "a name a module binds only as its code runs breaks no import and no patch of it, nor a type-only import a type-only import answers",
+      "from": "codegraph 0.5.7's review round 3, against CPython 3.14 and pytest 9.2: use.py runs, as front.py's fallback imports what kept.py's `globals()` binds, front.py's first import, which its `try:` catches, listed as any other; test_lib.py's patch finds lib.py's loop's target; typed.py's import never runs, and a type checker finds web.py's",
+      "files": {
+        "core.py": "def old(): pass\n\n\nclass Request: pass\n",
+        "kept.py": "globals()['old'] = 1\n",
+        "front.py": "try:\n    from core import old\nexcept ImportError:\n    from kept import old\n",
+        "use.py": "from front import old\n",
+        "lib.py": "def old(): pass\n",
+        "test_lib.py": "import lib\n\n\ndef test_old(monkeypatch): monkeypatch.setattr(lib, 'old', 1)\n",
+        "web.py": "from typing import TYPE_CHECKING\n\nif TYPE_CHECKING:\n    from core import Request\n",
+        "typed.py": "from typing import TYPE_CHECKING\n\nif TYPE_CHECKING:\n    from web import Request\n"
+      },
+      "head": {
+        "core.py": "",
+        "lib.py": "for old in (1,): pass\n",
+        "web.py": "from typing import TYPE_CHECKING\n\nif TYPE_CHECKING:\n    from starlette.requests import Request\n"
+      },
+      "broken": {
+        "uses": [],
+        "imports": [
+          [
+            "front.py",
+            "core",
+            "old",
+            "old",
+            "core.py::old"
+          ]
+        ],
+        "ambiguous": [],
+        "possibly": [],
+        "missing_imports": []
+      }
     }
   ]
 }

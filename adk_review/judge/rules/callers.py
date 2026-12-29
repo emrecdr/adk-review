@@ -74,11 +74,12 @@ class Callers(TreeRule):
     added takes from a package's `__init__.py` the change left alone, beside which a build can lay a module no git
     tree holds, a compiled extension or a generated file. An import of a module the change moved or removed, by its
     old path, raises `ModuleNotFoundError` unless the head still holds a module there, a package of that name among
-    them. Read as a floor where the head was not read whole. The head is read only where the change touched the
-    parameters of a name that was there before, one a line the change removed names or one not all of whose lines it
-    added, removed a name a module defined, or moved or removed a module; with none, nothing is read, since a
-    function the change adds whole leaves no caller behind. A line the change added that takes a name its module
-    does not define is named wherever the head is read, for one of these or for another check."""
+    them; a plain `import` of one is named too where a folder of its name stays with no `__init__.py`, though Python
+    imports it as a namespace package. Read as a floor where the head was not read whole. The head is read only where
+    the change touched the parameters of a name that was there before, one a line the change removed names or one not
+    all of whose lines it added, removed a name a module defined, or moved or removed a module; with none, nothing is
+    read, since a function the change adds whole leaves no caller behind. A line the change added that takes a name its
+    module does not define is named wherever the head is read, for one of these or for another check."""
 
     id = "callers"
     severity = "major"

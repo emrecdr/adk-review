@@ -180,7 +180,7 @@ def broken(evidence: Evidence) -> dict[str, list[Diagnostic]] | str:
             (
                 one.head,
                 "broken-import"
-                if "::" in one.lost and _found(one.lost.partition("::")[0], paths)
+                if one.head.name and _found(one.lost.partition("::")[0], paths)
                 else "broken-module-import",
                 f"this import names {gone(one.lost)}",
             )
@@ -202,13 +202,14 @@ def broken(evidence: Evidence) -> dict[str, list[Diagnostic]] | str:
 
 
 def _found(path: str, paths: frozenset[str]) -> bool:
-    """Whether Python still finds the module the file `path` held among the head's `paths`: the file, or a folder of
-    its name, which imports as a namespace package. An import of a name such a module lacks raises ImportError, and
-    of a module Python finds no more, ModuleNotFoundError. Read by review, and run: `from pkg.mod import name` of a
-    removed module was read as the first, and `from pkg import name` once `pkg/__init__.py` was removed beside
-    `pkg/sub.py` as the second."""
+    """Whether Python still finds the module the file `path` held among the head's `paths`: the file, `pkg.py` where
+    `pkg/__init__.py` stood, or a folder of its name, a package or a namespace package. An import of a name such a
+    module lacks raises ImportError, and of a module Python finds no more, ModuleNotFoundError. Read by review, and
+    run: `from pkg.mod import name` of a removed module was read as the first, and `from pkg import name` once
+    `pkg/__init__.py` was removed beside `pkg/sub.py` as the second, where that file defined `name`, and where it only
+    passed it on, codegraph naming the file alone as lost."""
     folder = path.removesuffix("__init__.py").rstrip("/") if path.endswith("__init__.py") else path.removesuffix(".py")
-    return path in paths or any(one.startswith(f"{folder}/") for one in paths)
+    return path in paths or f"{folder}.py" in paths or any(one.startswith(f"{folder}/") for one in paths)
 
 
 def _misfit(one: codegraph.Misfit) -> str:
@@ -315,18 +316,19 @@ def _added(use: codegraph.Use, added: Mapping[str, frozenset[int]]) -> bool:
 
 
 def uses_text(mapped: CodeMap, tree: Tree, files: list[Entry], skipped: Container[str] = ()) -> str:
-    """Who uses each definition the change touched, as the guidelines and the verifier read it: the calls, a class's
-    creation where its `__init__` changed, a property's reads, the decorations and the pytest fixtures' requests, one
-    a line, each that only may run it said to, the source's before the
-    tests', the first `change.CALLS_SHOWN` with the lines around them and the rest by file and line; their callers one
-    step further, outside tests; and the test files that reach it. A use on a line the change added is the diff's to
-    show. A use in a file that holds a private key is named by its line, never shown. Every definition's shown uses
-    come first, then the lines that name uses by file and line alone, so the guidelines' cut, `CALLERS_CAP_CHARS`,
-    takes those first: measured over 328 commits, with each definition's lines together a cut at 12,000 characters
-    took 270 of the calls the reviewer's own reading showed, and 87 in this order. What uses a constant or a class's
-    attribute the change touched comes after all of those, in the same order; and last, so cut first, the tests that
-    reach each function of an added file, and each the change touched that no line it left alone uses, `_reached`. A
-    file of `skipped`, the operator's skip list's, names nothing of its own: no guideline is shown it."""
+    """Who uses each definition the change touched, as the guidelines and the verifier read it: the calls, a `with`'s of
+    its object's `__enter__` and `__exit__` among them, a class's creation where its `__init__` changed, a property's
+    reads, the decorations and the pytest fixtures' requests, one a line, each that only may run it said to, the
+    source's before the tests', the first `change.CALLS_SHOWN` with the lines around them and the rest by file and line;
+    their callers one step further, outside tests; and the test files that reach it. A use on a line the change added is
+    the diff's to show. A use in a file that holds a private key is named by its line, never shown. Every definition's
+    shown uses come first, then the lines that name uses by file and line alone, so the guidelines' cut,
+    `CALLERS_CAP_CHARS`, takes those first: measured over 328 commits, with each definition's lines together a cut at
+    12,000 characters took 270 of the calls the reviewer's own reading showed, and 87 in this order. What uses a
+    constant or a class's attribute the change touched comes after all of those, in the same order; and last, so cut
+    first, the tests that reach each function of an added file, and each the change touched that no line it left alone
+    uses, `_reached`. A file of `skipped`, the operator's skip list's, names nothing of its own: no guideline is shown
+    it."""
     added = {item["path"]: item["added_at"] for item in files if item["added_at"]}
     files = [item for item in files if item["path"] not in skipped]
     changed = _changed(mapped, files)

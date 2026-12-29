@@ -299,35 +299,45 @@ runs still reads it. Code under `if platform.system() == "Windows":` reads as su
 `os.name` there.
 
 `broken-uses` names code the change left alone that still uses a name the change took away: a function, a method, a
-class or a module renamed, moved or removed, and a call, a read, a base class, a decorator, a type, an import or a pytest
-fixture's request that reached it at the base and reaches nothing at the head. It reads a map of the base and one of
-the head that codegraph builds from the files the review read, each import resolved as Python and pytest would run the
-file, and its finding names what the change removed, or where the change moved a module. It also names a call whose
-arguments cannot fit what it runs, as Python's TypeError would say why: too many, a required parameter missing, a
-keyword the definition does not take, one given twice or a positional-only one by keyword, or an abstract class made.
-A call a test expects to raise TypeError is left alone: the last statement in `with pytest.raises(TypeError)`, or in
-a test's `try` whose `except` names TypeError, before any `self.fail()`, `pytest.fail()`, `assert False` or `raise
-AssertionError`, and a lambda given to `assertRaises(TypeError, …)`. A call is matched by its line, so another call on
-that line is left alone too. And
-it names an import of a name its plain module defines no way, unless a `try` that catches ImportError guards it, or a
-`with contextlib.suppress(ImportError):`: `except ModuleNotFoundError` does not, since Python raises ImportError for a
+class or a module renamed, moved or removed, and a call, a read, a base class, a decorator, a type, an import or a
+pytest fixture's request that reached it at the base and reaches nothing at the head. It reads a map of the base and one
+of the head that codegraph builds from the files the review read, each import resolved as Python and pytest would run
+the file, and its finding names what the change removed, or where the change moved a module. A `with` is read as a call
+of its object's `__enter__` and one of its `__exit__`. An import of a name that a module only passes on is named beside
+the import that fails there: where `front.py` holds `from lib import old`, `from front import old` raises too. It also
+names a call whose arguments cannot fit what it runs, as Python's TypeError would say why: too many, a required
+parameter missing, a keyword the definition does not take, one given twice or a positional-only one by keyword, or an
+abstract class made. A call a test expects to raise TypeError is left alone: the last statement in
+`with pytest.raises(TypeError)`, or in a test's `try` whose `except` names TypeError, before any `self.fail()`,
+`pytest.fail()`, `assert False` or `raise AssertionError`, and a lambda given to `assertRaises(TypeError, …)`. A call is
+matched by its line, so another call on that line is left alone too.
+
+It also names an import of a name its plain module defines no way, unless a `try` that catches ImportError guards it, or
+a `with contextlib.suppress(ImportError):`: `except ModuleNotFoundError` does not, since Python raises ImportError for a
 name a module lacks. What never runs once such an import fails is left alone too: the lines below it in the `try` and,
 where the import is a statement of the `try` itself, not under an `if` or a `with` there, the `else:` of that `try`, and
 the code below the `try` where each `except` returns or leaves the loop. An `except` that ends by raising again, or in
 `sys.exit()`, guards nothing: the import is named. `callers` and `radius-types` read such a guard the same way. Two
 imports joined by `;` on one line are each read against the guard, so the second is named even where the first's caught
 error stops the line before it runs.
-Each is named only where the base did not hold it so. It reads tests too: a test that still imports or patches a
-renamed function, or asks for a renamed fixture, fails in the project's own run.
-Measured on 154 renames and moves planted in eight projects, a review under `default-rules` named 93% of the places a
-break reached, where it named 36% before this rule, and no false finding more. Over 1,797 real commits, an earlier build
-named three breaks, one of them false, a shape codegraph has fixed since. It reads an object's class from a type hint,
-`Annotated` among them, a class's call, a call of a type alias of the class, `Alias = Repo`, a part of a tuple, or what
-a module's function or a fixture always returns, the class itself or a module among them. It does not name a call
-through an object whose class codegraph cannot read, such as what a method returns with no type hint,
-`store.repo().get_user()`, which `radius-types` reads; a use codegraph reads as ambiguous; or a name only the run works
-out, such as `getattr(app, name)`, or one a plain string holds. It does read a name written out in `getattr`,
-`importlib.import_module` or a patch. A test's call of a function the test replaces is held to the project's own
+
+Each is named only where the base did not hold it so. It reads tests too: a test that still imports or patches a renamed
+function, or asks for a renamed fixture, fails in the project's own run. Measured on 154 renames and moves planted in
+eight projects, a review under `default-rules` named 93% of the places a break reached, where it named 36% before this
+rule, and no false finding more. Over 1,797 real commits, an earlier build named three breaks, one of them false, a
+shape codegraph has fixed since.
+
+It reads an object's class from a type hint, `Annotated` among them, a class's call, a call of a type alias of the
+class, `Alias = Repo`, a part of a tuple, or what a module's function or a fixture always returns, the class itself or a
+module among them. It does not name a call through an object whose class codegraph cannot read, such as what a method
+returns with no type hint, `store.repo().get_user()`, which `radius-types` reads; a use codegraph reads as ambiguous; or
+a name only the run works out, such as `getattr(app, name)`, or one a plain string holds. It does read a name written
+out in `getattr`, `importlib.import_module` or a patch. It names neither `hasattr(app, "old")` nor
+`getattr(app, "old", None)`: each has an answer where the name is gone. A call under such a `hasattr` is still named,
+though it never runs. `broken-uses` and `callers` also name `import pkg` where the change removed the package's
+`__init__.py`, or the file `pkg.py`, and a folder of that name stays. Python imports that folder as a namespace package,
+so only a use of what the file held fails. An import under `if TYPE_CHECKING:` is named as any other. It never runs, so
+the project's type check fails there, not the program. A test's call of a function the test replaces is held to the project's own
 function: after `monkeypatch.setattr(app, "run", fake)`, a call only the fake takes is named, though the test passes. A
 Python file the head's read left out is never read as removed: a use of it is not named. The map reads the project's
 configuration as the merge base holds it, as Limits says.

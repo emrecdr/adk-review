@@ -8,7 +8,7 @@ from pathlib import Path
 
 import codegraph
 import pytest
-from conftest import _git_in, branched
+from conftest import _git_in, branched, reviewed
 
 
 def _module(name: str):
@@ -770,18 +770,42 @@ def test_a_call_a_test_expects_to_raise_type_error_in_any_spelling_is_no_broken_
     assert _found(_checked(cli, branched(tmp_path, before, {"tests/test_g.py": head + added}))[1]) == []
 
 
+@pytest.mark.parametrize("package", ["def name():\n    return 1\n", "from pkg.sub import name\n"])
 def test_a_guard_catching_module_not_found_leaves_an_import_from_a_package_left_without_its_init_named(
-    tmp_path: Path, cli
+    tmp_path: Path, cli, package: str
 ) -> None:
     """Read by review, and run: with `pkg/__init__.py` removed and `pkg/sub.py` kept, `pkg` is a namespace package,
-    and `from pkg import name` raises ImportError, which such a guard does not catch."""
+    and `from pkg import name` raises ImportError, which such a guard does not catch. So it is where the package's file
+    only passed the name on, a break codegraph 0.5.7 names by the module that went, not by the definition. `import pkg`
+    raises nothing there, and stays left alone."""
     guard = "try:\n    from pkg import name\nexcept ModuleNotFoundError:\n    name = None\n"
-    before = {"pkg/__init__.py": "def name():\n    return 1\n", "pkg/sub.py": "X = 1\n", "app.py": guard}
-    repo = branched(tmp_path, before, {"pkg/sub.py": "X = 2\n"})
+    whole = "try:\n    import pkg\nexcept ModuleNotFoundError:\n    pkg = None\n"
+    sub = "def name():\n    return {}\n"
+    before = {"pkg/__init__.py": package, "pkg/sub.py": sub.format(1), "app.py": guard, "whole.py": whole}
+    repo = branched(tmp_path, before, {"pkg/sub.py": sub.format(2)})
     _git_in(repo, "rm", "-q", "pkg/__init__.py")
     _git_in(repo, "commit", "-qm", "remove")
     found = _found(_checked(cli, repo)[1])
     assert [(file, line) for file, line, _title in found] == [("app.py", 2)], found
+
+
+@pytest.mark.parametrize(("was", "now"), [("pkg.py", "pkg/__init__.py"), ("pkg/__init__.py", "pkg.py")])
+def test_a_name_a_module_lost_as_it_turned_into_a_package_or_back_is_named_where_it_is_imported(
+    tmp_path: Path, cli, was: str, now: str
+) -> None:
+    """To Python `pkg.py` and `pkg/__init__.py` are one module, so an import of a name it lost raises ImportError,
+    which `except ModuleNotFoundError` does not catch, and so does one behind a file that passes the name on."""
+    before = {
+        was: "def name():\n    return 1\n",
+        "app.py": "try:\n    from pkg import name\nexcept ModuleNotFoundError:\n    name = None\n",
+        "far.py": "from mid import name\n",
+        "mid.py": "from pkg import name\n",
+    }
+    repo = branched(tmp_path, before, {now: "LIMIT = 1\n"})
+    _git_in(repo, "rm", "-q", was)
+    _git_in(repo, "commit", "-qm", "turn")
+    found = _found(_checked(cli, repo)[1])
+    assert [(file, line) for file, line, _title in found] == [("app.py", 2), ("far.py", 1), ("mid.py", 1)], found
 
 
 def test_a_guard_around_two_imports_on_one_line_is_read_for_each(tmp_path: Path, cli) -> None:
@@ -897,6 +921,71 @@ def test_a_call_through_a_fixture_declared_a_module_is_read_as_a_call_of_the_mod
     found = _found(_checked(cli, repo)[1])
     assert [(file, line) for file, line, _title in found] == [("tests/test_app.py", 5)], found
     assert "- `tests/test_app.py` calls `run()` from `app.py`:" in _callers(repo)
+
+
+def test_a_with_is_read_as_the_two_calls_it_makes(tmp_path: Path, cli) -> None:
+    """codegraph 0.5.6 reads `with Client():` as a call of its `__enter__` and of its `__exit__`: before it, no
+    guideline was shown the `with` of a method the change edited, and one the change removed was named by `radius-types`
+    alone."""
+    client = "class Client:\n    def __enter__(self):\n        return self\n{}"
+    leave = "\n    def __exit__(self, *exc):\n        return {}\n"
+    use = "from client import Client\n\n\ndef run():\n    with Client():\n        return 1\n"
+    before = {"client.py": client.format(leave.format(None)), "app.py": use}
+    repo = branched(tmp_path, before, {"client.py": client.format(leave.format(True))})
+    assert "- `app.py` calls `Client.__exit__()` from `client.py`:" in _callers(repo)
+    (repo / "client.py").write_text(client.format(""), encoding="utf-8", newline="\n")
+    _git_in(repo, "commit", "-qam", "remove")
+    gone = "broken-uses: this line calls `Client.__exit__` of `client.py`, which the change removed"
+    assert _found(_checked(cli, repo)[1]) == [("app.py", 5, gone)]
+
+
+def test_a_name_asked_for_with_an_answer_where_it_is_missing_is_no_broken_use(tmp_path: Path, cli) -> None:
+    """Read by review, and run: once `old` is gone, `hasattr` answers False and `getattr` with a default gives it, where
+    each was said to fail; `getattr` with none raises AttributeError. codegraph 0.5.6 reads them so."""
+    app = "import lib\n\nHELD = hasattr(lib, 'old')\nELSE = getattr(lib, 'old', None)\nSURE = getattr(lib, 'old')\n"
+    repo = branched(tmp_path, {"lib.py": "def old():\n    return 1\n", "app.py": app}, {"lib.py": "X = 1\n"})
+    found = _found(_checked(cli, repo)[1])
+    assert [(file, line) for file, line, _title in found] == [("app.py", 5)], found
+
+
+def test_a_break_in_an_import_over_several_lines_is_one_finding_on_its_name_s_line(tmp_path: Path, cli) -> None:
+    """codegraph 0.5.6 puts each name of an import on its own line, where `callers` and `radius-types` name it: before
+    it, `broken-uses` named the statement's first line, and one break stood in the report twice."""
+    before = {"lib.py": "KEPT = 1\nOLD = 2\n", "app.py": "from lib import (\n    KEPT,\n    OLD,\n)\n\nX = KEPT\n"}
+    _code, whole = reviewed(cli, branched(tmp_path, before, {"lib.py": "KEPT = 1\n"}))
+    assert [(f["file"], f["line"]) for f in whole["findings"]] == [("app.py", 3)], whole["findings"]
+    named = {f["check"] for f in [*whole["findings"], *whole["folded"]]}
+    assert named == {"rule.broken-uses", "rule.callers", "rule.radius-types"}, whole["folded"]
+
+
+def test_an_import_behind_a_broken_one_is_named_too(tmp_path: Path, cli) -> None:
+    """codegraph 0.5.7 follows a name through each module that only passes it on: `from mid import old` fails where the
+    import of `old` in `mid.py` does, and that one alone was named. Behind a fallback, nothing fails."""
+    before = {
+        "base.py": "def old():\n    return 1\n",
+        "mid.py": "from base import old\n",
+        "app.py": "from mid import old\n",
+        "safe.py": "try:\n    from base import old\nexcept ImportError:\n    old = None\n",
+        "user.py": "from safe import old\n",
+    }
+    found = _found(_checked(cli, branched(tmp_path, before, {"base.py": "X = 1\n"}))[1])
+    assert [(file, line) for file, line, _title in found] == [("app.py", 1), ("mid.py", 1)], found
+
+
+def test_an_import_only_a_type_checker_reads_is_named_too(tmp_path: Path, cli) -> None:
+    """Run: Python skips an import under `if TYPE_CHECKING:`, and pyrefly fails there once its name is gone, as the
+    guide says. Where the module passes the name on under its own `TYPE_CHECKING`, pyrefly finds it, and nothing is
+    named."""
+    asked = "from typing import TYPE_CHECKING\n\nif TYPE_CHECKING:\n    from web import Request\n"
+    held, gone = "class Request:\n    pass\n", "class Kept:\n    pass\n"
+    repo = branched(tmp_path, {"web.py": held + gone, "app.py": asked}, {"web.py": gone})
+    assert [(file, line) for file, line, _title in _found(_checked(cli, repo)[1])] == [("app.py", 4)]
+    passed_on = "from typing import TYPE_CHECKING\n\nif TYPE_CHECKING:\n    from core import Request\n"
+    (repo / "core.py").write_text(held, encoding="utf-8", newline="\n")
+    (repo / "web.py").write_text(passed_on, encoding="utf-8", newline="\n")
+    _git_in(repo, "add", "-A")
+    _git_in(repo, "commit", "-qm", "pass it on")
+    assert _found(_checked(cli, repo)[1]) == []
 
 
 READ = {
