@@ -5320,6 +5320,27 @@ class TestTheShippedRules:
         hits = try_rule(SteeringFiles(), dict.fromkeys([*steering, "src/vscode_settings.py"], "x\n"))
         assert sorted(hit.path for hit in hits) == sorted(steering), [hit.path for hit in hits]
 
+    def test_steering_files_names_the_files_newer_agents_document(self) -> None:
+        """Read by validation, on each vendor's own pages: Codex reads `.codex/`, whose hooks run commands, and an
+        `AGENTS.override.md`; OpenCode its configuration and `.opencode/`, whose plugins are code it runs; Copilot
+        hooks, settings, tool servers and language servers under `.github/`; Devin `.devin/`; and Cursor hooks and
+        skills beside its rules. None was named. A module named like one is not."""
+        from adk_review.judge.rule_helpers import try_rule
+        from adk_review.judge.rules.steering_files import SteeringFiles
+
+        runs = [".codex/hooks.json", ".opencode/plugins/format.ts", ".github/hooks/check.json", ".cursor/hooks.json"]
+        runs += [".github/copilot/settings.json", ".devin/config.json"]
+        starts = [".github/mcp.json", ".github/lsp.json", ".cursor/mcp.json", ".codex/config.toml", "opencode.json"]
+        starts += ["opencode.jsonc", ".devin/mcp_config.json"]
+        orders = ["api/AGENTS.override.md", ".cursor/skills/release/SKILL.md", ".cursor/rules/style.mdc"]
+        steering = [*runs, *starts, *orders]
+        others = ["src/codex/hooks.py", "docs/opencode.md", ".github/dependabot.yml", "src/devin.py"]
+        said = {hit.path: hit.text for hit in try_rule(SteeringFiles(), dict.fromkeys([*steering, *others], "x\n"))}
+        assert sorted(said) == sorted(steering), sorted(said)
+        assert all("runs" in said[path] for path in runs), [said[path] for path in runs]
+        assert all("starts" in said[path] for path in starts), [said[path] for path in starts]
+        assert all("instructions" in said[path] for path in orders), [said[path] for path in orders]
+
     def test_steering_files_names_an_azure_pipeline_as_it_names_a_github_workflow(self) -> None:
         """Read by review of this project's own change: a commit moved the uv its three pipelines install, the two
         GitHub workflows were named and `azure-pipelines.yml` was not, which runs the same steps with its pipeline's

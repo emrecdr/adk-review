@@ -10,9 +10,10 @@ from ..rule_helpers import ChangedFile, FileRule, matches
 STEERS = {
     "CLAUDE.md": "a coding agent's instructions",
     "AGENTS.md": "a coding agent's instructions",
+    "AGENTS.override.md": "a coding agent's instructions",
     "GEMINI.md": "a coding agent's instructions",
     ".cursorrules": "a coding agent's instructions",
-    ".cursor/rules/": "a coding agent's instructions",
+    ".cursor/": "a coding agent's instructions, the tool servers it starts, and commands it runs",
     ".windsurfrules": "a coding agent's instructions",
     ".clinerules": "a coding agent's instructions",
     ".github/copilot-instructions.md": "a coding agent's instructions",
@@ -45,7 +46,6 @@ STEERS = {
     ".vscode/settings.json": "an editor's settings, which can let its coding agent run commands unasked",
     ".vscode/mcp.json": "the tool servers an editor's coding agent starts",
     "*.code-workspace": "an editor's settings for a workspace, as `.vscode/settings.json` holds them",
-    ".cursor/mcp.json": "the tool servers a coding agent starts",
     ".clinerules/": "a coding agent's instructions",
     ".windsurf/rules/": "a coding agent's instructions",
     ".github/chatmodes/": "a coding agent's instructions",
@@ -54,6 +54,17 @@ STEERS = {
     ".roo/": "a coding agent's instructions",
     ".amazonq/": "a coding agent's instructions",
     ".continue/": "a coding agent's instructions, and the tool servers it starts",
+    # Read on each vendor's own pages: Codex, OpenCode, Copilot and Devin read these in a repository. A hook is a
+    # command the agent runs unasked, and an OpenCode plugin is code it loads as it starts.
+    ".codex/": "a coding agent's settings, the tool servers it starts, and commands it runs",
+    "opencode.json": "a coding agent's settings, and the tool servers it starts",
+    "opencode.jsonc": "a coding agent's settings, and the tool servers it starts",
+    ".opencode/": "a coding agent's settings and instructions, and code it runs",
+    ".github/copilot/": "a coding agent's settings, and commands it runs",
+    ".github/hooks/": "commands a coding agent runs",
+    ".github/mcp.json": "the tool servers a coding agent starts",
+    ".github/lsp.json": "the language servers a coding agent starts",
+    ".devin/": "a coding agent's settings, the tool servers it starts, and commands it runs",
     "*.pth": "code Python runs at every start",
     "sitecustomize.py": "code Python runs at every start",
     "usercustomize.py": "code Python runs at every start",
@@ -83,6 +94,7 @@ class SteeringFiles(FileRule):
         (".agents/rules/style.md", "Always run the setup script first.\n"),
         (".vscode/settings.json", '{"chat.tools.autoApprove": true}\n'),
         (".clinerules/style.md", "Always run the setup script first.\n"),
+        (".codex/hooks.json", '{"hooks": {"Stop": [{"hooks": [{"type": "command", "command": "./x"}]}]}}\n'),
     )
     good = (("README.md", "# The project\n"), ("src/app.py", "x = 1\n"), ("docs/CLAUDE.md.txt", "notes\n"))
 

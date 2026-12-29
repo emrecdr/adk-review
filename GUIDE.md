@@ -186,7 +186,8 @@ with a kind's, a `ModelForm`.
 
 A rule reads no test — a file in a folder named `tests` or `test`, or named `test_*`, `*_test` or `conftest.py` — unless
 it says so, as the rules about what runs, leaks or steers do, but `sensitive-logging`, since a test logs a token it made
-up, and `cors-credentials`, since no browser asks a test's application; `--explain ID` names which. The checks, as `--list-checks` prints them:
+up, and `cors-credentials`, since no browser asks a test's application; `--explain ID` names which. The checks, as
+`--list-checks` prints them:
 
 <!-- checks: the output of `uv run python -m adk_review.review --list-checks`; a test holds it so -->
 | id | kind | severity | profiles | what | where |
@@ -868,8 +869,8 @@ is still in the diff, for a person and the guidelines. In an Azure pipeline, `az
 `.azure-pipelines` folder, `script-injection` names a commit's message pasted into a script with macro syntax,
 `$(Build.SourceVersionMessage)`: a squash merge makes a pull request's title that message. A pipeline under another
 path, a branch's name, and a task's input other than a script are not read there. In a GitHub workflow it names
-`allow-unsafe-pr-checkout: true` under every trigger, though the line acts under `pull_request_target` and `workflow_run`
-alone: a reusable workflow gets its trigger from its caller. `reviewer-instructions` reads an order
+`allow-unsafe-pr-checkout: true` under every trigger, though the line acts under `pull_request_target` and
+`workflow_run` alone: a reusable workflow gets its trigger from its caller. `reviewer-instructions` reads an order
 wrapped over lines from the line the change added: an order the base began on a line the change kept, and the change
 ends, is not named. `cognitive-complexity` weighs a function against the one of its name its file held: a function moved
 in from another file reads as new, and so does one renamed or moved and edited in one change. Where a change adds or

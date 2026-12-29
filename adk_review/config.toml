@@ -68,10 +68,11 @@ scan = [
     # a credential's own files, keys and key stores
     "*.pem", "*.key", "*.p8", "*.p12", "*.pfx", "*.jks", "*.keystore", "*.ppk", "*.gpg", "*.asc",
     # what a coding agent or another tool obeys, each folder `rule.steering-files` names read whole
-    "CLAUDE.md", "AGENTS.md", "GEMINI.md", ".cursorrules", ".windsurfrules", ".clinerules", "*.code-workspace",
+    "CLAUDE.md", "AGENTS.md", "AGENTS.override.md", "GEMINI.md", ".cursorrules", ".windsurfrules", ".clinerules",
+    "*.code-workspace", "opencode.jsonc",
     ".github/copilot-instructions.md", ".github/instructions/", ".github/agents/", ".github/prompts/",
-    ".github/skills/", ".github/chatmodes/", ".github/workflows/", ".azure-pipelines/", ".claude/", ".gemini/",
-    ".agents/", ".agent/",
+    ".github/skills/", ".github/chatmodes/", ".github/hooks/", ".github/copilot/", ".github/workflows/",
+    ".azure-pipelines/", ".claude/", ".gemini/", ".codex/", ".opencode/", ".devin/", ".agents/", ".agent/",
     ".cursor/", ".clinerules/", ".windsurf/", ".kiro/", ".junie/", ".roo/", ".amazonq/", ".continue/",
     ".devcontainer/",
 ]
