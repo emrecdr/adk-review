@@ -19,9 +19,11 @@ updates:
         patterns: ["*"]
         exclude-patterns: ["google-adk", "google-genai", "litellm"]
     ignore:
-      # LiteLLM 1.107.0 shipped a credential stealer, and LiteLLM has not yet said its release accounts are safe
-      # again: ADK caps it below 1.106.3 for the same reason. Lift this once LiteLLM says they are, then look again at
-      # `requires-python`'s bound below 3.15 in pyproject.toml, which this LiteLLM sets.
+      # LiteLLM 1.107.0, a credential stealer, came out of LiteLLM's own release pipeline, and ADK caps LiteLLM below
+      # 1.106.3 for the same reason. LiteLLM has since put its releases under one dedicated account, and still plans two
+      # guards: rules on its release repository that no one can bypass, and a check of each published file against its
+      # tag. Lift this once https://docs.litellm.ai/blog/security-changes-after-oct-21-2026 marks both complete, then
+      # look again at `requires-python`'s bound below 3.15 in pyproject.toml, which this LiteLLM sets.
       - dependency-name: "litellm"
         versions: [">=1.106.3"]
       # From 3.7.0 google-genai sends a Gemini call past its deadline again. The comment on its pin in pyproject.toml

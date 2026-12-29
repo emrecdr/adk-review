@@ -137,14 +137,17 @@ def build_model(*, role: str = "", preset: Models | None = None) -> str | BaseLl
     """The model for the arm chosen: a name ADK resolves natively on Gemini, a LiteLLM model otherwise — and, when
     `[models] fallback` or `--fallback-model` names another, ADK's `FallbackModel` over both.
 
-    A fallback moves a call to the next model on a 429, a 5xx or a timeout,
-    each model tried once, the request's own retries spent first. Seen live on
-    Gemini's free tier: the quota is per model, twenty requests a day, and a
-    run past it was ten named 429s where a second model would have answered. A
-    model the key does not serve is a 404, not a fallback: the plugin names it.
-    ADK leaves a timeout out, since one may have been answered and paid for;
-    a review's call is read, never acted on, and an operator who names a
-    fallback has chosen to pay for a second answer.
+    A fallback moves a call to the next model on a 429, a 5xx or, on the
+    Copilot arm, a timeout, each model tried once, the request's own retries
+    spent first. Seen live on Gemini's free tier: the quota is per model,
+    twenty requests a day, and a run past it was ten named 429s where a second
+    model would have answered. A model the key does not serve is a 404, not a
+    fallback: the plugin names it. ADK leaves a timeout out, since one may have
+    been answered and paid for; a review's call is read, never acted on, and an
+    operator who names a fallback has chosen to pay for a second answer. On the
+    Gemini arm a call past its deadline is a `TimeoutError` with no status, and
+    ADK's fallback moves on from a status alone: measured offline, the second
+    model was never asked.
     """
     primary = model_name(role, preset)
     # A fallback the role runs already is not asked again: read by review, a verifier whose model was the fallback fell
@@ -172,7 +175,7 @@ def build_model(*, role: str = "", preset: Models | None = None) -> str | BaseLl
     return models[0] if len(models) == 1 else FallbackModel(models=models, retriable_status_codes=_FALL_BACK_ON)
 
 
-#: What a fallback model moves a call on from: ADK's codes, and a timeout.
+#: What a fallback model moves a call on from: ADK's codes, and a 408, as which the Copilot arm raises a timeout.
 _FALL_BACK_ON = FallbackModel.DEFAULT_STATUS_CODES | {408}
 
 
