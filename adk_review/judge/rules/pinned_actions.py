@@ -19,16 +19,19 @@ class PinnedActions(FileRule):
     """A tag or a branch can be moved to other code after the review, and every run of the workflow then runs it, with
     the job's secrets: tj-actions/changed-files' tags were, in March 2025 (CVE-2025-30066), and only the workflows that
     pinned it by commit were safe. Each added `uses:` is read as the diff shows it, so a workflow past the size limits
-    is read; a pin to a fork's commit, which GitHub also resolves, needs the network to tell apart, and is not, nor is
-    a step in YAML's flow style, `- {uses: …}`, which none of 702 steps in 100 public workflows wrote, nor a value a
-    comment or a blank line parts from its key."""
+    is read; a pin to a fork's commit, which GitHub also resolves, needs the network to tell apart, and is not, so the
+    fix says where to take the SHA from, as GitHub's own guide does; nor is a step in YAML's flow style, `- {uses: …}`,
+    which none of 702 steps in 100 public workflows wrote, nor a value a comment or a blank line parts from its key."""
 
     id = "pinned-actions"
     severity = "major"
     reads_tests = True  # a workflow named `test_*.yml` is a test by its name, and runs with the job's secrets
     security = True  # a verifier may dispute its finding, never drop it
     title = "a workflow runs an action at a tag, a branch or a short SHA, not its full commit SHA"
-    fix = "Pin it by its full 40-character commit SHA, its version in a comment after it (`@COMMIT_SHA # v4.2.2`)."
+    fix = (
+        "Pin it by its full 40-character commit SHA, its version in a comment after it (`@COMMIT_SHA # v4.2.2`). "
+        "Take the SHA from the action's own repository, never from a fork or from memory."
+    )
     why = "A tag or a branch can move to other code at any time. That code then runs in CI with its secrets."
     bad = (
         (".github/workflows/ci.yml", "      - uses: actions/checkout@v4\n"),

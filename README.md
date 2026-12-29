@@ -462,6 +462,9 @@ A rule is one Python class in one file of `judge/rules/`, named after the file: 
 rules. The folder holds rules and nothing else, so the templates are here, one for each kind, smallest first. Every
 rule imports one line from one door, `judge/rule_helpers/`: the kind it is, and the helpers its `check` reads with.
 
+Ask ruff first: `uv run ruff rule --all` prints every code it has. Where one names the shape, add it to `SELECT` in the
+file of `lint`, `pitfalls` or `simplify`, and write no rule.
+
 A line rule reads each line the change added, one at a time:
 
 ```python
@@ -596,9 +599,16 @@ class RequiredPaths(TreeRule):
    than one path is named — and `--explain rule.no-todo` prints the rule whole, its examples among it. Then try it on
    a branch:
    `uv run python -m adk_review.review <repo> --base main --check rule.no-todo`.
-5. Test what the examples do not say, in `tests/`, with the door's `try_rule(rule, {path: text})`,
+5. Count what it finds in code you did not write, and read each hit: a rule that names correct code costs its readers
+   more than it saves. The installed packages are at hand:
+
+   ```bash
+   uv run python -m adk_review.review --try "$(uv run python -c "import sysconfig; print(sysconfig.get_path('purelib'))")" --check rule.no-todo
+   ```
+
+6. Test what the examples do not say, in `tests/`, with the door's `try_rule(rule, {path: text})`,
    `lines_hit(rule, path, text)` and `self_check(rule)`: each reads the rule as a review does.
-6. Turn it on: add `rule.no-todo` to `rules-only` and `full`, which a test holds to every rule not named `demo-`;
+7. Turn it on: add `rule.no-todo` to `rules-only` and `full`, which a test holds to every rule not named `demo-`;
    `demo` runs it through the group. To run it in every review that names no profile, add it to `default` too, and
    to `default-rules` and `code-review`, which tests keep to the default's rules and open with them.
 

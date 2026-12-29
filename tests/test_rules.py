@@ -5911,6 +5911,8 @@ class TestTheShippedRules:
         assert [hit.line for hit in try_rule(rule, {"tools/setup/action.yml": composite})] == [4]
         assert try_rule(rule, {"docs/ci.md": workflow}) == [], "a workflow or an action alone is read"
         assert self_check(rule) == []
+        # The rule cannot tell a fork's commit, or one that does not exist, from the action's own: the fix says so.
+        assert "Take the SHA from the action's own repository, never from a fork or from memory." in rule.fix
 
     def test_a_uses_value_on_the_line_under_its_key_is_read(self) -> None:
         """Read by an audit, and reproduced: YAML reads `uses:` with its value on the next line, plain or folded, as one

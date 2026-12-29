@@ -2817,6 +2817,7 @@ class TestThePreviousReportAndTheHandoff:
         assert " ".join(TIDY_KEEPS) in " ".join(tidy.split()) and "7. redundant dict() (a.py:20), minor" in tidy
         assert "held back" not in tidy
         assert " ".join(TESTS_FIRST) in " ".join(said.split("## Check your work", 1)[1].split()), "the tests first"
+        assert "Report a test that cannot run as not run, never as passed." in " ".join(TESTS_FIRST)
         plain = render_handoff({**evidence, "scope": []}, outcome, verdict="REQUEST_CHANGES", fail_on="blocker")
         assert "## Fix" not in plain and "## Tidy" not in plain and "held back" not in plain, "no tidies, as before"
         assert "tidy" not in plain, "a hand-off with no tidy says nothing of one, in its check of the work least"
