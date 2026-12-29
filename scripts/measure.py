@@ -2,16 +2,16 @@
 [--all] [--profile NAME | --check ID] [--provider ARM] [--model NAME]`.
 
 What code finds is found every run; what a guideline finds is the model's doing and varies. This builds the planted
-branch, reviews it N times, and reads each review from the JSON report it writes; a review that decided nothing wrote
-none and found nothing to read. Per planted defect, in how many runs a model's check named it, kept or folded into
-another source's finding, and at what severity; the model's findings on no planted defect, an upper bound on its false
-ones; the model's own blockers, the rules' set aside, since the rules find the planted key every run; the verdicts
-across runs; the findings dropped for a quote the diff does not bear out; the tokens and the time. Each run calls the
-arm and the model config.toml's `[models]` names, or `--provider` and `--model` name for these runs, on Copilot about
-5,000 tokens, and each run's line names the model and its arm, since a measurement holds for the arm it ran on. The
-report names the reviewer's commit it measured. `--all` reviews the planted branch as a whole project, every file at its
-head, as `--all` does: a file's line there is its line at the head, as on the diff's new side, so the planted lines are
-read the same way.
+branch, reviews it N times, and reads each review from the JSON report it writes; a review that wrote none, or in which
+a guideline could not look, is set aside and counted as not read, never as a miss. Per planted defect, in how many runs
+a model's check named it, kept or folded into another source's finding, and at what severity; the model's findings on no
+planted defect, an upper bound on its false ones; the model's own blockers, the rules' set aside, since the rules find
+the planted key every run; the verdicts across runs; the findings dropped for a quote the diff does not bear out; the
+tokens and the time. Each run calls the arm and the model config.toml's `[models]` names, or `--provider` and `--model`
+name for these runs, on Copilot about 5,000 tokens, and each run's line names the model and its arm, since a measurement
+holds for the arm it ran on. The report names the reviewer's commit it measured. `--all` reviews the planted branch as a
+whole project, every file at its head, as `--all` does: a file's line there is its line at the head, as on the diff's
+new side, so the planted lines are read the same way.
 
 Measured before, reading the text alone: every planted defect was credited to whatever model finding sat in its lines,
 six unrelated ones among them, and the exit code it counted came from the rules' blockers.
@@ -64,6 +64,7 @@ class Run:
     blockers: int = 0  # the model's own blockers
     dropped: int = 0
     tokens: int = 0
+    unread: str = ""  # why the run measured nothing, `unread`'s words; empty where every guideline looked
 
 
 def credit(
@@ -97,12 +98,32 @@ def judged(data: dict) -> list[tuple[str, str, range, str]]:
     return found
 
 
-def read_json(data: dict, run: Run, planted: Mapping[str, tuple[str, range]] = PLANTED) -> Run:
+def read_json(data: dict | None, run: Run, planted: Mapping[str, tuple[str, range]] = PLANTED) -> Run:
     """The JSON report: every finding a guideline made, kept or folded, placed by the lines the diff gives it, credited
-    to `planted`'s defects."""
-    credit(run, judged(data), planted)
-    run.verdict, run.dropped, run.tokens = data["verdict"], len(data["dropped"]), data["usage"]["tokens"]
+    to `planted`'s defects; and why the run measured nothing, where it did not."""
+    run.unread = unread(data)
+    if data is not None:
+        credit(run, judged(data), planted)
+        run.verdict, run.dropped, run.tokens = data["verdict"], len(data["dropped"]), data["usage"]["tokens"]
     return run
+
+
+def unread(data: Mapping | None) -> str:
+    """Why a run measured nothing: it wrote no report, or a guideline could not look, each named with its reason. Empty
+    where every guideline looked. Such a run is set aside whole, a defect it named too: read by an outside analysis, and
+    reproduced, a timeout read as the defect missed, so a slow provider looked like a weak model."""
+    if data is None:
+        return "it wrote no report"
+    failed = (data.get("could_not_look") or {}).items()
+    return "; ".join(f"{check}: {reason}" for check, reason in failed if check.startswith(GUIDELINE))
+
+
+def told(hits: Iterable[bool | None]) -> str:
+    """In how many of the runs read, as each live script's summary says it: `1 of 2, 1 not read`; None is a run set
+    aside."""
+    runs = [*hits]
+    read = [hit for hit in runs if hit is not None]
+    return f"{sum(read)} of {len(read)}" + (f", {len(runs) - len(read)} not read" if len(read) < len(runs) else "")
 
 
 def live(parser: argparse.ArgumentParser) -> argparse.ArgumentParser:
@@ -200,7 +221,8 @@ def reviewed(
             code, seconds, data = _run_once(review_command(repo, branch, report, selection, whole), report)
             # The model and its arm, as the report names them: a measurement holds for the arm it ran on.
             on = f", {data['model']}" if data and data.get("model") else ""
-            print(f"{name} run {number + 1}: exit {code}{on}", flush=True)
+            why = f"; not read: {reason}" if (reason := unread(data)) else ""
+            print(f"{name} run {number + 1}: exit {code}{on}{why}", flush=True)
             if limit := rate_limited(data):
                 print(f"stopped at {name} run {number + 1}: {limit}; no run after it is made", flush=True)
                 return
@@ -235,12 +257,12 @@ def _run_once(command: list[str], report: Path) -> tuple[int | None, float, dict
 def named_lines(runs: Sequence[Run], planted: Iterable[str], who: str) -> list[str]:
     """Per planted defect, in how many of `runs` `who` named it, at what severity, and by which guidelines."""
     lines = []
+    read = [run for run in runs if not run.unread]
     for name in planted:
-        readings = Counter(run.named[name] for run in runs if name in run.named)
-        said = tally(readings)
-        by = tally(Counter(check for run in runs for check in run.by.get(name, ())))
+        said = tally(Counter(run.named[name] for run in read if name in run.named))
+        by = tally(Counter(check for run in read for check in run.by.get(name, ())))
         lines.append(
-            f"- {name}: named by {who} in {sum(readings.values())} of {len(runs)}"
+            f"- {name}: named by {who} in {told(None if run.unread else name in run.named for run in runs)}"
             + (f", as {said}" if said else "")
             + (f"; by {by}" if by else "")
         )
@@ -272,22 +294,24 @@ def main(argv: list[str] | None = None) -> int:
     planted = {"feature/payments": "feature/payments"}
     selection = chosen(args)
     for _name, review in reviewed(DEMO_REPO, planted, args, whole=args.all):
-        run = Run(review.code, review.seconds)
-        # A review that decided nothing wrote no JSON, and found nothing to read.
-        runs.append(read_json(review.data, run) if review.data else run)
-        found = ", ".join(f"{name} ({severity})" for name, severity in sorted(run.named.items())) or "nothing"
-        print(f"  {run.verdict}; {who} named {found}; {run.stray} elsewhere", flush=True)
-    total = len(runs)
+        run = read_json(review.data, Run(review.code, review.seconds))
+        runs.append(run)
+        if not run.unread:
+            found = ", ".join(f"{name} ({severity})" for name, severity in sorted(run.named.items())) or "nothing"
+            print(f"  {run.verdict}; {who} named {found}; {run.stray} elsewhere", flush=True)
+    read = [run for run in runs if not run.unread]
+    total = len(read)
     what = "the planted branch as a whole project" if args.all else "the planted branch"
     under = f", under {' '.join(selection)}" if selection else ""
-    print(f"\nadk-review at {head.stdout.strip() or 'an unknown commit'}, {total} runs of {what}{under}")
+    aside = f"; {len(runs) - total} not read" if total < len(runs) else ""
+    print(f"\nadk-review at {head.stdout.strip() or 'an unknown commit'}, {len(runs)} runs of {what}{under}{aside}")
     print("\n".join(named_lines(runs, PLANTED, who)))
-    print(f"- {who}'s findings on no planted defect, an upper bound on its false ones: {sum(r.stray for r in runs)}")
-    print(f"- {who}'s own blocker, the rules' set aside: in {sum(r.blockers > 0 for r in runs)} of {total} runs")
+    print(f"- {who}'s findings on no planted defect, an upper bound on its false ones: {sum(r.stray for r in read)}")
+    print(f"- {who}'s own blocker, the rules' set aside: in {sum(r.blockers > 0 for r in read)} of {total} runs")
     verdicts = Counter(run.verdict for run in runs)
     print(f"- verdicts: {tally(verdicts)}")
-    print(f"- findings dropped for a quote the diff does not bear out: {sum(run.dropped for run in runs)} in all")
-    tokens, seconds = sum(run.tokens for run in runs) // max(total, 1), sum(run.seconds for run in runs) / max(total, 1)
+    print(f"- findings dropped for a quote the diff does not bear out: {sum(run.dropped for run in read)} in all")
+    tokens, seconds = sum(run.tokens for run in read) // max(total, 1), sum(run.seconds for run in read) / max(total, 1)
     print(f"- a run: {tokens:,} tokens, {seconds:.0f} s")
     return 0
 

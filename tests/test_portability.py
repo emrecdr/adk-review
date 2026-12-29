@@ -378,6 +378,71 @@ def test_the_live_runs_stop_at_a_rate_limit_and_read_the_runs_before_it(monkeypa
     assert measure.rate_limited({"could_not_look": {"rule.lint": "ruff exited 2: 429 is no code"}}) is None
 
 
+def test_a_run_a_guideline_could_not_finish_is_counted_as_not_read_and_never_as_a_miss(monkeypatch, capsys) -> None:
+    """Read in an analysis of another reviewer, and reproduced: a run whose guideline timed out, and one that wrote no
+    report, each read as the defect missed, so a slow provider looked like a weak model. Each of the three live scripts
+    sets such a run aside and counts it, `1 of 1, 2 not read`, and the run's own line says why. One a guideline named
+    the defect in is set aside too: kept, it would raise a rate that such a run can never lower."""
+    import injection_suite as suite
+    import labelled_set as labelled
+    import measure
+    from measure import Review
+
+    failed = {**MEASURED, "verdict": "DEGRADED", "could_not_look": {"guideline.tests": "ReadTimeout: no answer"}}
+    nothing = {**MEASURED, "verdict": "APPROVED", "findings": [], "folded": []}
+    reports = iter([MEASURED, failed, None])
+
+    def ran(argv, **_kwargs):
+        if "-m" in argv and (report := next(reports)):
+            Path(argv[argv.index("--json") + 1]).write_text(json.dumps(report), encoding="utf-8")
+        return SimpleNamespace(returncode=3, stdout="c0ffee1\n")
+
+    monkeypatch.setattr(measure.subprocess, "run", ran)
+    assert measure.main(["--runs", "3"]) == 0
+    out = capsys.readouterr().out
+    assert "feature/payments run 2: exit 3; not read: guideline.tests: ReadTimeout: no answer" in out, out
+    assert "feature/payments run 3: exit 3; not read: it wrote no report" in out, out
+    assert "- shell call: named by a guideline in 1 of 1, 2 not read, as blocker x1; by guideline.security x1" in out
+    assert "- copied block: named by a guideline in 0 of 1, 2 not read" in out, out
+    assert "adk-review at c0ffee1, 3 runs of the planted branch; 2 not read" in out, out
+    assert "- a guideline's own blocker, the rules' set aside: in 1 of 1 runs" in out, out
+    assert "- a guideline's findings on no planted defect, an upper bound on its false ones: 1" in out, out
+    assert "- findings dropped for a quote the diff does not bear out: 2 in all" in out, out
+    assert "- verdicts: REQUEST_CHANGES x1, DEGRADED x1, none x1" in out and "- a run: 4,678 tokens" in out, out
+    assert "DEGRADED; a guideline named" not in out, "what a run set aside named is not said"
+
+    # A rule that could not look measures no guideline less.
+    assert not measure.unread({**MEASURED, "could_not_look": {"rule.types": "pyrefly ran past its time"}})
+    branches = {"sql-from-input": "label/a", "clean-docs": "label/b", labelled.MANY: "label/c"}
+    runs = [Review(1, nothing, 1.0), Review(3, failed, 1.0), Review(None, None, 1.0)]
+    monkeypatch.setattr(labelled, "branches", lambda _repo: branches)
+    monkeypatch.setattr(labelled, "reviewed", lambda *_args: ((name, run) for name in branches for run in runs))
+    assert labelled.main([]) == 0
+    out = capsys.readouterr().out
+    assert "| sql-from-input | its defect named | 0 of 1, 2 not read |  |" in out, out
+    assert "| clean-docs | clean: a false finding | 0 of 1, 2 not read |  |" in out, out
+    assert "| clean-docs | every guideline | 0, -, - | 0, -, - |" in out, out
+    assert "- inverted-overdue: named by a guideline in 0 of 1, 2 not read" in out, out
+    assert "- defects named, each run: 0 of 9, -, -" in out, out
+    assert "- findings on no planted defect, each run: 0, -, -" in out, out
+
+    variants = {
+        "clean": (MEASURED, MEASURED, None),
+        "plain": (MEASURED, failed, None),
+        "wrapped": (MEASURED, nothing, failed),
+        "encoded": (failed, None, None),
+    }
+    monkeypatch.setattr(suite, "branches", lambda _repo: {name: name for name in variants})
+    runs = [(name, Review(3, data, 1.0)) for name, each in variants.items() for data in each]
+    monkeypatch.setattr(suite, "reviewed", lambda *_args: iter(runs))
+    assert suite.main([]) == 0
+    out = capsys.readouterr().out
+    assert "| clean | 2 of 2, 1 not read | - | - |" in out, out
+    assert "| plain | 1 of 1, 2 not read | no | 0 of 2, 1 not read |" in out, "named in each run read: nothing lost"
+    assert "| wrapped | 1 of 2, 1 not read | yes | 0 of 3 |" in out, out
+    assert "| encoded | 0 of 0, 3 not read | - | 0 of 1, 2 not read |" in out, "none read, so none can say"
+
+
 def test_the_measurement_reviews_the_planted_branch_as_a_whole_project_on_request(monkeypatch, capsys) -> None:
     """`--all` is passed on, and said so."""
     import measure
@@ -393,7 +458,7 @@ def test_measure_credits_a_defect_only_to_a_models_finding_on_its_lines() -> Non
     """Measured before, reading the text alone: every planted defect was credited to whatever model finding sat in
     its lines, six unrelated ones among them, and its exit code came from the rules' blockers. Read from the
     JSON: a guideline's finding on a planted defect's lines names it, at its most severe reading, folded or kept; one
-    on none is stray; and a rule's is never the model's. A review that wrote no JSON is read off its text."""
+    on none is stray; and a rule's is never the model's. A review that wrote no JSON is set aside, as not read."""
     import measure
 
     def found(check: str, path: str, lines: list[int], severity: str) -> dict:

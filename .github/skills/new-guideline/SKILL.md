@@ -34,4 +34,6 @@ the catalog finds the file, and the fan-out, its state key, the chat verdict's s
    measures the guideline alone, on the branches `--branch` names and the clean ones, so each defect it is credited with
    is its own; `--profile NAME` measures it among a profile's others, naming which guideline found each defect. A
    second table counts each guideline's false findings on each clean branch at every severity, run by run, those
-   flagged possibly already done apart: weigh a change against the spread between runs, never one run.
+   flagged possibly already done apart: weigh a change against the spread between runs, never one run. Each script
+   counts a run apart where it wrote no report or a guideline could not look, `1 of 2, 1 not read`: such a run is no
+   miss, and a share over few runs read says little, so run it again.

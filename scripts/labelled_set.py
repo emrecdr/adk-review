@@ -34,7 +34,20 @@ from collections.abc import Mapping
 from pathlib import Path
 
 from make_demo_repo import BASE_REF, CHARGE, PYPROJECT_BASE, TESTS, _git, branch, build, commit
-from measure import GUIDELINE, ROOT, Run, judged, named_lines, options, picked, read_json, reviewed, tally
+from measure import (
+    GUIDELINE,
+    ROOT,
+    Run,
+    judged,
+    named_lines,
+    options,
+    picked,
+    read_json,
+    reviewed,
+    tally,
+    told,
+    unread,
+)
 
 #: The characters of a file's diff a guideline reads, as the shipped config sets them: each review here runs the
 #: command as it ships.
@@ -476,12 +489,12 @@ def scored(name: str, data: dict) -> bool:
     return bool(named_by(name, data))
 
 
-def invented(data: dict) -> tuple[Counter[str], Counter[str]] | None:
+def invented(data: dict | None) -> tuple[Counter[str], Counter[str]] | None:
     """Every finding a guideline made in one run's JSON report, kept or folded, at any severity, by guideline, and
-    those of them flagged possibly already done; None where a guideline could not look, since its nothing would read
+    those of them flagged possibly already done; None where the run was not read, `unread`, since its nothing would read
     as none invented. Read on a clean branch, each is a false one: read by review, the owner's comments held false
     minors, which a count of false majors alone never saw."""
-    if any(check.startswith(GUIDELINE) for check in data.get("could_not_look") or {}):
+    if data is None or unread(data):
         return None
     theirs = [f for f in (*data["findings"], *data["folded"]) if f["check"].startswith(GUIDELINE)]
     return Counter(f["check"] for f in theirs), Counter(f["check"] for f in theirs if f.get("already_held"))
@@ -502,21 +515,21 @@ def false_findings(runs: Mapping[str, list[tuple[Counter[str], Counter[str]] | N
     return lines
 
 
-def table(results: dict[str, list[bool]], by: Mapping[str, Counter[str]]) -> list[str]:
-    """Each branch's line: a defect named in N of K runs, or a clean change given a false finding in N of K, and by
-    which guidelines in how many."""
+def table(results: Mapping[str, list[bool | None]], by: Mapping[str, Counter[str]]) -> list[str]:
+    """Each branch's line: a defect named in N of K runs read, or a clean change given a false finding in N of K, how
+    many were not read, None each, and by which guidelines in how many."""
     lines = ["| branch | label | runs | by |", "|---|---|---|---|"]
     for name, hits in results.items():
         what = "clean: a false finding" if BRANCHES[name][1] is None else "its defect named"
-        lines.append(f"| {name} | {what} | {sum(hits)} of {len(hits)} | {tally(by.get(name, Counter()))} |")
+        lines.append(f"| {name} | {what} | {told(hits)} | {tally(by.get(name, Counter()))} |")
     return lines
 
 
 def many_lines(runs: list[Run]) -> list[str]:
     """The branch of many defects: per defect, the runs a guideline named it in, then each run's count of defects
-    named and of findings on none, the number two variants of an instruction are set against."""
-    named = ", ".join(f"{len(run.named)} of {len(MANY_PLANTED)}" for run in runs)
-    stray = ", ".join(str(run.stray) for run in runs)
+    named and of findings on none, the number two variants of an instruction are set against; `-` for a run not read."""
+    named = ", ".join("-" if run.unread else f"{len(run.named)} of {len(MANY_PLANTED)}" for run in runs)
+    stray = ", ".join("-" if run.unread else str(run.stray) for run in runs)
     return [
         f"{MANY}, {len(runs)} runs:",
         *named_lines(runs, MANY_PLANTED, "a guideline"),
@@ -533,20 +546,19 @@ def main(argv: list[str] | None = None) -> int:
     print(f"built {len(made)} branches in {repo}: {', '.join(made.values())}", flush=True)
     if args.build_only:
         return 0
-    results: dict[str, list[bool]] = {}
+    results: dict[str, list[bool | None]] = {}
     by: dict[str, Counter[str]] = {}
     false: dict[str, list[tuple[Counter[str], Counter[str]] | None]] = {}
     many: list[Run] = []
     for name, review in reviewed(repo, picked(parser, made, args.branch), args):
         if name == MANY:
-            run = Run(review.code, review.seconds)
-            many.append(read_json(review.data, run, MANY_PLANTED) if review.data else run)
+            many.append(read_json(review.data, Run(review.code, review.seconds), MANY_PLANTED))
             continue
-        named = named_by(name, review.data) if review.data else set()
-        results.setdefault(name, []).append(bool(named))
-        by.setdefault(name, Counter()).update(named)
+        named = None if review.data is None or unread(review.data) else named_by(name, review.data)
+        results.setdefault(name, []).append(None if named is None else bool(named))
+        by.setdefault(name, Counter()).update(named or ())
         if BRANCHES[name][1] is None:
-            false.setdefault(name, []).append(invented(review.data) if review.data else None)
+            false.setdefault(name, []).append(invented(review.data))
     if results:
         print("\n".join(table(results, by)))
     if many:
