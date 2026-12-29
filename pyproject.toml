@@ -87,10 +87,11 @@ filterwarnings = [
 members = ["tui"]
 
 [tool.uv]
-# A release is taken three days after it is published, never sooner: measured, LiteLLM 1.82.7 and 1.82.8 shipped a
-# credential stealer on PyPI for 2 h 32 min, and the registry's own advice after it was a cooldown beside the lock.
+# A release is taken ten days after it is published, never sooner, as the owner chose: measured, LiteLLM 1.82.7 and
+# 1.82.8 shipped a credential stealer on PyPI for 2 h 32 min, and the registry's own advice after it was a cooldown
+# beside the lock.
 # The lock records the span, not a date, so `uv sync --locked` holds day after day.
-exclude-newer = "P3D"
+exclude-newer = "P10D"
 # The uv that reads the lock's span; an older one stops with this sentence instead of misreading the file.
 required-version = ">=0.12"
 

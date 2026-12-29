@@ -39,8 +39,8 @@ command spelled long.
 
 To run it from any folder, install it as a command: `make install` in this checkout, which exports the lock and hands it
 to `uv tool install --constraints`, every dependency at the version the lock holds, or with none
-`uv tool install --exclude-newer P3D git+<repository-url>`, the `git+` being uv's own and `P3D` the
-three days' cooldown the lock keeps, since `uv tool install` reads no lock: measured, the install without either took a
+`uv tool install --exclude-newer P10D git+<repository-url>`, the `git+` being uv's own and `P10D` the
+ten days' cooldown the lock keeps, since `uv tool install` reads no lock: measured, the install without either took a
 LiteLLM three days old or less, the window LiteLLM 1.82.7 and 1.82.8 shipped a credential stealer in. Either puts
 `adk-review`, its pre-push hook, `adk-review-push`, its commit hook, `adk-review-commit`, and the Copilot login,
 `adk-review-login`, on `PATH`: the reviewer alone, with ruff beside it. An installed reviewer reads its keys from the
@@ -54,7 +54,7 @@ Installed either way, the reviewer is a copy of the code as it was then. `--vers
 `adk-review 1.0.0`, and run from a checkout its commit too, as `adk-review 1.0.0 (2c862b8)`. Each release to `main`
 has a number of its own, so an older copy names an older one. To update it, run `git pull` in the checkout and
 `make install` again, or with no checkout the same install with `--reinstall`:
-`uv tool install --reinstall --exclude-newer P3D git+<repository-url>`. Until then the command,
+`uv tool install --reinstall --exclude-newer P10D git+<repository-url>`. Until then the command,
 and each hook that runs it, reviews with the old code, whatever the checkout holds.
 
 The terminal front end, `adk-review-tui`, picks a repository, its branches, the paths and the checks, runs the review

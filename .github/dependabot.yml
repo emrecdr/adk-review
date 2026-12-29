@@ -1,6 +1,6 @@
 # Each week: one pull request for the workflows' actions, one for the Python packages `pyproject.toml` names, and one
 # each for google-adk and litellm, pinned where the docs' measurements were taken, so the rest never waits on a new
-# measurement. Every release waits three days, the span `[tool.uv]` gives the lock, and no package skips the wait
+# measurement. Every release waits ten days, the span `[tool.uv]` gives the lock, and no package skips the wait
 # (`tests/test_copilot.py`). A package only the lock names is in none of them: read by review, 14 such stood behind
 # what the wait admits, and `uv lock --upgrade` moves them, by hand. The README's sample workflow pins the same
 # actions: move it in the actions' pull request. Each pull request targets `develop`, where the work gathers before it
@@ -13,7 +13,7 @@ updates:
     schedule:
       interval: "weekly"
     cooldown:
-      default-days: 3
+      default-days: 10
     groups:
       python:
         patterns: ["*"]
@@ -30,7 +30,7 @@ updates:
     schedule:
       interval: "weekly"
     cooldown:
-      default-days: 3
+      default-days: 10
     groups:
       actions:
         patterns: ["*"]

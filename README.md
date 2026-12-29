@@ -41,10 +41,10 @@ Or, with no checkout, install it as a command, which puts `adk-review`, `adk-rev
 script not installed:
 
 ```bash
-uv tool install --exclude-newer P3D git+<repository-url>    # the git+ is uv's: it refuses the plain address
+uv tool install --exclude-newer P10D git+<repository-url>    # the git+ is uv's: it refuses the plain address
 ```
 
-`uv tool install` reads no lock, so `--exclude-newer P3D` takes no release newer than three days, the cooldown the
+`uv tool install` reads no lock, so `--exclude-newer P10D` takes no release newer than ten days, the cooldown the
 lock keeps: measured, without it the install took a LiteLLM three days old or less. From a checkout, `make install`
 installs every dependency at the version the lock holds. Behind a company proxy, set `UV_SYSTEM_CERTS=true` for uv's own
 commands: uv trusts the roots it bundles, not the machine's, where the reviewer, once installed, trusts the machine's.
@@ -56,7 +56,7 @@ commit too. To update it:
 ```bash
 git pull                                     # in the checkout: the new code
 make install                                 # again: the installed command is a copy, not the checkout
-uv tool install --reinstall --exclude-newer P3D git+<repository-url>    # or, with no checkout
+uv tool install --reinstall --exclude-newer P10D git+<repository-url>    # or, with no checkout
 ```
 
 A terminal front end, `adk-review-tui`, picks a repository, its branches and the checks, and runs the review. On your

@@ -121,7 +121,7 @@ is tagged `vX.Y.Z`; README's "Releases" says how.
 
 `make install` puts `adk-review`, `adk-review-push`, `adk-review-commit` and `adk-review-login` on `PATH` anywhere,
 every dependency at the lock's version, since `uv tool install` reads no lock; with no checkout,
-`uv tool install --exclude-newer P3D git+<address>` keeps the cooldown. With no `repo`, the command assumes none: a
+`uv tool install --exclude-newer P10D git+<address>` keeps the cooldown. With no `repo`, the command assumes none: a
 terminal is asked for the path, a pipeline is refused with exit 2. Exit codes: 0 approved, 1 a finding at the
 `--fail-on` bar (`blocker` unless set), 2 a usage error before any model call (an arm that is not ready, a branch that
 adds nothing or shares no history with its base: "no change to review", with `--head`, `--base` and `--all` named, a
@@ -160,10 +160,10 @@ answered a 429 for its utility models after about 175 calls; a run that met a 42
 measures nothing there, and a live script stops at it. Run each side of a before-and-after comparison from its own copy
 of the tree, since a review imports the checkout. The suite, `--profile rules-only`, `demo` or `default-rules`, `--check
 rule.<name>`, `--dry-run`, `--list-checks`, `--explain` and `--try` make none, and `--list-models` asks the arm for its
-list of models with the login or key, sending no code. `[tool.uv]` in `pyproject.toml` takes a release only three days
+list of models with the login or key, sending no code. `[tool.uv]` in `pyproject.toml` takes a release only ten days
 after it is published (`exclude-newer`), so a dependency released since does not resolve yet; the comment there says why
 the span stays, and names any exception the owner made, with when it lapses and goes. Dependabot
-(`.github/dependabot.yml`) proposes each week's updates after the same three days, and no package skips the wait; it
+(`.github/dependabot.yml`) proposes each week's updates after the same ten days, and no package skips the wait; it
 proposes the packages `pyproject.toml` names, and the lock's other packages move with `uv lock --upgrade`, by hand. Its
 `ignore` holds LiteLLM below the releases made after a compromised one, and the comment there says when to lift it: bump
 LiteLLM by hand no further either. `pyproject.toml` pins ruff and pyrefly at the lock's versions, as it pins LiteLLM, so

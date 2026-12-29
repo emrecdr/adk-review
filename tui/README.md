@@ -28,12 +28,12 @@ environment match the lock exactly.
 As an installed command, with no checkout:
 
 ```bash
-uv tool install --exclude-newer P3D "adk-review-tui @ git+<repository-url>#subdirectory=tui"
+uv tool install --exclude-newer P10D "adk-review-tui @ git+<repository-url>#subdirectory=tui"
 adk-review-tui
 ```
 
-It installs the reviewer with it, from the same commit. `uv tool install` reads no lock, so `--exclude-newer P3D`
-keeps the three days' cooldown the lock keeps.
+It installs the reviewer with it, from the same commit. `uv tool install` reads no lock, so `--exclude-newer P10D`
+keeps the ten days' cooldown the lock keeps.
 
 In a pipeline, install the reviewer as [GUIDE.md](../GUIDE.md) says, with no extra: no UI package is installed.
 

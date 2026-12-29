@@ -27,10 +27,10 @@ sync:
 	uv sync --locked --all-packages
 
 # Measured: `uv tool install .` alone took a LiteLLM three days old or less, where the lock holds an older one; and,
-# reading no [tool.uv] of the project, it took the build backend's newest release: --exclude-newer keeps the wait.
+# reading no [tool.uv] of the project, it took the build backend's newest release: `--exclude-newer` keeps the wait.
 install:
 	uv export --frozen --no-hashes --no-dev --no-emit-project --quiet --output-file "$(LOCKED)"
-	uv tool install --reinstall --exclude-newer P3D --constraints "$(LOCKED)" .
+	uv tool install --reinstall --exclude-newer P10D --constraints "$(LOCKED)" .
 
 # Sessions in memory: by default ADK keeps each in .adk/session.db, which holds the diffs chat reviewed, a
 # credential among them unredacted, the redaction being the model's alone. Read by an audit, and reproduced.

@@ -3,7 +3,7 @@
 # development and trials, which a single developer's local server is, and every analysis here is the checkout scanned
 # again; it supports no SQLite, and an external database would be PostgreSQL, SQL Server or Oracle. Each image is pinned
 # by its digest, the tag beside it, as a workflow pins an action by its commit: a tag can be moved to other bytes, a
-# digest cannot. Each was taken at least three days after it was published, the span `[tool.uv]` gives a release.
+# digest cannot. Each was taken at least ten days after it was published, the span `[tool.uv]` gives a release.
 services:
   sonarqube:
     image: sonarqube:26.9.0.129388-community@sha256:c0f1160bccfa435db4168c2d7df69af3c3ea7bfeb87395613014048fb33a68c1

@@ -156,3 +156,11 @@ def test_dependabot_proposes_a_release_only_after_the_locks_cooldown_and_no_pack
         "uv": days,
         "github-actions": days,
     }
+
+
+def test_each_install_command_the_guides_give_waits_the_locks_cooldown() -> None:
+    """`uv tool install` reads no lock, so each command a reader copies names the span itself: one left behind, as the
+    owner lengthens the wait, takes a release the lock refuses."""
+    for name in ("README.md", "GUIDE.md", "CLAUDE.md", "tui/README.md", "Makefile"):
+        spans = re.findall(r"--exclude-newer ([^\s`]+)", (ROOT / name).read_text(encoding="utf-8"))
+        assert set(spans) == {UV["exclude-newer"]}, (name, spans)
