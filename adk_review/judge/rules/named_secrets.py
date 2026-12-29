@@ -14,8 +14,8 @@ found where none was, and the twelve projects' 4 are the same 4. An `Authorizati
 too, the header its name: read by an audit, `"Authorization": "Bearer ..."` named none, and what `Basic` carries is a
 password in base64, weighed as the password it decodes to. So is a value behind a name in quotes: a key that code sets,
 `config["SECRET_KEY"] = "..."`, or the default of an environment's read, which is in the code whatever the environment
-holds; but a form's message there is none, `errors["password"] = "Too short"` (`is_credential`). A passphrase is weighed
-as a password is.
+holds; but several words there are a form's message, `errors["password"] = "Too short"`, and no password but an app's,
+`abcd efgh ijkl mnop` (`is_credential`). A passphrase is weighed as a password is.
 Credentials and a key by its kind, `private_key`, `signing_key` or `access_key`, hold a path, an algorithm or a
 variable's name as often as a key, so a value there also has a key's shape, twenty characters or more that change
 between capitals, letters and digits as a machine's do: over the installed libraries and three repositories they added
@@ -106,7 +106,7 @@ class NamedSecrets(Rule):
         'headers = {"Authorization": "Bearer ' + "9f8e7d6c5b4a3f2e" + '"}',
         ("deploy.sh", 'curl -H "Authorization: Basic ' + "ZGVwbG95OmNvcnJlY3QgaG9yc2U=" + '" "$URL"'),
         'app.config["SECRET_KEY"] = "' + "9f8e7d6c5b4a3f2e" + '"',
-        'db_url = connect(os.getenv("DB_PASSWORD", "correct horse ' + 'battery staple"))',
+        'db_url = connect(os.getenv("DB_PASSWORD", "summer.' + 'rain7"))',
     )
     good = (
         'token_url = "https://auth.example.com/token"',

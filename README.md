@@ -1122,10 +1122,10 @@ runs from.
   every notebook, `spark`, `dbutils` or `display` among the six, is dropped the same way: read by review on a branch of
   20 notebooks, they were 192 of lint's findings and nearly all its majors, where the project's own ruff reported none.
   Ruff's S105, S106 and S107 weigh a name alone, so one whose string is short (`PLAIN_UNDER_CHARS`) or holds a space,
-  and that `is_credential`, the check `named-secrets` makes, rejects, is passed over: measured, `token = "("` and
-  `"Bearer "` were majors, and the forms `named-secrets` misses, a comparison, a value with a type and a secret of
-  letters alone, stay found. One whose name is about a credential, or whose string is a placeholder or a label
-  (`holds_no_secret`), is minor and never passed over: measured over 14 libraries, 91 of 111 false majors were such,
+  and that `is_credential`, `named-secrets`' check, rejects as a plain name's, is passed over: measured, `token = "("`
+  and `"Bearer "` were majors, and the forms `named-secrets` misses, a comparison, a value with a type and a secret of
+  letters alone, stay found. Of the rest, one whose name is about a credential, or whose string is a placeholder or a
+  label (`holds_no_secret`), is minor: measured over 14 libraries, 91 of 111 false majors were such,
   `token_type = "authorization_code"` and `token_url` among them. One of the three that covers a line the change added,
   by `Diagnostic.last`, is the change's own whatever the base held (`written_by_the_change`): read by review, a secret
   written below the line ruff names was filed as already in the file. Without ruff, with one that fails, or with one

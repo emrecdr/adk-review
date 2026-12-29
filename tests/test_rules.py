@@ -1020,18 +1020,18 @@ class TestTheSecretShapes:
         from adk_review.core.secrets import scrub
         from adk_review.judge.rules.named_secrets import NamedSecrets
 
-        rule, made, words = NamedSecrets(), "9f8e7d6c" + "5b4a3f2e", "correct horse battery staple"
+        rule, made, word = NamedSecrets(), "9f8e7d6c" + "5b4a3f2e", "letmeinplease"
         assert rule.check("app/settings.py", 'conf["DB_PASSWORD"] = "summer.rain7"'), "in quotes, dots are no code"
         for line in (
             f'app.config["SECRET_KEY"] = "{made}"', f"os.environ['API_TOKEN'] = '{made}'",
             f'headers["X-Api-Key"]="{made}"', f'settings["SECRET_KEY"] = b"{made}"',
             f'keys["signing_key"] = "{made}1b6e"',
-            f'db = os.getenv("DB_PASSWORD", "{words}")', f"db = getenv('DB_PASSWORD', default='{words}')",
-            f'db = os.environ.get("DB_PASSWORD", "{words}")', f'db = os.environ.get("DB_PASSWORD") or "{words}"',
-            f'db = os.getenv("DB_PASSWORD") or "{words}"', f'os.environ.setdefault("DB_PASSWORD", "{words}")',
+            f'db = os.getenv("DB_PASSWORD", "{word}")', f"db = getenv('DB_PASSWORD', default='{word}')",
+            f'db = os.environ.get("DB_PASSWORD", "{word}")', f'db = os.environ.get("DB_PASSWORD") or "{word}"',
+            f'db = os.getenv("DB_PASSWORD") or "{word}"', f'os.environ.setdefault("DB_PASSWORD", "{word}")',
         ):  # fmt: skip
             hidden, count = scrub(f"+{line}")
-            assert made not in hidden and words not in hidden and count == 1, line
+            assert made not in hidden and word not in hidden and count == 1, line
             assert rule.check("app/settings.py", line), line
 
     def test_a_name_in_quotes_that_takes_no_value_hides_and_names_nothing(self) -> None:
@@ -1057,13 +1057,13 @@ class TestTheSecretShapes:
 
     def test_a_message_under_a_passwords_name_is_hidden_and_is_no_finding(self) -> None:
         """Read by review, and reproduced: a form's error for its password field was a blocker. Words that say
-        `passwords` are a label, as words that say `password` are: measured over 13,037 files, each of the 28 was a
-        message or stood for a password. Any other message is told from a password by its capital, and only where a key
-        in brackets or a read of the environment gives it: there none of 8 with a capital was a password, and each of 9
-        in small letters was one, as Google writes it for an app. Read by the next three reviews, each reproduced: the
-        same test asked of a dictionary's value let go passwords that were found before, `Welcome 123` and a random one
-        among them; the name that counts is the one the value is given to, where the same words stand twice on a line;
-        and a token after its scheme, whose capital and blank look like a message's, is one still."""
+        `passwords` are a label, as words that say `password` are. Any other message is told from a password only where
+        a key in brackets or a read of the environment gives it, the two forms read last, and there several words, or a
+        letter outside ASCII, are one: measured on 928 values public code gives so in five programming languages, of the
+        268 such that say no password themselves 248 were a message, 17 a password as Google writes one for an app,
+        which is found, and 3 a list of users. Read by four reviews, each reproduced: a test of how a message looks, by
+        its capital or its digits, let go of a password that was found before, or made a blocker of a message in another
+        language. So a password of several words is missed there, as the guide says."""
         import base64
 
         from adk_review.core.secrets import scrub
@@ -1073,27 +1073,31 @@ class TestTheSecretShapes:
         for line in (
             'errors["password"] = "The two entries do not match."', "errors['password'] = 'Use 8 characters or more'",
             'errors["new_password"] = "Mindestens %(min)d Zeichen, 8-128 in {0}."',
+            'errors["password"] = "must be at least 8 characters"', 'errors["password"] = "이 필드는 필수 항목입니다"',
+            'errors["password"] = "¡Este campo es obligatorio!"', 'errors["password"] = "このフィールドは必須です。"',
+            'errors["password"] = "8文字以上で入力してください"', 'os.getenv("DB_PASSWORD", "(not set)")',
             'os.getenv("DB_PASSWORD", "Not Set")', 'os.getenv("DB_PASSWORD") or "Not Set"',
-            'os.getenv("DB_PASSWORD", default="Not Set")',
+            'os.getenv("DB_PASSWORD", default="Not Set")', f'os.getenv("DB_PASSWORD", "c{words}")',
             'said = "Not Set"; errors["password"] = "Not Set"', 'errors["password"] = " This field is required"',
             'errors["password"] = "passwords do not match"', "{'password': 'the passwords must match'}",
             'raise ValidationError({"password": "Passwords do not match."})', 'password = "The passwords differ"',
+            '{"password": "passwords_do_not_match"}', 'errors["password"] = "passwords-differ"',
+            'password = "no-more-passwords!"', 'conf["password"] = "Tr0ub4dor' + ' &3"',
+            'errors["password"] = "Must have four sets"', 'errors["password"] = "must have more than four sets"',
         ):  # fmt: skip
             assert not rule.check("app/forms.py", line) and scrub(line)[1] == 1, line
         for line in (
-            f'data = {{"password": "c{words}"}}', f'conf["password"] = "c{words}"', f'password = "C{words}"',
-            f'data = {{"password": "C{words}"}}', '"password": "Welcome' + ' 123",',
-            '"password": "Xq!vT' + ' zR#pLm&w"', 'raise ValidationError({"password": "This field is required"})',
-            '"new_password": "Too short",',
-            'app.config["MAIL_PASSWORD"] = "abcd efgh ijkl mnop"', 'conf["password"] = "Letmeinplease"',
+            f'data = {{"password": "c{words}"}}', f'data = {{"password": "C{words}"}}', f'password = "C{words}"',
+            '"password": "Welcome' + ' 123",', '"password": "Xq!vT' + ' zR#pLm&w"', '"new_password": "Too short",',
+            'raise ValidationError({"password": "This field is required"})', '{"password": "Contraseña2024!"}',
+            'app.config["MAIL_PASSWORD"] = "abcd efgh ijkl mnop"', 'os.getenv("MAIL_PASSWORD", "abcd efgh ijkl mnop ")',
             'headers = {"access_token": "Bearer ' + "9f8e7d6c" + '5b4a3f2e"}',
-            '"db_password": "Xk9mQ2' + ' vL8pR4wZ7t",', 'conf["password"] = "Tr0ub4dor' + ' &3"',
-            'conf["password"] = "P@ssword' + ' Admin"', 'conf["password"] = "Summer Time' + ' 2024"',
-            'conf["password"] = "Summer' + ' 4ever"', 'conf["password"] = "Summer' + ' Time9"',
-            'conf["password"] = "Letmeinplease "',
+            '"db_password": "Xk9mQ2' + ' vL8pR4wZ7t",', 'conf["password"] = "Letmeinplease"',
+            'conf["password"] = "Letmeinplease "', 'conf["password"] = "Letmein$#¨$%&"',
             'conf["admin_password"] = "Hunter2' + 'Hunter2 "', 'api_key = "tokens_' + '4f8a1c2e9b7d6035"',
             'password = "two-secrets' + '-88"', f'connect("password", password="C{words}")',
-            'conf["password"] = "no-more-passwords! "', f'password = "C{words}"  # the "password" of the demo',
+            f'password = "passwordstrong c{words}"', f'{{"password": "Passwordsafe c{words}"}}',
+            'db_password = "mypasswords 9Xk2' + '!qL#v"', f'password = "C{words}"  # the "password" of the demo',
             f'conf["password"] = password = "C{words}"',
             f'login("admin", "C{words}", password="C{words}")', f'd = {{"a": "C{words}"}}; password = "C{words}"',
             '"access_token": "Bearer ABCDEFGHIJ' + '-12-KLMNOPQR"', 'conf["token"] = "Token KEY_42' + '_QWERTY_UIOP"',

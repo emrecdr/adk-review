@@ -251,11 +251,11 @@ counts, as in `data["pin"]`, and one in a comment does not.
 A call in a default runs once, for every call of the function, and is a major, B008.
 FastAPI's own functions declare a parameter there, `db: Session = Depends(get_db)`, and are no finding. Ruff's S105,
 S106 and S107 weigh a name alone, so `lint` weighs the string given to the name, and no other on its line. It passes
-over one whose string is shorter than 8 characters or holds a space, and is no credential as `named-secrets` weighs it:
+over one whose string is under 8 characters or holds a space, and no credential as `named-secrets` weighs a plain name's:
 `token = "("`, `token = "Bearer "` and a blank, `passwd = " "`, are no finding, `token: str = "Xk9mQ2vL8pR4"` and
-`client_secret = "AbCdEfGhIjKlMnOp"` are. Where the name is about a credential, `token_type` or `token_url`, or the
-string is a placeholder or a label, the finding is minor, never passed over: `token_type = "authorization_code"` is a
-minor one, and `"correcthorse"`, a secret of letters alone given to `password`, stays major. Under a name ruff does not
+`client_secret = "AbCdEfGhIjKlMnOp"` are. Of the rest, one whose name is about a credential, `token_type` or
+`token_url`, or whose string is a placeholder or a label, is minor: `token_type = "authorization_code"` is one, and
+`"correcthorse"`, a secret of letters alone given to `password`, stays major. Under a name ruff does not
 weigh, `api_key = "letmeinplease"`, no rule names a secret of letters alone. The rules that run ruff, `lint`, `pitfalls`
 and `simplify`, read none of the project's ruff settings and honour no `noqa` comment, so that no branch can silence
 them: a finding there can be one the project's own ruff configuration, or its author's `noqa` with a reason, already
@@ -836,12 +836,13 @@ A key of a vendor's own shape is found and hidden wherever it stands on one line
   bracket or `#`: `DB_PASSWORD=...` or `DB_PASSWORD: ...`.
 
 A form's message can read as a password: `"Required"`, given to `"password"` in a dictionary, is a finding. Say
-`password` or `passwords` in it, `"Passwords do not match"`: it is a label, and no finding of `named-secrets` or `lint`.
-In the second and the third form, `named-secrets` also passes over two words or more that open with a capital:
-`errors["password"] = "This field is required"` and `os.getenv("DB_PASSWORD", "Not Set")`. It names them where a digit,
-`@` or `$` stands beside a letter, as in `Tr0ub4dor &3`, or a number has four digits. `lint` names each in the second
-form, as ruff's S105 does. So a password of such words, `"Correct Horse"`, is missed in the third form, and in the
-second outside Python.
+`password` or `passwords` in the message, `"Passwords do not match"`, and it is a label: `named-secrets` names none, and
+`lint` only one with no space, `"password_required"`, as a minor. In the second and the third form, `named-secrets`
+takes several words for a message, and any value with a letter outside ASCII, so it names neither
+`errors["password"] = "This field is required"` nor `os.getenv("DB_PASSWORD", "Not Set")`. It names an app password as
+Google writes one, `abcd efgh ijkl mnop`, and misses any other password or passphrase of several words,
+`"Correct Horse"`, or with such a letter there. `lint` names each of these in the second form, a message too, where
+ruff's S105 reads it: in Python, in a string and not in bytes, and under `db_password` and not under `dbPassword`.
 
 `PWD` is ODBC's name for a password and the shell's for its folder. The second and the third form do not read it, nor
 `OLDPWD`: `os.environ["PWD"] = "/usr/src/app"` is no finding of `named-secrets`, though ruff's S105 makes it one of

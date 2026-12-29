@@ -676,8 +676,10 @@ _KEY_RUN = re.compile(r"(?!(?i:[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\Z)[A
 _KEY_WORD_MAX_CHARS = 2.75
 #: A value's words, `apiKey`, `api_key` and `API-KEY` alike: runs of capitals, of letters, of digits.
 _WORDS = re.compile(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+|\d+")
-#: A word a name says secret with, among a value's words joined by `_`: a value that holds one names a secret.
-_SECRET_WORD = re.compile(r"(?:^|_)(?:" + _SAID_WORDS + r")(?:_|$)")
+#: A word a name says secret with, among a value's words joined by `_`: a value that holds one names a secret. Of the
+#: plurals `passwords` alone, as a form's message says it, `"Passwords do not match"`: a vendor's key opens with
+#: `tokens_`. Read by review: asked anywhere in a word, `passwords` let go of `"passwordstrong horse battery"`.
+_SECRET_WORD = re.compile(r"(?:^|_)(?:" + _SAID_WORDS + r"|passwords)(?:_|$)")
 #: The same word as a name's last, which says the value is the secret itself.
 _SECRET_LAST = re.compile(r"(?:^|_)(?:" + SECRET_WORDS + r")$")
 #: A token a variable's name says is no secret: a place in a list of pages, a tokenizer's marker, a hash of one. Read
@@ -724,9 +726,8 @@ def holds_no_secret(name: str, value: str, quoted: bool) -> bool:
     made = _SCHEME.sub("", value)
     digit = any(char.isdigit() for char in made)
     words = "_".join(_WORDS.findall(made)).lower()
-    # `"OPENAI_API_KEY"`, `"my_secret_key"`, `"Show password"`: a label, where `"password123"` is not. So are words that
-    # say it in the plural, `"Passwords do not match"`, where a vendor's key, one run, may open with `tokens_`.
-    if _SECRET_WORD.search(words) or ("passwords" in words and " " in made.strip()):
+    # `"OPENAI_API_KEY"`, `"my_secret_key"`, `"Show password"`: a label, where `"password123"` is not
+    if _SECRET_WORD.search(words):
         return not digit or _SEPARATOR.search(made) is not None
     # `passphrase = "Enter passphrase"`: a password holding that word is a password still
     return not digit and all(re.search(_PASSPHRASE, text) for text in (words, name.lower()))
@@ -740,37 +741,36 @@ def _made_key(name: str, value: str) -> bool:
     return bool(_KEY_RUN.fullmatch(value)) and len(value) < _KEY_WORD_MAX_CHARS * len(_WORDS.findall(value))
 
 
-#: What a password of words may hold and a form's message does not: a digit, `@` or `$` beside a letter, as one that
-#: stands for a letter is, `Tr0ub4dor`, or a number of four digits, as a year is. Measured: 98% of the messages that
-#: Django, Django REST framework and WTForms hold in twenty languages have neither, and 895 of the 896 about a password,
-#: a required field or a length.
-_NO_MESSAGE = re.compile(r"[^\W\d_][\d@$]|[\d@$][^\W\d_]|\d{4}")
+#: A password as Google writes one for an app. Measured: each password with blanks that public code gives a name, 17 of
+#: them, was one.
+_APP_PASSWORD = re.compile(r"[a-z]{4}(?: [a-z]{4}){3}")
 
 
 def _is_message(value: str) -> bool:
     """Whether `value`, given to a password's name by a key in brackets or a read of the environment, is a form's
-    message or `"Not Set"`, and no password: words that open with a capital, `errors["password"] = "This field is
-    required"`. Read by review, and reproduced: each was a blocker. Measured over 13,037 files, public applications and
-    installed packages: of the values of words there that say no password themselves, the 8 with a capital were none,
-    and the other 9 were one, as Google writes it for an app, `abcd efgh ijkl mnop`. Asked of these two forms alone,
-    which were read last: read by three reviews, asked of a dictionary's value too, it let go passwords that were found
-    before, a random one among them."""
+    message or `"Not Set"`, and no password: several words, or a letter outside ASCII, `errors["password"] = "This field
+    is required"`. Measured on 928 values public code gives so in five programming languages: of the 268 such that say
+    no password themselves, 248 were a message, 17 an app's password and 3 a list of users. Asked of these two forms
+    alone, which were read last: read by review, asked of a dictionary's value too, it let go passwords that were found
+    before. Read by four reviews, each reproduced: a test of how a message looks, by its capital, its digits or its
+    place on the line, let go of a password or made a blocker of a message."""
     words = value.strip()
-    return words[:1].isupper() and " " in words and _NO_MESSAGE.search(words) is None
+    several = " " in words or any(char.isalpha() and not char.isascii() for char in words)
+    return several and _APP_PASSWORD.fullmatch(words) is None
 
 
 def is_credential(name: str, value: str, quoted: bool, written: bool, keyed: bool = False) -> bool:
     """Whether `value`, given to `name`, can be the credential the name says: never a name about one, a placeholder,
-    code, or a label that names a secret and holds none; a password a person wrote, whatever its words, but a form's
-    message where the name is `keyed`, as `named_at` says; else what a machine makes, one run of eight characters or
-    more, a digit among them, no number and no mark of code. Under a name that says only a key's kind, or credentials,
-    it also has a key's shape. Read by review, each reproduced: a path, a cloud's address, an algorithm and a variable's
-    name were blockers there."""
-    if holds_no_secret(name, value, quoted):
+    code, a label that names a secret and holds none, or a form's message where the name is `keyed`, as `named_at` says;
+    a password a person wrote, whatever its words; else what a machine makes, one run of eight characters or more, a
+    digit among them, no number and no mark of code. Under a name that says only a key's kind, or credentials, it also
+    has a key's shape. Read by review, each reproduced: a path, a cloud's address, an algorithm and a variable's name
+    were blockers there."""
+    if holds_no_secret(name, value, quoted) or (keyed and _CHOSEN.search(name) and _is_message(value)):
         return False
     made = _SCHEME.sub("", value)
     digit = any(char.isdigit() for char in made)
-    if written and _CHOSEN.search(name) and not (keyed and _is_message(value)):
+    if written and _CHOSEN.search(name):
         return True
     if _BY_KIND.search(name) and not _BY_WORD.search(name):
         return digit and _made_key(name, made)

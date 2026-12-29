@@ -197,8 +197,9 @@ def _named(found: Diagnostic, strings: Callable[[], Mapping[Place, Sequence[str]
 
 def no_credential(found: Diagnostic, strings: Callable[[], Mapping[Place, Sequence[str]]]) -> bool:
     """Whether `found` is S105, S106 or S107 where the string given to the name ruff quotes is plain: short or spaced,
-    and no credential, as `named-secrets` weighs one; where no string was read, it keeps its finding. Read by review:
-    ruff made `token = "("`, `"<eos>"` and `"Bearer "` each major, where `named-secrets` found none of them."""
+    and no credential, as `named-secrets` weighs one given to a plain name; where no string was read, it keeps its
+    finding. Read by review: ruff made `token = "("`, `"<eos>"` and `"Bearer "` each major, where `named-secrets` found
+    none of them."""
     if (named := _named(found, strings)) is None:
         return False
 
