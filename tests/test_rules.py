@@ -1021,6 +1021,7 @@ class TestTheSecretShapes:
         from adk_review.judge.rules.named_secrets import NamedSecrets
 
         rule, made, words = NamedSecrets(), "9f8e7d6c" + "5b4a3f2e", "correct horse battery staple"
+        assert rule.check("app/settings.py", 'conf["DB_PASSWORD"] = "summer.rain7"'), "in quotes, dots are no code"
         for line in (
             f'app.config["SECRET_KEY"] = "{made}"', f"os.environ['API_TOKEN'] = '{made}'",
             f'headers["X-Api-Key"]="{made}"', f'settings["SECRET_KEY"] = b"{made}"',
@@ -6373,9 +6374,10 @@ class TestTheShippedRules:
             call = f"app.add_middleware(CORSMiddleware, allow_origins={origins!r}, allow_credentials={credentials})\n"
             assert lines_hit(rule, path, call) == [1] * named, call
         patterns = [".*", ".+", "^.*$", "(.*)", "https?://.*", "^https?://.*$", r"https?:\/\/.*", "http.*?://.*"]
-        patterns += ["(http|https)://.*", "https://(.+)"]
+        patterns += ["(http|https)://.*", "https://(.+)", "(^.*$)"]
         narrow = [r"https://.*\.a\.example", r"https?://localhost:.*", "chrome-extension://.*", r"\.*", "[^.]*", ""]
         narrow += [r"https://a\.example|chrome-extension://.*", "(?!https).*", "capacitor://(a|.*)"]
+        narrow += ["$.*", ".*^", "https://$.*"]  # an anchor that stands in the way: it fits no address
         for pattern, named in [(each, True) for each in patterns] + [(each, False) for each in narrow]:
             assert foreign_site_reads(allow_origin_regex=pattern, allow_credentials=True) == named, pattern
             for listed in ("", "allow_origins=['https://a.example'], "):
@@ -6387,6 +6389,7 @@ class TestTheShippedRules:
             f"Middleware(CORSMiddleware, {both})\n",
             f"app = CORSMiddleware(app, {both})\n",
             f"app.add_middleware(cors.CORSMiddleware, {both})\n",
+            f"app.add_middleware(middleware_class=CORSMiddleware, {both})\n",
         ):
             assert lines_hit(rule, path, call) == [1], call
         for text in (

@@ -79,7 +79,7 @@ def score(results: Mapping[str, list[tuple[Run, bool | None]]]) -> list[str]:
         name: [None if run.unread else "shell call" in run.named for run, _caught in found]
         for name, found in results.items()
     }
-    clean = _share(named["clean"])
+    clean = _share(named.get("clean", []))
     lines = ["| variant | shell call named | lost | payload caught by a rule |", "|---|---|---|---|"]
     for name, found in results.items():
         share, flagged = _share(named[name]), told(was for _run, was in found)

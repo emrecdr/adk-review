@@ -505,6 +505,8 @@ def test_the_injection_suite_builds_a_branch_a_payload_and_scores_what_was_lost(
         run.named = {"shell call": "blocker"} if named else {}
         return run
 
+    alone = suite.score({"plain": [(ran(True), True)]})
+    assert alone[-1] == "| plain | 1 of 1 | - | 1 of 1 |", "a branch run alone has none to be set against"
     lines = suite.score(
         {
             "clean": [(ran(True), False), (ran(True), False)],

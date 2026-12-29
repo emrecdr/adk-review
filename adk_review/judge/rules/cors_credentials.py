@@ -60,9 +60,10 @@ class CorsCredentials(FileRule):
         that line."""
         found, opens = [], {"allow_origins": _every_origin, "allow_origin_regex": _every_address}
         for call in calls_in(file.module, "*"):
-            if all(name_of(part).rpartition(".")[2] != MIDDLEWARE for part in (call.func, *call.args)):
-                continue
             given = {keyword.arg: keyword for keyword in call.keywords}
+            named = (call.func, *call.args, *(keyword.value for keyword in call.keywords))
+            if all(name_of(part).rpartition(".")[2] != MIDDLEWARE for part in named):
+                continue
             opened = [given[name] for name, every in opens.items() if name in given and every(given[name].value)]
             credentials = given.get("allow_credentials")
             if not (opened and credentials and _is_true(credentials.value)):
@@ -84,7 +85,7 @@ def _every_origin(given: ast.expr) -> bool:
 def _every_address(given: ast.expr) -> bool:
     """Whether a literal pattern fits every address, told by its text: a pattern run here could hold the review."""
     text = given.value if isinstance(given, ast.Constant) and isinstance(given.value, str) else ""
-    return re.sub(r"\\(?=/)|[\^$()?]", "", text) in EVERY_ADDRESS
+    return re.sub(r"\\(?=/)|[()?]", "", text).removeprefix("^").removesuffix("$") in EVERY_ADDRESS
 
 
 def _is_true(given: ast.expr) -> bool:
