@@ -1,6 +1,6 @@
 ---
 title: "A dependency release is taken ten days after it is published"
-status: proposed
+status: accepted
 date: 2026-12-29
 applies_to:
   - "pyproject.toml"

@@ -1,6 +1,6 @@
 ---
 title: "A dependency release is taken three days after it is published"
-status: accepted
+status: superseded
 date: 2026-12-22
 applies_to:
   - "pyproject.toml"
@@ -10,7 +10,7 @@ rejected:
   - "Take a release the day it is published - LiteLLM 1.82.7 and 1.82.8 shipped a credential stealer on PyPI for 2 h 32 min"
 revisit_when: "The package registry no longer advises a cooldown beside the lock"
 supersedes: []
-superseded_by:
+superseded_by: 2026-12-29-ten-day-cooldown
 ---
 
 ## Context
