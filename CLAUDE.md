@@ -165,10 +165,11 @@ after it is published (`exclude-newer`), so a dependency released since does not
 the span stays, and names any exception the owner made, with when it lapses and goes. Dependabot
 (`.github/dependabot.yml`) proposes each week's updates after the same ten days, and no package skips the wait; it
 proposes the packages `pyproject.toml` names, and the lock's other packages move with `uv lock --upgrade`, by hand. Its
-`ignore` holds LiteLLM below the releases made after a compromised one, and the comment there says when to lift it: bump
-LiteLLM by hand no further either. `pyproject.toml` pins ruff and pyrefly at the lock's versions, as it pins LiteLLM, so
-every install runs the two the suite ran with: a pin and the lock move together. codegraph, which is on GitHub and not
-on PyPI, is pinned by the full commit of a release's tag, and moves by hand: no cooldown reads a git source.
+`ignore` holds LiteLLM below the releases made after a compromised one, and google-genai below version 3, which sends a
+Gemini call past its deadline again, and the comments there say when to lift each: bump neither by hand any further.
+`pyproject.toml` pins google-genai, ruff and pyrefly at the lock's versions, as it pins LiteLLM, so every install runs
+those the suite ran with: a pin and the lock move together. codegraph, which is on GitHub and not on PyPI, is pinned by
+the full commit of a release's tag, and moves by hand: no cooldown reads a git source.
 
 ## Configuration
 

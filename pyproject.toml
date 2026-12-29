@@ -17,6 +17,11 @@ dependencies = [
     # pre-commit resolve afresh, and ADK with no extra asks for no litellm. Measured: `uv tool install .` took a release
     # three days old or less, as LiteLLM 1.82.7 and 1.82.8 were when they shipped a credential stealer.
     "litellm==1.106.2",
+    # Google's client, which each call of the Gemini arm goes through, pinned as litellm is: ADK takes version 3 too.
+    # From 3.7.0 it sends a call past its deadline again, RETRY_ATTEMPTS requests in all. Measured against a server that
+    # never answers, the deadline cut to 4 s: three requests and 16 s, where this release made one in 4 s. Version 3
+    # waits for one deadline over a Gemini call and its retries, as a Copilot call has, and a live check of that arm.
+    "google-genai==2.34.0",
     "python-dotenv>=1.0",
     # Certificates verified through the operating system's own store: a company proxy's root the machine trusts,
     # Python trusts too. judge/config.py injects it before any client is built, and so does the login.

@@ -1203,10 +1203,12 @@ runs from.
   replaced ruff's line 27 and left S602 on line 28 beside it; and with every ruff hit folded into a guideline's blocker,
   lint's section read "no findings" under the rule that had found `shell=True`.
 - **Retries live in the clients.** One constant, `RETRY_ATTEMPTS`, sets them on both arms. Gemini's are on the request,
-  as the deadline is: genai retries a timeout and each 5xx with backoff, and a 429 only through Vertex AI, whose shared
-  quota throws 429s a moment's wait passes; AI Studio's names a quota spent for most of a minute or the day, and
-  measured offline, genai's retries of it after 1.3 s and 2.7 s were requests more against that quota, none able to pass
-  it. Copilot's are the OpenAI SDK's own, `max_retries` on the model, backing off and waiting out the server's
+  as the deadline is: genai retries a refused or dropped connection, a 408 and each 5xx with backoff, and a 429 only
+  through Vertex AI, whose shared quota throws 429s a moment's wait passes; AI Studio's names a quota spent for most of
+  a minute or the day, and measured offline, genai's retries of it after 1.3 s and 2.7 s were requests more against that
+  quota, none able to pass it. A call past its deadline goes out once: `pyproject.toml` pins google-genai below version
+  3, since from 3.7.0 it sends such a call again, measured offline at three requests, each waiting out its own deadline.
+  Copilot's are the OpenAI SDK's own, `max_retries` on the model, backing off and waiting out the server's
   Retry-After, all within one deadline for the call, `REQUEST_TIMEOUT_S`, where each attempt had its own: measured
   offline against a server that never answered, three attempts of 180 s each, nine minutes, the fallback never asked,
   where a timeout now ends the call, a 408 the fallback moves on from. Its request asks for none: ADK's LiteLLM wrapper

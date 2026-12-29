@@ -26,6 +26,7 @@ from conftest import (
     _committed,
     _entry,
     _git_in,
+    _no_proxy,
     branched,
     catalog,
     chose,
@@ -130,7 +131,7 @@ class TestRetriesOnBothArms:
         """Measured offline: genai retried AI Studio's 429, which names a wait of most of a minute or a day's quota
         spent, after 1.3 s and 2.7 s, each retry a request more against the quota and none able to pass it. On AI
         Studio a 429 is not retried, and the review stops its spending at once; on Vertex AI, whose shared quota throws
-        429s that pass, it is; a timeout and each 5xx are retried on both."""
+        429s that pass, it is; a 408 and each 5xx are retried on both."""
         from adk_review.judge.config import request_config
 
         chose(monkeypatch, "gemini")
@@ -139,6 +140,38 @@ class TestRetriesOnBothArms:
         assert retries is not None and retries.http_status_codes is not None
         assert (429 in retries.http_status_codes) == vertex, retries.http_status_codes
         assert {408, 500, 502, 503, 504} <= set(retries.http_status_codes)
+
+    @pytest.mark.asyncio
+    async def test_a_gemini_call_that_hangs_is_sent_once(self, monkeypatch) -> None:
+        """Measured: google-genai 3.7.0 and later send a call past its deadline again, as often as `RETRY_ATTEMPTS`
+        says, so a server that never answered held one call for three deadlines. `pyproject.toml` pins a release that
+        sends it once. Through ADK's own Gemini model and the real client; the server alone is fake."""
+        from google.adk.models.google_llm import Gemini
+        from google.adk.models.llm_request import LlmRequest
+        from google.genai import types
+
+        config = importlib.import_module("adk_review.judge.config")
+        asked: list[bytes] = []
+
+        async def never_answers(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+            asked.append(await reader.readline())
+            await reader.read()  # until the client hangs up
+            writer.close()
+
+        _no_proxy(monkeypatch)
+        chose(monkeypatch, "gemini")
+        monkeypatch.setattr(config, "REQUEST_TIMEOUT_S", 1.0)
+        monkeypatch.setenv("GOOGLE_API_KEY", "test-key")
+        async with await asyncio.start_server(never_answers, "127.0.0.1", 0) as server:
+            port = server.sockets[0].getsockname()[1]
+            monkeypatch.setenv("GOOGLE_GEMINI_BASE_URL", f"http://127.0.0.1:{port}")
+            model = Gemini(model="gemini-3.5-flash-lite")
+            request = LlmRequest(
+                model=model.model, contents=[types.UserContent("review")], config=config.request_config()
+            )
+            with pytest.raises(TimeoutError):
+                _ = [response async for response in model.generate_content_async(request)]
+        assert len(asked) == 1, asked
 
     @pytest.mark.parametrize(
         ("arm", "vertex", "stored"), [("gemini", False, False), ("gemini", True, None), ("copilot", False, None)]

@@ -15,6 +15,7 @@ import yaml
 from conftest import ROOT, in_the_working_tree
 
 from adk_review.judge.rules.pinned_actions import SHA, USES
+from adk_review.review import ENGINES
 
 GITHUB = ROOT / ".github"
 INSTRUCTIONS = sorted((GITHUB / "instructions").glob("*.instructions.md"))
@@ -156,6 +157,20 @@ def test_dependabot_proposes_a_release_only_after_the_locks_cooldown_and_no_pack
         "uv": days,
         "github-actions": days,
     }
+
+
+def test_every_install_runs_the_engines_and_the_tools_the_suite_ran_with() -> None:
+    """An install that reads no lock takes the newest release a range admits. Measured: `uv tool install` took a
+    google-genai that sends a Gemini call past its deadline again, where the suite and each live check ran the lock's.
+    Dependabot gives each engine a pull request of its own, so no other update waits on its measurement."""
+    project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
+    packages = tomllib.loads((ROOT / "uv.lock").read_text(encoding="utf-8"))["package"]
+    locked = {package["name"]: package.get("version") for package in packages}
+    pins = {f"{name}=={locked[name]}" for name in (*ENGINES, "ruff", "pyrefly")}
+    assert pins <= set(project["dependencies"]), pins - set(project["dependencies"])
+    updates = yaml.safe_load((GITHUB / "dependabot.yml").read_text(encoding="utf-8"))["updates"]
+    (python,) = [update for update in updates if update["package-ecosystem"] == "uv"]
+    assert set(python["groups"]["python"]["exclude-patterns"]) == set(ENGINES)
 
 
 def test_each_install_command_the_guides_give_waits_the_locks_cooldown() -> None:
