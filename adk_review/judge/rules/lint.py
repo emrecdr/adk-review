@@ -61,17 +61,28 @@ LINE_LENGTH: int | None = None
 #: not a literal list, the other every program named without its full path, so neither reads what feeds the call, and
 #: each is hardening, as the guidelines' scale calls it. Measured over this repository whole, they were 31 of its 42
 #: lint majors, and any change to a file that runs a process carried one. S311, `random`, is minor too, but where the
-#: code names a value nobody may guess (`unguessable_lines`): of 1,301 uses in public code, 14 stood there.
+#: code names a value nobody may guess (`unguessable_lines`): of 1,301 uses in public code, 14 stood there. So is each
+#: code beside them that names style or hardening alone, F541, B007, B009, B010, B028, B904, S104 and ASYNC109: measured
+#: over 661 public application files, 398 of 1,414 majors, S104, a server that listens on every address, 183 of them
+#: and B904, a `raise` without `from`, 143. F405 stays major: a missing name behind a star import has no other finding.
 SEVERITY: dict[str, Severity] = {
     "F": "major",
     "F401": "minor",
+    "F541": "minor",
     "F841": "minor",
     "B": "major",
+    "B007": "minor",
+    "B009": "minor",
+    "B010": "minor",
+    "B028": "minor",
+    "B904": "minor",
     "S": "major",
+    "S104": "minor",
     "S311": "minor",
     "S603": "minor",
     "S607": "minor",
     "ASYNC": "major",
+    "ASYNC109": "minor",
     "RUF006": "major",
     "T10": "major",
     "PLE2502": "major",

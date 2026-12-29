@@ -1176,6 +1176,26 @@ class TestTheLintRule:
         assert fix_of(FIX, "E722", None) == FIX["E"], "a family sentence true of every code"
         assert fix_of(FIX, "RUF006", None) == FIX["RUF006"] and fix_of(FIX, "ZZZ9", None) == "see ruff rule ZZZ9"
 
+    def test_a_code_of_style_or_hardening_alone_is_a_minor(self) -> None:
+        """Measured on public application files: these eight codes made more than a quarter of `lint`'s majors, and each
+        names style or hardening, a minor as the guidelines' scale has it: an f-string with no placeholder, a `raise`
+        without `from`, a server that listens on every address. A code beside them that can hide a defect keeps its
+        major: a name behind a star import, an error passed over, a call with no timeout, a default that calls share."""
+        from adk_review.judge.rules.lint import severity_of
+
+        text = (
+            "import warnings\n\n\ndef serve(app, row, port, items):\n    for item in items:\n"
+            '        app.log(f"served")\n    getattr(row, "id")\n    setattr(row, "id", 1)\n    warnings.warn("late")\n'
+            '    try:\n        app.run(host="0.0.0.0", port=port)\n    except OSError:\n        raise ValueError(port)'
+            "\n\n\nasync def fetch(url, timeout):\n    return await url.get(timeout)\n"
+        )
+        files = [_entry("app.py", text)]
+        found = {f.title.split()[1]: f.severity for f in lint_findings({"files": files, "tree": None})}
+        minor = ("F541", "B007", "B009", "B010", "B028", "B904", "S104", "ASYNC109")
+        assert found == dict.fromkeys(minor, "minor"), found
+        for code in ("F403", "F405", "F811", "F821", "B006", "B023", "B905", "S110", "S113", "S608", "ASYNC100"):
+            assert severity_of(code) == "major", code
+
     def test_a_display_only_fix_gives_way_to_the_rules_own_sentence_for_its_code(self) -> None:
         """Ruff never applies a display-only fix, `--unsafe-fixes` or not. Read by review, the outside audit's C2:
         PLW1510's, `check=False`, reached the comment where `pitfalls`' own sentence, `check=True`, did not, though it

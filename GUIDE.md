@@ -231,7 +231,8 @@ up, and `cors-credentials`, since no browser asks a test's application; `--expla
 
 A rule's severity is its findings', but `lint` and `pitfalls` give each ruff code its own, `types` each pyrefly kind its
 own, and `encoding-declaration` is a hole, exit 3, rather than a finding: no rule read the code Python would run.
-`--explain ID` prints one check whole. `lint` leaves a line's length, E501, to the project's formatter: it reads no
+`--explain ID` prints one check whole. `lint` rates a code that names style or hardening alone as a minor: a `raise`
+without `from`, B904, and a server that listens on every address, S104, among them. It leaves a line's length, E501, to the project's formatter: it reads no
 project's settings, so no width fits every project, and an operator takes it back in the rule's `IGNORE` and sets its
 width in `LINE_LENGTH`, ruff's 88 when unset. A function with more paths, returns, branches, parameters or statements
 than ruff's limit, C901, PLR0911, PLR0912, PLR0913 or PLR0915, is `simplify`'s, a minor tidy: `default` and
