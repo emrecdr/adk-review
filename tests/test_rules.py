@@ -6116,6 +6116,59 @@ class TestTheShippedRules:
             assert lines_hit(rule, path, flow(value)) == []
             assert time.perf_counter() - started < 1.0, value[:20]
 
+    def test_a_checkout_step_that_turns_off_githubs_refusal_of_a_forks_code_is_named(self) -> None:
+        """Read by validation, and measured on public workflows: a current `actions/checkout` refuses a fork's code
+        under `pull_request_target` and `workflow_run`, unless its `allow-unsafe-pr-checkout` is true. The rule named
+        such a step where it could read the ref as the pull request's own, and passed over the rest: a ref from an
+        earlier step, a `workflow_run`'s commit, a reusable workflow's input. The action reads `true` alone, whatever
+        its case, and every other value as false, so a value that says no is no finding."""
+        from adk_review.judge.checks import run_rules
+        from adk_review.judge.rule_helpers import lines_hit
+        from adk_review.judge.rules.script_injection import CHECKOUT_TITLE, OPT_IN_TITLE, ScriptInjection
+
+        rule, path = ScriptInjection(), ".github/workflows/build.yml"
+
+        def flow(trigger: str, ref: str, allowed: str) -> str:
+            opened = f"on:\n  {trigger}:\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n"
+            given = f"          ref: {ref}\n          {allowed}\n"
+            return f"{opened}      - uses: actions/checkout@v7\n        with:\n{given}      - run: npm ci\n"
+
+        def found(text: str, **changed: object) -> list[tuple[int | None, str]]:
+            files = [{**_entry(path, text), **changed}]
+            kept = run_rules({"files": files, "tree": None}, [rule])["rule.script-injection"].findings
+            return [(f.line, f.title.removeprefix("script-injection: ")) for f in kept]
+
+        key, step_ref = "allow-unsafe-pr-checkout", "${{ steps.pr.outputs.sha }}"
+        for trigger, ref in (
+            ("pull_request_target", step_ref),
+            ("workflow_run", "${{ github.event.workflow_run.head_sha }}"),
+            ("workflow_call", "${{ inputs.ref }}"),
+        ):
+            assert found(flow(trigger, ref, f"{key}: true")) == [(10, OPT_IN_TITLE)], trigger
+        asked = "${{ inputs.allowed }}"
+        for value in ("True", '"true"', "'TRUE'", "true  # reviewed", asked, f'"{asked}"'):
+            assert lines_hit(rule, path, flow("workflow_run", step_ref, f"{key}: {value}")) == [10], value
+        assert lines_hit(rule, path, flow("workflow_run", step_ref, f'"{key}" : true')) == [10], "a quoted key"
+        for value in ("false", '"false"', "FALSE", "yes", "1", "", "null", "truest"):
+            assert lines_hit(rule, path, flow("workflow_run", step_ref, f"{key}: {value}")) == [], value
+        assert lines_hit(rule, path, flow("workflow_run", step_ref, f"# {key}: true")) == [], "a comment"
+        declared = f"inputs:\n  {key}:\n    description: Take a fork's code.\n    default: false\n"
+        assert lines_hit(rule, "action.yml", declared) == [], "an action that declares the input turns nothing on"
+        # One step is one finding: where its ref is read as the pull request's own, that finding stands for both, and
+        # a change that adds the line alone, to a checkout that was there, is named by it.
+        head = flow("pull_request_target", "${{ github.event.pull_request.head.sha }}", f"{key}: true")
+        assert found(head) == [(9, CHECKOUT_TITLE)]
+        added = [(10, f"          {key}: true")]
+        assert found(head, status="M", added=added) == [(10, OPT_IN_TITLE)]
+        assert found(head, status="M", added=[(11, "      - run: npm ci")]) == [], "the line was there"
+        # A workflow moved into place runs now, and one too large to read whole is read as far as its diff shows it.
+        moved = found(head.replace("head.sha", "number"), status="R", added=[], old="ci/build.yml")
+        assert moved == [(10, OPT_IN_TITLE)], moved
+        step = f"    - uses: actions/checkout@v7\n      with:\n        {key}: true\n"
+        assert lines_hit(rule, "action.yml", step) == [3], "a composite action's step"
+        unread = run_rules({"files": [_past_the_cap(path, added)], "tree": None}, [rule])["rule.script-injection"]
+        assert [f.line for f in unread.findings] == [10] and unread.could_not_look is None, unread
+
     def test_tojson_inside_a_string_of_the_script_is_named_wherever_the_string_opens(self) -> None:
         """Read by review of another tool's report, and reproduced: `toJSON` was named where a quote stood right
         before the expression, so one word between them, `` `Issue: ${{ toJSON(…) }}` ``, was enough to pass. JSON's

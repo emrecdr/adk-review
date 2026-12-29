@@ -864,7 +864,9 @@ passes them: a quoted escape, a tag such as `!!str`, or an anchor. YAML reads ea
 is still in the diff, for a person and the guidelines. In an Azure pipeline, `azure-pipelines*.yml` or a file in the
 `.azure-pipelines` folder, `script-injection` names a commit's message pasted into a script with macro syntax,
 `$(Build.SourceVersionMessage)`: a squash merge makes a pull request's title that message. A pipeline under another
-path, a branch's name, and a task's input other than a script are not read there. `reviewer-instructions` reads an order
+path, a branch's name, and a task's input other than a script are not read there. In a GitHub workflow it names
+`allow-unsafe-pr-checkout: true` under every trigger, though the line acts under `pull_request_target` and `workflow_run`
+alone: a reusable workflow gets its trigger from its caller. `reviewer-instructions` reads an order
 wrapped over lines from the line the change added: an order the base began on a line the change kept, and the change
 ends, is not named. `cognitive-complexity` weighs a function against the one of its name its file held: a function moved
 in from another file reads as new, and so does one renamed or moved and edited in one change. Where a change adds or

@@ -93,7 +93,18 @@ CHECKOUT_TITLE = "a pull_request_target job checks out the pull request's own co
 CHECKOUT_FIX = (
     "Run the pull request's code under pull_request, with no secrets. Under pull_request_target, check out the base."
 )
-CHECKOUT_WHY = "The job has the base's token and secrets, and the steps after the checkout run an outsider's code."
+CHECKOUT_WHY = (
+    "The job has the base's token and secrets, and the steps after the checkout run an outsider's code. "
+    "A current actions/checkout refuses a fork's code, unless allow-unsafe-pr-checkout is true."
+)
+#: The line that turns that refusal off, which the action makes under `pull_request_target` and `workflow_run`. It
+#: reads `true` alone as true, whatever its case, and any other word as false; an expression can be either.
+OPT_IN = re.compile(r"""^\s*(["']?)allow-unsafe-pr-checkout\1\s*:\s*["']?(?:true\b|\$\{\{)""", re.IGNORECASE)
+OPT_IN_TITLE = "a checkout step turns off GitHub's refusal of a fork's code"
+OPT_IN_FIX = "Remove the line. Run a fork's code under pull_request, with no secrets."
+OPT_IN_WHY = (
+    "Under pull_request_target or workflow_run, the steps after it run a fork's code with the base's token and secrets."
+)
 #: The key whose `run:` holds the shell and the folder a job's scripts run in, and no script.
 DEFAULTS = re.compile(r"""^\s*(["']?)defaults\1\s*:""")
 #: What opens a string in a script, and closes it again: a quote, or a template literal's backtick.
@@ -121,6 +132,11 @@ class ScriptInjection(FileRule):
     lines under it; not read in a workflow too large to read whole, nor a checkout whose ref an expression builds from
     another value, nor a name split over two lines at one of its dots.
 
+    And the line that has a current `actions/checkout` take a fork's code there, `allow-unsafe-pr-checkout: true`,
+    whatever the step's ref and the workflow's trigger, which a reusable workflow gets from its caller. Measured on
+    public workflows that hold the line, fewer than half have a ref this rule reads as the pull request's own. A step
+    named for its ref is not named again for this line.
+
     In an Azure pipeline, a commit's message Azure pastes into a script's text, `$(Build.SourceVersionMessage)`: a
     squash merge makes a pull request's title that message, on the main branch's build and its secrets. Read by a
     measurement of public pipelines, the one value an outsider writes that a pipeline pastes into a script often.
@@ -137,12 +153,14 @@ class ScriptInjection(FileRule):
         (".github/workflows/ci.yml", '      - run: echo "${{ github.event.pull_request.title }}"\n'),
         (".github/workflows/ci.yml", "        run: |\n          git checkout ${{ github.head_ref }}\n"),
         ("action.yml", "      with:\n        script: |\n          const body = `${{ github.event.issue.body }}`\n"),
+        (".github/workflows/ci.yml", "        with:\n          allow-unsafe-pr-checkout: true\n"),
         ("azure-pipelines.yml", 'steps:\n- script: echo "$(Build.SourceVersionMessage)"\n'),
     )
     good = (
         (".github/workflows/ci.yml", "        env:\n          TITLE: ${{ github.event.pull_request.title }}\n"),
         (".github/workflows/ci.yml", '      - run: echo "${{ github.event.repository.name }}"\n'),
         (".github/workflows/ci.yml", "    if: ${{ github.head_ref == 'main' }}\n"),
+        (".github/workflows/ci.yml", "        with:\n          allow-unsafe-pr-checkout: false\n"),
         ("docs/ci.md", '- run: echo "${{ github.head_ref }}"\n'),
         ("azure-pipelines.yml", 'steps:\n- script: echo "$MSG"\n  env:\n    MSG: $(Build.SourceVersionMessage)\n'),
     )
@@ -154,8 +172,13 @@ class ScriptInjection(FileRule):
             return []
         found: list[tuple[int | None, str] | Hit] = []
         held: dict[int, str | None] = {}  # each line asked, and the script key that holds it
+        checkouts, steps = _checked_out(file)
         for number in file.new_lines(*READ):  # a workflow moved into place adds no line, and every line of it runs now
             line = file.near(number) or ""
+            if OPT_IN.match(line) and number not in steps:
+                quoted = ("+" if number in file.added else " ") + line
+                found.append(Hit(file.path, number, quoted, title=OPT_IN_TITLE, fix=OPT_IN_FIX, why=OPT_IN_WHY))
+                continue
             text = _unspaced(line)
             if not UNTRUSTED.search(text) or (key := _script_of(file, number, line, held)) is None:
                 continue
@@ -171,17 +194,18 @@ class ScriptInjection(FileRule):
                         continue
                 found.append((number, f"`{named[1]}` is written into the script before it runs"))
                 break
-        return [*found, *_checked_out(file)]
+        return [*found, *checkouts]
 
 
-def _checked_out(file: ChangedFile) -> list[Hit]:
+def _checked_out(file: ChangedFile) -> tuple[list[Hit], set[int]]:
     """Each step of a workflow `pull_request_target` runs that checks out the pull request's own code, once a step: a
     checkout's `ref:` or `repository:`, or a script's `gh pr checkout`, fetch or pull of its ref, where the change
-    added the trigger, the step's `uses:` or that line, or moved the workflow into place. Of a file not read whole, a
-    hole where a line its diff adds may be one, its trigger past what the diff shows, and none where none is. Read by
-    review: none at all was a review that said nothing of a checkout it could not judge."""
+    added the trigger, the step's `uses:` or that line, or moved the workflow into place. With them, the lines of each
+    checkout step so named, or the script's line. Of a file not read whole, a hole where a line its diff adds may be
+    one, its trigger past what the diff shows, and none where none is. Read by review: none at all was a review that
+    said nothing of a checkout it could not judge."""
     if not matches(file.path, *WORKFLOWS):
-        return []  # an action's metadata names no trigger
+        return [], set()  # an action's metadata names no trigger
     if not file.read_whole:
         shown = (file.near(number) or "" for number in sorted(file.added))
         # A line that names the head and holds no key may be a checkout key's value, the key on a line above: read by an
@@ -193,31 +217,32 @@ def _checked_out(file: ChangedFile) -> list[Hit]:
         ):
             with contextlib.suppress(UnreadError):  # asked, it marks the file missed: a hole, the script findings kept
                 file.lines  # noqa: B018
-        return []
+        return [], set()
     lines = file.lines
     triggers = _triggers(lines)
     if not triggers:
-        return []
+        return [], set()
     added = set(file.new_lines(*WORKFLOWS))  # every line of a workflow moved into place runs now
     trigger_added = not added.isdisjoint(triggers)
-    found, steps, held = [], set(), {}
+    found, starts, steps, held = [], set(), set(), {}
     for number, text in enumerate(lines, 1):
         if CHECKOUT_KEY.match(text) and (where := _head_named(lines, number)):
             step = _step_of(lines, number)
             uses = [at for at in step if CHECKOUT.match(uses_joined(lines[at - 1], file.near(at + 1)))]
             values = [at + 1 for at in uses if USES_OPEN.match(lines[at - 1])]  # a value YAML reads under its key
             mine = {*range(number, where + 1), *uses, *values}  # the key, its value as far as the name, the checkout
-            named = bool(uses) and step.start not in steps and (trigger_added or not added.isdisjoint(mine))
+            named = bool(uses) and step.start not in starts and (trigger_added or not added.isdisjoint(mine))
         elif trigger_added or number in added:
             step, where = range(number, number + 1), number
             named = _fetches_head(text) and _script_of(file, number, text, held) is not None
         else:
             continue
         if named:
-            steps.add(step.start)
+            starts.add(step.start)
+            steps.update(step)
             quoted = ("+" if where in file.added else " ") + lines[where - 1]  # the line that names the head
             found.append(Hit(file.path, where, quoted, title=CHECKOUT_TITLE, fix=CHECKOUT_FIX, why=CHECKOUT_WHY))
-    return found
+    return found, steps
 
 
 @functools.lru_cache(maxsize=64)  # a line under several keys is read once: `_head_named` reads those under each
