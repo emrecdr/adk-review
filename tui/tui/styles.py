@@ -73,9 +73,8 @@ Screen {
     border: none;
 }
 #status-banner {
-    /* As high as its text, up to the limit: read by an audit, one row cut a refusal's reason off. */
+    /* As high as its text, which `BANNER_CHARS` bounds: read by an audit, one row cut a refusal's reason off. */
     height: auto;
-    max-height: 6;
     padding: 0 1;
     background: $surface;
     color: $text;

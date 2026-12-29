@@ -5933,7 +5933,7 @@ class TestWhatAnAuditFound:
     """What an outside audit of the screen named, each reproduced before its fix."""
 
     @pytest.mark.asyncio
-    @pytest.mark.parametrize("size", [(80, 24), (120, 40)])
+    @pytest.mark.parametrize("size", [(60, 24), (80, 24), (120, 40)])
     async def test_the_banner_shows_a_refusals_reason_whole(self, tmp_path: Path, size: tuple[int, int]) -> None:
         """Read by an audit, and reproduced: the banner had one row, so at 80 columns a refused review said only that
         it ended with no report, and the reason, the last words, was cut with no mark. It takes the rows it needs, for
@@ -5946,11 +5946,13 @@ class TestWhatAnAuditFound:
             "which no check has. Did you mean rule.secrets? --list-checks lists every one"
         )
         longest = f"{reason} {'extraordinarily long ' * BANNER_CHARS}"[: BANNER_CHARS - 9] + " and ends"
+        path = "/Users/someone/projects/a-long-folder-name/"  # words this long leave much of each row empty
+        paths = f"{(path + ' ') * BANNER_CHARS}"[: BANNER_CHARS - 9] + " and ends"
         app = _payments_screen(tmp_path)
         async with app.run_test(size=size) as pilot:
             await _wait_for_branches(app, pilot)
             banner = app.query_one("#status-banner")
-            for told in (reason, longest):
+            for told in (reason, longest, paths):
                 app._set_banner(told)
                 await pilot.pause()
                 rows = ["".join(part.text for part in banner.render_line(y)) for y in range(banner.size.height)]

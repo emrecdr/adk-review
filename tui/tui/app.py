@@ -1291,12 +1291,12 @@ class AdkReviewTuiApp(App[int]):
         try:
             argv, _outputs = build_review_argv(sel)
         except ValueError as exc:
-            self.query_one("#cli-preview", Static).update(str(exc))
-            self.query_one("#cmd-bar").border_title = ""  # no review to run, so no model it would call
-            return
-        self.query_one("#cli-preview", Static).update(format_cli_command(argv))
+            shown, model = str(exc), ""  # no review to run, so no model it would call
+        else:
+            shown, model = format_cli_command(argv), models_line(sel, argv)
+        self.query_one("#cli-preview", Static).update(shown)
         # On the bar's own frame, beside the button that spends it: no row more, and there while every panel is docked.
-        self.query_one("#cmd-bar").border_title = literal(models_line(sel, argv))
+        self.query_one("#cmd-bar").border_title = literal(model)
 
     def _update_selection_summary(self, sel: ReviewSelection) -> None:
         """The one-line summary of the choices, shown while every panel is open: the dock carries them once one is
