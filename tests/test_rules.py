@@ -6350,6 +6350,12 @@ class TestTheShippedRules:
             "      - run: echo " + "${{ " * 50_000 + "\n",
             "      - run: |\n" + "          echo ${{ github.head_ref }}\n" * lines,
             "      - env:\n" + "".join(f"          T{n}: ${{{{ github.head_ref }}}}\n" for n in range(lines)),
+            # Steps beside one another, each asked about a line under its `env:`: read by a build beside this rule, and
+            # measured, each walked past every line of the steps above it, 56 s for ten thousand steps.
+            "    steps:\n" + "      - run: x\n        env:\n          T: ${{ github.head_ref }}\n" * (lines // 4),
+            # One step whose `ref:` stands on many lines, the whole step read again for each: 44 s for six thousand.
+            "on: pull_request_target\n      - uses: actions/checkout@v7\n        with:\n"
+            + "          ref: ${{ github.head_ref }}\n" * (lines // 4),
             # A script's line of values no string holds, each asked whether one does: read once, never once a value.
             "      - with:\n          script: |\n            x = [" + "${{ toJSON(github.event) }}, " * lines + "]\n",
         ]

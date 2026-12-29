@@ -3,6 +3,7 @@ runs."""
 
 from __future__ import annotations
 
+import bisect
 import contextlib
 import functools
 import re
@@ -224,14 +225,22 @@ def _checked_out(file: ChangedFile) -> tuple[list[Hit], set[int]]:
         return [], set()
     added = set(file.new_lines(*WORKFLOWS))  # every line of a workflow moved into place runs now
     trigger_added = not added.isdisjoint(triggers)
+
+    @functools.cache  # read once a step, however many of its lines ask
+    def checkout(start: int) -> tuple[range, bool, bool]:
+        """The step that opens on line `start`, whether it uses the checkout action, and whether the change added that
+        key."""
+        step = _step_from(lines, start)
+        uses = [at for at in step if CHECKOUT.match(uses_joined(lines[at - 1], file.near(at + 1)))]
+        values = [at + 1 for at in uses if USES_OPEN.match(lines[at - 1])]  # a value YAML reads under its key
+        return step, bool(uses), not added.isdisjoint({*uses, *values})
+
     found, starts, steps, held = [], set(), set(), {}
-    for number, text in enumerate(lines, 1):
+    for number, (text, opened) in enumerate(zip(lines, _opened(lines), strict=True), 1):
         if CHECKOUT_KEY.match(text) and (where := _head_named(lines, number)):
-            step = _step_of(lines, number)
-            uses = [at for at in step if CHECKOUT.match(uses_joined(lines[at - 1], file.near(at + 1)))]
-            values = [at + 1 for at in uses if USES_OPEN.match(lines[at - 1])]  # a value YAML reads under its key
-            mine = {*range(number, where + 1), *uses, *values}  # the key, its value as far as the name, the checkout
-            named = bool(uses) and step.start not in starts and (trigger_added or not added.isdisjoint(mine))
+            step, uses, uses_added = checkout(opened)
+            key_added = not added.isdisjoint(range(number, where + 1))  # the key, and its value as far as the name
+            named = uses and step.start not in starts and (trigger_added or uses_added or key_added)
         elif trigger_added or number in added:
             step, where = range(number, number + 1), number
             named = _fetches_head(text) and _script_of(file, number, text, held) is not None
@@ -334,19 +343,24 @@ def _triggers(lines: tuple[str, ...]) -> list[int]:
     return found
 
 
-def _step_of(lines: tuple[str, ...], number: int) -> range:
-    """The lines of the step that holds line `number`: from the list item above it, `- `, less indented than the line,
-    to the line before the next one as little indented, a comment's aside: read by an audit, a comment at the step's
-    column, which YAML reads as no line of it, ended the step above its checkout."""
-    depth = _indent(lines[number - 1])
-    start = next(
-        (
-            at
-            for at in range(number, 0, -1)
-            if lines[at - 1].lstrip().startswith("-") and _indent(lines[at - 1]) < depth
-        ),
-        number,
-    )
+def _opened(lines: tuple[str, ...]) -> list[int]:
+    """For each line, the line its step opens on: the nearest list item above it, `- `, less indented than the line, or
+    the line itself where there is none. One pass, with the items a line below can still stand in: measured, a walk up
+    from each `ref:` of one step, six thousand of them, and the step read again for each, took 44 s."""
+    opened, items = [], []  # each such item: its dash's column, and its line
+    for number, text in enumerate(lines, 1):
+        depth = _indent(text)
+        less = bisect.bisect_left(items, depth, key=lambda item: item[0])  # how many are less indented than the line
+        if text.lstrip().startswith("-"):
+            items[less:] = [(depth, number)]
+        opened.append(items[less - 1][1] if less else number)
+    return opened
+
+
+def _step_from(lines: tuple[str, ...], start: int) -> range:
+    """The lines of the step that opens on line `start`: to the line before the next one as little indented, a comment's
+    aside: read by an audit, a comment at the step's column, which YAML reads as no line of it, ended the step above its
+    checkout."""
     dash = _indent(lines[start - 1])
     end = next(
         (at for at in range(start + 1, len(lines) + 1) if _indent(lines[at - 1]) <= dash and _written(lines[at - 1])),
@@ -397,11 +411,12 @@ def _script_of(
     the last holds it, up to the top, and holds it through its key only where the key's name starts left of it: measured
     on real workflows, a script's own line wrapped deeper, a `curl` argument, was held first by a line of the script;
     and `env:` beside a step's `- run:` is that step's own key, less indented only by the dash. A line beside one asked
-    already, or holding it, is held by the same keys, so its answer, kept in `held`, is this one's: measured, 20,000
-    lines of one block took 40 s, each walking past every line above it. None too where the diff shows no key."""
+    already, or holding it, is held by the same keys, so its answer, kept in `held` with that of each line that holds
+    it, is this one's: measured, 20,000 lines of one block took 40 s, each walking past every line above it, and ten
+    thousand steps, each asked about a line under its `env:`, 56 s. None too where the diff shows no key."""
     if (own := script.match(line)) and not _defaults(file, number, own):
         return own[3]
-    answer, depth = None, _indent(line)
+    answer, depth, holding = None, _indent(line), [number]
     for above in range(number - 1, 0, -1):
         text = file.near(above)
         if not depth or text is None:  # a line at the top, which nothing holds, or past what the diff shows
@@ -414,8 +429,9 @@ def _script_of(
         if above in held:
             answer = held[above]
             break
-        depth = min(depth, indent)
-    held[number] = answer
+        depth = indent
+        holding.append(above)
+    held.update(dict.fromkeys(holding, answer))
     return answer
 
 
