@@ -972,6 +972,24 @@ def test_an_import_behind_a_broken_one_is_named_too(tmp_path: Path, cli) -> None
     assert [(file, line) for file, line, _title in found] == [("app.py", 1), ("mid.py", 1)], found
 
 
+def test_a_name_only_a_handler_binds_is_none_to_import_or_to_patch(tmp_path: Path, cli) -> None:
+    """Found by us, and read so from codegraph 0.5.8 on: Python deletes an exception's name as its handler ends. A test
+    that patches `lib.old` fails where `lib.py` lost `old` and binds the name by an `except … as old:` alone. So does
+    `from front import old` where `front.py` falls back to such a module. Neither was named; the import `front.py`
+    guards is left alone, as any guarded one."""
+    handler = "try:\n    raise ValueError\nexcept ValueError as old:\n    pass\n"
+    before = {
+        "core.py": "def old():\n    return 1\n",
+        "lib.py": "def old():\n    return 1\n",
+        "kept.py": handler,
+        "front.py": "try:\n    from core import old\nexcept ImportError:\n    from kept import old\n",
+        "use.py": "from front import old\n",
+        "test_lib.py": "import lib\n\n\ndef test_old(monkeypatch):\n    monkeypatch.setattr(lib, 'old', 1)\n",
+    }
+    found = _found(_checked(cli, branched(tmp_path, before, {"core.py": "X = 1\n", "lib.py": handler}))[1])
+    assert [(file, line) for file, line, _title in found] == [("test_lib.py", 5), ("use.py", 1)], found
+
+
 def test_an_import_only_a_type_checker_reads_is_named_too(tmp_path: Path, cli) -> None:
     """Run: Python skips an import under `if TYPE_CHECKING:`, and pyrefly fails there once its name is gone, as the
     guide says. Where the module passes the name on under its own `TYPE_CHECKING`, pyrefly finds it, and nothing is

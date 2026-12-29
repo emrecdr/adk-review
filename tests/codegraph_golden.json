@@ -5804,6 +5804,60 @@
         "possibly": [],
         "missing_imports": []
       }
+    },
+    {
+      "name": "an exception's name is gone once its handler ends, so no import and no patch finds it in its module",
+      "from": "adk-review's planted changes (amb #1672), against CPython 3.14 and pytest 9.2: use.py raises ImportError, as kept.py, which front.py falls back to, binds `old` by `except ValueError as old:` alone, and so does direct.py; test_lib.py's patch raises AttributeError. Such a name in real code: starlette 1.10.0's templating.py, `except ImportError as _import_error:`",
+      "files": {
+        "core.py": "def old(): pass\n",
+        "kept.py": "try:\n    raise ValueError\nexcept ValueError as old:\n    pass\n",
+        "front.py": "try:\n    from core import old\nexcept ImportError:\n    from kept import old\n",
+        "use.py": "from front import old\n",
+        "lib.py": "def old(): pass\n",
+        "direct.py": "from lib import old\n",
+        "test_lib.py": "import lib\n\n\ndef test_old(monkeypatch): monkeypatch.setattr(lib, 'old', 1)\n"
+      },
+      "head": {
+        "core.py": "",
+        "lib.py": "try:\n    raise ValueError\nexcept ValueError as old:\n    pass\n"
+      },
+      "broken": {
+        "uses": [
+          [
+            "test_lib.py",
+            "test_old",
+            "lib.old",
+            "read",
+            "lib.py::old"
+          ]
+        ],
+        "imports": [
+          [
+            "direct.py",
+            "lib",
+            "old",
+            "old",
+            "lib.py::old"
+          ],
+          [
+            "front.py",
+            "core",
+            "old",
+            "old",
+            "core.py::old"
+          ],
+          [
+            "use.py",
+            "front",
+            "old",
+            "old",
+            "core.py::old"
+          ]
+        ],
+        "ambiguous": [],
+        "possibly": [],
+        "missing_imports": []
+      }
     }
   ]
 }
