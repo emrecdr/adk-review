@@ -1,6 +1,6 @@
 ---
 title: "A fix to the secret filter lets another secret through, and a check over real code does not show it"
-status: draft
+status: active
 date: 2026-12-29
 applies_to:
   - "adk_review/core/secrets.py"
