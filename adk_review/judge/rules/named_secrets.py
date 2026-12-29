@@ -12,20 +12,23 @@ name alone found, and one more is found: every named value on a line is weighed,
 a token is no part of it, and only an unquoted value can be code: of 8 more credentials in formats those lack, 5 are
 found where none was, and the twelve projects' 4 are the same 4. An `Authorization` header's token is a named value
 too, the header its name: read by an audit, `"Authorization": "Bearer ..."` named none, and what `Basic` carries is a
-password in base64, weighed as the password it decodes to. A passphrase is weighed as a password is. Credentials and a
-key by its kind, `private_key`, `signing_key` or `access_key`, hold a path, an algorithm or a variable's name as often
-as a key, so a value there also has a key's shape, twenty characters or more that change between capitals, letters and
-digits as a machine's do: over the installed libraries and three repositories they added one blocker, a documented
-example key of AWS's. Any other value under such a name is hidden from the model and named by no rule.
+password in base64, weighed as the password it decodes to. So is a value behind a name in quotes: a key that code sets,
+`config["SECRET_KEY"] = "..."`, or the default of an environment's read, which is in the code whatever the environment
+holds. A passphrase is weighed as a password is. Credentials and a key by its kind, `private_key`, `signing_key` or
+`access_key`, hold a path, an algorithm or a variable's name as often as a key, so a value there also has a key's shape,
+twenty characters or more that change between capitals, letters and digits as a machine's do: over the installed
+libraries and three repositories they added one blocker, a documented example key of AWS's. Any other value under such a
+name is hidden from the model and named by no rule.
 
 Not read, as known limits: a docker-compose file's list item, `- DB_PASSWORD=...`, a Dockerfile's `ENV` line continued
 with a backslash, a value in triple quotes or split over lines, as a parenthesized concatenation writes it, and a
 value of words holding the other quote, `"my dog's name 7"`, which the redaction misses too: measured, none of the 2.3
 million lines of library code this project installs held a credential so. Read by review, three rounds running: each
 widening of the shape this rule shares with the redaction before every model call moved what it missed and what it
-flagged, for every format at once. Nor does either read Ruby's and PHP's `'password' => '...'`, or a Makefile's
-`PASSWORD := ...`. Both read a prompt's string that ends in a name and a colon as that name's value begun: the code up
-to the next string is a finding, and a password given there is missed.
+flagged, for every format at once. Nor does either read Ruby's and PHP's `'password' => '...'`, a Makefile's `PASSWORD
+:= ...`, or the default of a call other than the environment's own, `config("PASSWORD", default="...")`. Both read a
+prompt's string that ends in a name and a colon as that name's value begun: the code up to the next string is a finding,
+and a password given there is missed.
 """
 
 from __future__ import annotations
@@ -86,7 +89,10 @@ class NamedSecrets(Rule):
     reads_every_kind = True  # a password leaks from a script or a page as from code
     severity = "blocker"
     title = "a value assigned to a name that says secret"
-    fix = "Read it from the environment or a secret store, remove it from history, and rotate it."
+    fix = (
+        "Read it from the environment or a secret store, with no default value in the code. "
+        "Remove it from history, and rotate it."
+    )
     why = "A value in the code is in every clone and in the history. Anyone who reads either can use it."
     bad = (
         'password = "correct horse battery staple"',
@@ -97,11 +103,14 @@ class NamedSecrets(Rule):
         ("Dockerfile", "ENV DB_PASSWORD=Sup3rS3cret-db9"),
         'headers = {"Authorization": "Bearer ' + "9f8e7d6c5b4a3f2e" + '"}',
         ("deploy.sh", 'curl -H "Authorization: Basic ' + "ZGVwbG95OmNvcnJlY3QgaG9yc2U=" + '" "$URL"'),
+        'app.config["SECRET_KEY"] = "' + "9f8e7d6c5b4a3f2e" + '"',
+        'db_url = connect(os.getenv("DB_PASSWORD", "correct horse ' + 'battery staple"))',
     )
     good = (
         'token_url = "https://auth.example.com/token"',
         'password_field = "password-input"',
         'password = os.environ["PASSWORD"]',
+        'password = os.getenv("DB_PASSWORD", "")',
         ("Dockerfile", "ENV API_KEY=${API_KEY}"),
         'api_key = "your-api-key-here"',
         'PASSWORD = "changeme"',

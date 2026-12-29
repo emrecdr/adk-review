@@ -805,13 +805,16 @@ device, as `aux.py`: rename it to have it read.
 
 `named-secrets` names a value under `credentials` or a key by its kind, `private_key`, `signing_key` or `access_key`,
 only where it has a key's own shape: 20 characters or more that change between capitals, letters and digits. A path or
-plain words there is no finding, but the redaction hides it where it stands in one of the two forms below.
+plain words there is no finding, but the redaction hides it where it stands in one of the forms below.
 
 A key of a vendor's own shape is found and hidden wherever it stands on one line. So are a password in a URL,
 `redis://:...@host`, and, where it holds a digit, an `Authorization` header's token or a secret in a URL's query,
-`?api_key=...`. Any other password, token or secret is read in two forms alone:
+`?api_key=...`. Any other password, token or secret is read in these forms alone:
 
 - in quotes after its name, on one line, 6 characters or more: `password = "..."`;
+- the same after a name in quotes that code sets, `config["SECRET_KEY"] = "..."`;
+- the same as the default of a read of the environment, `os.getenv("DB_PASSWORD", "...")` or
+  `os.environ.get("DB_PASSWORD") or "..."`;
 - without quotes, alone on its line after its name, 8 characters or more with a digit among them and no space, quote,
   bracket or `#`: `DB_PASSWORD=...` or `DB_PASSWORD: ...`.
 
@@ -826,7 +829,13 @@ read:
 - on a Dockerfile's `ENV` line after another pair, `ENV A=1 DB_PASSWORD=...`: write `ENV A=1 DB_PASSWORD="..."`;
 - on an `ENV` line that ends in a backslash, `ENV DB_PASSWORD=... \`: write `ENV DB_PASSWORD="..." \`;
 - on an `ENV` line with no `=`, `ENV DB_PASSWORD ...`: write `ENV DB_PASSWORD=...`;
-- opening with `$`, `%`, `{` or `<`, which reads as a template, in quotes too: `password = "$..."`;
+- as the default of any other call, `config("DB_PASSWORD", default="...")`, `settings.get("DB_PASSWORD", "...")`,
+  `Field(default="...")` or `add_argument("--password", default="...")`;
+- as an argument or a member with no name of its own, `SecretStr("...")`, `setenv("DB_PASSWORD", "...")` or
+  `auth=("admin", "...")`;
+- after a name that ends in a digit, `db_password2 = "..."`: write `db_password_2 = "..."`;
+- opening with `$`, `%`, `{` or `<`, which reads as a template, in quotes too: `password = "$..."`, and a Docker Compose
+  default, `DB_PASSWORD: ${DB_PASSWORD:-...}`;
 - in triple quotes, `password = """..."""`, or split over lines;
 - after Ruby's or PHP's `=>`, `'password' => '...'`, or a Makefile's spaced `:=`, `PASSWORD := ...`;
 - in words that hold the other quote, `password = "my dog's ..."`;

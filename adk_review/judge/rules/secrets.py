@@ -30,7 +30,8 @@ class Secrets(Rule):
     security = True  # a verifier may dispute its finding, never drop it
     title = "a hard-coded credential"
     fix = (
-        "Read it from the environment or a secret store, remove it from history, and rotate it. "
+        "Read it from the environment or a secret store, with no default value in the code. "
+        "Remove it from history, and rotate it. "
         'In a test, build a made-up key from parts, as `"ghp_" + "x" * 36`.'
     )
     why = "A key in the code is in every clone and in the history. Anyone who reads either can use it."

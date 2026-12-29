@@ -1012,6 +1012,64 @@ class TestTheSecretShapes:
             assert scrub(name + " " * 4_000)[1] == 0 and not named_values(name + " " * 4_000)
             assert time.perf_counter() - started < 1.0, name
 
+    def test_a_secret_behind_a_name_in_quotes_is_hidden_and_found(self) -> None:
+        """Read in an analysis of another repository's checks, and reproduced: a named value's shape expects `:` or `=`
+        after the name. A key set by its name closes a bracket there, and an environment read's default follows a comma
+        or an `or`, so no rule named either value, and a model was shown it."""
+        from adk_review.core.secrets import scrub
+        from adk_review.judge.rules.named_secrets import NamedSecrets
+
+        rule, made, words = NamedSecrets(), "9f8e7d6c" + "5b4a3f2e", "correct horse battery staple"
+        for line in (
+            f'app.config["SECRET_KEY"] = "{made}"', f"os.environ['API_TOKEN'] = '{made}'",
+            f'headers["X-Api-Key"]="{made}"', f'settings["SECRET_KEY"] = b"{made}"',
+            f'keys["signing_key"] = "{made}1b6e"',
+            f'db = os.getenv("DB_PASSWORD", "{words}")', f"db = getenv('DB_PASSWORD', default='{words}')",
+            f'db = os.environ.get("DB_PASSWORD", "{words}")', f'db = os.environ.get("DB_PASSWORD") or "{words}"',
+            f'db = os.getenv("DB_PASSWORD") or "{words}"', f'os.environ.setdefault("DB_PASSWORD", "{words}")',
+        ):  # fmt: skip
+            hidden, count = scrub(f"+{line}")
+            assert made not in hidden and words not in hidden and count == 1, line
+            assert rule.check("app/settings.py", line), line
+
+    def test_a_name_in_quotes_that_takes_no_value_hides_and_names_nothing(self) -> None:
+        """Measured on installed packages: a first shape read any comma after such a name, and named five plain lists,
+        `["password", "client_credentials"]` among them. A comma or an `or` is read after an environment's call alone,
+        and a bracket only where `=` gives the key its value."""
+        from adk_review.core.secrets import scrub
+        from adk_review.judge.rules.named_secrets import NamedSecrets
+
+        rule, made = NamedSecrets(), "9f8e7d6c" + "5b4a3f2e"
+        for line in (
+            f'names = ["password", "{made}"]', f'connect("password", "{made}")', f'same = d["password"] == "{made}"',
+            f'if d["password"]: mode = "{made}"', f'os.getenv("DB_PASSWORD"); mode = "{made}"',
+            f'kind: Literal["password"] | None, mode="{made}"', f'os.environ["DB_PASSWORD"], mode = "{made}", 1',
+        ):  # fmt: skip
+            assert scrub(line) == (line, 0) and not rule.check("app.py", line), line
+        for line in (
+            'os.getenv("API_KEY", "your-api-key-here")', 'os.getenv("DB_PASSWORD", "changeme")',
+            'os.getenv("TOKEN_URL", "https://auth.example.com/v2")', 'params["page_token"] = "CAoQAA1234"',
+            'os.environ["OPENAI_API_KEY"] = "OPENAI_API_KEY"', 'os.getenv("SECRET_KEY", "")',
+        ):  # fmt: skip
+            assert not rule.check("app.py", line), line
+
+    def test_a_name_in_quotes_is_read_in_linear_time(self) -> None:
+        """Every request of a review is scrubbed, and no deadline stops a rule: each run the shape scans is bounded or
+        read one way."""
+        import time
+
+        from adk_review.core.secrets import named_values, scrub
+
+        for hostile in (
+            'd["' + "password_" * 5_000 + '"] = "x', 'getenv("password"' + " " * 40_000,
+            "[" + " " * 40_000 + '"password"', 'd["password"]' + " " * 40_000 + "=",
+            'd["password"] = "' + "x'" * 20_000, 'getenv("password") or ' * 1_800,
+        ):  # fmt: skip
+            started = time.perf_counter()
+            scrub(hostile)
+            named_values(hostile)
+            assert time.perf_counter() - started < 2.0, hostile[:40]
+
     def test_a_named_value_is_looked_for_only_where_a_secret_word_can_be(self) -> None:
         """The casefold gate before the generic shapes is exact: each character a shape reads as a core's letter
         casefolds to it, no core holds an `i`, and each word `SECRET_WORDS` spells holds a core."""
@@ -5229,10 +5287,10 @@ class TestTheShippedRules:
 
         rng = random.Random(5)
         value = "".join(rng.choice(string.ascii_letters + string.digits) for _ in range(17_000))
-        line = f'API_TOKEN = "{value}"\n'
-        found = run_rules({"files": [_entry("settings.py", line)], "tree": None}, [Every()])
-        evidence = [f.evidence for f in found["rule.every"].findings]
-        assert evidence and all(value[:20] not in quoted for quoted in evidence), [quoted[:60] for quoted in evidence]
+        for line in (f'API_TOKEN = "{value}"\n', f'os.environ["API_TOKEN"] = "{value}"\n'):
+            found = run_rules({"files": [_entry("settings.py", line)], "tree": None}, [Every()])
+            quoted = [f.evidence for f in found["rule.every"].findings]
+            assert quoted and all(value[:20] not in shown for shown in quoted), [shown[:60] for shown in quoted]
 
     def test_the_first_line_of_a_value_written_over_lines_is_no_secret(self) -> None:
         """Read by review: a quoted value open at the end of a text read as a whole one, and a line rule reads each line

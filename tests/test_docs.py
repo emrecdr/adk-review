@@ -147,7 +147,7 @@ def test_each_form_of_a_password_the_guide_shows_is_read_as_it_says() -> None:
     from adk_review.core.secrets import scrub
     from adk_review.judge.rules.named_secrets import NamedSecrets
 
-    said = (ROOT / "GUIDE.md").read_text(encoding="utf-8").split("is read in two forms alone:", 1)[1]
+    said = (ROOT / "GUIDE.md").read_text(encoding="utf-8").split("is read in these forms alone:", 1)[1]
     read, unread = said.split("In any other form", 1)
     unread = unread.split("Where several folders", 1)[0]
 

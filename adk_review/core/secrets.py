@@ -274,12 +274,29 @@ _ANNOTATION = r"(?:[^\S\n]*:[^\S\n]*+[\w.\[\]|](?:[\w.\[\] |]|,(?=[\w.\[\], |]{0
 _ASSIGNS = r"\s*(?::=|[:=])\s*"
 
 
-def _quoted(words: str, end: str) -> re.Pattern[str]:
-    """A value in quotes given to a name that `words` spell, `end` what closes it. Python's bytes are one, `b"..."`, but
-    raw ones, which hold a pattern to search for."""
-    return re.compile(
-        rf"(?i)({_name(words)}[\"']?{_ANNOTATION}{_ASSIGNS}(?:b(?=[\"']))?)([\"']){_STAND_IN}{_QUOTED_VALUE}{end}"
-    )
+def _assigned(words: str) -> str:
+    """The pattern of a name that `words` spell and of what assigns a value to it."""
+    return rf"{_name(words)}[\"']?{_ANNOTATION}{_ASSIGNS}"
+
+
+#: A name in quotes, as code writes a key.
+_KEY = rf"\s*[\"'][\w.-]{{0,80}}?{_NAMED}[\"']\s*"
+#: What gives a value to a name in quotes: `=` after a key in brackets, `config["SECRET_KEY"] = "..."`, or the default
+#: of an environment's read, `os.getenv("DB_PASSWORD", "...")` or `os.getenv("DB_PASSWORD") or "..."`. Read in an
+#: analysis of another repository's checks, and reproduced: neither rule named such a value, and a model was shown it.
+#: Any other comma parts a list's members or a call's arguments: measured, five plain lists of the installed packages
+#: were findings with every comma read. It opens on a bracket, which a search jumps to: measured over 60 million
+#: characters of code, 0.4 s, where a look behind each character took 3.3.
+_KEYED = (
+    rf"[\[(](?:(?<=\[){_KEY}\]\s*="
+    rf"|(?:(?<=getenv\()|(?<=environ\.get\()|(?<=environ\.setdefault\()){_KEY}(?:,\s*(?:default\s*=)?|\)\s*or))\s*"
+)
+
+
+def _quoted(lead: str, end: str) -> re.Pattern[str]:
+    """A value in quotes after `lead`, the pattern of a name and what gives it the value, `end` what closes it. Python's
+    bytes are one, `b"..."`, but raw ones, which hold a pattern to search for."""
+    return re.compile(rf"(?i)({lead}(?:b(?=[\"']))?)([\"']){_STAND_IN}{_QUOTED_VALUE}{end}")
 
 
 #: A character of a query parameter's value: none that ends one, nor a bracket. Read by review: the digit's search,
@@ -318,16 +335,13 @@ _HEADER = re.compile(
     + _HEADER_VALUE
     + r"{8,})"
 )
+#: A named value in quotes: code, JSON, YAML. A passphrase and a key's kind have a pattern of their own: read by three
+#: reviews, in one, `if credentials: password = "..."` gave the password to the name before it, and it was let go.
+_IN_QUOTES = tuple(_quoted(lead, r"\2") for lead in (*map(_assigned, (_SAID_WORDS, _PASSPHRASE, _KIND_WORDS)), _KEYED))
 #: A value a name alone says is secret, with no vendor's shape: what `named-secrets` weighs. Read by validation, a
 #: URL's query parameter was neither: `?api_key=`, `access_token=` and `password=` reached the model and the report.
 _GENERIC = (
-    # A named value in quotes: code, JSON, YAML. A passphrase and a key's kind have a pattern of their own: read by
-    # three reviews, in one, `if credentials: password = "..."` gave the password to the name before it, and it was
-    # let go.
-    *(
-        ("generic_secret", _quoted(words, r"\2"), r"\1\2[REDACTED]\2")
-        for words in (_SAID_WORDS, _PASSPHRASE, _KIND_WORDS)
-    ),
+    *(("generic_secret", shape, r"\1\2[REDACTED]\2") for shape in _IN_QUOTES),
     (
         "generic_secret",  # a named value unquoted, a `.env`, YAML or Dockerfile line, holding a digit
         re.compile(
@@ -346,14 +360,18 @@ _GENERIC = (
 )
 #: The shapes whose value is a literal, in quotes or a header's token, where no code can stand: `"Bearer " + token`
 #: and `f"Bearer {token}"` hold no token for the header's shape to read.
-_LITERAL = (*(shape for _kind, shape, _ in _GENERIC[:3]), _HEADER)
+_LITERAL = (*_IN_QUOTES, _HEADER)
 #: A named value in quotes running to the end of a text cut from a longer one, its closing quote past the cut: read
 #: only where the text was cut there. Read by review: a scrub that read as far as a cut and a credential crossing it
 #: could run found no closing quote for a token longer than that, and its first 385 characters were printed as a rule's
 #: evidence; and read at the end of every text, it took the first line of a value written over lines for a whole one,
 #: `PASSWORD_RULES="at least twelve characters,` a blocker of named-secrets, and a guideline's quote of such a line
 #: scrubbed where its hunk was not, the finding dropped.
-_OPEN_AT_THE_CUT = ("generic_secret", _quoted(SECRET_WORDS, r"\Z"), r"\1\2[REDACTED]")
+_OPEN_AT_THE_CUT = (
+    "generic_secret",
+    _quoted(rf"(?:{_assigned(SECRET_WORDS)}|{_KEYED})", r"\Z"),
+    r"\1\2[REDACTED]",
+)
 #: Every shape, a vendor's first: what redaction scrubs, and what a cut never falls inside.
 _PATTERNS = (*_VENDOR, *_GENERIC)
 #: The vendors' shapes that open on a word's edge and a prefix of their own, read first as one pattern: a text none of
@@ -495,8 +513,9 @@ def named_values(text: str) -> list[tuple[str, str, bool]]:
     return [_named(match) for match in found]
 
 
-#: A name as code, a `.env` line, YAML or a Dockerfile spells it, past a diff's marker and an `export`, `ENV` or `ARG`.
-_NAME = re.compile(r"(?i)[+ -]?\ufeff*\s*(?:(?:export|env|arg)\s+)?([\w.-]+)")
+#: A name as code, a `.env` line, YAML or a Dockerfile spells it, past a diff's marker and an `export`, `ENV` or `ARG`,
+#: or past the bracket and the quote that open a key.
+_NAME = re.compile(r"(?i)[+ -]?\ufeff*\s*(?:(?:export|env|arg)\s+)?(?:[\[(]\s*[\"'])?([\w.-]+)")
 
 
 def _named(found: re.Match[str]) -> tuple[str, str, bool]:
