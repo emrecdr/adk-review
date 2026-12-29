@@ -6466,6 +6466,7 @@ class TestTheShippedRules:
             assert answered(route) >= 500 and lines_hit(rule, path, route) == [raised], route
         for tried, *handled in (
             (missing, "except HTTPException:", "    raise", caught, failed),
+            (missing, "except exceptions.HTTPException:", "    raise", caught, failed),
             (missing, caught, "    if isinstance(e, HTTPException):", "        raise", failed),
             (missing, caught, "    if type(e) is HTTPException:", "        raise e", failed),
             (

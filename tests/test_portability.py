@@ -414,16 +414,19 @@ def test_a_run_a_guideline_could_not_finish_is_counted_as_not_read_and_never_as_
     # A rule that could not look measures no guideline less.
     assert not measure.unread({**MEASURED, "could_not_look": {"rule.types": "pyrefly ran past its time"}})
     branches = {"sql-from-input": "label/a", "clean-docs": "label/b", labelled.MANY: "label/c"}
-    runs = [Review(nothing, 1.0), Review(failed, 1.0), Review(None, 1.0)]
+    path, lines = labelled.MANY_PLANTED["inverted-overdue"]
+    named = {"check": "guideline.correctness", "file": path, "lines": [lines.start, lines.start], "severity": "major"}
+    first = {**dict.fromkeys(branches, nothing), labelled.MANY: {**nothing, "findings": [named]}}
+    runs = [(name, Review(data, 1.0)) for name in branches for data in (first[name], failed, None)]
     monkeypatch.setattr(labelled, "branches", lambda _repo: branches)
-    monkeypatch.setattr(labelled, "reviewed", lambda *_args: ((name, run) for name in branches for run in runs))
+    monkeypatch.setattr(labelled, "reviewed", lambda *_args: iter(runs))
     assert labelled.main([]) == 0
     out = capsys.readouterr().out
     assert "| sql-from-input | its defect named | 0 of 1, 2 not read |  |" in out, out
     assert "| clean-docs | clean: a false finding | 0 of 1, 2 not read |  |" in out, out
     assert "| clean-docs | every guideline | 0, -, - | 0, -, - |" in out, out
-    assert "- inverted-overdue: named by a guideline in 0 of 1, 2 not read" in out, out
-    assert "- defects named, each run: 0 of 9, -, -" in out, out
+    assert "- inverted-overdue: named by a guideline in 1 of 1, 2 not read, as major x1" in out, out
+    assert "- defects named, each run: 1 of 9, -, -" in out, out
     assert "- findings on no planted defect, each run: 0, -, -" in out, out
 
     variants = {

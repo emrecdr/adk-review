@@ -256,6 +256,24 @@ def test_the_else_of_a_try_whose_import_fails_is_left_alone(tmp_path: Path, cli)
     assert [(file, line) for file, line, _title in _found(_checked(cli, repo)[1])] == [("maybe.py", 9)]
 
 
+def test_an_import_is_read_against_the_innermost_try_that_guards_it(tmp_path: Path, cli) -> None:
+    """After an inner `try` whose fallback ran, the outer one goes on, so a use there stays named; and an import in an
+    `except` stands in no body its own `try` guards. A `try` in an `else:` or a `finally:` is read as any other."""
+    take, change = "from fast import speedup\n", {"fast.py": "def other():\n    return 1\n"}
+    inner = f"try:\n    try:\n        {take}    except ImportError:\n        print('slow')\n    speedup()\n"
+    lazy = f"        try:\n            {take}        except ImportError:\n            return xs\n        speedup(xs)\n"
+    before = {
+        "fast.py": "def speedup(xs=()):\n    return xs\n",
+        "inner.py": f"{inner}except ImportError:\n    print('none')\n",
+        "fallback.py": f"try:\n    import quick\nexcept ImportError:\n    {take}",
+        "in_else.py": f"def run(xs):\n    if not xs:\n        return xs\n    else:\n{lazy}",
+        "in_finally.py": f"def run(xs):\n    try:\n        xs.sort()\n    finally:\n{lazy}",
+    }
+    code, report = _checked(cli, branched(tmp_path, before, change))
+    named = [(file, line) for file, line, _title in _found(report)]
+    assert (code, named) == (1, [("fallback.py", 4), ("inner.py", 6)]), report
+
+
 def test_an_except_that_raises_again_guards_no_import(tmp_path: Path, cli) -> None:
     """Read by review, and reproduced: `except ImportError as exc: raise RuntimeError(...)` was read as a fallback, so
     the file that fails where it is imported was named by no rule. Python runs the first `except` that catches it. Read
