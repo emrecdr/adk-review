@@ -32,7 +32,6 @@ from ..rule_helpers import (
     is_databricks_notebook,
     is_test,
     listed,
-    no_password,
     nodes_in,
     tier,
 )
@@ -202,14 +201,16 @@ def no_credential(found: Diagnostic, strings: Callable[[], Mapping[Place, Sequen
     ruff made `token = "("`, `"<eos>"` and `"Bearer "` each major, where `named-secrets` found none of them."""
     if (named := _named(found, strings)) is None:
         return False
+    name, given = named
+    # A key in brackets, `errors["password"] = "..."`, which ruff names as it names a plain name.
+    before = found.source[: (found.column or 1) - 1].rstrip(" (=!")
+    key = before.endswith((f'["{name}"]', f"['{name}']"))
 
     def plain(value: str) -> bool:
-        if no_password(value, found.source):
-            return True
         short = len(value.strip()) < PLAIN_UNDER_CHARS or any(ch.isspace() for ch in value.strip())
-        return short and not is_credential(named[0], value, quoted=True, written=True)
+        return short and not is_credential(name, value, quoted=True, written=True, key=key)
 
-    return all(plain(value) for value in named[1])
+    return all(plain(value) for value in given)
 
 
 def names_no_secret(found: Diagnostic, strings: Callable[[], Mapping[Place, Sequence[str]]]) -> bool:
@@ -239,7 +240,7 @@ def written_by_the_change(file: ChangedFile, found: Diagnostic) -> bool:
 UNGUESSABLE = re.compile(
     rf"{SECRET_WORDS}|nonce|salt|session|csrf"
     r"|(?:verif|confirm|activat|invit|recover|authenti|authoriz)[a-z]{0,8}_?code"
-    r"|(?-i:(?<![A-Za-z])|(?<=[a-z])(?=[A-Z]))(?:otp|pin(?:_code)?(?!_?[a-z])"
+    r"|(?-i:(?<![A-Za-z])|(?<=[a-z])(?=[A-Z]))(?:otp|pin(?:_?code)?(?!_?[a-z])"
     r"|(?:reset|login|o?auth|access|pass|[2m]fa|factor|security|sms|e?mail|one_?time|backup)_?code)",
     re.IGNORECASE,
 )

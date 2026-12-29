@@ -42,7 +42,7 @@ from ...core.secrets import (
 )
 from ...core.text import is_databricks_notebook
 from .diagnostics import PER_FILE, UNPACKED_EXTRA, family, fix_of, listed, tier
-from .lines import WRITTEN_MAX_CHARS, calls, comment_of, no_password, tokens, words
+from .lines import calls, comment_of, tokens, words
 from .syntax import (
     argument,
     calls_in,
@@ -68,7 +68,6 @@ __all__ = [
     "UNPACKED_EXTRA",
     "USES_KEY",
     "USES_OPEN",
-    "WRITTEN_MAX_CHARS",
     "ChangedFile",
     "Diagnostic",
     "Entry",
@@ -106,7 +105,6 @@ __all__ = [
     "named_at",
     "named_values",
     "names_secret",
-    "no_password",
     "nodes_in",
     "parameters",
     "parse",

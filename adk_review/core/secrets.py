@@ -279,8 +279,9 @@ def _assigned(words: str) -> str:
     return rf"{_name(words)}[\"']?{_ANNOTATION}{_ASSIGNS}"
 
 
-#: A name in quotes, as code writes a key.
-_KEY = rf"\s*[\"'][\w.-]{{0,80}}?{_NAMED}[\"']\s*"
+#: A name in quotes, as code writes a key: any but the shell's own folders, `PWD` and `OLDPWD`, which hold a word a
+#: password goes by.
+_KEY = rf"\s*(?!(?-i:[\"'](?:OLD)?PWD[\"']))[\"'][\w.-]{{0,80}}?{_NAMED}[\"']\s*"
 #: What gives a value to a name in quotes: `=` after a key in brackets, `config["SECRET_KEY"] = "..."`, or the default
 #: of an environment's read, `os.getenv("DB_PASSWORD", "...")` or `os.getenv("DB_PASSWORD") or "..."`. Read in an
 #: analysis of another repository's checks, and reproduced: neither rule named such a value, and a model was shown it.
@@ -493,9 +494,10 @@ def _may_name(text: str) -> bool:
     return any(core in folded for core in _WORD_CORES)
 
 
-def named_at(text: str) -> tuple[str, str, bool] | None:
-    """The first value of the generic shape in `text` as `(name, value, quoted)`, None where it holds none:
-    `("password", "hunter2hunter2", True)` for `db_password = "hunter2hunter2"`; a `.env` line's name is whole."""
+def named_at(text: str) -> tuple[str, str, bool, bool] | None:
+    """The first value of the generic shape in `text` as `(name, value, quoted, key)`, None where it holds none:
+    `("password", "...", True, False)` for `db_password = "..."`, whose name stands in no quotes and is no key; a
+    `.env` line's name is whole."""
     if not _may_name(text):
         return None
     found = [match for _kind, pattern, _ in _GENERIC if (match := pattern.search(text))]
@@ -503,7 +505,7 @@ def named_at(text: str) -> tuple[str, str, bool] | None:
     return None if first is None else _named(first)
 
 
-def named_values(text: str) -> list[tuple[str, str, bool]]:
+def named_values(text: str) -> list[tuple[str, str, bool, bool]]:
     """Every value of the generic shape in `text`, as `named_at` gives one, in the order they stand: what a rule that
     weighs the name and the value asks; redaction weighs neither, and hides them all. Every one, not the first:
     measured, `{"token_type": "bearer", "access_token": …}` was let go for its first name, a token's type."""
@@ -518,16 +520,18 @@ def named_values(text: str) -> list[tuple[str, str, bool]]:
 _NAME = re.compile(r"(?i)[+ -]?\ufeff*\s*(?:(?:export|env|arg)\s+)?(?:[\[(]\s*[\"'])?([\w.-]+)")
 
 
-def _named(found: re.Match[str]) -> tuple[str, str, bool]:
-    """A generic shape's match as `(name, value, quoted)`, `quoted` for each shape whose value is a literal. What
-    `Basic` carries is read as what it decodes to (`_basic`)."""
-    value = found.group(found.lastindex or 0)
-    if found.re is _HEADER and found.group(1).rstrip().lower().endswith("basic"):
-        return (*_basic(value), True)
-    name, quoted = _NAME.match(found.group(1)), found.re in _LITERAL
+def _named(found: re.Match[str]) -> tuple[str, str, bool, bool]:
+    """A generic shape's match as `(name, value, quoted, key)`: `quoted` for each shape whose value is a literal, `key`
+    where a quote closes the name. What `Basic` carries is read as what it decodes to (`_basic`)."""
+    lead, value = found.group(1), found.group(found.lastindex or 0)
+    if found.re is _HEADER and lead.rstrip().lower().endswith("basic"):
+        return (*_basic(value), True, False)
+    name, quoted = _NAME.match(lead), found.re in _LITERAL
     if not quoted and value.startswith("="):  # a Makefile's `NAME:=value`, whose value is text and never code
         value, quoted = value[1:], True
-    return (name.group(1) if name else found.group(1)), value, quoted
+    if name is None:
+        return lead, value, quoted, False
+    return name.group(1), value, quoted, lead.startswith(("'", '"'), name.end())
 
 
 def _basic(value: str) -> tuple[str, str]:
@@ -734,17 +738,37 @@ def _made_key(name: str, value: str) -> bool:
     return bool(_KEY_RUN.fullmatch(value)) and len(value) < _KEY_WORD_MAX_CHARS * len(_WORDS.findall(value))
 
 
-def is_credential(name: str, value: str, quoted: bool, written: bool) -> bool:
+#: What a password of words may hold and a form's message does not: a digit, `@` or `$` beside a letter, as one that
+#: stands for a letter is, `Tr0ub4dor`, or a number of four digits, as a year is. Measured: 98% of the messages that
+#: Django, Django REST framework and WTForms hold in twenty languages have neither, and 895 of the 896 about a password,
+#: a required field or a length.
+_NO_MESSAGE = re.compile(r"[^\W\d_][\d@$]|[\d@$][^\W\d_]|\d{4}")
+
+
+def _is_message(value: str) -> bool:
+    """Whether `value`, given to a password's name in quotes, is a form's message and no password: words that open with
+    a capital, `errors["password"] = "This field is required"`, or that say `passwords`. Read by review, and reproduced:
+    each was a blocker. Measured over 13,037 files, public applications and installed packages: 44 values of words stood
+    behind such a name, and 34 were no password, each of which opens with a capital or says `passwords`. The other 10
+    were one, as Google writes it for an app, `abcd efgh ijkl mnop`. Read by the next review: the capital and a blank
+    alone let go a random password."""
+    words = value.strip()
+    said = words[:1].isupper() or "passwords" in words
+    return said and " " in words and _NO_MESSAGE.search(words) is None
+
+
+def is_credential(name: str, value: str, quoted: bool, written: bool, key: bool = False) -> bool:
     """Whether `value`, given to `name`, can be the credential the name says: never a name about one, a placeholder,
-    code, or a label that names a secret and holds none; a password a person wrote, whatever its words; else what a
-    machine makes, one run of eight characters or more, a digit among them, no number and no mark of code. Under a
-    name that says only a key's kind, or credentials, it also has a key's shape. Read by review, each reproduced: a
-    path, a cloud's address, an algorithm and a variable's name were blockers there."""
+    code, or a label that names a secret and holds none; a password a person wrote, whatever its words, but a form's
+    message where `key` says that the name stands in quotes; else what a machine makes, one run of eight characters or
+    more, a digit among them, no number and no mark of code. Under a name that says only a key's kind, or credentials,
+    it also has a key's shape. Read by review, each reproduced: a path, a cloud's address, an algorithm and a variable's
+    name were blockers there."""
     if holds_no_secret(name, value, quoted):
         return False
     made = _SCHEME.sub("", value)
     digit = any(char.isdigit() for char in made)
-    if written and _CHOSEN.search(name):
+    if written and _CHOSEN.search(name) and not (key and _is_message(value)):
         return True
     if _BY_KIND.search(name) and not _BY_WORD.search(name):
         return digit and _made_key(name, made)

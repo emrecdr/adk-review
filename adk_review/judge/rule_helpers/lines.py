@@ -57,39 +57,6 @@ def comment_of(line: str) -> str:
     return next((token.string for token in tokens(line) if token.type == tokenize.COMMENT), "")
 
 
-#: The widest line a person writes: wider is generated, a minified bundle or data, where a name says nothing of who
-#: chose its value, so every value there is weighed as a machine's.
-WRITTEN_MAX_CHARS = 1_000
-#: What a password of words may hold and a form's message does not: a digit, `@` or `$` beside a letter, as one that
-#: stands for a letter is, `Tr0ub4dor`, or a number of four digits, as a year is. Measured: 98% of the messages that
-#: Django, Django REST framework and WTForms hold in twenty languages have neither, and 895 of the 896 about a password,
-#: a required field or a length.
-_NO_MESSAGE = re.compile(r"[^\W\d_][\d@$]|[\d@$][^\W\d_]|\d{4}")
-#: The name a value is given to, the last before it, and the quote that closes that name where it stands in quotes:
-#: `errors["password"] = "`, `os.getenv("PWD", default="`, `os.getenv("PWD") or "`. Whole, as `DB_PWD` is not `PWD`.
-_GIVEN_TO = re.compile(
-    r"""(?<![\w.-])([\w.-]++)(["']?)[^\w"']*+(?:(?:or|default)\b[^\w"']*+)?(?:[bfru]{0,2}["'])?\Z""", re.IGNORECASE
-)
-
-
-def no_password(value: str, line: str) -> bool:
-    """Whether `value`, as `line` gives it to a name that says a password, is none a person chose: a form's message,
-    words that open with a capital behind a name in quotes, `errors["password"] = "This field is required"`, or a path
-    under the shell's own `PWD`. Read by review, and reproduced: each was a blocker. Measured over 13,037 files, public
-    applications and installed packages: 44 values of words stood behind a password's name in quotes, the 31 that open
-    with a capital each a message, and 10 of the others a password, as Google writes one for an app, `abcd efgh ijkl
-    mnop`. Read by the next review: words that open with a capital, asked nothing more, let go a random password that
-    holds a blank. A generated line is not read: searched once a value, it took the square."""
-    message = value[:1].isupper() and " " in value.strip() and not _NO_MESSAGE.search(value)
-    if len(line) > WRITTEN_MAX_CHARS or not (message or value.startswith("/")):
-        return False
-    before, held, _after = line.partition(value)
-    if not held or (given := _GIVEN_TO.search(before)) is None:
-        return False
-    name, closed = given.groups()
-    return bool(closed) if message else name in ("PWD", "OLDPWD")
-
-
 @functools.cache
 def _last_word(name: str) -> str:
     """`pdb.set_trace` -> `set_trace`, `*.assert*` -> `assert`: what a line must hold to call the name at all. Cached:
