@@ -2742,6 +2742,33 @@ class TestThePreviousReportAndTheHandoff:
         assert "or a failure comes back after a second try, undo that fix." in check, check
         assert "Report that finding as left, with the failure." in check, check
 
+    def test_a_handoff_says_a_suppression_comment_clears_no_finding_and_none_does(self, tmp_path: Path, cli) -> None:
+        """Read by validation: the hand-off forbids a weakened test, and said nothing of the other quick way out, a
+        comment or a setting that switches the check off, so an agent could add one and call the finding fixed. The
+        sentence holds for the review itself: the same lines, each with every tool's own comment, in a project whose
+        settings switch the tools off, lose no finding."""
+        settings = '[project]\nname = "app"\nversion = "0"\nrequires-python = ">=3.12"\n\n'
+        settings += '[tool.ruff.lint]\nignore = ["ALL"]\n\n[tool.pyrefly]\nproject-excludes = ["**/*"]\n'
+        code = ["import subprocess", "", "", "def run(name: str) -> int:"]
+        code += ['    subprocess.run(f"lp {name}", shell=True)', '    return "done"']
+        silent = "  # noqa  # type: ignore  # pyrefly: ignore  # nosec"
+        files = {
+            "plain": ["# The printer.", "# One function.", *code],
+            "silenced": ["# ruff: noqa", "# pyrefly: ignore-errors", *(line and line + silent for line in code)],
+        }
+        found, handoff = {}, tmp_path / "handoff.md"
+        for name, lines in files.items():
+            (tmp_path / name).mkdir()
+            repo = branched(tmp_path / name, {"pyproject.toml": settings}, {"app.py": "\n".join(lines) + "\n"})
+            _code, report = reviewed(cli, repo, "--profile", "rules-only", "--handoff", str(handoff))
+            assert not report["could_not_look"], report["could_not_look"]
+            every = [*report["findings"], *report["folded"]]
+            found[name] = sorted((one["check"], one["line"], one["title"]) for one in every)
+        assert set(found["plain"]) <= set(found["silenced"]), found
+        assert {check for check, _line, _title in found["plain"]} >= {"rule.lint", "rule.pitfalls", "rule.types"}, found
+        said = " ".join(handoff.read_text(encoding="utf-8").split())
+        assert "A suppression comment or a linter setting clears no finding: the review ignores both." in said, said
+
     def test_a_handoff_lists_the_tidies_apart_and_holds_one_back_on_a_defects_lines(self) -> None:
         """A simplify pass keeps two lanes: a fix, and a tidy that changes how code reads and never what it does. A
         tidy is never given a fix's instruction: on lines a defect at major or above names, it waits for that defect,
