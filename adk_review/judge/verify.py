@@ -177,7 +177,7 @@ def _lines(item: Sourced) -> str:
     return str(first) if first == last else f"{first} to {last}"
 
 
-def _entries(items: Sequence[Sourced], wanted: frozenset[int] = frozenset()) -> list[str]:
+def _entries(items: Sequence[Sourced], wanted: frozenset[int]) -> list[str]:
     """The findings one verifier judges, each by its number from 0, uncut: its check, severity, file, lines, title, its
     reason where a rule gave one, cut at `RULE_REASON_MAX_CHARS`, or a guideline's blocker or major did, whether its
     fix is wanted, each in `wanted` by identity, and quote, the quote in a fence its own backticks cannot close. Never

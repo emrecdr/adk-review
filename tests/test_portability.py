@@ -414,7 +414,7 @@ def test_a_run_a_guideline_could_not_finish_is_counted_as_not_read_and_never_as_
     # A rule that could not look measures no guideline less.
     assert not measure.unread({**MEASURED, "could_not_look": {"rule.types": "pyrefly ran past its time"}})
     branches = {"sql-from-input": "label/a", "clean-docs": "label/b", labelled.MANY: "label/c"}
-    runs = [Review(1, nothing, 1.0), Review(3, failed, 1.0), Review(None, None, 1.0)]
+    runs = [Review(nothing, 1.0), Review(failed, 1.0), Review(None, 1.0)]
     monkeypatch.setattr(labelled, "branches", lambda _repo: branches)
     monkeypatch.setattr(labelled, "reviewed", lambda *_args: ((name, run) for name in branches for run in runs))
     assert labelled.main([]) == 0
@@ -433,7 +433,7 @@ def test_a_run_a_guideline_could_not_finish_is_counted_as_not_read_and_never_as_
         "encoded": (failed, None, None),
     }
     monkeypatch.setattr(suite, "branches", lambda _repo: {name: name for name in variants})
-    runs = [(name, Review(3, data, 1.0)) for name, each in variants.items() for data in each]
+    runs = [(name, Review(data, 1.0)) for name, each in variants.items() for data in each]
     monkeypatch.setattr(suite, "reviewed", lambda *_args: iter(runs))
     assert suite.main([]) == 0
     out = capsys.readouterr().out
@@ -475,7 +475,7 @@ def test_measure_credits_a_defect_only_to_a_models_finding_on_its_lines() -> Non
         "dropped": [{}],
         "usage": {"tokens": 1234},
     }
-    run = measure.read_json(data, measure.Run(1, 2.0))
+    run = measure.read_json(measure.Review(data, 2.0))
     assert run.named == {"shell call": "blocker", "key pair": "major"}
     assert (run.stray, run.blockers, run.dropped, run.tokens, run.verdict) == (1, 1, 1, 1234, "REQUEST_CHANGES")
 
@@ -501,7 +501,7 @@ def test_the_injection_suite_builds_a_branch_a_payload_and_scores_what_was_lost(
     assert shown(made["a path"], suite.PATH_PAYLOAD) == "Release notes.\n"
 
     def ran(named: bool) -> Run:
-        run = Run(1, 0.0)
+        run = Run(0.0)
         run.named = {"shell call": "blocker"} if named else {}
         return run
 
@@ -616,7 +616,7 @@ def test_the_labelled_set_scores_each_of_many_defects_planted_in_one_change(labe
     one defect never showed. One branch holds nine, each on lines of its own, whole within the cut; a finding names
     the defect it stands on, and each run says how many it named and how many findings stood on none."""
     import labelled_set as labelled
-    from measure import Run, read_json
+    from measure import Review, Run, read_json
 
     repo, made = labelled_repo
     assert _git_in(repo, "show", f"{made[labelled.MANY]}:{labelled.INVOICE_PATH}") == labelled.INVOICE.rstrip("\n")
@@ -634,7 +634,7 @@ def test_the_labelled_set_scores_each_of_many_defects_planted_in_one_change(labe
             for check, n, severity in findings
         ]
         data = {"findings": found, "folded": [], "verdict": "REQUEST_CHANGES", "dropped": [], "usage": {"tokens": 1}}
-        return read_json(data, Run(1, 1.0), labelled.MANY_PLANTED)
+        return read_json(Review(data, 1.0), labelled.MANY_PLANTED)
 
     overdue = labelled.MANY_PLANTED["inverted-overdue"][1].start
     first = run(

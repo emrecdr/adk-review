@@ -55,7 +55,6 @@ TIMEOUT_S = 600
 class Run:
     """What one review says of the model's checks."""
 
-    code: int | None
     seconds: float
     verdict: str = "none"
     named: dict[str, str] = field(default_factory=dict)  # each planted defect named, at the most severe reading
@@ -98,10 +97,10 @@ def judged(data: dict) -> list[tuple[str, str, range, str]]:
     return found
 
 
-def read_json(data: dict | None, run: Run, planted: Mapping[str, tuple[str, range]] = PLANTED) -> Run:
+def read_json(review: Review, planted: Mapping[str, tuple[str, range]] = PLANTED) -> Run:
     """The JSON report: every finding a guideline made, kept or folded, placed by the lines the diff gives it, credited
     to `planted`'s defects; and why the run measured nothing, where it did not."""
-    run.unread = unread(data)
+    data, run = review.data, Run(review.seconds, unread=unread(review.data))
     if data is not None:
         credit(run, judged(data), planted)
         run.verdict, run.dropped, run.tokens = data["verdict"], len(data["dropped"]), data["usage"]["tokens"]
@@ -180,10 +179,8 @@ def review_command(repo: Path, branch: str, report: Path, selection: Sequence[st
 
 
 class Review(NamedTuple):
-    """One run of one review: its exit code, None where it ran past `TIMEOUT_S`; its JSON report, None where it
-    wrote none; and how long it took."""
+    """One run of one review: its JSON report, None where it wrote none, and how long it took."""
 
-    code: int | None
     data: dict | None
     seconds: float
 
@@ -226,7 +223,7 @@ def reviewed(
             if limit := rate_limited(data):
                 print(f"stopped at {name} run {number + 1}: {limit}; no run after it is made", flush=True)
                 return
-            yield name, Review(code, data, seconds)
+            yield name, Review(data, seconds)
 
 
 def _run_once(command: list[str], report: Path) -> tuple[int | None, float, dict | None]:
@@ -294,7 +291,7 @@ def main(argv: list[str] | None = None) -> int:
     planted = {"feature/payments": "feature/payments"}
     selection = chosen(args)
     for _name, review in reviewed(DEMO_REPO, planted, args, whole=args.all):
-        run = read_json(review.data, Run(review.code, review.seconds))
+        run = read_json(review)
         runs.append(run)
         if not run.unread:
             found = ", ".join(f"{name} ({severity})" for name, severity in sorted(run.named.items())) or "nothing"

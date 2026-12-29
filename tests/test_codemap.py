@@ -8,7 +8,7 @@ from pathlib import Path
 
 import codegraph
 import pytest
-from conftest import _git_in, branched, reviewed
+from conftest import _committed, _git_in, branched, reviewed
 
 
 def _module(name: str):
@@ -933,8 +933,7 @@ def test_a_with_is_read_as_the_two_calls_it_makes(tmp_path: Path, cli) -> None:
     before = {"client.py": client.format(leave.format(None)), "app.py": use}
     repo = branched(tmp_path, before, {"client.py": client.format(leave.format(True))})
     assert "- `app.py` calls `Client.__exit__()` from `client.py`:" in _callers(repo)
-    (repo / "client.py").write_text(client.format(""), encoding="utf-8", newline="\n")
-    _git_in(repo, "commit", "-qam", "remove")
+    _committed(repo, "client.py", client.format(""))
     gone = "broken-uses: this line calls `Client.__exit__` of `client.py`, which the change removed"
     assert _found(_checked(cli, repo)[1]) == [("app.py", 5, gone)]
 
@@ -999,10 +998,8 @@ def test_an_import_only_a_type_checker_reads_is_named_too(tmp_path: Path, cli) -
     repo = branched(tmp_path, {"web.py": held + gone, "app.py": asked}, {"web.py": gone})
     assert [(file, line) for file, line, _title in _found(_checked(cli, repo)[1])] == [("app.py", 4)]
     passed_on = "from typing import TYPE_CHECKING\n\nif TYPE_CHECKING:\n    from core import Request\n"
-    (repo / "core.py").write_text(held, encoding="utf-8", newline="\n")
-    (repo / "web.py").write_text(passed_on, encoding="utf-8", newline="\n")
-    _git_in(repo, "add", "-A")
-    _git_in(repo, "commit", "-qm", "pass it on")
+    _committed(repo, "core.py", held)
+    _committed(repo, "web.py", passed_on)
     assert _found(_checked(cli, repo)[1]) == []
 
 

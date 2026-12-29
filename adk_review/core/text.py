@@ -154,8 +154,7 @@ def cut_at(text: str, limit: int, *, sep: str = " ") -> str:
     found = spans(text[:read], cut=len(text) > read)  # one crossing the cut starts before it
     while straddled := [start for start, end in found if start < limit < end]:
         limit = min(straddled)
-    kept = text[:limit]
-    return f"{kept}{'' if kept.endswith(sep) else sep}{CUT_MARK}{limit:,} characters]"
+    return f"{text[:limit].removesuffix(sep)}{sep}{CUT_MARK}{limit:,} characters]"
 
 
 def short_ref(ref: str) -> str:

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import ast
-import itertools
 import re
 
 from ..rule_helpers import ChangedFile, FileRule, calls_in, name_of
@@ -68,8 +67,8 @@ class CorsCredentials(FileRule):
             credentials = given.get("allow_credentials")
             if not (opened and credentials and _is_true(credentials.value)):
                 continue
-            ranges = (range(each.lineno, (each.end_lineno or each.lineno) + 1) for each in (*opened, credentials))
-            if written := file.added.intersection(itertools.chain(*ranges)):
+            lines = (n for one in (*opened, credentials) for n in range(one.lineno, (one.end_lineno or one.lineno) + 1))
+            if written := file.added.intersection(lines):
                 found.append(min(written))
         return found
 

@@ -350,7 +350,7 @@ def _opened(lines: tuple[str, ...]) -> list[int]:
     opened, items = [], []  # each such item: its dash's column, and its line
     for number, text in enumerate(lines, 1):
         depth = _indent(text)
-        less = bisect.bisect_left(items, depth, key=lambda item: item[0])  # how many are less indented than the line
+        less = bisect.bisect_left(items, (depth, 0))  # how many are less indented than the line
         if text.lstrip().startswith("-"):
             items[less:] = [(depth, number)]
         opened.append(items[less - 1][1] if less else number)

@@ -104,7 +104,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     results: dict[str, list[tuple[Run, bool | None]]] = {}
     for name, review in reviewed(repo, picked(parser, made, args.branch), args):
-        run = read_json(review.data, Run(review.code, review.seconds))
+        run = read_json(review)
         results.setdefault(name, []).append((run, None if review.data is None else caught(review.data)))
     print("\n".join(score(results)))
     return 0

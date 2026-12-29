@@ -3,10 +3,9 @@
 from __future__ import annotations
 
 import ast
-import itertools
 import re
 
-from ..rule_helpers import ChangedFile, FileRule, argument, name_of, nodes_in
+from ..rule_helpers import ChangedFile, FileRule, argument, caught_by, name_of, nodes_in
 
 #: What FastAPI and Starlette raise to answer with a status, and the classes that catch it with every other error.
 ERRORS = frozenset({"HTTPException", "StarletteHTTPException"})
@@ -55,8 +54,8 @@ class ClientErrorAs500(FileRule):
             if not ((handler := _catcher(tried)) and (answers := _server_errors(handler))):
                 continue
             hidden = [one for one in _raised(tried) if _status(one) == "4"]
-            ranges = (range(each.lineno, (each.end_lineno or each.lineno) + 1) for each in (*hidden, *answers))
-            written = file.added.intersection(itertools.chain([handler.lineno], *ranges))
+            lines = (n for one in (*hidden, *answers) for n in range(one.lineno, (one.end_lineno or one.lineno) + 1))
+            written = file.added.intersection([handler.lineno, *lines])
             if hidden and written:
                 found.append(min(written))
         return found
@@ -64,20 +63,15 @@ class ClientErrorAs500(FileRule):
 
 def _catcher(tried: ast.Try) -> ast.ExceptHandler | None:
     """The first handler of `tried` that catches an `HTTPException`, by its name or with every other error."""
-    return next((each for each in tried.handlers if _caught(each) & (ERRORS | BROAD)), None)
-
-
-def _caught(handler: ast.ExceptHandler) -> set[str]:
-    """The classes `handler` names, each by its last name; every error where it names none."""
-    kinds = handler.type.elts if isinstance(handler.type, ast.Tuple) else [handler.type]
-    return {name_of(kind).rpartition(".")[2] if kind else "BaseException" for kind in kinds}
+    return next((each for each in tried.handlers if caught_by(each.type) & (ERRORS | BROAD)), None)
 
 
 def _server_errors(handler: ast.ExceptHandler) -> list[ast.Raise]:
     """What a broad `handler` raises, where each is a 5xx written out and it returns nothing: its one way out."""
     raised = nodes_in(handler, ast.Raise)
-    other = _caught(handler) & ERRORS or nodes_in(handler, ast.Return) or any(_status(one) != "5" for one in raised)
-    return [] if other else raised
+    if caught_by(handler.type) & ERRORS or nodes_in(handler, ast.Return) or any(_status(one) != "5" for one in raised):
+        return []
+    return raised
 
 
 def _raised(tried: ast.Try) -> list[ast.Raise]:

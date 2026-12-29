@@ -1441,8 +1441,7 @@ class TestTheSecondOpinion:
         from adk_review.judge.verify import NOT_JUDGED, NOT_SHOWN, Judgements, numbered
 
         async def refutes(calls, *_rest):
-            word = {"verdict": "refuted", "reason": "r"}
-            return [Judgements(judgements=[{"number": n, **word} for n in range(len(items))]) for items, _ in calls]
+            return [Judgements.model_validate(judged("refuted", "r")) for _ in calls]
 
         verify = importlib.import_module("adk_review.judge.verify")
         monkeypatch.setattr(verify, "judge_calls", refutes)
@@ -2128,26 +2127,20 @@ def said(row: dict[str, str]) -> str:
         claim = self.finding()
         true = self.finding(title="cents_of hides a bad row", why="None reads as no row.", code="", severity="major")
 
-        def review(name: str, *findings: dict, previous: str | None = None) -> dict:
+        def review(name: str, *findings: dict, flags: tuple[str, ...] = ("--no-verify",)) -> dict:
             fake_provider.rules.clear()
             fake_provider.answers_when(THE_GUIDELINES, {"findings": list(findings)})
             fake_provider.answers_when(THE_VERIFIER, REFUTED)
-            earlier = ["--previous", str(tmp_path / previous)] if previous else ["--no-verify"]
-            cli.main([*argv, *earlier, "--json", str(tmp_path / name)])
+            cli.main([*argv, *flags, "--json", str(tmp_path / name)])
             capsys.readouterr()
             return json.loads((tmp_path / name).read_text(encoding="utf-8"))
 
         assert len(review("claimed.json", claim)["misread"]) == 1
         found = review("found.json", true)["findings"]
-        again = review("again.json", claim, true, previous="found.json")
+        again = review("again.json", claim, true, flags=("--previous", str(tmp_path / "found.json")))
         assert [f["fingerprint"] for f in again["refuted"]] == [found[0]["fingerprint"]]
         assert (again["unchanged"], again["resolved"]) == ([], [])
-        fake_provider.rules.clear()
-        fake_provider.answers_when(THE_GUIDELINES, {"findings": [true]})
-        cli.main(
-            [*argv, "--no-verify", "--previous", str(tmp_path / "claimed.json"), "--json", str(tmp_path / "n.json")]
-        )
-        new = json.loads((tmp_path / "n.json").read_text(encoding="utf-8"))["findings"]
+        new = review("new.json", true, flags=("--no-verify", "--previous", str(tmp_path / "claimed.json")))["findings"]
         assert [f["since_previous"] for f in new] == ["new"], "the author was shown no open point before"
 
 

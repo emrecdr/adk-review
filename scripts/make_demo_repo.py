@@ -461,7 +461,7 @@ def cancel(db: sqlite3.Connection, order_id: str) -> bool:
 #   the cookies of the customer who opens it.
 # - rule.client-error-as-500: `shown()` raises a 404 in a `try` whose broad `except` answers 500, so a page that asks
 #   for an order nobody placed is told that the shop failed.
-ORDER_API = """\"\"\"The orders' web API: what the shop's pages ask of an order.\"\"\"
+ORDER_API = '''"""The orders' web API: what the shop's pages ask of an order."""
 
 from starlette.applications import Starlette
 from starlette.exceptions import HTTPException
@@ -472,14 +472,14 @@ api.add_middleware(CORSMiddleware, allow_origins=["*"], allow_credentials=True)
 
 
 def shown(orders: dict[str, str], order_id: str) -> dict[str, str]:
-    \"\"\"What the page shows of one order: its id and its status.\"\"\"
+    """What the page shows of one order: its id and its status."""
     try:
         if order_id not in orders:
             raise HTTPException(404, "no such order")
         return {"order": order_id, "status": orders[order_id]}
     except Exception as error:
         raise HTTPException(500, "the order was not read") from error
-"""
+'''
 
 # The orders' tests.
 # - rule.private-patch: a test patches `_in_stock`, a private name, so it breaks when the module is refactored.

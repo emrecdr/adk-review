@@ -15,6 +15,7 @@ plugins all run.
 
 from __future__ import annotations
 
+import asyncio
 import errno
 import functools
 import hashlib
@@ -929,6 +930,18 @@ def _held_on_windows(monkeypatch: pytest.MonkeyPatch, folder: Path, suffix: str)
 
     monkeypatch.setattr(tempfile, "tempdir", str(folder))
     monkeypatch.setattr(os, "unlink", held)
+
+
+def _asgi_answer(app, *headers: tuple[bytes, bytes]) -> dict:
+    """The message with which `app`, an ASGI application, opens its answer to a GET of `/`: its status and headers."""
+    said: list[dict] = []
+
+    async def send(message) -> None:
+        said.append(message)
+
+    asked = {"type": "http", "method": "GET", "path": "/", "query_string": b"", "headers": list(headers)}
+    asyncio.run(app(asked, None, send))
+    return said[0]
 
 
 def _device_flow(monkeypatch: pytest.MonkeyPatch) -> None:

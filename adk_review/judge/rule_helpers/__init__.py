@@ -46,6 +46,7 @@ from .lines import calls, comment_of, tokens, words
 from .syntax import (
     argument,
     calls_in,
+    caught_by,
     classes,
     cognitive,
     defined,
@@ -81,6 +82,7 @@ __all__ = [
     "argument",
     "calls",
     "calls_in",
+    "caught_by",
     "classes",
     "cognitive",
     "comment_of",

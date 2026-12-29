@@ -4392,13 +4392,10 @@ class TestTheVerifiersFix:
     def test_a_rules_line_given_back_unchanged_is_no_fix(self) -> None:
         """Read by review: a line rule quotes its line behind the diff's `+`, so the same line given back as the fix
         read as another, and a fix that changes nothing was offered to apply."""
-        from adk_review.core.findings import Finding
-        from adk_review.core.verdict import Sourced
         from adk_review.judge.verify import drafted
 
-        said = {"file": "a.py", "line": 2, "severity": "major", "title": "t", "why": "w", "suggestion": "s"}
         for quote in ("+    run(command, shell=True)", "    run(command, shell=True)"):
-            item = Sourced("rule.script-injection", Finding(**said, evidence=quote), (2, 2))
+            item = sourced("major", "rule.script-injection", line=2, evidence=quote)
             drafted(item, "    run(command, shell=True)", {})
             assert (item.drafted, item.finding.code) == (False, ""), quote
             drafted(item, "    run([command])", {})

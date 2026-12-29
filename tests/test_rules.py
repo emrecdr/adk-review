@@ -16,6 +16,7 @@ from conftest import (
     KEY_LINE,
     POINTER,
     PROFILES,
+    _asgi_answer,
     _branch_off_empty,
     _broken,
     _committed,
@@ -6349,25 +6350,16 @@ class TestTheShippedRules:
         middleware too: the rule names those that let a foreign site read, and none it keeps out. A string is asked
         whether it holds a star, as the middleware asks it, and a list whether a star is in it. A pattern that fits
         every address opens the same hole, and is told by its text: a pattern run here could hold the review."""
-        import asyncio
-
         from starlette.middleware.cors import CORSMiddleware
+        from starlette.responses import Response
 
         from adk_review.judge.checks import run_rules
         from adk_review.judge.rule_helpers import lines_hit
         from adk_review.judge.rules.cors_credentials import CorsCredentials
 
         def foreign_site_reads(**setting: object) -> bool:
-            replied: dict[bytes, bytes] = {}
-
-            async def reply(_scope, _receive, send) -> None:
-                await send({"type": "http.response.start", "status": 200, "headers": []})
-
-            async def sent(message) -> None:
-                replied.update(message["headers"])
-
-            asked = {"type": "http", "method": "GET", "headers": [(b"origin", b"https://evil.example")]}
-            asyncio.run(CORSMiddleware(reply, **setting)(asked, None, sent))
+            said = _asgi_answer(CORSMiddleware(Response(), **setting), (b"origin", b"https://evil.example"))
+            replied = dict(said["headers"])
             allowed = replied.get(b"access-control-allow-credentials") == b"true"
             return allowed and replied.get(b"access-control-allow-origin") == b"https://evil.example"
 
@@ -6420,8 +6412,6 @@ class TestTheShippedRules:
         raises a 404 in a `try` whose broad `except` answers 500 tells its client that the server failed. Each route is
         asked of the installed Starlette, as FastAPI answers too: the rule names those whose 404 comes out as a 500,
         and none whose client gets it. A handler with another way out, a `return` or another error, is left alone."""
-        import asyncio
-
         from starlette.applications import Starlette
         from starlette.routing import Route
 
@@ -6435,17 +6425,7 @@ class TestTheShippedRules:
             """The status a client of `route` gets."""
             names: dict = {}
             exec(opening + route, names)
-            said: list[dict] = []
-
-            async def receive() -> dict:
-                return {"type": "http.request", "body": b"", "more_body": False}
-
-            async def send(message) -> None:
-                said.append(message)
-
-            asked = {"type": "http", "method": "GET", "path": "/", "query_string": b"", "headers": []}
-            asyncio.run(Starlette(routes=[Route("/", names["read"])])(asked, receive, send))
-            return said[0]["status"]
+            return _asgi_answer(Starlette(routes=[Route("/", names["read"])]))["status"]
 
         def routed(tried: str, *handled: str) -> str:
             """A route that runs `tried` in a `try`, and `handled` after it."""

@@ -552,7 +552,7 @@ def main(argv: list[str] | None = None) -> int:
     many: list[Run] = []
     for name, review in reviewed(repo, picked(parser, made, args.branch), args):
         if name == MANY:
-            many.append(read_json(review.data, Run(review.code, review.seconds), MANY_PLANTED))
+            many.append(read_json(review, MANY_PLANTED))
             continue
         named = None if review.data is None or unread(review.data) else named_by(name, review.data)
         results.setdefault(name, []).append(None if named is None else bool(named))

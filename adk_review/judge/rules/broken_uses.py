@@ -16,6 +16,7 @@ from ..rule_helpers import (
     Hit,
     Tree,
     TreeRule,
+    caught_by,
     import_guards,
     is_test,
     name_of,
@@ -115,7 +116,7 @@ def _expected(tree: Tree, path: str) -> set[int]:
             if isinstance(node, ast.With | ast.AsyncWith):
                 expects = any(_asks_for_type_error(item.context_expr) for item in node.items)
             else:
-                expects = any(_names_type_error(handler.type) for handler in node.handlers)
+                expects = any("TypeError" in caught_by(handler.type) for handler in node.handlers)
             body = list(node.body)
             while len(body) > 1 and _fails(body[-1]):
                 body.pop()  # read by review: unittest's `try: call; self.fail()` ends on the fail
@@ -144,14 +145,7 @@ def _asks_for_type_error(context: ast.expr) -> bool:
     if not isinstance(context, ast.Call) or name_of(context.func).rsplit(".", 1)[-1] not in _RAISES:
         return False
     named = [keyword.value for keyword in context.keywords if keyword.arg == "expected_exception"]
-    return any(_names_type_error(kind) for kind in [*context.args[:1], *named])
-
-
-def _names_type_error(kind: ast.expr | None) -> bool:
-    """Whether `kind`, an exception or a tuple of them, names TypeError itself: a wider one, Exception or a bare
-    `except`, may hide a break where no test expects it."""
-    parts = kind.elts if isinstance(kind, ast.Tuple) else [kind]
-    return any(part is not None and name_of(part).rsplit(".", 1)[-1] == "TypeError" for part in parts)
+    return any("TypeError" in caught_by(kind) for kind in [*context.args[:1], *named])
 
 
 def _guarded(tree: Tree, path: str, found: Sequence[Diagnostic]) -> tuple[set[tuple[int, bool]], set[int]]:
@@ -191,7 +185,7 @@ def _guarded(tree: Tree, path: str, found: Sequence[Diagnostic]) -> tuple[set[tu
 def _below(module: ast.Module, statement: ast.stmt) -> list[ast.stmt]:
     """The statements under `statement` in its own block."""
     for node in ast.walk(module):
-        for block in (getattr(node, name, None) for name in ("body", "orelse", "finalbody")):
+        for _name, block in ast.iter_fields(node):
             if isinstance(block, list) and statement in block:
                 return block[block.index(statement) + 1 :]
     return []

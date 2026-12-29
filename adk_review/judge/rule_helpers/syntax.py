@@ -143,9 +143,13 @@ def _quits(statement: ast.stmt) -> bool:
 def _catches_import(kind: ast.expr | None, names: bool = False) -> bool:
     """Whether an `except` naming `kind`, none for a bare one, catches an import that fails, of a name its module
     lacks where `names` is true."""
-    caught = _CATCHES_NAME if names else _CATCHES_IMPORT
+    return not caught_by(kind).isdisjoint(_CATCHES_NAME if names else _CATCHES_IMPORT)
+
+
+def caught_by(kind: ast.expr | None) -> set[str]:
+    """The classes an `except` names in `kind`, one or a tuple, each by its last name; every error for a bare one."""
     parts = kind.elts if isinstance(kind, ast.Tuple) else [kind]
-    return any(part is None or name_of(part).rsplit(".", 1)[-1] in caught for part in parts)
+    return {name_of(part).rpartition(".")[2] if part else "BaseException" for part in parts}
 
 
 def defined(module: ast.Module) -> set[str]:
