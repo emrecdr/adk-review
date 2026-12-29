@@ -1129,6 +1129,30 @@ class TestTheLintRule:
         found = [(f.file, f.line, f.title.split()[1]) for f in ruff_rule_findings(Lint(), files)]
         assert found == [("node.py", 6, "F821"), ("twice.py", 7, "E402")], "the name no line defines, alone"
 
+    def test_a_default_that_declares_a_fastapi_parameter_is_no_finding(self) -> None:
+        """Measured on public application files: ruff's B008 was a major on `db: dict = Depends(get_db)`, the form
+        FastAPI's own guide teaches, and one of the two ways out it offers, the call moved into the function, hands the
+        route a `Depends` object. A dataclass that FastAPI reads parameters from declares one so too, RUF009. Any other
+        call in a default runs once, as before, a project's own `Depends` among them."""
+        from adk_review.judge.rules.lint import Lint
+        from adk_review.judge.rules.pitfalls import Pitfalls
+
+        api = (
+            "from dataclasses import dataclass\n\nfrom fastapi import Depends, Query\n\n"
+            "from .db import get_db, opened\n\n\n"
+            "@dataclass\nclass Paging:\n    size: int = Query(20)\n    db: dict = opened()\n\n\n"
+            "def rows(size: int = Query(20), db: dict = Depends(get_db)):\n    return db[size]\n\n\n"
+            "def load(db: dict = opened()):\n    return db\n"
+        )
+        own = "from .inject import Depends, get_db\n\n\ndef rows(db: dict = Depends(get_db)):\n    return db\n"
+        files = [_entry("api.py", api), _entry("own.py", own)]
+        for rule, code, expected in (
+            (Lint(), "B008", [("api.py", 18), ("own.py", 4)]),
+            (Pitfalls(), "RUF009", [("api.py", 11)]),
+        ):
+            found = [(f.file, f.line, f.title) for f in ruff_rule_findings(rule, files)]
+            assert [(path, line) for path, line, title in found if code in title] == expected, found
+
     def test_ruff_findings_on_the_planted_files_with_their_lines(self, demo_repo: Path) -> None:
         from adk_review.collect.git import collect_evidence
 

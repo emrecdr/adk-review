@@ -283,6 +283,13 @@ def _ipython(said: Iterable[Diagnostic]) -> set[int]:
     return {d.line for d in said if d.code == "invalid-syntax" and d.source.lstrip().startswith(IPYTHON_OPENERS)}
 
 
+#: FastAPI's functions that declare a route's parameter by its default, `db: Session = Depends(get_db)`: ruff names any
+#: call there, B008 and RUF009, as one that runs once. Measured on 661 public files: 93 of `lint`'s majors were such.
+DECLARES = tuple(
+    f"fastapi.{name}" for name in ("Body", "Cookie", "Depends", "File", "Form", "Header", "Path", "Query", "Security")
+)
+
+
 def _ruffed(
     ruff: str, texts: dict[str, str], select: Sequence[str], ignore: Sequence[str], line_length: int | None
 ) -> dict[str, list[Diagnostic]]:
@@ -298,6 +305,7 @@ def _ruffed(
         # `--no-cache`: nothing is written beside the files, which Windows could hold open when the folder goes.
         argv = [ruff, "check", "--no-fix", "--no-cache", "--isolated", "--exit-zero", "--ignore-noqa"]
         argv += ["--output-format", "json-lines"]
+        argv += ["--config", f"lint.flake8-bugbear.extend-immutable-calls={json.dumps(DECLARES)}"]
         chosen = ["--select", ",".join(select), *(["--ignore", ",".join(ignore)] if ignore else [])]
         chosen += ["--line-length", str(line_length)] if line_length else []
         # Closed before the folder goes, a reader that stopped early stopping ruff: measured on Windows, which deletes
