@@ -1974,6 +1974,35 @@ class TestTheLintRule:
         }
         assert "S311" in codes["src/pay.py"] and "S311" not in codes["tests/test_pay.py"], codes
 
+    def test_random_is_minor_unless_the_code_names_a_value_nobody_may_guess(self) -> None:
+        """Measured on public code: of 1,301 uses of `random` that ruff names S311, 14 stood where the code names a
+        secret. The rest, a delay, a sample, a colour, were a major each. A use stays major where its line names one,
+        its assignment's first line, or the function that holds it: in files that make tokens, the line alone missed 31
+        of 101. A class's name and a function's parameters say little of the value: read there too, the first kept none
+        and the second kept false majors."""
+        secret = [
+            'token = "".join(random.choice(LETTERS) for _ in range(20))',
+            'password = "".join(\n    random.choice(LETTERS)\n    for _ in range(20)\n)',
+            "def new_session_id():\n    size = 20\n    return random.randbytes(size).hex()",
+            "async def send_otp(to):\n    await post(to, random.randint(100_000, 999_999))",
+            "csrf: str = str(\n    random.random()\n)",
+            "def make_token():\n    def one():\n        return random.choice(LETTERS)\n    return one() + one()",
+        ]
+        plain = [
+            "delay = random.uniform(1, 2)",
+            "def footprint():\n    return random.random()",
+            "class TokenBucket:\n    def jitter(self):\n        return random.random()",
+            "def send(token, pictures):\n    return random.choice(pictures)",
+            "token = load()\nwait = random.random()",
+            "def new_token():\n    return load()\n\n\nwait = random.random()",
+        ]
+        for severity, texts in (("major", secret), ("minor", plain)):
+            for text in texts:
+                files = [_entry("src/pay.py", f"import random\n\nLETTERS = 'ab'\n{text}\n")]
+                found = [f for f in lint_findings({"files": files, "tree": None}) if "S311" in f.title]
+                assert [f.severity for f in found] == [severity], (text, found)
+                assert "secrets module" in found[0].suggestion, found
+
     def test_an_assert_is_major_in_library_code_and_not_reported_in_a_test(self) -> None:
         """`assert` is how pytest checks, and in library code it vanishes under `python -O`, as `assert False` does,
         which ruff names twice, S101 and B011. Measured before: every test assert was a major S101, 762 of them in this

@@ -14,10 +14,12 @@ from __future__ import annotations
 
 import ast
 import functools
+import re
 from collections.abc import Callable, Mapping, Sequence
 from types import MappingProxyType
 
 from ..rule_helpers import (
+    SECRET_WORDS,
     ChangedFile,
     Diagnostic,
     FileRule,
@@ -58,13 +60,15 @@ LINE_LENGTH: int | None = None
 #: "major"` makes rules alone stop at it. S603 and S607 are minor: one names every `subprocess` call whose arguments are
 #: not a literal list, the other every program named without its full path, so neither reads what feeds the call, and
 #: each is hardening, as the guidelines' scale calls it. Measured over this repository whole, they were 31 of its 42
-#: lint majors, and any change to a file that runs a process carried one.
+#: lint majors, and any change to a file that runs a process carried one. S311, `random`, is minor too, but where the
+#: code names a value nobody may guess (`unguessable_lines`): of 1,301 uses in public code, 14 stood there.
 SEVERITY: dict[str, Severity] = {
     "F": "major",
     "F401": "minor",
     "F841": "minor",
     "B": "major",
     "S": "major",
+    "S311": "minor",
     "S603": "minor",
     "S607": "minor",
     "ASYNC": "major",
@@ -104,6 +108,7 @@ FIX = {
     "S108": "Make the file with the tempfile module, never at a fixed path.",
     "S110": "Log the exception, or catch only the error you expect.",
     "S112": "Log the exception, or catch only the error you expect.",
+    "S311": "If nobody may guess the value, make it with the secrets module.",
     "ASYNC2": "Move the blocking call off the event loop, or await its async equivalent.",
     "ASYNC100": "Add an await inside the timeout block, or remove the block: a timeout acts only at an await.",
     "ASYNC105": "Await the call: without an await, it never runs.",
@@ -210,6 +215,23 @@ def written_by_the_change(file: ChangedFile, found: Diagnostic) -> bool:
     return found.code in NAMED_PASSWORD and not file.added.isdisjoint(range(found.line, (found.last or found.line) + 1))
 
 
+#: A name that says nobody may guess its value: a secret's word, or what a login or a form makes afresh.
+UNGUESSABLE = re.compile(rf"{SECRET_WORDS}|nonce|salt|session|csrf|(?<![a-z])otp(?![a-z])", re.IGNORECASE)
+
+
+def unguessable_lines(file: ChangedFile) -> frozenset[int]:
+    """The lines of `file` where a value `random` makes is one nobody may guess: each that names one, and each of an
+    assignment whose first line names one or of a function whose name does. Measured on public files that make tokens,
+    the line alone missed 31 of 101 uses, most of them in a function such as `new_token`. Not read: a class's name,
+    which kept none, a function's parameters, which kept false ones, and a value named only where it is used later."""
+    lines = {number for number, line in enumerate(file.lines, 1) if UNGUESSABLE.search(line)}
+    for node in nodes_in(file.module, ast.Assign, ast.AnnAssign, ast.FunctionDef, ast.AsyncFunctionDef):
+        said = file.line(node.lineno) if isinstance(node, ast.Assign | ast.AnnAssign) else node.name
+        if UNGUESSABLE.search(said):
+            lines.update(range(node.lineno, (node.end_lineno or node.lineno) + 1))
+    return frozenset(lines)
+
+
 class Lint(FileRule):
     """A finding ruff can make is one no guideline need spend a model's attention on, and one no model can miss."""
 
@@ -227,9 +249,16 @@ class Lint(FileRule):
         # The file's strings, read once and only where ruff named a password's code: `listed` reads a file's
         # diagnostics only once it knows the file is Python, and a file not read whole is no hole of this.
         strings = functools.cache(lambda: strings_by_place(file))
+        secret = functools.cache(lambda: unguessable_lines(file))  # and these only where it named `random`
+
+        def rate(found: Diagnostic) -> Severity:
+            if found.code == "S311" and found.line in secret():
+                return "major"
+            return "minor" if names_no_secret(found, strings) else severity_of(found.code)
+
         return listed(
             file,
-            lambda found: "minor" if names_no_secret(found, strings) else severity_of(found.code),
+            rate,
             FIX,
             leave_out=leave_out,
             passes_over=lambda found: defined_by_databricks(file, found) or no_credential(found, strings),
