@@ -6263,9 +6263,11 @@ class TestWhatAnAuditFound:
             await settle()
             assert opened == [comment_file, handoff_file], opened
             answer[0] = f"Nothing here opens files. Open {handoff_file} by hand."
+            # Textual's button drops a press while its last one still shows, as it does for a double-click's second.
+            line = app.query_one("#handoff-file", Button)
+            await _until(pilot, lambda: not line.has_class("-active"), "the last press ended")
             await pilot.press("enter")
-            await settle()
-            assert answer[0] in said, "why it did not open, named"
+            await _until(pilot, lambda: answer[0] in said, "why it did not open, named")
             app.query_one("#sw-comment", Switch).value = False
             await _reviewed_once(app, pilot)
             assert not app.query_one("#comment-file", Button).display, "a review that wrote no comment names none"
