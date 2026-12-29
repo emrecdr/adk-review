@@ -395,7 +395,8 @@ any file the review reads is.
 
 A review reads the change between two local branches, and of it only the files `scan` names — Python's and notebooks,
 the configs beside them (TOML, CFG, INI, YAML, JSON, `.env`, requirements, lockfiles, Dockerfiles), a credential's own
-files, keys and key stores, and what a coding agent or another tool obeys, each file `rule.steering-files` names — and
+files, keys and key stores, and what a coding agent or another tool obeys, each file `rule.steering-files` names, an
+agent's own folder, `.claude` or `.cursor` say, read at any depth, and GitHub's or an editor's at the top alone — and
 every file with no suffix, which a script that runs Python can be, as only its first line tells, and a submodule, a hole
 no rule can read. It never reads a file under a folder `third_party` names, other projects' code, vendored or installed:
 those named `vendor`, `third_party`, `_vendor`, `node_modules`, `site-packages`, `.venv` and their like, and `venv` at

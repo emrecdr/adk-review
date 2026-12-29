@@ -67,14 +67,16 @@ scan = [
     "*.lock", "go.sum", "gradle.lockfile", "Package.resolved", "Dockerfile*", "*.Dockerfile",
     # a credential's own files, keys and key stores
     "*.pem", "*.key", "*.p8", "*.p12", "*.pfx", "*.jks", "*.keystore", "*.ppk", "*.gpg", "*.asc",
-    # what a coding agent or another tool obeys, each folder `rule.steering-files` names read whole
+    # what a coding agent or another tool obeys, each folder `rule.steering-files` names read whole, an agent's own at
+    # any depth: an agent reads the one of the package a person starts it in
     "CLAUDE.md", "AGENTS.md", "AGENTS.override.md", "GEMINI.md", ".cursorrules", ".windsurfrules", ".clinerules",
     "*.code-workspace", "opencode.jsonc",
     ".github/copilot-instructions.md", ".github/instructions/", ".github/agents/", ".github/prompts/",
     ".github/skills/", ".github/chatmodes/", ".github/hooks/", ".github/copilot/", ".github/workflows/",
-    ".azure-pipelines/", ".claude/", ".gemini/", ".codex/", ".opencode/", ".devin/", ".agents/", ".agent/",
-    ".cursor/", ".clinerules/", ".windsurf/", ".kiro/", ".junie/", ".roo/", ".amazonq/", ".continue/",
-    ".devcontainer/",
+    ".azure-pipelines/", ".devcontainer/",
+    "**/.claude/**", "**/.gemini/**", "**/.codex/**", "**/.opencode/**", "**/.devin/**", "**/.grok/**",
+    "**/.agents/**", "**/.agent/**", "**/.cursor/**", "**/.clinerules/**", "**/.windsurf/**", "**/.kiro/**",
+    "**/.junie/**", "**/.roo/**", "**/.amazonq/**", "**/.continue/**",
 ]
 # Globs of the folders holding other projects' code a repository keeps beside its own, vendored or installed, at any
 # depth, and a virtual environment's `venv` at the top alone, a name a project's own package has too: read by review,

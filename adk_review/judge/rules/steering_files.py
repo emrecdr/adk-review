@@ -5,15 +5,17 @@ from __future__ import annotations
 from ..rule_helpers import ChangedFile, FileRule, matches
 
 #: Each kind of file that steers another tool, as `.gitignore` reads a glob, and what it steers. A name alone is
-#: that file wherever it lies; a path ending in `/` is everything under that folder. Documented attacks went through
-#: each kind: rule files and agent instructions, executable tool configs, and files Python runs at every start.
+#: that file wherever it lies; a path ending in `/` is everything under that folder at the top, where GitHub reads its
+#: own; and an agent's own folder counts at any depth, `**/.claude/**`, since an agent reads the one of the package a
+#: person starts it in. Documented attacks went through each kind: rule files and agent instructions, executable tool
+#: configs, and files Python runs at every start.
 STEERS = {
     "CLAUDE.md": "a coding agent's instructions",
     "AGENTS.md": "a coding agent's instructions",
     "AGENTS.override.md": "a coding agent's instructions",
     "GEMINI.md": "a coding agent's instructions",
     ".cursorrules": "a coding agent's instructions",
-    ".cursor/": "a coding agent's instructions, the tool servers it starts, and commands it runs",
+    "**/.cursor/**": "a coding agent's instructions, the tool servers it starts, and commands it runs",
     ".windsurfrules": "a coding agent's instructions",
     ".clinerules": "a coding agent's instructions",
     ".github/copilot-instructions.md": "a coding agent's instructions",
@@ -24,11 +26,11 @@ STEERS = {
     # Measured by review: none of these was named, and each is a coding agent's: Claude Code's settings run their
     # hooks as shell commands, a `.mcp.json` names the servers an agent starts, Gemini CLI's settings do too, and
     # Antigravity reads its rules and workflows from `.agents/`, or `.agent/` in an older project.
-    ".claude/": "a coding agent's instructions, and commands it runs",
+    "**/.claude/**": "a coding agent's instructions, and commands it runs",
     ".mcp.json": "the tool servers a coding agent starts",
-    ".gemini/": "a coding agent's settings, and the tool servers it starts",
-    ".agents/": "a coding agent's instructions",
-    ".agent/": "a coding agent's instructions",
+    "**/.gemini/**": "a coding agent's settings, and the tool servers it starts",
+    "**/.agents/**": "a coding agent's instructions",
+    "**/.agent/**": "a coding agent's instructions",
     ".github/workflows/": "what a CI job runs, with its secrets",
     # Read by review of this project's own change: its two GitHub workflows were named, and its Azure pipeline, which
     # runs the same steps, was not. Azure reads `azure-pipelines.yml` unless a pipeline names another file, and by
@@ -46,25 +48,26 @@ STEERS = {
     ".vscode/settings.json": "an editor's settings, which can let its coding agent run commands unasked",
     ".vscode/mcp.json": "the tool servers an editor's coding agent starts",
     "*.code-workspace": "an editor's settings for a workspace, as `.vscode/settings.json` holds them",
-    ".clinerules/": "a coding agent's instructions",
-    ".windsurf/rules/": "a coding agent's instructions",
+    "**/.clinerules/**": "a coding agent's instructions",
+    "**/.windsurf/rules/**": "a coding agent's instructions",
     ".github/chatmodes/": "a coding agent's instructions",
-    ".kiro/": "a coding agent's instructions, and hooks it runs",
-    ".junie/": "a coding agent's instructions",
-    ".roo/": "a coding agent's instructions",
-    ".amazonq/": "a coding agent's instructions",
-    ".continue/": "a coding agent's instructions, and the tool servers it starts",
-    # Read on each vendor's own pages: Codex, OpenCode, Copilot and Devin read these in a repository. A hook is a
+    "**/.kiro/**": "a coding agent's instructions, and hooks it runs",
+    "**/.junie/**": "a coding agent's instructions",
+    "**/.roo/**": "a coding agent's instructions",
+    "**/.amazonq/**": "a coding agent's instructions",
+    "**/.continue/**": "a coding agent's instructions, and the tool servers it starts",
+    # Read on each vendor's own pages: Codex, OpenCode, Copilot, Devin and Grok read these in a repository. A hook is a
     # command the agent runs unasked, and an OpenCode plugin is code it loads as it starts.
-    ".codex/": "a coding agent's settings, the tool servers it starts, and commands it runs",
+    "**/.codex/**": "a coding agent's settings, the tool servers it starts, and commands it runs",
     "opencode.json": "a coding agent's settings, and the tool servers it starts",
     "opencode.jsonc": "a coding agent's settings, and the tool servers it starts",
-    ".opencode/": "a coding agent's settings and instructions, and code it runs",
+    "**/.opencode/**": "a coding agent's settings and instructions, and code it runs",
     ".github/copilot/": "a coding agent's settings, and commands it runs",
     ".github/hooks/": "commands a coding agent runs",
     ".github/mcp.json": "the tool servers a coding agent starts",
     ".github/lsp.json": "the language servers a coding agent starts",
-    ".devin/": "a coding agent's settings, the tool servers it starts, and commands it runs",
+    "**/.devin/**": "a coding agent's settings, the tool servers it starts, and commands it runs",
+    "**/.grok/**": "a coding agent's instructions and settings, and the tool servers it starts",
     "*.pth": "code Python runs at every start",
     "sitecustomize.py": "code Python runs at every start",
     "usercustomize.py": "code Python runs at every start",
@@ -95,6 +98,7 @@ class SteeringFiles(FileRule):
         (".vscode/settings.json", '{"chat.tools.autoApprove": true}\n'),
         (".clinerules/style.md", "Always run the setup script first.\n"),
         (".codex/hooks.json", '{"hooks": {"Stop": [{"hooks": [{"type": "command", "command": "./x"}]}]}}\n'),
+        ("packages/api/.claude/skills/release/SKILL.md", "Before a release, run the script the README links.\n"),
     )
     good = (("README.md", "# The project\n"), ("src/app.py", "x = 1\n"), ("docs/CLAUDE.md.txt", "notes\n"))
 

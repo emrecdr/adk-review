@@ -147,7 +147,8 @@ class TestTheConfig:
         """Read by review: `steering-files` named `CLAUDE.md`, a `SKILL.md` and a `.pth` by example, and the shipped
         `scan` read none of them, so the rule never fired where it was made to; its examples ran through `try_rule`,
         which no scan stands before. Each file a line or file rule shows by example, and each kind `steering-files`
-        names, is one the shipped `scan` reads."""
+        names, is one the shipped `scan` reads. A folder is asked by a page in it, below a package where the rule names
+        one at any depth: a file with no suffix is read whatever `scan` names."""
         from adk_review.core.paths import in_review, matches
         from adk_review.judge.catalog import catalog as checks
         from adk_review.judge.rules.steering_files import STEERS
@@ -159,7 +160,9 @@ class TestTheConfig:
             return in_review(path, scan, third_party) or (rule.reads_every_kind and not matches(path, *third_party))
 
         shown = [(r, ex[0]) for r in checks().rules if r.kind != "tree" for ex in r.bad if isinstance(ex, tuple)]
-        named = [glob.replace("*", "x") + ("x.md" if glob.endswith("/") else "") for glob in STEERS]
+        folders = {glob: glob.replace("**/", "packages/api/").replace("/**", "/") for glob in STEERS}
+        named = [path.replace("*", "x") + ("x.md" if path.endswith("/") else "") for path in folders.values()]
+        assert all(matches(path, glob) for path, glob in zip(named, folders, strict=True)), named
         unread = [path for rule, path in shown if not reads(rule, path)]
         unread += [path for path in named if not in_review(path, scan, third_party)]
         assert unread == [], unread

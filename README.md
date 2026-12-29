@@ -390,12 +390,13 @@ The rules shipped with the reviewer are written as a project writes its own:
   added), `cors-credentials` (a Starlette or FastAPI application that allows every origin together with credentials, so
   a page of any site reads a reply the user's cookies open), `client-error-as-500` (a route's own 4xx error, raised in a
   `try` whose broad `except` answers it with a 5xx) and `steering-files` (a change to a file another tool or
-  agent obeys: a coding agent's instructions, settings or hooks, Codex's, Copilot's, Cursor's, Gemini CLI's and
-  OpenCode's among them, an editor's settings and the tool servers an agent starts, a GitHub workflow or an Azure
-  pipeline, a hook, a `.pth` file), and the tree rule `callers` (a call that no longer fits a function whose parameters
-  the change touched, bound as Python binds a call, a name a changed module no longer defines, and an import of a
-  module the change moved or removed, each in any file, one the change left alone among them, and a name a line the
-  change added takes from a module that does not define it), and the tree rule
+  agent obeys: a coding agent's instructions, settings or hooks, Codex's, Copilot's, Cursor's, Gemini CLI's, Grok's and
+  OpenCode's among them, an agent's own folder at any depth, as `packages/api/.claude/` is, an editor's settings and the
+  tool servers an agent starts, a GitHub workflow or an Azure pipeline, a hook, a `.pth` file), and the tree rule
+  `callers` (a call that no longer fits a function whose parameters the change touched, bound as Python binds a call, a
+  name a changed module no longer defines, and an import of a module the change moved or removed, each in any file, one
+  the change left alone among them, and a name a line the change added takes from a module that does not define it), and
+  the tree rule
   `radius-types` (what a type checker says the change broke elsewhere: a method, an attribute, a parameter or a type, in
   a file the change left alone or on a line of a changed file it kept, or on one it added where another file's change
   breaks it, where it calls another file's function with arguments it does not take or any function with too many or
