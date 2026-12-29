@@ -25,6 +25,7 @@ from ..rule_helpers import (
     FileRule,
     Hit,
     Severity,
+    functions_in,
     holds_no_secret,
     is_credential,
     is_databricks_notebook,
@@ -235,12 +236,10 @@ def unguessable_lines(file: ChangedFile) -> frozenset[int]:
     assignment whose first line names one or of a function whose name does. Measured on public files that make tokens,
     the line alone missed 31 of 101 uses, most of them in a function such as `new_token`. Not read: a class's name,
     which kept none, a function's parameters, which kept false ones, and a value named only where it is used later."""
-    lines = {number for number, line in enumerate(file.lines, 1) if UNGUESSABLE.search(line)}
-    for node in nodes_in(file.module, ast.Assign, ast.AnnAssign, ast.FunctionDef, ast.AsyncFunctionDef):
-        said = file.line(node.lineno) if isinstance(node, ast.Assign | ast.AnnAssign) else node.name
-        if UNGUESSABLE.search(said):
-            lines.update(range(node.lineno, (node.end_lineno or node.lineno) + 1))
-    return frozenset(lines)
+    named = {number for number, line in enumerate(file.lines, 1) if UNGUESSABLE.search(line)}
+    whole: list[ast.stmt] = [node for node in nodes_in(file.module, ast.Assign, ast.AnnAssign) if node.lineno in named]
+    whole += [function for function in functions_in(file.module) if UNGUESSABLE.search(function.name)]
+    return frozenset(named.union(*(range(node.lineno, (node.end_lineno or node.lineno) + 1) for node in whole)))
 
 
 class Lint(FileRule):

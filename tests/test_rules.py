@@ -1064,6 +1064,7 @@ class TestTheSecretShapes:
 
         for hostile in (
             'd["' + "password_" * 5_000 + '"] = "x', 'getenv("password"' + " " * 40_000,
+            'getenv("password",' + " " * 40_000,  # read by the simplify pass: two runs of blanks side by side, 20 s
             "[" + " " * 40_000 + '"password"', 'd["password"]' + " " * 40_000 + "=",
             'd["password"] = "' + "x'" * 20_000, 'getenv("password") or ' * 1_800,
         ):  # fmt: skip
@@ -2106,6 +2107,17 @@ class TestTheLintRule:
                 found = [f for f in lint_findings({"files": files, "tree": None}) if "S311" in f.title]
                 assert [f.severity for f in found] == [severity], (text, found)
                 assert "secrets module" in found[0].suggestion, found
+
+    def test_a_line_of_many_assignments_is_searched_once_for_a_value_nobody_may_guess(self) -> None:
+        """Read by the simplify pass, and timed: a generated file's line was searched again for each assignment on it,
+        45 s over 40,000 characters."""
+        import time
+
+        text = "import random\n\nwait = random.random()\n" + "a=1;" * 10_000 + "\n"
+        started = time.process_time()
+        found = lint_findings({"files": [_entry("src/rows.py", text)], "tree": None})
+        assert time.process_time() - started < 6.0, "linear, where it was quadratic"
+        assert [f.severity for f in found if "S311" in f.title] == ["minor"], found
 
     def test_an_assert_is_major_in_library_code_and_not_reported_in_a_test(self) -> None:
         """`assert` is how pytest checks, and in library code it vanishes under `python -O`, as `assert False` does,

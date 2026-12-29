@@ -289,7 +289,7 @@ _KEY = rf"\s*[\"'][\w.-]{{0,80}}?{_NAMED}[\"']\s*"
 #: characters of code, 0.4 s, where a look behind each character took 3.3.
 _KEYED = (
     rf"(?:\[{_KEY}\]\s*="
-    rf"|\((?:(?<=getenv\()|(?<=environ\.get\()|(?<=environ\.setdefault\()){_KEY}(?:,\s*(?:default\s*=)?|\)\s*or))\s*"
+    rf"|\((?:(?<=getenv\()|(?<=environ\.get\()|(?<=environ\.setdefault\()){_KEY}(?:,(?:\s*default\s*=)?|\)\s*or))\s*"
 )
 
 

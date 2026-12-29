@@ -116,7 +116,7 @@ def guarded_imports(
             yield node, guard
         else:
             inner = node if isinstance(node, Guard) and _guards(node, names) else None
-            held = inner.body if inner else []
+            held = {*inner.body} if inner else ()
             stack.extend((child, inner if child in held else guard) for child in ast.iter_child_nodes(node))
 
 

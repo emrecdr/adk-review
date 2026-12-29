@@ -15,7 +15,7 @@ import contextlib
 import functools
 import hashlib
 from collections import defaultdict
-from collections.abc import Callable, Collection, Container, Mapping
+from collections.abc import Callable, Collection, Container, Iterator, Mapping
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 
@@ -407,9 +407,7 @@ def _changed(mapped: CodeMap, files: list[Entry]) -> dict[str, codegraph.Symbol]
         else:
             removed = (bases[old], removed_lines(diff))
         for held, lines in ((heads[path], added_lines(diff)), removed):
-            at = _by_line(held)
-            for line, text in lines:
-                around = at[line]
+            for text, around in _around(held, lines):
                 inner = max(
                     (symbol for symbol in around if symbol.kind in _DEFINITIONS),
                     key=lambda symbol: (symbol.first, -symbol.last),
@@ -435,14 +433,18 @@ def _by_file(graph: codegraph.Graph) -> defaultdict[str, list[codegraph.Symbol]]
     return held
 
 
-def _by_line(symbols: list[codegraph.Symbol]) -> defaultdict[int, list[codegraph.Symbol]]:
-    """Each of one file's `symbols` by each line it stands on. Measured: with every symbol asked of every changed line,
-    a change of 12,000 constants took 9 s."""
-    held: defaultdict[int, list[codegraph.Symbol]] = defaultdict(list)
-    for symbol in symbols:
-        for line in range(symbol.first, symbol.last + 1):
-            held[line].append(symbol)
-    return held
+def _around(
+    symbols: list[codegraph.Symbol], lines: list[tuple[int, str]]
+) -> Iterator[tuple[str, list[codegraph.Symbol]]]:
+    """The text of each of a file's changed `lines`, in their order, with those of its `symbols` the line stands in.
+    Measured: with every symbol asked of every changed line, a change of 12,000 constants took 9 s; and with each line
+    of the file indexed, one line changed in a tuple of 8,000 names took 3 GB."""
+    left, here = sorted(symbols, key=lambda symbol: symbol.first)[::-1], []  # the first one last, to pop
+    for line, text in lines:
+        while left and left[-1].first <= line:
+            here.append(left.pop())
+        here = [symbol for symbol in here if line <= symbol.last]
+        yield text, here
 
 
 def _uses(
