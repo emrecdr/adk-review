@@ -14,7 +14,7 @@ found where none was, and the twelve projects' 4 are the same 4. An `Authorizati
 too, the header its name: read by an audit, `"Authorization": "Bearer ..."` named none, and what `Basic` carries is a
 password in base64, weighed as the password it decodes to. So is a value behind a name in quotes: a key that code sets,
 `config["SECRET_KEY"] = "..."`, or the default of an environment's read, which is in the code whatever the environment
-holds; but a form's message under a password's key is none (`no_passwords`). A passphrase is weighed as a password is.
+holds; but a form's message under a password's key is none (`no_password`). A passphrase is weighed as a password is.
 Credentials and a key by its kind, `private_key`, `signing_key` or `access_key`, hold a path, an algorithm or a
 variable's name as often as a key, so a value there also has a key's shape, twenty characters or more that change
 between capitals, letters and digits as a machine's do: over the installed libraries and three repositories they added
@@ -38,11 +38,12 @@ import functools
 import re
 
 from ..rule_helpers import (
+    WRITTEN_MAX_CHARS,
     Rule,
     is_credential,
     named_at,
     named_values,
-    no_passwords,
+    no_password,
     vendor_shape,
     without_examples,
 )
@@ -65,9 +66,6 @@ _TEST_NAME = re.compile(
     r"(?:^|/)(?:test_\w*\.pyi?|conftest\.py)$|_test\.(?:pyi?|go|rb|exs|dart|rs)$|\.(?:test|spec)\.[cm]?[jt]sx?$"
     r"|_spec\.rb$"
 )
-#: The widest line a person writes: wider is generated, a minified bundle or data, where a name says nothing of who
-#: chose its value, so every value there is weighed as a machine's.
-WRITTEN_MAX_CHARS = 1_000
 
 
 @functools.lru_cache(maxsize=4_096)  # asked once a path: measured, once a line was 11.3 s of a large review's 55.6
@@ -143,6 +141,6 @@ class NamedSecrets(Rule):
             return False
         written = len(line) <= WRITTEN_MAX_CHARS
         return any(
-            is_credential(name, value, quoted, written and value not in no_passwords(text))
+            is_credential(name, value, quoted, written) and not no_password(value, text)
             for name, value, quoted in named_values(text)
         )

@@ -242,46 +242,49 @@ of a test file, ruff's S101 and `assert False`'s B011, since an assert is how py
 major, since `python -O` strips it. Ruff's S311, `random`, is left out of a test too. Elsewhere it is a minor: most uses
 make a delay, a sample or a colour. It is a major where the code says that nobody may guess the value: its line, the
 first line of its assignment or the name of its function holds a secret's word, `nonce`, `salt`, `session`, `csrf`,
-`otp`, `pin`, or a code that lets a person in, as `reset_code` and `verificationCode` do. A call in a default runs once,
-for every call of the function, and is a major, B008. FastAPI's own functions
-declare a parameter there, `db: Session = Depends(get_db)`, and are no finding. Ruff's S105, S106 and S107 weigh a name
-alone, so `lint` weighs the string given to the name, and no other on its line. It passes over one whose string is
-shorter than 8 characters or holds a space, and is no credential as `named-secrets` weighs it:
+`otp`, a `pin` or a `pin_code` that ends a name, or a code that lets a person in. Those codes are `verification_code`,
+`confirmation_code`, `activation_code`, `invitation_code`, `recovery_code`, `authentication_code`, `authorization_code`,
+`reset_code`, `login_code`, `access_code`, `passcode`, `mfa_code`, `two_factor_code`, `security_code`, `sms_code`,
+`email_code`, `one_time_code` and `backup_code`, in small or capital letters, with the `_` or without, or shorter, as
+`verifyCode` and `auth_code`. A comment is not read. A call in a default runs once, for every call of the function, and
+is a major, B008. FastAPI's own functions declare a parameter there, `db: Session = Depends(get_db)`, and are no
+finding. Ruff's S105, S106 and S107 weigh a name alone, so `lint` weighs the string given to the name, and no other on
+its line. It passes over one whose string is shorter than 8 characters or holds a space, and is no credential as
+`named-secrets` weighs it:
 `token = "("`, `token = "Bearer "` and a blank, `passwd = " "`, are no finding, `token: str = "Xk9mQ2vL8pR4"` and
 `client_secret = "AbCdEfGhIjKlMnOp"` are. Where the name is about a credential, `token_type` or `token_url`, or the
-string is a
-placeholder or a label, the finding is minor, never passed over: `token_type = "authorization_code"` is a minor one, and
-`"correcthorse"`, a secret of letters alone given to `password`, stays major. Under a name ruff does not weigh, `api_key
-= "letmeinplease"`, no rule names a secret of letters alone. The rules that run ruff, `lint`, `pitfalls` and `simplify`,
-read none of the project's ruff settings and honour no `noqa` comment, so that no branch can silence them: a finding
-there can be one the project's own ruff configuration, or its author's `noqa` with a reason, already accepts. Read the
-line before you ask for a change. Ruff names a finding line by line, and the review names a run of one finding once: the
-same code and the same words on lines that follow one another, such as E402 on lines 10 to 16, or commented-out code
-past comment lines alone. The finding is at the run's first line, its title names the lines, and it quotes every line of
-the run. The same code with other words, F401 naming another import on each line, stays a finding a line, since each has
-its own fix. Ruff also lints each modified file as the base held it, and the review keeps two groups apart. What the
-change caused is reviewed: its own lines, and an untouched line it broke, as an old line's name left undefined by an
-import it deleted. What the base held too, the same code and ruff's same words on the same line, as the diff numbers
-each line the change kept, a count in them no higher, was already in the file: it is counted in one finding a file,
-listed last under "Already in the files you touched". A parameter removed from a function of seven leaves its "(6 > 5)"
-there, where the change left its `def` line alone; one added makes the count the change's own, as any edit to the line
-ruff names does. So does an edit to any line an S105, S106 or S107 covers, a string below its name among them: ruff's
-words for these hold the name alone, and `lint` weighs the string too. By the Boy Scout rule the review expects them
-fixed too, but they never fail it, whatever `--fail-on` says. That finding names each code with ruff's name for it and
-the lines it is on, the most severe code first, and the command that shows them. Where the review could not set a file
-against its base, its findings on untouched lines are counted in one finding with the change, at the bar, since they may
-be the change's own. In a Databricks notebook, a file whose first line is `# Databricks notebook source`, `lint` does
-not call `spark`, `dbutils`, `display`, `displayHTML`, `sql` or `udf` undefined: Databricks defines the six in every
-notebook it runs. Any other undefined name there, and those six in any other file, are still reported. In such a
-notebook, or one with `# %%` cells, a line that opens with `%` or `!`, a magic or a shell command, is IPython's: ruff
-reads the file with those lines set aside, where with one of them it ran no other check, and a `# MAGIC` line is no
-commented-out code. The same lines in a plain module stay syntax errors. `types` runs pyrefly on each changed Python
-file alone, a name it imports from beyond itself read as `Any`, and keeps what it finds on the lines the change added: a
-call missing an argument or given too many by position, a major, and a keyword a call does not take, a missing
-attribute, a value of the wrong type passed or returned, or one an operation cannot take, added, compared, indexed or
-iterated, a minor. A name that another system alone has, as `msvcrt.getch` on Windows, is no finding. No branch's ignore
-comment silences it, though `@no_type_check` on a function does. It is in no default profile: name it with `--check
-rule.types`, or run `rules-only` or `full`.
+string is a placeholder or a label, the finding is minor, never passed over: `token_type =
+"authorization_code"` is a minor one, and `"correcthorse"`, a secret of letters alone given to `password`, stays major.
+Under a name ruff does not weigh, `api_key = "letmeinplease"`, no rule names a secret of letters alone. The rules that
+run ruff, `lint`, `pitfalls` and `simplify`, read none of the project's ruff settings and honour no `noqa` comment, so
+that no branch can silence them: a finding there can be one the project's own ruff configuration, or its author's `noqa`
+with a reason, already accepts. Read the line before you ask for a change. Ruff names a finding line by line, and the
+review names a run of one finding once: the same code and the same words on lines that follow one another, such as E402
+on lines 10 to 16, or commented-out code past comment lines alone. The finding is at the run's first line, its title
+names the lines, and it quotes every line of the run. The same code with other words, F401 naming another import on each
+line, stays a finding a line, since each has its own fix. Ruff also lints each modified file as the base held it, and
+the review keeps two groups apart. What the change caused is reviewed: its own lines, and an untouched line it broke, as
+an old line's name left undefined by an import it deleted. What the base held too, the same code and ruff's same words
+on the same line, as the diff numbers each line the change kept, a count in them no higher, was already in the file: it
+is counted in one finding a file, listed last under "Already in the files you touched". A parameter removed from a
+function of seven leaves its "(6 > 5)" there, where the change left its `def` line alone; one added makes the count the
+change's own, as any edit to the line ruff names does. So does an edit to any line an S105, S106 or S107 covers, a
+string below its name among them: ruff's words for these hold the name alone, and `lint` weighs the string too. By the
+Boy Scout rule the review expects them fixed too, but they never fail it, whatever `--fail-on` says. That finding names
+each code with ruff's name for it and the lines it is on, the most severe code first, and the command that shows them.
+Where the review could not set a file against its base, its findings on untouched lines are counted in one finding with
+the change, at the bar, since they may be the change's own. In a Databricks notebook, a file whose first line is `#
+Databricks notebook source`, `lint` does not call `spark`, `dbutils`, `display`, `displayHTML`, `sql` or `udf`
+undefined: Databricks defines the six in every notebook it runs. Any other undefined name there, and those six in any
+other file, are still reported. In such a notebook, or one with `# %%` cells, a line that opens with `%` or `!`, a magic
+or a shell command, is IPython's: ruff reads the file with those lines set aside, where with one of them it ran no other
+check, and a `# MAGIC` line is no commented-out code. The same lines in a plain module stay syntax errors. `types` runs
+pyrefly on each changed Python file alone, a name it imports from beyond itself read as `Any`, and keeps what it finds
+on the lines the change added: a call missing an argument or given too many by position, a major, and a keyword a call
+does not take, a missing attribute, a value of the wrong type passed or returned, or one an operation cannot take,
+added, compared, indexed or iterated, a minor. A name that another system alone has, as `msvcrt.getch` on Windows, is no
+finding. No branch's ignore comment silences it, though `@no_type_check` on a function does. It is in no default
+profile: name it with `--check rule.types`, or run `rules-only` or `full`.
 
 `radius-types` names what the change broke elsewhere, as its row above says, and a call of an async function that
 nothing awaits: `save(row)` where the code means `await save(row)`, or `if allowed():`, a condition that is then always
@@ -319,15 +322,15 @@ abstract class made. A call a test expects to raise TypeError is left alone: the
 `pytest.fail()`, `assert False` or `raise AssertionError`, and a lambda given to `assertRaises(TypeError, …)`. A call is
 matched by its line, so another call on that line is left alone too.
 
-It also names an import of a name its plain module defines no way, unless a `try` that catches ImportError guards it, a
-`with contextlib.suppress(ImportError):`, or a test's `with pytest.raises(ImportError):`. An `except
-ModuleNotFoundError` does not, since Python raises ImportError for a name a module lacks. What never runs once such an
-import fails is left alone too: the lines below it in the `try` and,
-where the import is a statement of the `try` itself, not under an `if` or a `with` there, the `else:` of that `try`, and
-the code below the `try` where each `except` returns or leaves the loop. An `except` that ends by raising again, or in
-`sys.exit()`, guards nothing: the import is named. `callers` and `radius-types` read such a guard the same way. Two
-imports joined by `;` on one line are each read against the guard, so the second is named even where the first's caught
-error stops the line before it runs.
+It also names an import of a name its plain module defines no way, unless a `try` that catches ImportError guards it, or
+a `with contextlib.suppress(ImportError):`. An `except ModuleNotFoundError` does not, since Python raises ImportError
+for a name a module lacks. A test's `with pytest.raises(ImportError):` does not either: a test of another ImportError
+then passes, and tests nothing. What never runs once a guarded import fails is left alone too: the lines below it in the
+`try` and, where the import is a statement of the `try` itself, not under an `if` or a `with` there, the `else:` of that
+`try`, and the code below the `try` where each `except` returns or leaves the loop. An `except` that ends by raising
+again, or in `sys.exit()`, guards nothing: the import is named. `callers` and `radius-types` read such a guard the same
+way. Two imports joined by `;` on one line are each read against the guard, so the second is named even where the
+first's caught error stops the line before it runs.
 
 Each is named only where the base did not hold it so. It reads tests too: a test that still imports or patches a renamed
 function, or asks for a renamed fixture, fails in the project's own run. Measured on 154 renames and moves planted in
@@ -804,6 +807,9 @@ it is a `NameError` on 3.13. It fails on 3.14 too where a decorator reads the an
 `callers` reads a function or a class defined directly at a module's top. It skips one defined under an `if`, a
 `with`, a loop or a `try` there: measured over six projects, 11 of their 3,442 Python files define one so.
 `radius-types` still names a call that no longer fits such a function, and the guidelines are shown its callers.
+`callers` reads no error that a test expects. It names a call that no longer fits under
+`with pytest.raises(TypeError):`, and a removed name under `with pytest.raises(AttributeError):`, though the test
+passes. `broken-uses` leaves such a call alone, and names such a use only on a line that the change left alone.
 
 `radius-types` reads a copy of the project's Python files, written into the system's temporary folder. Where the system
 refuses to write one that the change touches or that imports what it touches, the rule is a hole, exit 3, and names it.
@@ -815,10 +821,13 @@ device, as `aux.py`: rename it to have it read.
 
 `named-secrets` names a value under `credentials` or a key by its kind, `private_key`, `signing_key` or `access_key`,
 only where it has a key's own shape: 20 characters or more that change between capitals, letters and digits. A path or
-plain words there is no finding, but the redaction hides it where it stands in one of the forms below. The same holds
-behind a name in quotes for words that open with a capital, since they are a form's message, `errors["password"] = "This
-field is required"`, and for a path under `PWD`, the shell's own folder. So a password of several words that opens with a
-capital is a finding after a plain name alone, `password = "..."`.
+plain words there is no finding, but the redaction hides it where it stands in one of the forms below.
+
+A form's message is no finding of `named-secrets` or `lint`: words that open with a capital, behind a name in quotes,
+`errors["password"] = "This field is required"`. It is a password, and a finding, where it holds a digit, `@` or `$`
+beside a letter, or a number of four digits, as `Tr0ub4dor &3` and `Summer Time 2024` do. So a password of plain words
+that opens with a capital is a finding after a plain name alone, `password = "..."`. A path under `PWD`, the shell's own
+folder, is no finding of the two rules either.
 
 A key of a vendor's own shape is found and hidden wherever it stands on one line. So are a password in a URL,
 `redis://:...@host`, and, where it holds a digit, an `Authorization` header's token or a secret in a URL's query,

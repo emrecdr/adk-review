@@ -274,21 +274,16 @@ def test_an_import_is_read_against_the_innermost_try_that_guards_it(tmp_path: Pa
     assert (code, named) == (1, [("fallback.py", 4), ("inner.py", 6)]), report
 
 
-def test_a_test_that_proves_a_name_is_gone_is_no_break(tmp_path: Path, cli) -> None:
-    """Read by review, and reproduced: `with pytest.raises(ImportError):` around the import of a name the change took
-    away is the test its author writes to prove that it is gone, and it was a major. Asked for another error, the test
-    fails, and the import is named."""
-    top = "import unittest\n\nimport pytest\n\n\nclass Gone(unittest.TestCase):\n    def test_it(self):\n"
-    take = "from fast import speedup\n"
-    before = {
-        "fast.py": "def speedup():\n    return 1\n",
-        "tests/test_gone.py": f"{top}        with pytest.raises(ImportError):\n            {take}",
-        "tests/test_unit.py": f"{top}        with self.assertRaises(ImportError):\n            {take}",
-        "tests/test_other.py": f"{top}        with pytest.raises(OSError):\n            {take}",
-    }
-    repo = branched(tmp_path, before, {"fast.py": "def other():\n    return 1\n"})
+def test_an_import_that_breaks_under_the_error_its_test_asks_for_is_named(tmp_path: Path, cli) -> None:
+    """Read by review, and reproduced: a test that a call raises ImportError, for a package not installed, passes once
+    the change takes the function away, since its import raises the same error, and it tests nothing any more. Read as
+    a guard, `pytest.raises` hid both lines. A test that proves that the name is gone is named too, and the guide says
+    so."""
+    text = "import pytest\n\n\ndef test_it():\n    with pytest.raises(ImportError):\n        from fast import speedup\n"
+    before = {"fast.py": "def speedup():\n    import cython\n", "tests/test_fast.py": f"{text}\n        speedup()\n"}
+    repo = branched(tmp_path, before, {"fast.py": "def faster():\n    import cython\n"})
     named = [(file, line) for file, line, _title in _found(_checked(cli, repo)[1])]
-    assert named == [("tests/test_other.py", 9)], named
+    assert named == [("tests/test_fast.py", 6), ("tests/test_fast.py", 8)], named
 
 
 def test_an_except_that_raises_again_guards_no_import(tmp_path: Path, cli) -> None:

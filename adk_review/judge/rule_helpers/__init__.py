@@ -42,9 +42,8 @@ from ...core.secrets import (
 )
 from ...core.text import is_databricks_notebook
 from .diagnostics import PER_FILE, UNPACKED_EXTRA, family, fix_of, listed, tier
-from .lines import calls, comment_of, no_passwords, tokens, words
+from .lines import WRITTEN_MAX_CHARS, calls, comment_of, no_password, tokens, words
 from .syntax import (
-    RAISES,
     argument,
     calls_in,
     caught_by,
@@ -64,12 +63,12 @@ from .workflows import USES_KEY, USES_OPEN, uses_joined
 __all__ = [
     "PASSED_ON",
     "PER_FILE",
-    "RAISES",
     "RANK",
     "SECRET_WORDS",
     "UNPACKED_EXTRA",
     "USES_KEY",
     "USES_OPEN",
+    "WRITTEN_MAX_CHARS",
     "ChangedFile",
     "Diagnostic",
     "Entry",
@@ -107,7 +106,7 @@ __all__ = [
     "named_at",
     "named_values",
     "names_secret",
-    "no_passwords",
+    "no_password",
     "nodes_in",
     "parameters",
     "parse",

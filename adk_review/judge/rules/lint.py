@@ -25,13 +25,14 @@ from ..rule_helpers import (
     FileRule,
     Hit,
     Severity,
+    comment_of,
     functions_in,
     holds_no_secret,
     is_credential,
     is_databricks_notebook,
     is_test,
     listed,
-    no_passwords,
+    no_password,
     nodes_in,
     tier,
 )
@@ -201,11 +202,12 @@ def no_credential(found: Diagnostic, strings: Callable[[], Mapping[Place, Sequen
     ruff made `token = "("`, `"<eos>"` and `"Bearer "` each major, where `named-secrets` found none of them."""
     if (named := _named(found, strings)) is None:
         return False
-    never = no_passwords(found.source)
 
     def plain(value: str) -> bool:
+        if no_password(value, found.source):
+            return True
         short = len(value.strip()) < PLAIN_UNDER_CHARS or any(ch.isspace() for ch in value.strip())
-        return short and not is_credential(named[0], value, quoted=True, written=value not in never)
+        return short and not is_credential(named[0], value, quoted=True, written=True)
 
     return all(plain(value) for value in named[1])
 
@@ -229,25 +231,32 @@ def written_by_the_change(file: ChangedFile, found: Diagnostic) -> bool:
     return found.code in NAMED_PASSWORD and not file.added.isdisjoint(range(found.line, (found.last or found.line) + 1))
 
 
-#: A name that says nobody may guess its value: a secret's word, what a login or a form makes afresh, or a code that
-#: proves who a person is or lets them in, `reset_code`, `verificationCode`, a PIN or an OTP, but no `pink` or `spin`.
-#: Read by review, and reproduced: a reset code was a minor. Measured on public files: of 75 uses of `random` under such
-#: a code's name, 70 make the code.
+#: A name that says nobody may guess its value: a secret's word, what a login or a form makes afresh, an OTP, a PIN, or
+#: a code that proves who a person is or lets them in, `reset_code`, `verificationCode`. A short word is read from the
+#: start of a word of the name, so `preset_code`, `footprint` and `spin` say none, and a PIN at the name's end, so
+#: `pin_color` does not. Read by review, and reproduced: a reset code was a minor, and then `preset_code` a major.
+#: Measured on public files: of 75 uses of `random` under such a code's name, 70 make the code.
 UNGUESSABLE = re.compile(
     rf"{SECRET_WORDS}|nonce|salt|session|csrf"
-    r"|(?:(?:verif|confirm|activat|invit|recover|authenti|authoriz)[a-z]{0,8}|reset|login|auth|access|pass|[2m]fa|factor)"
-    r"_?code"
-    r"|(?-i:(?<![A-Za-z])(?:otp|pin)(?![a-z])|(?<![A-Z])(?:OTP|PIN)(?![A-Za-z])|(?:Otp|Pin)(?![a-z]))",
+    r"|(?:verif|confirm|activat|invit|recover|authenti|authoriz)[a-z]{0,8}_?code"
+    r"|(?-i:(?<![A-Za-z])|(?<=[a-z])(?=[A-Z]))(?:otp|pin(?:_code)?(?!_?[a-z])"
+    r"|(?:reset|login|o?auth|access|pass|[2m]fa|factor|security|sms|e?mail|one_?time|backup)_?code)",
     re.IGNORECASE,
 )
+
+
+def _code_of(line: str) -> str:
+    """`line` without the comment it ends with."""
+    return line.rstrip().removesuffix(comment_of(line))
 
 
 def unguessable_lines(file: ChangedFile) -> frozenset[int]:
     """The lines of `file` where a value `random` makes is one nobody may guess: each that names one, and each of an
     assignment whose first line names one or of a function whose name does. Measured on public files that make tokens,
     the line alone missed 31 of 101 uses, most of them in a function such as `new_token`. Not read: a class's name,
-    which kept none, a function's parameters, which kept false ones, and a value named only where it is used later."""
-    named = {number for number, line in enumerate(file.lines, 1) if UNGUESSABLE.search(line)}
+    which kept none, a function's parameters, which kept false ones, a value named only where it is used later, and a
+    comment, where an author writes why a use is harmless."""
+    named = {number for number, line in enumerate(file.lines, 1) if UNGUESSABLE.search(_code_of(line))}
     whole: list[ast.stmt] = [node for node in nodes_in(file.module, ast.Assign, ast.AnnAssign) if node.lineno in named]
     whole += [function for function in functions_in(file.module) if UNGUESSABLE.search(function.name)]
     return frozenset(named.union(*(range(node.lineno, (node.end_lineno or node.lineno) + 1) for node in whole)))

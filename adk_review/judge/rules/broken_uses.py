@@ -11,7 +11,6 @@ from collections.abc import Sequence
 
 from ..rule_helpers import (
     PER_FILE,
-    RAISES,
     Diagnostic,
     Entry,
     Hit,
@@ -31,6 +30,8 @@ IMPORTS = ("broken-import", "broken-module-import", "missing-import")
 NAMED = ("broken-import", "missing-import")
 #: What ends an `except` that leaves: the code below its `try` runs only where nothing failed.
 _LEAVES = (ast.Return, ast.Continue, ast.Break, ast.Raise)
+#: The names of pytest's and unittest's calls a test asks for an exception with, as a `with` item or given a lambda.
+_RAISES = ("raises", "RaisesExc", "assertRaises", "assertRaisesRegex", "assertRaisesRegexp")
 
 
 class BrokenUses(TreeRule):
@@ -139,9 +140,9 @@ def _fails(statement: ast.stmt) -> bool:
 
 
 def _asks_for_type_error(context: ast.expr) -> bool:
-    """Whether `context`, a `with` item or a call given a lambda, asks for TypeError: a call `RAISES` names, given
+    """Whether `context`, a `with` item or a call given a lambda, asks for TypeError: a call `_RAISES` names, given
     TypeError by position or as `expected_exception`."""
-    if not isinstance(context, ast.Call) or name_of(context.func).rsplit(".", 1)[-1] not in RAISES:
+    if not isinstance(context, ast.Call) or name_of(context.func).rsplit(".", 1)[-1] not in _RAISES:
         return False
     named = [keyword.value for keyword in context.keywords if keyword.arg == "expected_exception"]
     return any("TypeError" in caught_by(kind) for kind in [*context.args[:1], *named])
