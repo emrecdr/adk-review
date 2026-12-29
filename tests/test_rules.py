@@ -6413,6 +6413,111 @@ class TestTheShippedRules:
             found = run_rules({"files": [edited], "tree": None}, [rule])["rule.cors-credentials"].findings
             assert [f.line for f in found] == ([at] if at else []), added
 
+    def test_a_routes_own_client_error_that_comes_out_as_a_server_error_is_named(self) -> None:
+        """Read in an analysis of another reviewer, and reproduced: `HTTPException` is an `Exception`, so a route that
+        raises a 404 in a `try` whose broad `except` answers 500 tells its client that the server failed. Each route is
+        asked of the installed Starlette, as FastAPI answers too: the rule names those whose 404 comes out as a 500,
+        and none whose client gets it. A handler with another way out, a `return` or another error, is left alone."""
+        import asyncio
+
+        from starlette.applications import Starlette
+        from starlette.routing import Route
+
+        from adk_review.judge.rule_helpers import lines_hit
+        from adk_review.judge.rules.client_error_as_500 import ClientErrorAs500
+
+        opening = "from starlette import exceptions, status\nfrom starlette.exceptions import HTTPException\n"
+        opening += "from starlette.responses import JSONResponse\nStarletteHTTPException = HTTPException\n"
+
+        def answered(route: str) -> int:
+            """The status a client of `route` gets."""
+            names: dict = {}
+            exec(opening + route, names)
+            said: list[dict] = []
+
+            async def receive() -> dict:
+                return {"type": "http.request", "body": b"", "more_body": False}
+
+            async def send(message) -> None:
+                said.append(message)
+
+            asked = {"type": "http", "method": "GET", "path": "/", "query_string": b"", "headers": []}
+            asyncio.run(Starlette(routes=[Route("/", names["read"])])(asked, receive, send))
+            return said[0]["status"]
+
+        def routed(tried: str, *handled: str) -> str:
+            """A route that runs `tried` in a `try`, and `handled` after it."""
+            written = textwrap.indent(tried, " " * 8) + "\n" + textwrap.indent("\n".join(handled), " " * 4)
+            return f"async def read(request):\n    try:\n{written}\n"
+
+        rule, path = ClientErrorAs500(), "src/api.py"
+        missing, caught = "raise HTTPException(404)", "except Exception as e:"
+        failed = "    raise HTTPException(500, str(e))"
+        for tried, *handled in (
+            (missing, caught, failed),
+            (missing, "except:", "    raise HTTPException(status_code=500)"),
+            (missing, "except KeyError:", "    raise", "except (OSError, Exception):", "    raise HTTPException(503)"),
+            (missing, "except BaseException:", "    raise HTTPException(status.HTTP_500_INTERNAL_SERVER_ERROR)"),
+            ("raise exceptions.HTTPException(status_code=status.HTTP_404_NOT_FOUND)", caught, failed),
+            ("raise StarletteHTTPException(404)", caught, failed),
+            (f"for _ in 'a':\n    if request:\n        {missing}", caught, failed),
+            (f"try:\n    {missing}\nexcept KeyError:\n    pass", caught, failed),
+            (f"try:\n    {{}}['a']\nexcept KeyError:\n    {missing}", caught, failed),
+        ):
+            route = routed(tried, *handled)
+            raised = next(n for n, line in enumerate(route.split("\n"), 1) if "404" in line)
+            assert answered(route) >= 500 and lines_hit(rule, path, route) == [raised], route
+        for tried, *handled in (
+            (missing, "except HTTPException:", "    raise", caught, failed),
+            (missing, caught, "    if isinstance(e, HTTPException):", "        raise", failed),
+            (missing, caught, "    if type(e) is HTTPException:", "        raise e", failed),
+            (
+                missing,
+                caught,
+                "    if hasattr(e, 'status_code'):",
+                "        return JSONResponse({}, e.status_code)",
+                failed,
+            ),
+            (missing, caught, "    raise HTTPException(getattr(e, 'status_code', 500))"),
+            (missing, "except KeyError as e:", failed),
+            (f"try:\n    {missing}\nexcept HTTPException:\n    return JSONResponse({{}}, 404)", caught, failed),
+            ("pass", caught, failed, "else:", f"    {missing}"),
+            ("pass", caught, failed, missing),
+            (f"def later():\n    {missing}", caught, failed, "later()"),
+        ):
+            route = routed(tried, *handled)
+            assert answered(route) == 404 and lines_hit(rule, path, route) == [], route
+        for raised, answer in ((503, 500), (404, 409)):
+            route = routed(f"raise HTTPException({raised})", caught, f"    raise HTTPException({answer})")
+            assert answered(route) == answer and lines_hit(rule, path, route) == [], "of one kind either way"
+        asked_for = routed(missing, "except HTTPException as e:", failed)
+        assert answered(asked_for) == 500 and lines_hit(rule, path, asked_for) == [], "the handler names the class"
+        assert lines_hit(rule, "tests/test_api.py", routed(missing, caught, failed)) == [], "a test's own route"
+
+    def test_a_client_error_a_route_hides_is_named_on_a_line_the_change_wrote(self) -> None:
+        """One finding for a `try`, on the first of its lines that the change added: a client error, the broad `except`
+        or its server error. A change to another line of the handler names nothing."""
+        from adk_review.judge.checks import run_rules
+        from adk_review.judge.rules.client_error_as_500 import ClientErrorAs500
+
+        text = (
+            "def read(key):\n    try:\n        if not key:\n            raise HTTPException(\n                400,\n"
+            "            )\n        if key not in ROWS:\n            raise HTTPException(404)\n        return key\n"
+            "    except Exception as e:\n        log.error(e)\n        raise HTTPException(500)\n"
+        )
+        for (first, last), at in (
+            ((1, 12), 4),
+            ((5, 5), 5),
+            ((8, 8), 8),
+            ((10, 11), 10),
+            ((12, 12), 12),
+            ((11, 11), None),
+        ):
+            added = [(n, line) for n, line in enumerate(text.split("\n"), 1) if first <= n <= last]
+            edited = {**_entry("src/api.py", text), "status": "M", "added": added}
+            answer = run_rules({"files": [edited], "tree": None}, [ClientErrorAs500()])["rule.client-error-as-500"]
+            assert [f.line for f in answer.findings] == ([at] if at else []), (first, last)
+
     def test_tojson_inside_a_string_of_the_script_is_named_wherever_the_string_opens(self) -> None:
         """Read by review of another tool's report, and reproduced: `toJSON` was named where a quote stood right
         before the expression, so one word between them, `` `Issue: ${{ toJSON(…) }}` ``, was enough to pass. JSON's
@@ -6869,6 +6974,7 @@ ORDERS = "feature/orders"
 PLANTED_ON_ORDERS: dict[str, tuple[str, ...]] = {
     "broken-uses": ("tests/test_charge.py",),
     "callers": ("tests/test_charge.py",),
+    "client-error-as-500": ("src/payments/api.py",),
     "cognitive-complexity": ("src/payments/orders.py",),
     "cors-credentials": ("src/payments/api.py",),
     "hidden-text": ("AGENTS.md",),

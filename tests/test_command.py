@@ -995,7 +995,7 @@ class TestTheDryRun:
         checks = "rule.secrets, rule.named-secrets, rule.lint, rule.reviewer-instructions, rule.encoding-declaration, "
         checks += "rule.lockfile-sources, rule.pinned-actions, rule.script-injection, rule.pitfalls, rule.callers, "
         checks += "rule.radius-types, rule.broken-uses, rule.hidden-text, rule.sensitive-logging, "
-        checks += "rule.cors-credentials, guideline.security"
+        checks += "rule.cors-credentials, rule.client-error-as-500, guideline.security"
         assert (
             "- changed      4 file(s):" in out
             and f"- checks       {checks}, guideline.tests, guideline.complexity" in out

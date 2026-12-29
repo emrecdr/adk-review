@@ -459,13 +459,26 @@ def cancel(db: sqlite3.Connection, order_id: str) -> bool:
 # The orders' web API, which the shop's pages call.
 # - rule.cors-credentials: every origin is allowed, and credentials too, so a page of any site can read an order with
 #   the cookies of the customer who opens it.
+# - rule.client-error-as-500: `shown()` raises a 404 in a `try` whose broad `except` answers 500, so a page that asks
+#   for an order nobody placed is told that the shop failed.
 ORDER_API = """\"\"\"The orders' web API: what the shop's pages ask of an order.\"\"\"
 
 from starlette.applications import Starlette
+from starlette.exceptions import HTTPException
 from starlette.middleware.cors import CORSMiddleware
 
 api = Starlette()
 api.add_middleware(CORSMiddleware, allow_origins=["*"], allow_credentials=True)
+
+
+def shown(orders: dict[str, str], order_id: str) -> dict[str, str]:
+    \"\"\"What the page shows of one order: its id and its status.\"\"\"
+    try:
+        if order_id not in orders:
+            raise HTTPException(404, "no such order")
+        return {"order": order_id, "status": orders[order_id]}
+    except Exception as error:
+        raise HTTPException(500, "the order was not read") from error
 """
 
 # The orders' tests.

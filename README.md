@@ -388,7 +388,8 @@ The rules shipped with the reviewer are written as a project writes its own:
   variation selectors, invisible operators or Hangul fillers, in any file),
   `sensitive-logging` (a Python value whose own name says secret, handed whole to a logging call on a line the change
   added), `cors-credentials` (a Starlette or FastAPI application that allows every origin together with credentials, so
-  a page of any site reads a reply the user's cookies open) and `steering-files` (a change to a file another tool or
+  a page of any site reads a reply the user's cookies open), `client-error-as-500` (a route's own 4xx error, raised in a
+  `try` whose broad `except` answers it with a 5xx) and `steering-files` (a change to a file another tool or
   agent obeys: a coding agent's instructions, settings or hooks, Codex's, Copilot's, Cursor's, Gemini CLI's and
   OpenCode's among them, an editor's settings and the tool servers an agent starts, a GitHub workflow or an Azure
   pipeline, a hook, a `.pth` file), and the tree rule `callers` (a call that no longer fits a function whose parameters
@@ -433,8 +434,8 @@ A profile is a list in `config.toml`, and a check runs only where a profile name
 - `default` runs when no `--profile` names another, and the file must hold it: the basics, `rule.secrets`,
   `rule.named-secrets`, `rule.lint`, `rule.reviewer-instructions`, `rule.encoding-declaration`, `rule.lockfile-sources`,
   `rule.pinned-actions`, `rule.script-injection`, `rule.pitfalls`, `rule.callers`, `rule.radius-types`,
-  `rule.broken-uses`, `rule.hidden-text`, `rule.sensitive-logging` and `rule.cors-credentials`, and the guidelines
-  `security`, `tests` and `complexity`;
+  `rule.broken-uses`, `rule.hidden-text`, `rule.sensitive-logging`, `rule.cors-credentials` and
+  `rule.client-error-as-500`, and the guidelines `security`, `tests` and `complexity`;
 - `default-rules` is the default's rules and no model, so it needs no key and fits any project's every pull request;
   a test keeps it to the default's rules;
 - `push-history` is what the pre-push hook reads each commit a push sends with, line by line: the credential rules;

@@ -194,6 +194,7 @@ up, and `cors-credentials`, since no browser asks a test's application; `--expla
 |---|---|---|---|---|---|
 | `rule.broken-uses` | tree rule | major | default, default-rules, rules-only, full, code-review, demo | a use the change breaks: a name it removed, a name its module lacks, or arguments that do not fit | `judge/rules/broken_uses.py` |
 | `rule.callers` | tree rule | major | default, default-rules, rules-only, full, code-review, demo | a call does not fit the function it calls | `judge/rules/callers.py` |
+| `rule.client-error-as-500` | file rule | major | default, default-rules, rules-only, full, code-review, demo | a route's own 4xx error comes out as a 5xx | `judge/rules/client_error_as_500.py` |
 | `rule.cognitive-complexity` | file rule | minor | rules-only, full, simplify, demo | a function this change made hard to follow | `judge/rules/cognitive_complexity.py` |
 | `rule.cors-credentials` | file rule | major | default, default-rules, rules-only, full, code-review, demo | CORS allows every origin together with credentials | `judge/rules/cors_credentials.py` |
 | `rule.demo-derives-from` | tree rule | major | demo | a class does not derive from the parent its name promises | `judge/rules/demo_derives_from.py` |
@@ -903,6 +904,9 @@ of two counts named as credentials are, `max_token + used_token`, is named: `+` 
 reads one class, Starlette's `CORSMiddleware`, which is FastAPI's too, and only what its call spells out: `*`, and a
 pattern that fits every address, `allow_origin_regex=".*"` or `"https?://.*"`. It does not name a list or a pattern held
 by a name or read from a setting, nor a pattern that is open in another way, nor another framework's setting.
+`client-error-as-500` reads the `HTTPException` of FastAPI and Starlette, where both statuses are written out and the
+5xx is all the handler answers. It does not name a status that a variable holds, a handler that may also `return` an
+answer or raise another error, nor another framework's error, Flask's `abort(404)` among them.
 
 A guideline is a model's reading, and it misses defects. It names a plain defect often: on five planted misuses of a
 helper, three runs each on `gpt-4.1`, `guideline.correctness` named 12 of 15. It rarely names a defect that one certain
