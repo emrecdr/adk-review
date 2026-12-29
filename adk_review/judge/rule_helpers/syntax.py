@@ -99,6 +99,8 @@ _CATCHES_IMPORT = frozenset({"ImportError", "ModuleNotFoundError", "Exception", 
 _CATCHES_NAME = _CATCHES_IMPORT - {"ModuleNotFoundError"}
 #: What can catch the error of an import in its body.
 Guard = ast.Try | ast.TryStar | ast.With
+#: The names of pytest's and unittest's calls a test asks for an exception with, as a `with` item or given a lambda.
+RAISES = ("raises", "RaisesExc", "assertRaises", "assertRaisesRegex", "assertRaisesRegexp")
 #: The calls that end the program, as an error nothing catches does.
 _QUITS = ("sys.exit", "exit", "quit")
 
@@ -106,9 +108,9 @@ _QUITS = ("sys.exit", "exit", "quit")
 def guarded_imports(
     module: ast.Module, *, names: bool = False
 ) -> Iterator[tuple[ast.Import | ast.ImportFrom, Guard | None]]:
-    """Each import in the module, and the innermost `try` or `with suppress(...)` around it that catches the
-    `ImportError` it would raise, of a name its module lacks where `names` is true: its fallback runs, and the import
-    fails nothing. None where nothing catches it."""
+    """Each import in the module, and the innermost `try`, `with suppress(...)` or `with pytest.raises(...)` around it
+    that catches the `ImportError` it would raise, of a name its module lacks where `names` is true: its fallback runs,
+    and the import fails nothing. None where nothing catches it."""
     stack: list[tuple[ast.AST, Guard | None]] = [(module, None)]
     while stack:
         node, guard = stack.pop()
@@ -121,14 +123,14 @@ def guarded_imports(
 
 
 def _guards(node: Guard, names: bool) -> bool:
-    """Whether an import that fails in `node`'s body fails nothing: `contextlib.suppress` catches it, or the first
-    `except` that does, as Python runs, ends neither by raising again nor by ending the program. Read by review, and
-    reproduced: an `except` that raised another error in its place was read as a fallback, and no rule named the
-    import."""
+    """Whether an import that fails in `node`'s body fails nothing: `contextlib.suppress` or a test that asks for the
+    error, `pytest.raises(ImportError)`, keeps it, or the first `except` that catches it, as Python runs, ends neither
+    by raising again nor by ending the program. Read by review, and reproduced: an `except` that raised another error in
+    its place was read as a fallback, and no rule named the import."""
     if isinstance(node, ast.With):
         calls = [item.context_expr for item in node.items if isinstance(item.context_expr, ast.Call)]
-        named = [kind for call in calls if name_of(call.func).rsplit(".", 1)[-1] == "suppress" for kind in call.args]
-        return any(_catches_import(kind, names) for kind in named)
+        keeps = [call for call in calls if name_of(call.func).rsplit(".", 1)[-1] in ("suppress", *RAISES)]
+        return any(_catches_import(kind, names) for call in keeps for kind in call.args)
     caught = next((handler for handler in node.handlers if _catches_import(handler.type, names)), None)
     return caught is not None and not (isinstance(caught.body[-1], ast.Raise) or _quits(caught.body[-1]))
 

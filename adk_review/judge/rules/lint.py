@@ -31,6 +31,7 @@ from ..rule_helpers import (
     is_databricks_notebook,
     is_test,
     listed,
+    no_passwords,
     nodes_in,
     tier,
 )
@@ -200,10 +201,11 @@ def no_credential(found: Diagnostic, strings: Callable[[], Mapping[Place, Sequen
     ruff made `token = "("`, `"<eos>"` and `"Bearer "` each major, where `named-secrets` found none of them."""
     if (named := _named(found, strings)) is None:
         return False
+    never = no_passwords(found.source)
 
     def plain(value: str) -> bool:
         short = len(value.strip()) < PLAIN_UNDER_CHARS or any(ch.isspace() for ch in value.strip())
-        return short and not is_credential(named[0], value, quoted=True, written=True)
+        return short and not is_credential(named[0], value, quoted=True, written=value not in never)
 
     return all(plain(value) for value in named[1])
 
@@ -227,8 +229,17 @@ def written_by_the_change(file: ChangedFile, found: Diagnostic) -> bool:
     return found.code in NAMED_PASSWORD and not file.added.isdisjoint(range(found.line, (found.last or found.line) + 1))
 
 
-#: A name that says nobody may guess its value: a secret's word, or what a login or a form makes afresh.
-UNGUESSABLE = re.compile(rf"{SECRET_WORDS}|nonce|salt|session|csrf|(?<![a-z])otp(?![a-z])", re.IGNORECASE)
+#: A name that says nobody may guess its value: a secret's word, what a login or a form makes afresh, or a code that
+#: proves who a person is or lets them in, `reset_code`, `verificationCode`, a PIN or an OTP, but no `pink` or `spin`.
+#: Read by review, and reproduced: a reset code was a minor. Measured on public files: of 75 uses of `random` under such
+#: a code's name, 70 make the code.
+UNGUESSABLE = re.compile(
+    rf"{SECRET_WORDS}|nonce|salt|session|csrf"
+    r"|(?:(?:verif|confirm|activat|invit|recover|authenti|authoriz)[a-z]{0,8}|reset|login|auth|access|pass|[2m]fa|factor)"
+    r"_?code"
+    r"|(?-i:(?<![A-Za-z])(?:otp|pin)(?![a-z])|(?<![A-Z])(?:OTP|PIN)(?![A-Za-z])|(?:Otp|Pin)(?![a-z]))",
+    re.IGNORECASE,
+)
 
 
 def unguessable_lines(file: ChangedFile) -> frozenset[int]:

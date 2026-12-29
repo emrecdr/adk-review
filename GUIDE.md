@@ -203,7 +203,7 @@ up, and `cors-credentials`, since no browser asks a test's application; `--expla
 | `rule.demo-parameters` | tree rule | major | demo | a function no longer takes a parameter its callers pass | `judge/rules/demo_parameters.py` |
 | `rule.demo-required-paths` | tree rule | major | demo | a file or folder the project needs is missing | `judge/rules/demo_required_paths.py` |
 | `rule.encoding-declaration` | file rule | blocker | default, default-rules, rules-only, full, code-review, demo | an encoding that rewrites the code every rule reads | `judge/rules/encoding_declaration.py` |
-| `rule.hidden-text` | line rule | major | default, default-rules, rules-only, full, code-review, demo | text a reader cannot see: tag characters, bidirectional controls or smuggled selectors | `judge/rules/hidden_text.py` |
+| `rule.hidden-text` | line rule | major | default, default-rules, rules-only, full, code-review, demo | text a reader cannot see, such as a tag character, a bidirectional control or a word joiner | `judge/rules/hidden_text.py` |
 | `rule.lint` | file rule | minor | default, default-rules, rules-only, full, simplify, code-review, demo | what ruff reports, at a severity for each code | `judge/rules/lint.py` |
 | `rule.lockfile-sources` | file rule | minor | default, default-rules, rules-only, full, code-review, demo | a lockfile fetches a package from outside its public registry | `judge/rules/lockfile_sources.py` |
 | `rule.named-secrets` | line rule | blocker | default, default-rules, push-history, rules-only, full, code-review, demo | a value assigned to a name that says secret | `judge/rules/named_secrets.py` |
@@ -241,8 +241,9 @@ minor tidy: `default` and `default-rules` do not name it, and `--check rule.simp
 of a test file, ruff's S101 and `assert False`'s B011, since an assert is how pytest checks; in library code each is
 major, since `python -O` strips it. Ruff's S311, `random`, is left out of a test too. Elsewhere it is a minor: most uses
 make a delay, a sample or a colour. It is a major where the code says that nobody may guess the value: its line, the
-first line of its assignment or the name of its function holds a secret's word, `nonce`, `salt`, `session`, `csrf` or
-`otp`. A call in a default runs once, for every call of the function, and is a major, B008. FastAPI's own functions
+first line of its assignment or the name of its function holds a secret's word, `nonce`, `salt`, `session`, `csrf`,
+`otp`, `pin`, or a code that lets a person in, as `reset_code` and `verificationCode` do. A call in a default runs once,
+for every call of the function, and is a major, B008. FastAPI's own functions
 declare a parameter there, `db: Session = Depends(get_db)`, and are no finding. Ruff's S105, S106 and S107 weigh a name
 alone, so `lint` weighs the string given to the name, and no other on its line. It passes over one whose string is
 shorter than 8 characters or holds a space, and is no credential as `named-secrets` weighs it:
@@ -284,10 +285,11 @@ rule.types`, or run `rules-only` or `full`.
 
 `radius-types` names what the change broke elsewhere, as its row above says, and a call of an async function that
 nothing awaits: `save(row)` where the code means `await save(row)`, or `if allowed():`, a condition that is then always
-true. The code of the function never runs, and Python only warns. It names one on a line the change added, whichever
-file defines the function, and one on a line the change left alone where the change made the function async. Not named:
-a coroutine the change keeps under a name and never awaits, one it drops inside a larger expression, as
-`flag and save(row)` or `[save(row) for row in rows]`, a future or another awaitable, a function of an installed
+true, and so is a part of a larger one, `if admin and not allowed():`. The code of the function never runs, and Python
+only warns. It names one on a line the change added, whichever file defines the function, and one on a line the change
+left alone where the change made the function async. Not named: a coroutine the change keeps under a name and never
+awaits, one it drops inside a larger expression, as `flag and save(row)` or `[save(row) for row in rows]`, one that ends
+a condition's `and` or `or`, as `if admin and allowed():`, a future or another awaitable, a function of an installed
 package, which the reviewer does not read, and any in a test's file or under `--all`. It also names a call that is right
 where a decorator runs the coroutine and pyrefly cannot tell: one annotated to return the function it was given, or an
 installed package's on a class. Annotate your own decorator with what it returns.
@@ -317,9 +319,10 @@ abstract class made. A call a test expects to raise TypeError is left alone: the
 `pytest.fail()`, `assert False` or `raise AssertionError`, and a lambda given to `assertRaises(TypeError, …)`. A call is
 matched by its line, so another call on that line is left alone too.
 
-It also names an import of a name its plain module defines no way, unless a `try` that catches ImportError guards it, or
-a `with contextlib.suppress(ImportError):`: `except ModuleNotFoundError` does not, since Python raises ImportError for a
-name a module lacks. What never runs once such an import fails is left alone too: the lines below it in the `try` and,
+It also names an import of a name its plain module defines no way, unless a `try` that catches ImportError guards it, a
+`with contextlib.suppress(ImportError):`, or a test's `with pytest.raises(ImportError):`. An `except
+ModuleNotFoundError` does not, since Python raises ImportError for a name a module lacks. What never runs once such an
+import fails is left alone too: the lines below it in the `try` and,
 where the import is a statement of the `try` itself, not under an `if` or a `with` there, the `else:` of that `try`, and
 the code below the `try` where each `except` returns or leaves the loop. An `except` that ends by raising again, or in
 `sys.exit()`, guards nothing: the import is named. `callers` and `radius-types` read such a guard the same way. Two
@@ -338,10 +341,12 @@ module among them. It does not name a call through an object whose class codegra
 returns with no type hint, `store.repo().get_user()`, which `radius-types` reads; a use codegraph reads as ambiguous; or
 a name only the run works out, such as `getattr(app, name)`, or one a plain string holds. It does read a name written
 out in `getattr`, `importlib.import_module` or a patch. It names neither `hasattr(app, "old")` nor
-`getattr(app, "old", None)`: each has an answer where the name is gone. A call under such a `hasattr` is still named,
-though it never runs. `broken-uses` and `callers` also name `import pkg` where the change removed the package's
-`__init__.py`, or the file `pkg.py`, and a folder of that name stays. Python imports that folder as a namespace package,
-so only a use of what the file held fails. An import under `if TYPE_CHECKING:` is named as any other. It never runs, so
+`getattr(app, "old", None)`: each has an answer where the name is gone. A call that never runs, or fails nothing, is
+still named under such a `hasattr`; under a flag that a guarded import sets, `if HAS_FAST:`; in a `try` that catches
+AttributeError; and where the class answers the removed method in a `__getattr__` of its own. `broken-uses` and
+`callers` also name `import pkg` where the change removed the package's `__init__.py`, or the file `pkg.py`, and a
+folder of that name stays. Python imports that folder as a namespace package, so only a use of what the file held fails.
+An import under `if TYPE_CHECKING:` is named as any other. It never runs, so
 the project's type check fails there, not the program. A test's call of a function the test replaces is held to the
 project's own function: after `monkeypatch.setattr(app, "run", fake)`, a call only the fake takes is named, though the
 test passes. A Python file the head's read left out is never read as removed: a use of it is not named. The map reads
@@ -810,7 +815,10 @@ device, as `aux.py`: rename it to have it read.
 
 `named-secrets` names a value under `credentials` or a key by its kind, `private_key`, `signing_key` or `access_key`,
 only where it has a key's own shape: 20 characters or more that change between capitals, letters and digits. A path or
-plain words there is no finding, but the redaction hides it where it stands in one of the forms below.
+plain words there is no finding, but the redaction hides it where it stands in one of the forms below. The same holds
+behind a name in quotes for words that open with a capital, since they are a form's message, `errors["password"] = "This
+field is required"`, and for a path under `PWD`, the shell's own folder. So a password of several words that opens with a
+capital is a finding after a plain name alone, `password = "..."`.
 
 A key of a vendor's own shape is found and hidden wherever it stands on one line. So are a password in a URL,
 `redis://:...@host`, and, where it holds a digit, an `Authorization` header's token or a secret in a URL's query,

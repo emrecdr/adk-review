@@ -1055,6 +1055,40 @@ class TestTheSecretShapes:
         ):  # fmt: skip
             assert not rule.check("app.py", line), line
 
+    def test_a_message_under_a_passwords_key_is_hidden_and_is_no_finding(self) -> None:
+        """Read by review, and reproduced: a form's error for its password field was a blocker. Measured over 13,037
+        files: of the values of words behind a password's name in quotes, each that opens with a capital was a message.
+        Ten in small letters were passwords, as Google writes one for an app: such a one is a finding still, and so is
+        one given to a plain name."""
+        from adk_review.core.secrets import scrub
+        from adk_review.judge.rules.named_secrets import NamedSecrets
+
+        rule, words = NamedSecrets(), "orrect horse battery staple"
+        for line in (
+            'errors["password"] = "The two entries do not match."', "errors['password'] = 'Use 8 characters or more'",
+            'raise ValidationError({"password": "This field is required"})', '"new_password": "Too short",',
+            'ValidationError({"password": "passwords must match"})', 'password_error = "Your passwords differ"',
+            'os.getenv("DB_PASSWORD", "Not Set")',
+        ):  # fmt: skip
+            assert not rule.check("app/forms.py", line) and scrub(line)[1] == 1, line
+        for line in (
+            f'data = {{"password": "c{words}"}}', f'conf["password"] = "c{words}"', f'password = "C{words}"',
+            'app.config["MAIL_PASSWORD"] = "abcd efgh ijkl mnop"', 'conf["password"] = "Letmeinplease"',
+            'headers = {"access_token": "Bearer ' + "9f8e7d6c" + '5b4a3f2e"}',
+        ):  # fmt: skip
+            assert rule.check("app/forms.py", line), line
+
+    def test_the_shells_working_directory_is_no_password(self) -> None:
+        """Read by review, and reproduced: `PWD` holds the word a password goes by, so the default of its read was a
+        blocker. Under that name a path is none, and any other value is one still, as ODBC names a password."""
+        from adk_review.judge.rules.named_secrets import NamedSecrets
+
+        rule = NamedSecrets()
+        for line in ('at = os.environ.get("PWD", "/usr/src/app")', 'os.environ["OLDPWD"] = "/workspace"'):
+            assert not rule.check("app/run.py", line), line
+        for line in ('conn["PWD"] = "letmein"', 'DB_PWD = "/9j4AAQSkZJRg"', 'conf["db_pwd"] = "/summer/rain"'):
+            assert rule.check("app/run.py", line), line
+
     def test_a_name_in_quotes_is_read_in_linear_time(self) -> None:
         """Every request of a review is scrubbed, and no deadline stops a rule: each run the shape scans is bounded or
         read one way."""
@@ -2092,6 +2126,12 @@ class TestTheLintRule:
             "async def send_otp(to):\n    await post(to, random.randint(100_000, 999_999))",
             "csrf: str = str(\n    random.random()\n)",
             "def make_token():\n    def one():\n        return random.choice(LETTERS)\n    return one() + one()",
+            "def new_reset_code():\n    return random.randint(100_000, 999_999)",
+            "verificationCode = random.randint(1_000, 9_999)",
+            "invite_code: str = str(\n    random.randint(1_000, 9_999)\n)",
+            "pin = random.randint(1_000, 9_999)",
+            "userPin = random.randint(1_000, 9_999)",
+            "def generateOTP():\n    return random.choices('0123456789', k=4)",
         ]
         plain = [
             "delay = random.uniform(1, 2)",
@@ -2100,6 +2140,10 @@ class TestTheLintRule:
             "def send(token, pictures):\n    return random.choice(pictures)",
             "token = load()\nwait = random.random()",
             "def new_token():\n    return load()\n\n\nwait = random.random()",
+            "status_code = random.choice([200, 404])",
+            "spin = isPinned = random.choice([PINK, BLUE])",
+            "factory_code = accessory_code = random.randint(1, 9)",
+            "def captcha_noise():\n    return random.randint(0, 9)",
         ]
         for severity, texts in (("major", secret), ("minor", plain)):
             for text in texts:
@@ -2118,6 +2162,17 @@ class TestTheLintRule:
         found = lint_findings({"files": [_entry("src/rows.py", text)], "tree": None})
         assert time.process_time() - started < 6.0, "linear, where it was quadratic"
         assert [f.severity for f in found if "S311" in f.title] == ["minor"], found
+
+    def test_a_line_of_many_messages_under_a_passwords_key_is_searched_once(self) -> None:
+        """Each finding of a string under a password's name asks whether its line gives it as a form's message: asked
+        anew of a generated line, the search was quadratic."""
+        import time
+
+        text = 'errors["password"]="Not it";' * 4_000 + "\n"
+        started = time.process_time()
+        found = lint_findings({"files": [_entry("src/rows.py", text)], "tree": None})
+        assert [f for f in found if "S105" in f.title] == []
+        assert time.process_time() - started < 6.0, "linear, where it was quadratic"
 
     def test_an_assert_is_major_in_library_code_and_not_reported_in_a_test(self) -> None:
         """`assert` is how pytest checks, and in library code it vanishes under `python -O`, as `assert False` does,
@@ -2169,10 +2224,12 @@ class TestTheLintRule:
         """Read by review: ruff's S105, S106 and S107 weigh the name alone, so `token = "("`, `"<eos>"` and `"Bearer "`
         were each a major finding, where `named-secrets`, which weighs the value, found none. A string no credential
         check takes is passed over; one that can be a credential is still a finding, in the forms `named-secrets`
-        misses too: a comparison and a value with a type."""
+        misses too: a comparison and a value with a type. A form's message under a password's key is none for both."""
         false = ['token = "("\n', 'token = "<eos>"\n', 'token = "Bearer "\n', 'token_type = "Bearer"\n']
         false += ['token = "hello"\n', 'call(token="hello")\n', 'def f(token="Bearer "):\n    pass\n']
+        false += ['errors["password"] = "This field is required"\n', 'errors["new_password"] = "Too short"\n']
         real = ['PASSWORD = "Summer2024!x"\n', 'if password == "Xk9mQ2vL8pR4":\n    pass\n']
+        real += ['conf["password"] = "abcd efgh ijkl mnop"\n', 'password = "Correct horse battery staple"\n']
         real += ['token: str = "Xk9mQ2vL8pR4wZ7t"\n', 'call(passwd="Xk9mQ2vL8pR4")\n']
         real += ['def f(password="Xk9mQ2vL8pR4"):\n    pass\n']
         # Read by review: `is_credential` asks a digit of a name other than a password's, so a secret of letters alone
@@ -4860,6 +4917,22 @@ class TestRadiusTypesNamesWhatTheChangeBrokeElsewhere:
             tmp_path, {"shop/lib.py": lib, "shop/gate.py": gate}, {"shop/lib.py": f"async {lib}", "shop/job.py": job}
         )
         assert [found[:2] for found in self.found(repo)] == [("shop/gate.py", 6), ("shop/job.py", 20)]
+
+    def test_a_coroutine_that_is_one_part_of_a_condition_is_named(self, tmp_path: Path) -> None:
+        """Read by review, and reproduced: `if admin and not allowed():` refuses nobody, and no rule named it, since a
+        condition was read where it is the call alone. A name in such a condition is left alone, as anywhere else."""
+        job = (
+            "from collections.abc import Coroutine\nfrom typing import Any\n\nfrom shop.lib import allowed\n\n\n"
+            "class Job:\n    pending: Coroutine[Any, Any, bool] | None = None\n\n    def drop(self) -> None:\n"
+            "        self.pending = None\n\n    def go(self, admin: bool) -> object:\n"
+            "        self.pending = allowed()\n        self.drop()\n        if admin and not allowed():\n"
+            "            return 1\n        if (one := allowed()):\n            return one\n"
+            "        if self.pending and admin:\n            return [n for n in 'é' if allowed()]\n"
+            "        if (held := self.pending):\n            return held\n"
+            "        return '\U0001f600' if not allowed() or admin else 2\n"
+        )
+        repo = self.branch(tmp_path, {"shop/lib.py": "async def allowed() -> bool: ...\n"}, {"shop/job.py": job})
+        assert [found[:2] for found in self.found(repo)] == [("shop/job.py", line) for line in (16, 18, 21, 24)]
 
     def test_a_name_another_system_has_is_not_missing(self, tmp_path: Path) -> None:
         """Measured on made-up changes, and reproduced: pyrefly reads code as Linux code, so working Windows code that

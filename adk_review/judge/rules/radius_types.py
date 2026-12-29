@@ -199,19 +199,22 @@ def _unguarded(tree: Tree, path: str, found: Sequence[Diagnostic]) -> Sequence[D
 def _certain(tree: Tree, path: str, found: Sequence[Diagnostic]) -> Sequence[Diagnostic]:
     """`found` without each coroutine that a condition on a line the change added reads by a name, `if self.pending:`:
     pyrefly keeps the type the name was last given across a call that sets it to None. Read by review, and reproduced:
-    a right check was named a major. A condition that is the call itself, `if allowed():`, is always true."""
+    a right check was named a major. A call there, the whole condition, `if allowed():`, or a part of it, `if admin and
+    not allowed():`, is always true: read by review, and reproduced, no rule named the second."""
     module = tree.parsed.get(path)
     if module is None or not any(IN_A_CONDITION in item.message for item in found):
         return found
-    calls = set()
-    for node in nodes_in(module, ast.If, ast.While, ast.IfExp, ast.Assert):
-        test = node.test
-        while isinstance(test, ast.UnaryOp):  # `not allowed()`
-            test = test.operand
-        if isinstance(test, ast.Call):
-            calls.add(test.lineno)
-    named = tree.added.get(path, frozenset()) - calls
-    return [item for item in found if IN_A_CONDITION not in item.message or item.line not in named]
+    calls = {
+        (node.lineno, node.col_offset)
+        for node in nodes_in(module, ast.Call, ast.NamedExpr)
+        if isinstance(node, ast.Call) or isinstance(node.value, ast.Call)  # `if (ok := allowed()):`
+    }
+
+    def called(item: Diagnostic) -> bool:  # pyrefly counts a column in characters, Python in bytes
+        return (item.line, len(item.source[: (item.column or 1) - 1].encode())) in calls
+
+    added = tree.added.get(path, frozenset())
+    return [item for item in found if IN_A_CONDITION not in item.message or item.line not in added or called(item)]
 
 
 def _counted(path: str, rest: Sequence[Diagnostic]) -> Hit:

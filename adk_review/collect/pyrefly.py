@@ -624,7 +624,8 @@ def _whole(
         number, line = rows[path].place(error["line"])
         stop = rows[path].place(error.get("stop_line") or error["line"])[0]
         message = _LITERAL.sub("'…'", squash(error["concise_description"]))
-        diagnostic = Diagnostic(number, line, error["name"], message, last=stop)  # the rule weighs its range
+        # The rule weighs its range, and what stands at its place.
+        diagnostic = Diagnostic(number, line, error["name"], message, column=error.get("column"), last=stop)
         found[(path, error["name"], squash(line), index)] = (
             diagnostic,
             range(_decorated(rows[path], number), stop + 1),

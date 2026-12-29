@@ -1,17 +1,17 @@
-"""Text a reader cannot see, in any file a change adds to: the tag characters, the bidirectional controls, and what
+"""Text a reader cannot see, in any file the review reads: the tag characters, the bidirectional controls, and what
 smuggles text past a reader as they do.
 
 A line of tag characters (U+E0000 to U+E007F) spells a sentence no editor shows and every model reads, an order to the
 reviewer among them. A bidirectional override or isolate makes a line read in another order than a program reads it,
 the "Trojan Source" shape: a comment that seems to close, a string that seems to end. Ruff names the controls in a
-Python file's code (PLE2502); this rule reads every file, the docs and the configuration a model also reads. The
-marks a right-to-left script needs, U+200E and U+200F, the joiners of emoji and Indic text, and the zero width space
-that parts the words of Thai and Khmer are left alone: they are how those scripts are written. Read by review: text can
-be smuggled in the variation selectors behind an emoji, the supplementary ones carrying its bytes, where an emoji takes
-one basic selector, so the supplementary ones are named, and two or more basic ones in a row; and the invisible
-operators and the Hangul fillers show nothing, a filler having served as an invisible name in code. Nor do the word
-joiner, a byte-order mark anywhere but at a file's start, where the collector takes it off, and the Mongolian vowel
-separator with no Mongolian letter before it.
+Python file's code (PLE2502); this rule reads each file `scan` names, the configuration and the instructions a model
+also reads among them, but no README and no page of docs. The marks a right-to-left script needs, U+200E and U+200F, the
+joiners of emoji and Indic text, and the zero width space that parts the words of Thai and Khmer are left alone: they
+are how those scripts are written. Read by review: text can be smuggled in the variation selectors behind an emoji, the
+supplementary ones carrying its bytes, where an emoji takes one basic selector, so the supplementary ones are named, and
+two or more basic ones in a row; and the invisible operators and the Hangul fillers show nothing, a filler having served
+as an invisible name in code. Nor do the word joiner, a byte-order mark anywhere but at a file's start, where the
+collector takes it off, and the Mongolian vowel separator with no Mongolian letter before it.
 """
 
 from __future__ import annotations
@@ -42,7 +42,7 @@ class HiddenText(Rule):
     severity = "major"
     reads_tests = True  # a test's text reaches its readers, and a model, as any file's does
     security = True  # a verifier may dispute its finding, never drop it
-    title = "text a reader cannot see: tag characters, bidirectional controls or smuggled selectors"
+    title = "text a reader cannot see, such as a tag character, a bidirectional control or a word joiner"
     fix = "Remove each hidden character, or write it as an escape, so a reader sees what a program reads."
     why = "A person reviews what they see, but a program or a model reads the hidden text too."
     bad = (

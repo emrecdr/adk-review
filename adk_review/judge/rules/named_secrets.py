@@ -14,11 +14,12 @@ found where none was, and the twelve projects' 4 are the same 4. An `Authorizati
 too, the header its name: read by an audit, `"Authorization": "Bearer ..."` named none, and what `Basic` carries is a
 password in base64, weighed as the password it decodes to. So is a value behind a name in quotes: a key that code sets,
 `config["SECRET_KEY"] = "..."`, or the default of an environment's read, which is in the code whatever the environment
-holds. A passphrase is weighed as a password is. Credentials and a key by its kind, `private_key`, `signing_key` or
-`access_key`, hold a path, an algorithm or a variable's name as often as a key, so a value there also has a key's shape,
-twenty characters or more that change between capitals, letters and digits as a machine's do: over the installed
-libraries and three repositories they added one blocker, a documented example key of AWS's. Any other value under such a
-name is hidden from the model and named by no rule.
+holds; but a form's message under a password's key is none (`no_passwords`). A passphrase is weighed as a password is.
+Credentials and a key by its kind, `private_key`, `signing_key` or `access_key`, hold a path, an algorithm or a
+variable's name as often as a key, so a value there also has a key's shape, twenty characters or more that change
+between capitals, letters and digits as a machine's do: over the installed libraries and three repositories they added
+one blocker, a documented example key of AWS's. Any other value under such a name is hidden from the model and named by
+no rule.
 
 Not read, as known limits: a docker-compose file's list item, `- DB_PASSWORD=...`, a Dockerfile's `ENV` line continued
 with a backslash, a value in triple quotes or split over lines, as a parenthesized concatenation writes it, and a
@@ -41,6 +42,7 @@ from ..rule_helpers import (
     is_credential,
     named_at,
     named_values,
+    no_passwords,
     vendor_shape,
     without_examples,
 )
@@ -111,6 +113,7 @@ class NamedSecrets(Rule):
         'password_field = "password-input"',
         'password = os.environ["PASSWORD"]',
         'password = os.getenv("DB_PASSWORD", "")',
+        'errors["password"] = "This field is required"',
         ("Dockerfile", "ENV API_KEY=${API_KEY}"),
         'api_key = "your-api-key-here"',
         'PASSWORD = "changeme"',
@@ -139,4 +142,7 @@ class NamedSecrets(Rule):
         if vendor_shape(text) is not None:
             return False
         written = len(line) <= WRITTEN_MAX_CHARS
-        return any(is_credential(name, value, quoted, written) for name, value, quoted in named_values(text))
+        return any(
+            is_credential(name, value, quoted, written and value not in no_passwords(text))
+            for name, value, quoted in named_values(text)
+        )

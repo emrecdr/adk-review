@@ -671,8 +671,9 @@ _KEY_RUN = re.compile(r"(?!(?i:[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\Z)[A
 _KEY_WORD_MAX_CHARS = 2.75
 #: A value's words, `apiKey`, `api_key` and `API-KEY` alike: runs of capitals, of letters, of digits.
 _WORDS = re.compile(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+|\d+")
-#: A word a name says secret with, among a value's words joined by `_`: a value that holds one names a secret.
-_SECRET_WORD = re.compile(r"(?:^|_)(?:" + _SAID_WORDS + r")(?:_|$)")
+#: A word a name says secret with, or several of one, among a value's words joined by `_`: a value that holds one names
+#: a secret, as `"Passwords do not match"` does.
+_SECRET_WORD = re.compile(r"(?:^|_)(?:" + _SAID_WORDS + r")s?(?:_|$)")
 #: The same word as a name's last, which says the value is the secret itself.
 _SECRET_LAST = re.compile(r"(?:^|_)(?:" + SECRET_WORDS + r")$")
 #: A token a variable's name says is no secret: a place in a list of pages, a tokenizer's marker, a hash of one. Read
