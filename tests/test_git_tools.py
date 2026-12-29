@@ -801,6 +801,19 @@ class TestWhatABranchCannotHide:
         found = run_rules(collect_evidence(str(repo), "main", "change"), [Lint()])["rule.lint"].findings
         assert [(f.file, f.line) for f in found] == [("app.py", 1)], found
 
+    def test_a_byte_order_mark_is_hidden_text_anywhere_but_at_a_files_start(self, tmp_path: Path) -> None:
+        """Windows' editors open a file with one mark, which says its encoding and hides nothing. A second one, or one
+        inside a line, as two files joined to one leave it, no reader sees and a program reads."""
+        from adk_review.collect.git import collect_evidence
+        from adk_review.judge.checks import run_rules
+        from adk_review.judge.rules.hidden_text import HiddenText
+
+        mark = chr(0xFEFF)
+        files = {"one.py": mark + "x = 2\n", "two.json": mark * 2 + "{}\n", "joined.md": f"# One\n{mark}# Two\n"}
+        repo = branched(tmp_path, {"app.py": "x = 1\n"}, files)
+        found = run_rules(collect_evidence(str(repo), "main", "change"), [HiddenText()])["rule.hidden-text"].findings
+        assert sorted((f.file, f.line) for f in found) == [("joined.md", 2), ("two.json", 1)], found
+
     def test_a_binary_file_the_bases_attributes_diff_as_text_is_not_read(self, tmp_path: Path) -> None:
         """Read by an outside audit, and reproduced: where the base's `.gitattributes` sets `diff` on Python files, git
         prints a file holding NUL bytes as text, so a UTF-16 file of keys, which no credential shape reads through its

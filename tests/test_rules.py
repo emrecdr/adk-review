@@ -5303,6 +5303,25 @@ class TestTheShippedRules:
         text = "\n".join(hidden + seen) + "\n"
         assert lines_hit(HiddenText(), "m.py", text) == list(range(1, len(hidden) + 1))
 
+    def test_hidden_text_names_a_word_joiner_a_mark_inside_a_line_and_a_stray_mongolian_separator(self) -> None:
+        """Read by validation of another tool's list: the word joiner, a byte-order mark inside a line and the Mongolian
+        vowel separator show nothing, and no rule named the character itself. Each is named. Mongolian writes the
+        separator after a letter, before a word's last vowel, so there one alone is text, and a second one is not."""
+        from adk_review.judge.rule_helpers import lines_hit
+        from adk_review.judge.rules.hidden_text import HiddenText
+
+        joiner, mark, separator = chr(0x2060), chr(0xFEFF), chr(0x180E)  # by code point, so this file holds none
+        word, last = chr(0x1834) + chr(0x1822) + chr(0x1828), chr(0x1820)  # Mongolian letters: "China", its last vowel
+        hidden = [
+            f"to{joiner}ken = read()",
+            f"x = 1{mark}",
+            f"is_{separator}admin = True",
+            f"name = '{word}{separator * 2}{last}'",
+        ]
+        seen = [f"country = '{word}{separator}{last}'", "x = 1  # plain"]
+        text = "\n".join(hidden + seen) + "\n"
+        assert lines_hit(HiddenText(), "m.py", text) == list(range(1, len(hidden) + 1))
+
     def test_steering_files_names_the_editor_and_agent_files_injections_have_used(self) -> None:
         """Read by review: CVE-2025-53773 let a prompt injection turn on Copilot's auto-approve in
         `.vscode/settings.json`, and Cursor's MCPoison ran a changed `.cursor/mcp.json`; Cline reads a `.clinerules/`

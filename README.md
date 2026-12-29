@@ -383,8 +383,8 @@ The rules shipped with the reviewer are written as a project writes its own:
   request's title or a branch's name, which GitHub writes into the code before it runs, a `pull_request_target`
   job that checks out the pull request's own code, and a checkout step that turns off GitHub's refusal of a fork's code,
   `allow-unsafe-pr-checkout: true`; in an Azure pipeline, a commit's message pasted into a script), `hidden-text`
-  (tag characters,
-  bidirectional controls, and text smuggled in variation selectors, invisible operators or Hangul fillers, in any file),
+  (tag characters, bidirectional controls, a word joiner, a byte-order mark inside a file, and text smuggled in
+  variation selectors, invisible operators or Hangul fillers, in any file),
   `sensitive-logging` (a Python value whose own name says secret, handed whole to a logging call on a line the change
   added), `cors-credentials` (a Starlette or FastAPI application that allows every origin together with credentials, so
   a page of any site reads a reply the user's cookies open) and `steering-files` (a change to a file another tool or
