@@ -1120,6 +1120,25 @@ def test_a_generated_file_the_skip_list_names_shows_no_use_of_its_own_names(tmp_
     assert "`X`" not in text and "made" not in text, text
 
 
+def test_a_file_no_guideline_is_shown_calls_nothing_and_what_it_defines_is_shown(tmp_path: Path) -> None:
+    """Read by the simplify pass, and reproduced: a file the skip list leaves out was said to call a function, and a
+    function it defines was left out as shown by its diff, which no guideline reads. So was one of a file past the
+    room the guidelines have, or of one that holds a private key, which is named and never shown."""
+    find = "def find(key):\n    return None\n"
+    key = "-----BEGIN RSA PRIVATE " + "KEY-----\nMIIE\n-----END RSA PRIVATE " + "KEY-----"
+    before = {"a.py": "def f():\n    return 1\n", "u.py": "x = 1\n"}
+    after = {
+        "x_pb2.py": "from a import f\n\nX = f()\n",
+        "made_pb2.py": find,
+        "keyed.py": f'KEY = """{key}"""\n\n\n{find.replace("find", "sign")}',
+        "u.py": "from keyed import sign\nfrom made_pb2 import find\n\nx = find(1)['name'] + sign(2)\n",
+    }
+    text = _evidence(branched(tmp_path, before, after), skip=("*_pb2.py",))["callees"]
+    assert "x_pb2.py" not in text, text
+    assert "- `u.py` calls `find()`, defined in `made_pb2.py`:\n   1 | def find(key):\n   2 |     return None" in text
+    assert "- `u.py` calls `sign()`, defined in `keyed.py`, a file that holds a private key: not shown" in text, text
+
+
 def test_a_changed_alias_or_partial_says_how_each_line_uses_it(tmp_path: Path) -> None:
     kinds = "from functools import partial\n\nRow = dict[str, int]\nshow = partial(print, 1)\n"
     use = "from kinds import Row, show\n\n\ndef total(row: Row) -> int:\n    show(row)\n    return 1\n"

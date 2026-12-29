@@ -1396,7 +1396,8 @@ def gather(
         from .codemap import built, callees_text, callers_text
 
         mapped = built(resolved, tree, files, whole=base is None)
-        callers, callees = callers_text(mapped, tree, files, excluded), callees_text(mapped, tree, files)
+        callers = callers_text(mapped, tree, files, excluded)
+        callees = callees_text(mapped, tree, [entry for entry in files if entry["quotable"]])  # those a guideline reads
     return {
         "status": "success",
         "preflight": resolved,
