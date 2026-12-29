@@ -246,8 +246,9 @@ first line of its assignment or the name of its function holds a secret's word, 
 `confirmation_code`, `activation_code`, `invitation_code`, `recovery_code`, `authentication_code`, `authorization_code`,
 `reset_code`, `login_code`, `access_code`, `passcode`, `mfa_code`, `two_factor_code`, `security_code`, `sms_code`,
 `email_code`, `one_time_code` and `backup_code`. Each is read in snake case and in camel case, and in its short form, as
-`verifyCode` and `auth_code`, but not after an acronym, `JWTAccessCode`. A word in a string counts, as in `data["pin"]`,
-and one in a comment does not. A call in a default runs once, for every call of the function, and is a major, B008.
+`verifyCode` and `auth_code`. Some are not read right after an acronym, `JWTAccessCode` among them. A word in a string
+counts, as in `data["pin"]`, and one in a comment does not.
+A call in a default runs once, for every call of the function, and is a major, B008.
 FastAPI's own functions declare a parameter there, `db: Session = Depends(get_db)`, and are no finding. Ruff's S105,
 S106 and S107 weigh a name alone, so `lint` weighs the string given to the name, and no other on its line. It passes
 over one whose string is shorter than 8 characters or holds a space, and is no credential as `named-secrets` weighs it:
@@ -823,14 +824,6 @@ device, as `aux.py`: rename it to have it read.
 only where it has a key's own shape: 20 characters or more that change between capitals, letters and digits. A path or
 plain words there is no finding, but the redaction hides it where it stands in one of the forms below.
 
-A form's message under a password's key is no finding of `named-secrets` or `lint`: words that open with a capital, or
-that say `passwords`, given to a name in quotes, `errors["password"] = "This field is required"`. Two kinds of message
-are read as a password, and are findings. One opens with no capital, `"this field is required"`, as a password of words
-does, `"abcd efgh ijkl mnop"`. Write it with a capital. The other holds a digit, `@` or `$` beside a letter, or a number
-of four digits, as `Tr0ub4dor &3` and `Summer Time 2024` do. A message that holds the word `password`, `secret` or
-`token` itself, `"password is required"`, is a label, and no finding. A password of plain words that opens with a
-capital is a finding after a plain name alone, `password = "..."`.
-
 A key of a vendor's own shape is found and hidden wherever it stands on one line. So are a password in a URL,
 `redis://:...@host`, and, where it holds a digit, an `Authorization` header's token or a secret in a URL's query,
 `?api_key=...`. Any other password, token or secret is read in these forms alone:
@@ -842,9 +835,18 @@ A key of a vendor's own shape is found and hidden wherever it stands on one line
 - without quotes, alone on its line after its name, 8 characters or more with a digit among them and no space, quote,
   bracket or `#`: `DB_PASSWORD=...` or `DB_PASSWORD: ...`.
 
+A form's message can read as a password: `"Required"`, given to `"password"` in a dictionary, is a finding. Say
+`password` or `passwords` in it, `"Passwords do not match"`: it is a label, and no finding of `named-secrets` or `lint`.
+In the second and the third form, `named-secrets` also passes over two words or more that open with a capital:
+`errors["password"] = "This field is required"` and `os.getenv("DB_PASSWORD", "Not Set")`. It names them where a digit,
+`@` or `$` stands beside a letter, as in `Tr0ub4dor &3`, or a number has four digits. `lint` names each in the second
+form, as ruff's S105 does. So a password of such words, `"Correct Horse"`, is missed in the third form, and in the
+second outside Python.
+
 `PWD` is ODBC's name for a password and the shell's for its folder. The second and the third form do not read it, nor
 `OLDPWD`: `os.environ["PWD"] = "/usr/src/app"` is no finding of `named-secrets`, though ruff's S105 makes it one of
-`lint`. The first form reads it: `"/usr/src/app"`, given to `"PWD"` in a dictionary, is a finding.
+`lint`. The other two read it: `"/usr/src/app"`, given to `"PWD"` in a dictionary, is a finding, and so is
+`/usr/src/app1`, given to `PWD` in a YAML file.
 
 In any other form no finding names it, and a model can read it. Common ones, with the line to write instead where one is
 read:

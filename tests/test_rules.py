@@ -1055,16 +1055,15 @@ class TestTheSecretShapes:
         ):  # fmt: skip
             assert not rule.check("app.py", line), line
 
-    def test_a_message_under_a_passwords_key_is_hidden_and_is_no_finding(self) -> None:
-        """Read by review, and reproduced: a form's error for its password field was a blocker. Measured over 13,037
-        files: of the values of words behind a password's name in quotes, each that opens with a capital was a message,
-        and none that says `passwords` was a password. The other ten were, as Google writes one for an app: such a one,
-        in small letters, is a finding still, and so is one given to a plain name. Read by the next review: any value
-        that opens with a capital and holds a blank was passed over, a random one and one with a digit for a letter
-        among them, and so was a key that opens with `tokens_`, read as a label for its word. And read by the third: the
-        name that counts is the one the value is given to, where the same words stand twice on a line, and a message is
-        weighed as a machine's value still, so a token after its scheme, whose capital and blank look like a message's,
-        is one."""
+    def test_a_message_under_a_passwords_name_is_hidden_and_is_no_finding(self) -> None:
+        """Read by review, and reproduced: a form's error for its password field was a blocker. Words that say
+        `passwords` are a label, as words that say `password` are: measured over 13,037 files, each of the 28 was a
+        message or stood for a password. Any other message is told from a password by its capital, and only where a key
+        in brackets or a read of the environment gives it: there none of 8 with a capital was a password, and each of 9
+        in small letters was one, as Google writes it for an app. Read by the next three reviews, each reproduced: the
+        same test asked of a dictionary's value let go passwords that were found before, `Welcome 123` and a random one
+        among them; the name that counts is the one the value is given to, where the same words stand twice on a line;
+        and a token after its scheme, whose capital and blank look like a message's, is one still."""
         import base64
 
         from adk_review.core.secrets import scrub
@@ -1073,16 +1072,19 @@ class TestTheSecretShapes:
         rule, words = NamedSecrets(), "orrect horse battery staple"
         for line in (
             'errors["password"] = "The two entries do not match."', "errors['password'] = 'Use 8 characters or more'",
-            'raise ValidationError({"password": "This field is required"})', '"new_password": "Too short",',
-            'os.getenv("DB_PASSWORD", "Not Set")', '"password": "Mindestens %(min)d Zeichen, 8-128 in {0}.",',
-            'os.getenv("DB_PASSWORD") or "Not Set"', 'os.getenv("DB_PASSWORD", default="Not Set")',
-            "{email: 'This field is required', 'password': 'This field is required'}",
+            'errors["new_password"] = "Mindestens %(min)d Zeichen, 8-128 in {0}."',
+            'os.getenv("DB_PASSWORD", "Not Set")', 'os.getenv("DB_PASSWORD") or "Not Set"',
+            'os.getenv("DB_PASSWORD", default="Not Set")',
             'said = "Not Set"; errors["password"] = "Not Set"', 'errors["password"] = " This field is required"',
             'errors["password"] = "passwords do not match"', "{'password': 'the passwords must match'}",
+            'raise ValidationError({"password": "Passwords do not match."})', 'password = "The passwords differ"',
         ):  # fmt: skip
             assert not rule.check("app/forms.py", line) and scrub(line)[1] == 1, line
         for line in (
             f'data = {{"password": "c{words}"}}', f'conf["password"] = "c{words}"', f'password = "C{words}"',
+            f'data = {{"password": "C{words}"}}', '"password": "Welcome' + ' 123",',
+            '"password": "Xq!vT' + ' zR#pLm&w"', 'raise ValidationError({"password": "This field is required"})',
+            '"new_password": "Too short",',
             'app.config["MAIL_PASSWORD"] = "abcd efgh ijkl mnop"', 'conf["password"] = "Letmeinplease"',
             'headers = {"access_token": "Bearer ' + "9f8e7d6c" + '5b4a3f2e"}',
             '"db_password": "Xk9mQ2' + ' vL8pR4wZ7t",', 'conf["password"] = "Tr0ub4dor' + ' &3"',
@@ -1091,10 +1093,10 @@ class TestTheSecretShapes:
             'conf["password"] = "Letmeinplease "',
             'conf["admin_password"] = "Hunter2' + 'Hunter2 "', 'api_key = "tokens_' + '4f8a1c2e9b7d6035"',
             'password = "two-secrets' + '-88"', f'connect("password", password="C{words}")',
-            'conf["password"] = "no-more-passwords!"', 'password = "my passwords are long"',
-            f'conf["password"] = password = "C{words}"', f'password = "C{words}"  # the "password" of the demo',
+            'conf["password"] = "no-more-passwords! "', f'password = "C{words}"  # the "password" of the demo',
+            f'conf["password"] = password = "C{words}"',
             f'login("admin", "C{words}", password="C{words}")', f'd = {{"a": "C{words}"}}; password = "C{words}"',
-            '"access_token": "Bearer ABCDEFGHIJ' + '-12-KLMNOPQR"', '"token": "Token KEY_42' + '_QWERTY_UIOP"',
+            '"access_token": "Bearer ABCDEFGHIJ' + '-12-KLMNOPQR"', 'conf["token"] = "Token KEY_42' + '_QWERTY_UIOP"',
             '"Authorization": "Basic ' + base64.b64encode(f"ana:C{words}".encode()).decode() + '"',
         ):  # fmt: skip
             assert rule.check("app/forms.py", line), line
@@ -2200,7 +2202,8 @@ class TestTheLintRule:
 
     def test_each_code_the_guide_lists_is_one_nobody_may_guess(self) -> None:
         """Read by review: the guide said that `random` is a major under a code that lets a person in, and
-        `security_code` was a minor. The guide lists the names, and each is read in snake case and in camel case."""
+        `security_code` was a minor. The guide lists the names, and each is read in snake case and in camel case; right
+        after an acronym, the one it names is not."""
         from adk_review.judge.rules.lint import UNGUESSABLE
 
         guide = (Path(__file__).parent.parent / "GUIDE.md").read_text(encoding="utf-8")
@@ -2208,27 +2211,13 @@ class TestTheLintRule:
         assert listed is not None
         names = re.findall(r"`(\w+)`", listed[1])
         assert names, listed[1]
+        missed = re.search(r"Some are not read right after an acronym, `(\w+)` among them\.", guide)
+        assert missed is not None and not UNGUESSABLE.search(missed[1])
         for name in names:
             first, *rest = name.split("_")
             camel = "new" + first.title() + "".join(map(str.title, rest))
             for spelled in (name, name.upper(), camel, camel.removeprefix("new"), f"user_{name}", f"make_{name}s"):
                 assert UNGUESSABLE.search(spelled), spelled
-
-    def test_a_message_under_a_passwords_key_on_a_generated_line_is_not_searched_for(self) -> None:
-        """Each finding of a string under a password's name asks whether a key in brackets stands before it. Asked by
-        a search of the line, a generated line that gives thousands took the square of its length."""
-        import time
-
-        from adk_review.core.rules import Diagnostic
-        from adk_review.judge.rules.lint import no_credential
-
-        line = 'errors["password"]="Not it";' * 40_000
-        at = line.rindex('"Not it"') + 1
-        said = 'Possible hardcoded password assigned to: "password"'
-        found = Diagnostic(1, line, "S105", said, column=at)
-        started = time.process_time()
-        assert all(no_credential(found, lambda: {(1, at): ["Not it"]}) for _ in range(200))
-        assert time.process_time() - started < 0.5, "a copy of the line, where a search took a second and more"
 
     def test_an_assert_is_major_in_library_code_and_not_reported_in_a_test(self) -> None:
         """`assert` is how pytest checks, and in library code it vanishes under `python -O`, as `assert False` does,
@@ -2279,18 +2268,14 @@ class TestTheLintRule:
     def test_a_password_code_on_a_value_that_is_no_credential_is_passed_over(self) -> None:
         """Read by review: ruff's S105, S106 and S107 weigh the name alone, so `token = "("`, `"<eos>"` and `"Bearer "`
         were each a major finding, where `named-secrets`, which weighs the value, found none. A string no credential
-        check takes is passed over; one that can be a credential is still a finding, in the forms `named-secrets`
-        misses too: a comparison and a value with a type. A form's message under a password's key is none for both, and
-        a password given to a plain name is one, whatever else its line holds, or where the line ruff names does not
-        hold it as written."""
+        check takes is passed over; one that can be a credential is still a finding, in the forms `named-secrets` misses
+        too: a comparison and a value with a type. A form's message is passed over where it says `passwords`, as where
+        it says `password`. Any other stays a finding, as ruff makes it: read by three reviews, each way to tell from
+        the line whether a key in brackets gives it passed over a password given to a plain name."""
         false = ['token = "("\n', 'token = "<eos>"\n', 'token = "Bearer "\n', 'token_type = "Bearer"\n']
         false += ['token = "hello"\n', 'call(token="hello")\n', 'def f(token="Bearer "):\n    pass\n']
-        false += ['errors["password"] = "This field is required"\n', 'errors["new_password"] = "Too short"\n']
-        false += ['errors["password"] = "This field can\'t be blank"\n', 'errors["password"] == "Not a match"\n']
-        false += ['errors["password"] = u"This field is required"\n', 'e = "Not Set"; f["password"]="Not Set"\n']
-        false += ['naïve["é"] = 1; errors["password"] = "Passwords don\\\'t match"\n']
-        false += ['def f(e):\n    e["password"] = ("Not Set")\n', "if e['pwd'] != 'Not a match':\n    pass\n"]
-        false += ['errors["password"] = "passwords do not match"\n']
+        false += ['naïve["é"] = 1; errors["password"] = "Passwords don\\\'t match"\n', 'pwd = "Passwords differ"\n']
+        false += ['errors["password"] = errors["pwd"] = "passwords do not match"\n']
         real = ['PASSWORD = "Summer2024!x"\n', 'if password == "Xk9mQ2vL8pR4":\n    pass\n']
         real += ['conf["password"] = "abcd efgh ijkl mnop"\n', 'password = "Correct horse battery staple"\n']
         real += ['conf["password"] = "Tr0ub4dor' + ' &3"\n', 'conf["pwd"] = "Summer Time' + ' 2024"\n']
@@ -2300,6 +2285,8 @@ class TestTheLintRule:
         real += ['f["a"] = "Correct horse battery"; password = "Correct horse battery"\n']
         real += ['headers["access_token"] = "Bearer ABCDEFGHIJ' + '-12-KLMNOPQR"\n']
         real += ['password: Annotated[str, "password"] = "Correct horse battery"\n']
+        real += ['errors["password"] = "This field is required"\n', 'e["password"] = e["pwd"] = "They differ"\n']
+        real += ['handlers["password"](password="Don\'t tell a soul")\n']
         real += ['token: str = "Xk9mQ2vL8pR4wZ7t"\n', 'call(passwd="Xk9mQ2vL8pR4")\n']
         real += ['def f(password="Xk9mQ2vL8pR4"):\n    pass\n']
         # Read by review: `is_credential` asks a digit of a name other than a password's, so a secret of letters alone

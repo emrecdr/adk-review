@@ -201,16 +201,12 @@ def no_credential(found: Diagnostic, strings: Callable[[], Mapping[Place, Sequen
     ruff made `token = "("`, `"<eos>"` and `"Bearer "` each major, where `named-secrets` found none of them."""
     if (named := _named(found, strings)) is None:
         return False
-    name, given = named
-    # A key in brackets, `errors["password"] = "..."`, which ruff names as it names a plain name.
-    before = found.source[: (found.column or 1) - 1].rstrip(" (=!")
-    key = before.endswith((f'["{name}"]', f"['{name}']"))
 
     def plain(value: str) -> bool:
         short = len(value.strip()) < PLAIN_UNDER_CHARS or any(ch.isspace() for ch in value.strip())
-        return short and not is_credential(name, value, quoted=True, written=True, key=key)
+        return short and not is_credential(named[0], value, quoted=True, written=True)
 
-    return all(plain(value) for value in given)
+    return all(plain(value) for value in named[1])
 
 
 def names_no_secret(found: Diagnostic, strings: Callable[[], Mapping[Place, Sequence[str]]]) -> bool:
