@@ -22,7 +22,8 @@ class ClientErrorAs500(FileRule):
     on 330 public files that name FastAPI: 10 such errors in 9 projects, each read, and each real.
 
     Read where both statuses are written out, a 4xx and a 5xx, and the 5xx is the handler's one way out. Not read, as
-    known limits: a status a variable holds, a handler that may `return` an answer or raise another error, a class
+    known limits: a status a variable holds, an error an inner `try` catches and raises again, which none of the 456
+    public and installed files measured holds, a handler that may `return` an answer or raise another error, a class
     under another name, and another framework's error, Flask's `abort(404)` among them."""
 
     id = "client-error-as-500"

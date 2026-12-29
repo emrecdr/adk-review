@@ -1115,32 +1115,33 @@ runs from.
   ruff. An undefined name, F821, is kept only where ruff names it too when told the Python the reviewer runs on: told
   no version, ruff takes an old one, and a class named in an annotation above its own end, which Python 3.14 runs, was a
   major. Ruff is told FastAPI's functions that declare a parameter by its default (`DECLARES`): measured on 661 public
-  files, 93 of `lint`'s majors were B008 on the likes of `db: Session = Depends(get_db)`. What a code means, its severity and its fix, is the rule's: an `assert` is major in library code, where `python
-  -O` strips it, and left out of a test, where it is how pytest checks, its S101 and `assert False`'s B011 dropped
-  before anything is counted. In a Databricks notebook, a file whose first line is `# Databricks notebook source`, F821
-  on a name Databricks defines in every notebook, `spark`, `dbutils` or `display` among the six, is dropped the same
-  way: read by review on a branch of 20 notebooks, they were 192 of lint's findings and nearly all its majors, where the
-  project's own ruff reported none. Ruff's S105, S106 and S107 weigh a name alone, so one whose string is short
-  (`PLAIN_UNDER_CHARS`) or holds a space, and that `is_credential`, the check `named-secrets` makes, rejects, is passed
-  over: measured, `token = "("` and `"Bearer "` were majors, and the forms `named-secrets` misses, a comparison, a value
-  with a type and a secret of letters alone, stay found. One whose name is about a credential, or whose string is a
-  placeholder or a label (`holds_no_secret`), is minor and never passed over: measured over 14 libraries, 91 of 111
-  false majors were such, `token_type = "authorization_code"` and `token_url` among them. One of the three that covers a
-  line the change added, by `Diagnostic.last`, is the change's own whatever the base held (`written_by_the_change`):
-  read by review, a secret written below the line ruff names was filed as already in the file. Without ruff, with one
-  that fails, or with one that says a code the rule selects has no effect, as a ruff older than the one `pyproject.toml`
-  pins does, the rule did not look and says so, exit 3. Its answer is read a finding at a time, as ruff writes one a
-  line, each kept as no more than the rule reads, and past 500,000 findings what it named is a hole: measured by review,
-  three files of unary minus chains made ruff write 589 MB of JSON each, read whole in 90 s and 4.5 GB. `types` reads
-  the same copies through pyrefly, each file alone, under a configuration of the reviewer's: the `default` preset, no
-  installed package and no interpreter asked, so a name a file imports from beyond itself reads as `Any`, and no ignore
-  comment honoured, as ruff runs `--ignore-noqa`. Measured over four libraries' source and 60 planted edits, each file
-  alone found 27 of 30 type defects on their own lines, as the whole package did, at 0.1 s a file where the package took
-  up to 5 s. Pyrefly reads code as Linux code, so where `types` or `radius-types` is about to name a missing name, it is
-  asked again with the names of every system, and one that another system has is dropped: found by a probe, in working
-  Windows code `msvcrt.getch` was a major. And no change alters a module of the standard library, so `radius-types`
-  leaves a name one lacks to `types`: built to name each, and measured over 2.5 million lines of installed packages,
-  each read as if a change had added it, 14 of the 15 public names it named stood in working code.
+  files, 93 of `lint`'s majors were B008 on the likes of `db: Session = Depends(get_db)`. What a code means, its
+  severity and its fix, is the rule's: an `assert` is major in library code, where `python -O` strips it, and left out
+  of a test, where it is how pytest checks, its S101 and `assert False`'s B011 dropped before anything is counted. In a
+  Databricks notebook, a file whose first line is `# Databricks notebook source`, F821 on a name Databricks defines in
+  every notebook, `spark`, `dbutils` or `display` among the six, is dropped the same way: read by review on a branch of
+  20 notebooks, they were 192 of lint's findings and nearly all its majors, where the project's own ruff reported none.
+  Ruff's S105, S106 and S107 weigh a name alone, so one whose string is short (`PLAIN_UNDER_CHARS`) or holds a space,
+  and that `is_credential`, the check `named-secrets` makes, rejects, is passed over: measured, `token = "("` and
+  `"Bearer "` were majors, and the forms `named-secrets` misses, a comparison, a value with a type and a secret of
+  letters alone, stay found. One whose name is about a credential, or whose string is a placeholder or a label
+  (`holds_no_secret`), is minor and never passed over: measured over 14 libraries, 91 of 111 false majors were such,
+  `token_type = "authorization_code"` and `token_url` among them. One of the three that covers a line the change added,
+  by `Diagnostic.last`, is the change's own whatever the base held (`written_by_the_change`): read by review, a secret
+  written below the line ruff names was filed as already in the file. Without ruff, with one that fails, or with one
+  that says a code the rule selects has no effect, as a ruff older than the one `pyproject.toml` pins does, the rule did
+  not look and says so, exit 3. Its answer is read a finding at a time, as ruff writes one a line, each kept as no more
+  than the rule reads, and past 500,000 findings what it named is a hole: measured by review, three files of unary minus
+  chains made ruff write 589 MB of JSON each, read whole in 90 s and 4.5 GB. `types` reads the same copies through
+  pyrefly, each file alone, under a configuration of the reviewer's: the `default` preset, no installed package and no
+  interpreter asked, so a name a file imports from beyond itself reads as `Any`, and no ignore comment honoured, as ruff
+  runs `--ignore-noqa`. Measured over four libraries' source and 60 planted edits, each file alone found 27 of 30 type
+  defects on their own lines, as the whole package did, at 0.1 s a file where the package took up to 5 s. Pyrefly reads
+  code as Linux code, so where `types` or `radius-types` is about to name a missing name, it is asked again with the
+  names of every system, and one that another system has is dropped: found by a probe, in working Windows code
+  `msvcrt.getch` was a major. And no change alters a module of the standard library, so `radius-types` leaves a name one
+  lacks to `types`: built to name each, and measured over 2.5 million lines of installed packages, each read as if a
+  change had added it, 14 of the 15 public names it named stood in working code.
 - **Grounding.** A guideline's finding must quote, verbatim, whole lines of its own file's diff, within one hunk, as the
   guideline saw them: secrets redacted, diff markers gone, whitespace not counted. Where a quote's line breaks were
   lost, its lines begin and end where the file's do, a diff marker or a fence run into them or not: measured live on
