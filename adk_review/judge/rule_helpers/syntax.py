@@ -103,23 +103,21 @@ Guard = ast.Try | ast.TryStar | ast.With
 _QUITS = ("sys.exit", "exit", "quit")
 
 
-def guarded_imports(module: ast.Module, *, names: bool = False) -> Iterator[tuple[ast.Import | ast.ImportFrom, bool]]:
-    """Each import in the module, and whether a `try` or a `with suppress(...)` around it catches the `ImportError` it
-    would raise, of a name its module lacks where `names` is true: its fallback runs, and the import fails nothing."""
-    stack: list[tuple[ast.AST, bool]] = [(module, False)]
+def guarded_imports(
+    module: ast.Module, *, names: bool = False
+) -> Iterator[tuple[ast.Import | ast.ImportFrom, Guard | None]]:
+    """Each import in the module, and the innermost `try` or `with suppress(...)` around it that catches the
+    `ImportError` it would raise, of a name its module lacks where `names` is true: its fallback runs, and the import
+    fails nothing. None where nothing catches it."""
+    stack: list[tuple[ast.AST, Guard | None]] = [(module, None)]
     while stack:
-        node, guarded = stack.pop()
+        node, guard = stack.pop()
         if isinstance(node, ast.Import | ast.ImportFrom):
-            yield node, guarded
+            yield node, guard
         else:
-            safe = node.body if isinstance(node, Guard) and _guards(node, names) else []
-            stack.extend((child, guarded or child in safe) for child in ast.iter_child_nodes(node))
-
-
-def import_guards(module: ast.Module, *, names: bool = False) -> list[Guard]:
-    """Each `try` whose `except`, and each `with suppress(...)`, that catches the `ImportError` an import raises, of a
-    name its module lacks where `names` is true."""
-    return [node for node in ast.walk(module) if isinstance(node, Guard) and _guards(node, names)]
+            inner = node if isinstance(node, Guard) and _guards(node, names) else None
+            held = inner.body if inner else []
+            stack.extend((child, inner if child in held else guard) for child in ast.iter_child_nodes(node))
 
 
 def _guards(node: Guard, names: bool) -> bool:

@@ -17,7 +17,7 @@ from ..rule_helpers import (
     Tree,
     TreeRule,
     caught_by,
-    import_guards,
+    guarded_imports,
     is_test,
     name_of,
 )
@@ -166,19 +166,16 @@ def _guarded(tree: Tree, path: str, found: Sequence[Diagnostic]) -> tuple[set[tu
     guarded: set[tuple[int, bool]] = set()
     never_run: set[int] = set()
     for names in (False, True):
-        guards = import_guards(module, names=names)
-        for failed in {item.line for item in found if item.code in IMPORTS and (item.code in NAMED) == names}:
-            around = [guard for guard in guards if failed in _lines(guard.body)]
-            if not around:
+        failed = {item.line for item in found if item.code in IMPORTS and (item.code in NAMED) == names}
+        for node, guard in guarded_imports(module, names=names):
+            if guard is None or not (lost := failed.intersection(alias.lineno for alias in node.names)):
                 continue
-            guarded.add((failed, names))
-            inner = min(around, key=lambda guard: len(_lines(guard.body)))
-            never_run |= {line for line in _lines(inner.body) if line > failed}
-            direct = [part for part in inner.body if isinstance(part, ast.Import | ast.ImportFrom)]
-            if not isinstance(inner, ast.With) and any(failed in _lines([part]) for part in direct):
-                never_run |= set(_lines(inner.orelse))
-                if all(isinstance(handler.body[-1], _LEAVES) for handler in inner.handlers):
-                    never_run |= set(_lines(_below(module, inner)))
+            guarded |= {(line, names) for line in lost}
+            never_run |= {line for line in _lines(guard.body) if line > min(lost)}
+            if node in guard.body and not isinstance(guard, ast.With):
+                never_run |= set(_lines(guard.orelse))
+                if all(isinstance(handler.body[-1], _LEAVES) for handler in guard.handlers):
+                    never_run |= set(_lines(_below(module, guard)))
     return guarded, never_run
 
 
