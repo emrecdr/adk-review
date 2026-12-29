@@ -900,9 +900,9 @@ removes a function of a name the file holds more than one of, a property's sette
 named. `sensitive-logging` names a value on a line the change added: one under a call whose first line alone changed is
 not named, nor one logged through `print` or passed through a call on its way, other than a string's own `format`. A sum
 of two counts named as credentials are, `max_token + used_token`, is named: `+` joins strings too. `cors-credentials`
-reads one class, Starlette's `CORSMiddleware`, which is FastAPI's too, and only what its call spells out. It does not
-name a list of origins held by a name or read from a setting, nor `allow_origin_regex=".*"`, nor another framework's
-setting.
+reads one class, Starlette's `CORSMiddleware`, which is FastAPI's too, and only what its call spells out: `*`, and a
+pattern that fits every address, `allow_origin_regex=".*"` or `"https?://.*"`. It does not name a list or a pattern held
+by a name or read from a setting, nor a pattern that is open in another way, nor another framework's setting.
 
 A guideline is a model's reading, and it misses defects. It names a plain defect often: on five planted misuses of a
 helper, three runs each on `gpt-4.1`, `guideline.correctness` named 12 of 15. It rarely names a defect that one certain

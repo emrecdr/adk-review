@@ -6345,7 +6345,8 @@ class TestTheShippedRules:
         origin that asks, so a page of any site reads the reply a user's cookies open. FastAPI's guide says the two
         cannot stand together, and the code takes them; no rule named it. Each setting is asked of the installed
         middleware too: the rule names those that let a foreign site read, and none it keeps out. A string is asked
-        whether it holds a star, as the middleware asks it, and a list whether a star is in it."""
+        whether it holds a star, as the middleware asks it, and a list whether a star is in it. A pattern that fits
+        every address opens the same hole, and is told by its text: a pattern run here could hold the review."""
         import asyncio
 
         from starlette.middleware.cors import CORSMiddleware
@@ -6377,6 +6378,16 @@ class TestTheShippedRules:
             assert foreign_site_reads(allow_origins=origins, allow_credentials=credentials) == named, origins
             call = f"app.add_middleware(CORSMiddleware, allow_origins={origins!r}, allow_credentials={credentials})\n"
             assert lines_hit(rule, path, call) == [1] * named, call
+        patterns = [".*", ".+", "^.*$", "(.*)", "https?://.*", "^https?://.*$", r"https?:\/\/.*", "http.*?://.*"]
+        patterns += ["(http|https)://.*", "https://(.+)"]
+        narrow = [r"https://.*\.a\.example", r"https?://localhost:.*", "chrome-extension://.*", r"\.*", "[^.]*", ""]
+        narrow += [r"https://a\.example|chrome-extension://.*", "(?!https).*", "capacitor://(a|.*)"]
+        for pattern, named in [(each, True) for each in patterns] + [(each, False) for each in narrow]:
+            assert foreign_site_reads(allow_origin_regex=pattern, allow_credentials=True) == named, pattern
+            for listed in ("", "allow_origins=['https://a.example'], "):
+                call = f"app = CORSMiddleware(app, {listed}allow_origin_regex={pattern!r}, allow_credentials=True)\n"
+                assert lines_hit(rule, path, call) == [1] * named, call
+            assert lines_hit(rule, path, f"app = CORSMiddleware(app, allow_origin_regex={pattern!r})\n") == [], pattern
         both = 'allow_origins=["*"], allow_credentials=True'
         for call in (
             f"Middleware(CORSMiddleware, {both})\n",
@@ -6389,6 +6400,7 @@ class TestTheShippedRules:
             f"cors = CORSConfig({both})\n",  # another framework's, which answers in its own way
             f"# app.add_middleware(CORSMiddleware, {both})\n",
             'app.add_middleware(CORSMiddleware, allow_origins=ORIGINS, allow_credentials=True, allow_methods=["*"])\n',
+            "app.add_middleware(CORSMiddleware, allow_origin_regex=PATTERN, allow_credentials=True)\n",
         ):
             assert lines_hit(rule, path, text) == [], text
         assert lines_hit(rule, "tests/test_api.py", f"app = CORSMiddleware(app, {both})\n") == [], "a test's own app"
