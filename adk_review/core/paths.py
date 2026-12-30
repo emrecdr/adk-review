@@ -14,14 +14,14 @@ from pathlib import PurePosixPath
 
 
 def matches(path: str, *globs: str) -> bool:
-    """Whether one of `globs` names `path`, each read as `.gitignore` reads one. A name alone, `*.py` or
+    """Whether one of `globs` names `path`, each read much as `.gitignore` reads one. A name alone, `*.py` or
     `Dockerfile*`, is the file's own name, wherever the file lies. With a `/`, `deploy/*.yaml` or `src/**/*.py`, it
-    is the whole path from the top, `**` standing for any folders. Ending in `/`, `src/payments/`, it is everything
-    under that folder. With no wildcard, `external` or `libs/foo`, it names that folder from the top as well, as
-    `.gitignore` reads it, and a `./` or `/` it starts with is dropped, the glob being read from the top already: read
-    by an audit, `--third-party external` matched nothing and said nothing. Letters match as written: `*.PY` is not
-    `*.py`. A backslash reads as a slash, as Windows writes a path and `--path` reads one: read by review,
-    `tests\\test_*.py` and `vendor\\` matched nothing."""
+    is the whole path from the top, `**` standing for any folders. Ending in `/`, `vendor/`, it is everything under
+    that folder at the top, where `.gitignore` reads one at any depth. With no wildcard, `external` or `libs/foo`, it
+    names that folder from the top as well, and a `./` or `/` it starts with is dropped, the glob being read from the
+    top already: read by an audit, `--third-party external` matched nothing and said nothing. Letters match as written:
+    `*.PY` is not `*.py`. A backslash reads as a slash, as Windows writes a path and `--path` reads one: read by
+    review, `tests\\test_*.py` and `vendor\\` matched nothing."""
     return any(_matches(path, _from_the_top(glob)) for glob in globs)
 
 
@@ -40,6 +40,10 @@ def _matches(path: str, glob: str) -> bool:
         return path.startswith(glob)
     if not any(sign in glob for sign in "*?[") and path.startswith(glob + "/"):
         return True
+    # A folder at any depth, `**/.claude/**`, is asked as text: measured, `full_match` took eight times as long, and the
+    # shipped lists ask each path of a repository of many such folders.
+    if glob.startswith("**/") and glob.endswith("/**") and not any(sign in glob[3:-3] for sign in "*?["):
+        return glob[2:-2] in f"/{path}"
     if "/" in glob:
         return PurePosixPath(path).full_match(glob)
     # The name off the path as git spells it, no `PurePosixPath` built: measured by review, the shipped skip list's

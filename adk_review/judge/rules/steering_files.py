@@ -4,11 +4,10 @@ from __future__ import annotations
 
 from ..rule_helpers import ChangedFile, FileRule, matches
 
-#: Each kind of file that steers another tool, as `.gitignore` reads a glob, and what it steers. A name alone is
-#: that file wherever it lies; a path ending in `/` is everything under that folder at the top, where GitHub reads its
-#: own; and an agent's own folder counts at any depth, `**/.claude/**`, since an agent reads the one of the package a
-#: person starts it in. Documented attacks went through each kind: rule files and agent instructions, executable tool
-#: configs, and files Python runs at every start.
+#: Each kind of file that steers another tool, a glob as `matches` reads one, and what it steers. An agent's own folder
+#: counts at any depth, `**/.claude/**`, since an agent reads the one of the package a person starts it in; every other
+#: folder counts at the top alone, where GitHub reads its own. Documented attacks went through each kind: rule files
+#: and agent instructions, executable tool configs, and files Python runs at every start.
 STEERS = {
     "CLAUDE.md": "a coding agent's instructions",
     "AGENTS.md": "a coding agent's instructions",
