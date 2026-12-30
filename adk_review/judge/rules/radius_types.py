@@ -107,14 +107,15 @@ class RadiusTypes(TreeRule):
     named, a value that may be None passed where a string is taken, which the next commit fixed; and on litellm, a
     parameter added first in `get_secret` shifted 11 calls' arguments that `callers` reads as fitting. Known limits:
     code without types reads as `Any`, and a use of it is not checked; a name an installed package holds reads as `Any`
-    too; a tree the head's read did not hold whole is a floor; code loaded by name, `importlib` or `getattr`, is
-    invisible to it; a name a module of the standard library lacks, newer, removed or misspelt, is not named on a line
-    the change added, since no file of the project alters that module, and is left to `types`; a file is in neither run
-    where its path holds a name of other characters than letters, digits, `_`, `-`, a dot and a space, as one with a
-    `~`, which one system may read otherwise than another; in a file the change edited, an error that left one line as
-    another of the same text broke reads as that line moved; a coroutine kept under a name and never awaited is not
-    named, nor is a future or another awaitable dropped; and a method marked `@override` whose parent's method another
-    file's change removed is not named where the change added its line or its mark."""
+    too, so a member removed from a class with a base there is not named; a tree the head's read did not hold whole is a
+    floor; code loaded by name, `importlib` or `getattr`, is invisible to it; a name a module of the standard library
+    lacks, newer, removed or misspelt, is not named on a line the change added, since no file of the project alters that
+    module, and is left to `types`; a file is in neither run where its path holds a name of other characters than
+    letters, digits, `_`, `-`, a dot and a space, as one with a `~`, which one system may read otherwise than another;
+    in a file the change edited, an error that left one line as another of the same text broke reads as that line moved;
+    a coroutine kept under a name and never awaited is not named, nor is a future or another awaitable dropped; and a
+    method marked `@override` whose parent's method another file's change removed is not named where the change added
+    its line or its mark."""
 
     id = "radius-types"
     severity = "major"

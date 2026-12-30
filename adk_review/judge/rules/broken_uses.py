@@ -51,10 +51,13 @@ class BrokenUses(TreeRule):
     no type hint, `store.repo().get_user()`, is read by `radius-types` alone; a use codegraph reads as ambiguous, or one
     it cannot resolve whose name matches, is not named; nor is one on an object whose class, or a base of it in the
     project, has a `__getattr__` or a `__getattribute__`, which may answer the removed name, though it may raise, or
-    stand under `if TYPE_CHECKING:` alone, nor a patch of such a class by another name, `patch.object(U, "old")`, while
-    one a subclass's or a metaclass's answers is named, and one on an object that goes by a class's name; nor is a
-    member read on a class itself and not called at once, `User.old`, which `radius-types` names, or `getattr(User,
-    "old")`, which no rule does, nor `getattr(build(), "old")`, on what a call returns; a file the head's read left out
+    stand under `if TYPE_CHECKING:` alone, nor a patch of such a class by another name, `patch.object(U, "old")`, or a
+    plain read through `cls`, while one a subclass's or a metaclass's answers is named, and one on an object that goes
+    by a class's name; nor is a member read by the class's own name and not called at once, `User.old`, which
+    `radius-types` names, or `getattr(User, "old")`, which no rule does, nor `getattr(build(), "old")`, on what a call
+    returns; nor any use of a member removed from a class with a base outside the project, which may still hold it:
+    `radius-types` names one where the base is Python's own, and no rule one where an installed package holds it;
+    `radius-types` reads no test's file, so what is left to it here goes unnamed in one; a file the head's read left out
     is a floor, never a removal; a change that adds Python files alone builds no map, so a call there that does not fit
     is read by `radius-types` alone; a branch that moves its source folder and updates the configuration to match is
     read by the merge base's, so its imports of the moved code read as broken; an import a `try` guards against
