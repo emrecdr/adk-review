@@ -5891,6 +5891,67 @@
         ],
         "missing_imports": []
       }
+    },
+    {
+      "name": "a name a module stops passing on is broken where it is read through the module, patched there or imported from it, though its definition stands",
+      "from": "codegraph's own measurement of 2026-12-30, against CPython 3.14: before the change `called()`, `patched()` and `taken()` run; after it `called()` raises AttributeError: module 'service' has no attribute 'settings', `patched()` the same as `mock.patch` looks the name up, and `taken()` ImportError: cannot import name 'settings' from 'pkg', as does behind.py, while `kept()` and `answered()` run. It stands for two commits of one service's repository, each of which took an import a module no longer used out of it, where the module's tests patch the name: of the histories of 27 repositories the only two",
+      "files": {
+        "config.py": "def settings():\n    return 'read'\n\n\ndef limits():\n    return 'limits'\n",
+        "service.py": "import json\nfrom json import loads\n\nfrom config import limits, settings\n",
+        "lazy.py": "from config import settings\n",
+        "pkg/__init__.py": "from config import settings\n",
+        "behind.py": "from pkg import settings as held\n",
+        "use.py": "from unittest import mock\n\nimport lazy\nimport service\n\n\ndef called():\n    return service.settings()\n\n\ndef patched():\n    with mock.patch('service.settings'):\n        return 1\n\n\ndef taken():\n    from pkg import settings\n\n    return settings()\n\n\ndef kept():\n    return service.limits(), service.json.loads('1')\n\n\ndef answered():\n    return lazy.settings()\n"
+      },
+      "head": {
+        "service.py": "import json\n\nfrom config import limits\n",
+        "lazy.py": "import config\n\n\ndef __getattr__(name):\n    return getattr(config, name)\n",
+        "pkg/__init__.py": ""
+      },
+      "broken": {
+        "uses": [
+          [
+            "use.py",
+            "called",
+            "service.settings",
+            "call",
+            "service.py::settings"
+          ],
+          [
+            "use.py",
+            "patched",
+            "service.settings",
+            "read",
+            "service.py::settings"
+          ]
+        ],
+        "imports": [
+          [
+            "behind.py",
+            "pkg",
+            "settings",
+            "held",
+            "pkg/__init__.py::settings"
+          ],
+          [
+            "use.py",
+            "pkg",
+            "settings",
+            "settings",
+            "pkg/__init__.py::settings"
+          ]
+        ],
+        "ambiguous": [],
+        "possibly": [
+          [
+            "use.py",
+            "answered",
+            "lazy.settings",
+            27
+          ]
+        ],
+        "missing_imports": []
+      }
     }
   ]
 }

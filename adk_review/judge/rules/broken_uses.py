@@ -40,35 +40,38 @@ class BrokenUses(TreeRule):
     where it reached a definition or a module at the base and the head holds it no more: a function or a method renamed
     and still called, through an import or `self`; an `__enter__` or `__exit__` gone that a `with` runs; a class's base
     or decorator gone; a module moved and still imported by its old name, the finding naming where it went; an import of
-    a name through a module that only passed it on; a pytest fixture renamed and still requested, in a test's parameters
-    or `usefixtures`. A call is broken where its arguments cannot fit what it runs, as CPython's TypeError says why: too
-    many, a required parameter missing, a keyword the definition does not take, a parameter given twice or a
-    positional-only one by keyword, or an abstract class created; an import is, where its plain module binds the name no
-    way. Each of those only where the base did not hold it so. Measured on 154 planted renames and moves over eight
-    projects: a review under `default-rules` named 93% of the sites a break reached, 36% before this rule, and no false
-    finding more; over 1,797 real commits, an earlier build named three breaks, one false, a shape codegraph has fixed
-    since. Known limits: a call through an object whose class codegraph cannot read, such as what a method returns with
-    no type hint, `store.repo().get_user()`, is read by `radius-types` alone; a use codegraph reads as ambiguous, or one
-    it cannot resolve whose name matches, is not named; nor is one on an object whose class, or a base of it in the
-    project, has a `__getattr__` or a `__getattribute__`, which may answer the removed name, though it may raise, or
-    stand under `if TYPE_CHECKING:` alone, nor a patch of such a class by another name, `patch.object(U, "old")`, or a
-    plain read through `cls`, while one a subclass's or a metaclass's answers is named, and one on an object that goes
-    by a class's name; nor is a member read by the class's own name and not called at once, `User.old`, which
-    `radius-types` names, or `getattr(User, "old")`, which no rule does, nor `getattr(build(), "old")`, on what a call
-    returns; nor any use of a member removed from a class with a base outside the project, which may still hold it:
-    `radius-types` names one where the base is Python's own, and no rule one where an installed package holds it;
-    `radius-types` reads no test's file, so what is left to it here goes unnamed in one; a file the head's read left out
-    is a floor, never a removal; a change that adds Python files alone builds no map, so a call there that does not fit
-    is read by `radius-types` alone; a branch that moves its source folder and updates the configuration to match is
-    read by the merge base's, so its imports of the moved code read as broken; an import a `try` guards against
-    `ImportError` is left alone, as `callers` leaves it, since its fallback runs, and so is a call a test expects to
-    raise TypeError, the last statement in `with pytest.raises(TypeError)` or in a `try` whose `except` names TypeError,
-    or a lambda `assertRaises` is given, and a call on the same line, since codegraph's uses carry no column; a test's
-    call of a function it replaces is held to the project's own, though the fake takes other arguments; a call under `if
-    hasattr(app, "old"):` is named, though it never runs once `old` is gone, and so is `import pkg` where
-    `pkg/__init__.py` or `pkg.py` went and a folder `pkg/` stays, which Python imports as a namespace package; an import
-    under `if TYPE_CHECKING:` is said to fail when it runs, where the type check alone fails; and a name only the run
-    works out, `getattr(app, name)`, or one a plain string holds, is invisible to it."""
+    a name through a module that only passed it on; a name read or patched through a module that no longer imports it; a
+    pytest fixture renamed and still requested, in a test's parameters or `usefixtures`. A call is broken where its
+    arguments cannot fit what it runs, as CPython's TypeError says why: too many, a required parameter missing, a
+    keyword the definition does not take, a parameter given twice or a positional-only one by keyword, or an abstract
+    class created; an import is, where its plain module binds the name no way. Each of those only where the base did not
+    hold it so. Measured on 154 planted renames and moves over eight projects: a review under `default-rules` named 93%
+    of the sites a break reached, 36% before this rule, and no false finding more; over 1,797 real commits, an earlier
+    build named three breaks, one false, a shape codegraph has fixed since. Known limits: a call through an object whose
+    class codegraph cannot read, such as what a method returns with no type hint, `store.repo().get_user()`, is read by
+    `radius-types` alone; a use codegraph reads as ambiguous, or one it cannot resolve whose name matches, is not named;
+    nor is one on an object whose class, or a base of it in the project, has a `__getattr__` or a `__getattribute__`,
+    which may answer the removed name, though it may raise, or stand under `if TYPE_CHECKING:` alone, nor a patch of
+    such a class by a name the code assigns, `U = User`, or a plain read through `cls`, while one a subclass's or a
+    metaclass's answers is named; nor is a method `object` answers once its class drops it, `super().__init__()`, which
+    runs, or `super().__init__(1)` and `User(1)`, which fail and which `radius-types` alone names; nor is a name its
+    module now imports under `if TYPE_CHECKING:` alone, which no rule names; nor is a member read by the class's own
+    name and not called at once, `User.old`, which `radius-types` names, or `getattr(User, "old")`, which no rule does,
+    nor `getattr(build(), "old")`, on what a call returns; nor any use of a member removed from a class with a base
+    outside the project, which may still hold it: `radius-types` names one where the base is Python's own, and no rule
+    one where an installed package holds it; `radius-types` reads no test's file, so what is left to it here goes
+    unnamed in one; a file the head's read left out is a floor, never a removal; a change that adds Python files alone
+    builds no map, so a call there that does not fit is read by `radius-types` alone; a branch that moves its source
+    folder and updates the configuration to match is read by the merge base's, so its imports of the moved code read as
+    broken; an import a `try` guards against `ImportError` is left alone, as `callers` leaves it, since its fallback
+    runs, and so is a call a test expects to raise TypeError, the last statement in `with pytest.raises(TypeError)` or
+    in a `try` whose `except` names TypeError, or a lambda `assertRaises` is given, and a call on the same line, since
+    codegraph's uses carry no column; a test's call of a function it replaces is held to the project's own, though the
+    fake takes other arguments; a call under `if hasattr(app, "old"):` is named, though it never runs once `old` is
+    gone, and so are a use of a name its module binds again by a loop, a `with`, a walrus, a `match` or `globals()`, and
+    `import pkg` where `pkg/__init__.py` or `pkg.py` went and a folder `pkg/` stays, which Python imports as a namespace
+    package; an import under `if TYPE_CHECKING:` is said to fail when it runs, where the type check alone fails; and a
+    name only the run works out, `getattr(app, name)`, or one a plain string holds, is invisible to it."""
 
     id = "broken-uses"
     severity = "major"

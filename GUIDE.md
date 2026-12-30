@@ -320,13 +320,15 @@ pytest fixture's request that reached it at the base and reaches nothing at the 
 of the head that codegraph builds from the files the review read, each import resolved as Python and pytest would run
 the file, and its finding names what the change removed, or where the change moved a module. A `with` is read as a call
 of its object's `__enter__` and one of its `__exit__`. An import of a name that a module only passes on is named beside
-the import that fails there: where `front.py` holds `from lib import old`, `from front import old` raises too. It also
-names a call whose arguments cannot fit what it runs, as Python's TypeError would say why: too many, a required
-parameter missing, a keyword the definition does not take, one given twice or a positional-only one by keyword, or an
-abstract class made. A call a test expects to raise TypeError is left alone: the last statement in
-`with pytest.raises(TypeError)`, or in a test's `try` whose `except` names TypeError, before any `self.fail()`,
-`pytest.fail()`, `assert False` or `raise AssertionError`, and a lambda given to `assertRaises(TypeError, …)`. A call is
-matched by its line, so another call on that line is left alone too.
+the import that fails there: where `front.py` holds `from lib import old`, `from front import old` raises too. A use
+through a module that no longer imports the name is named as well. Once `front.py` drops that import, `front.old()` and
+a patch of `front.old` fail, though `lib.py` still defines `old`. No rule names such a use where `front.py` keeps the
+import under `if TYPE_CHECKING:` alone. It also names a call whose arguments cannot fit what it runs, as Python's
+TypeError would say why: too many, a required parameter missing, a keyword the definition does not take, one given twice
+or a positional-only one by keyword, or an abstract class made. A call a test expects to raise TypeError is left alone:
+the last statement in `with pytest.raises(TypeError)`, or in a test's `try` whose `except` names TypeError, before any
+`self.fail()`, `pytest.fail()`, `assert False` or `raise AssertionError`, and a lambda given to
+`assertRaises(TypeError, …)`. A call is matched by its line, so another call on that line is left alone too.
 
 It also names an import of a name its plain module defines no way, unless a `try` that catches ImportError guards it, or
 a `with contextlib.suppress(ImportError):`. An `except ModuleNotFoundError` does not, since Python raises ImportError
@@ -352,25 +354,35 @@ a name only the run works out, such as `getattr(app, name)`, or one a plain stri
 removed from a class with a base outside the project, which may still hold the name. `radius-types` names one where the
 base is Python's own, as `ValueError` or `abc.ABC` is. No rule does where an installed package holds the base, as a
 Django or a pydantic model's: the reviewer reads no such package. `radius-types` reads no test's file, so in a test no
-rule names what this paragraph leaves to it. `broken-uses` does read a name written out in `getattr(user, "old")`,
+rule names what is left to it here and below. `broken-uses` does read a name written out in `getattr(user, "old")`,
 `importlib.import_module` or a patch. No rule names it on what a call returns, `getattr(build(), "old")`. A member read
 by the class's own name is named only where the code calls it at once: a plain `User.old` is left to `radius-types`, and
 no rule names `getattr(User, "old")`. It names neither `hasattr(app, "old")` nor `getattr(app, "old", None)`: each has
-an answer where the name is gone. A class can answer a removed name itself, by a `__getattr__` or a `__getattribute__`
-of its own or of a base in the project. So `user.old()`, on an object of such a class, is not named. No rule names the
-break where that method raises instead, or stands under `if TYPE_CHECKING:` alone. `User.old(user)` and `super().old()`
-never ask that method, so each is named, and so is a patch of `User`. A patch of the class by another name,
-`patch.object(U, "old")`, is not, and a plain read through `cls`, `cls.LIMIT`, is left to `radius-types`. A call that
-never runs, or fails nothing, is still named under such a `hasattr`; under a flag that a guarded import sets, `if
-HAS_FAST:`; in a `try` that catches AttributeError; where the `__getattr__` that answers is a subclass's or a
-metaclass's; and where the object goes by the name of a class, `self.User.old()`. `broken-uses` and `callers` also name
-`import pkg` where the change removed the package's `__init__.py`, or the file `pkg.py`, and a folder of that name
-stays. Python imports that folder as a namespace package, so only a use of what the file held fails. An import under `if
-TYPE_CHECKING:` is named as any other. It never runs, so the project's type check fails there, not the program. A test's
-call of a function the test replaces is held to the project's own function: after `monkeypatch.setattr(app, "run",
-fake)`, a call only the fake takes is named, though the test passes. A Python file the head's read left out is never
-read as removed: a use of it is not named. The map reads the project's configuration as the merge base holds it, as
-Limits says.
+an answer where the name is gone.
+
+A class can answer a removed name itself, by a `__getattr__` or a `__getattribute__` of its own or of a base in the
+project. So `user.old()`, on an object of such a class, is not named. No rule names the break where that method raises
+instead, or stands under `if TYPE_CHECKING:` alone. `User.old(user)` and `super().old()` never ask that method, so each
+is named. So is a patch of `User`, also as `U` after `from user import User as U`. A patch by a name the code assigns,
+`U = User`, is not named. A plain read through `cls`, `cls.LIMIT`, is left to `radius-types`. `object` itself answers a
+method every object has. So `super().__init__()` still runs once `User` drops its `__init__`, and is not named. `object`
+takes no argument there, so `User(1)` and `super().__init__(1)` fail, and `radius-types` alone names them.
+
+A use that never runs, or fails nothing, is still named:
+
+- under `if hasattr(app, "old"):`;
+- under a flag that a guarded import sets, `if HAS_FAST:`;
+- in a `try` that catches AttributeError;
+- where the module binds the name again by a `for`, a `with`, a walrus, a `match` or `globals()`;
+- where the `__getattr__` that answers is a subclass's or a metaclass's.
+
+`broken-uses` and `callers` also name `import pkg` where the change removed the package's `__init__.py`, or the file
+`pkg.py`, and a folder of that name stays. Python imports that folder as a namespace package, so only a use of what the
+file held fails. An import under `if TYPE_CHECKING:` is named as any other. It never runs, so the project's type check
+fails there, not the program. A test's call of a function the test replaces is held to the project's own function: after
+`monkeypatch.setattr(app, "run", fake)`, a call only the fake takes is named, though the test passes. A Python file the
+head's read left out is never read as removed: a use of it is not named. The map reads the project's configuration as
+the merge base holds it, as Limits says.
 
 ## Configuration
 

@@ -1023,7 +1023,8 @@ def test_a_removed_member_its_object_s_class_may_still_answer_is_left_alone(tmp_
     """Found by us, and read so from codegraph 0.5.9 on: Python asks a class's `__getattr__`, or a base's, for a name an
     object lacks, so `user.name` runs once the property is gone. werkzeug put one in place of its properties, and 27
     uses that ran were named, measured. Python never asks it for a name read through the class or `super()`, so each of
-    those still fails, and is named."""
+    those still fails, and is named. From 0.5.10 on, a patch of the class under an import's other name is named too, and
+    an object that goes by the class's own name is left alone, as any other object."""
     user = "class Late:\n    def __getattr__(self, name):\n        return 'ada'\n\n\nclass User(Late):\n"
     removed = "    @property\n    def name(self):\n        return 'ada'\n\n    def old(self):\n        return 1\n"
     before = {
@@ -1031,10 +1032,49 @@ def test_a_removed_member_its_object_s_class_may_still_answer_is_left_alone(tmp_
         "app.py": "from user import User\n\n\ndef run(user: User):\n    return user.name\n",
         "raw.py": "from user import User\n\n\ndef run():\n    return User.old(User())\n",
         "sub.py": "from user import User\n\n\nclass Sub(User):\n    def go(self):\n        return super().old()\n",
+        "held.py": "from user import User\n\n\nclass Page:\n    def __init__(self):\n        self.User = User()\n\n"
+        "    def go(self):\n        return self.User.old()\n",
+        "test_user.py": "from user import User as U\n\n\ndef test_old(monkeypatch):\n"
+        "    monkeypatch.setattr(U, 'old', 1)\n",
     }
     repo = branched(tmp_path, before, {"user.py": user + "    pass\n"})
     found = _found(_checked(cli, repo)[1])
-    assert [(file, line) for file, line, _title in found] == [("raw.py", 5), ("sub.py", 6)], found
+    named = [(file, line) for file, line, _title in found]
+    assert named == [("raw.py", 5), ("sub.py", 6), ("test_user.py", 5)], found
+
+
+def test_a_use_through_a_module_that_no_longer_imports_the_name_is_named(tmp_path: Path, cli) -> None:
+    """Read so from codegraph 0.5.10 on: `mid.old` raises AttributeError once `mid.py` drops its import of `old`, though
+    `base.py` still defines it. Measured on a commit of pip: a test patched such a name, and no rule named it. Known
+    limits, each run and named in the guide: a use under `hasattr(mid, "old")` never runs then, and one of a name that a
+    loop at the module's top binds again works, yet both are named."""
+    before = {
+        "base.py": "def old():\n    return 1\n\n\ndef kept():\n    return 2\n",
+        "mid.py": "from base import kept, old\n",
+        "loop.py": "from base import old\n",
+        "app.py": "import mid\n\n\ndef run():\n    return mid.kept() + mid.old()\n",
+        "test_text.py": "from unittest import mock\n\n\n@mock.patch('mid.old')\ndef test_old(old):\n    assert old\n",
+        "test_mid.py": "import mid\n\n\ndef test_old(monkeypatch):\n    monkeypatch.setattr(mid, 'old', 1)\n",
+        "asked.py": "import mid\n\n\ndef run():\n    if hasattr(mid, 'old'):\n        return mid.old()\n",
+        "again.py": "import loop\n\n\ndef run():\n    return loop.old()\n",
+    }
+    loop = "import base\n\nfor old in [base.old]:\n    pass\n"
+    found = _found(_checked(cli, branched(tmp_path, before, {"mid.py": "from base import kept\n", "loop.py": loop}))[1])
+    fails, limits = {("app.py", 5), ("test_mid.py", 5), ("test_text.py", 4)}, {("again.py", 5), ("asked.py", 6)}
+    assert {(file, line) for file, line, _title in found} == fails | limits, found
+
+
+def test_a_method_object_itself_answers_is_left_alone_once_its_class_drops_it(tmp_path: Path, cli) -> None:
+    """Read so from codegraph 0.5.10 on, and run: once `User` drops its `__init__` and `__repr__`, `super().__init__()`
+    and `super().__repr__()` run `object`'s, and each was said to fail. `object` has no `old`, so that one does."""
+    kept, dropped = "class User:\n    kept = 1\n", ("__init__", "__repr__", "old")
+    kid = "from user import User\n\n\nclass Kid(User):\n"
+    before = {
+        "user.py": kept + "".join(f"\n    def {name}(self):\n        return None\n" for name in dropped),
+        "kid.py": kid + "\n".join(f"    def {name}(self):\n        return super().{name}()\n" for name in dropped),
+    }
+    found = _found(_checked(cli, branched(tmp_path, before, {"user.py": kept}))[1])
+    assert [(file, line) for file, line, _title in found] == [("kid.py", 12)], found
 
 
 def test_an_import_only_a_type_checker_reads_is_named_too(tmp_path: Path, cli) -> None:
