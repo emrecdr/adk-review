@@ -1063,8 +1063,8 @@ class TestTheSecretShapes:
         268 such that say no password themselves 248 were a message, 17 a password as Google writes one for an app,
         which is found, and 3 a list of users. Read by four reviews, each reproduced: a test of how a message looks, by
         its capital or its digits, let go of a password that was found before, or made a blocker of a message in another
-        language. So a password of several words is missed there, as the guide says. Read by a fifth, and reproduced: a
-        token behind its scheme, `Bearer`, holds a blank too, and was let go where its name says password as well."""
+        language. So a password of several words is missed there, as the guide says, and so is a token behind its
+        scheme, `Bearer`, where its name says password too: told by its digit, it made a blocker of `"Token v2"`."""
         import base64
 
         from adk_review.core.secrets import scrub
@@ -1085,7 +1085,10 @@ class TestTheSecretShapes:
             '{"password": "passwords_do_not_match"}', 'errors["password"] = "passwords-differ"',
             'password = "no-more-passwords!"', 'conf["password"] = "Tr0ub4dor' + ' &3"',
             'errors["password"] = "Must have four sets"', 'errors["password"] = "must have more than four sets"',
-            'errors["password_token"] = "Token expired"', 'errors["password_token"] = "Bearer token missing"',
+            'errors["password_token"] = "Token expired"', 'titles["reset_password"] = "Token v2"',
+            'labels["password_auth"] = "Basic OAuth2"', 'os.getenv("PASSWORD_AUTH", "Basic SHA-256")',
+            'headers["X-Password-Reset-Token"] = "Bearer ' + "9f8e7d6c" + '5b4a3f2e"',
+            'os.getenv("PASSWORD_RESET_TOKEN", "Token ' + "9f8e7d6c" + '5b4a3f2e")',
         ):  # fmt: skip
             assert not rule.check("app/forms.py", line) and scrub(line)[1] == 1, line
         for line in (
@@ -1103,8 +1106,6 @@ class TestTheSecretShapes:
             f'conf["password"] = password = "C{words}"',
             f'login("admin", "C{words}", password="C{words}")', f'd = {{"a": "C{words}"}}; password = "C{words}"',
             '"access_token": "Bearer ABCDEFGHIJ' + '-12-KLMNOPQR"', 'conf["token"] = "Token KEY_42' + '_QWERTY_UIOP"',
-            'headers["X-Password-Reset-Token"] = "Bearer ' + "9f8e7d6c" + '5b4a3f2e"',
-            'os.getenv("PASSWORD_RESET_TOKEN", "Token ' + "9f8e7d6c" + '5b4a3f2e")',
             '"Authorization": "Basic ' + base64.b64encode(f"ana:C{words}".encode()).decode() + '"',
         ):  # fmt: skip
             assert rule.check("app/forms.py", line), line

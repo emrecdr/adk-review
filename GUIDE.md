@@ -344,22 +344,23 @@ class, `Alias = Repo`, a part of a tuple, or what a module's function or a fixtu
 module among them. It does not name a call through an object whose class codegraph cannot read, such as what a method
 returns with no type hint, `store.repo().get_user()`, which `radius-types` reads; a use codegraph reads as ambiguous; or
 a name only the run works out, such as `getattr(app, name)`, or one a plain string holds. It does read a name written
-out in `getattr`, `importlib.import_module` or a patch, but `getattr(User, "old")` on a class only where the result is
-called at once. It names neither `hasattr(app, "old")` nor `getattr(app, "old", None)`: each has an answer where the
-name is gone. A class can answer a removed name itself, by a `__getattr__` or a `__getattribute__` of its own or of a
-base in the project. So `user.old()`, on an object of such a class, is not named. No rule names the break where that
-method raises instead, or stands under `if TYPE_CHECKING:` alone. `User.old(user)` and `super().old()` never ask that
-method, so each is named. So is a patch of `User`, but not one of the class by another name, `patch.object(U, "old")`. A
-call that never runs, or fails nothing, is still named under such a `hasattr`; under a flag that a guarded import sets,
-`if HAS_FAST:`; in a `try` that catches AttributeError; where the `__getattr__` that answers is a subclass's or a
-metaclass's; and where the object goes by the name of a class, `self.User.old()`. `broken-uses` and `callers` also name
-`import pkg` where the change removed the package's `__init__.py`, or the file `pkg.py`, and a folder of that name
-stays. Python imports that folder as a namespace package, so only a use of what the file held fails. An import under `if
-TYPE_CHECKING:` is named as any other. It never runs, so the project's type check fails there, not the program. A test's
-call of a function the test replaces is held to the project's own function: after `monkeypatch.setattr(app, "run",
-fake)`, a call only the fake takes is named, though the test passes. A Python file the head's read left out is never
-read as removed: a use of it is not named. The map reads the project's configuration as the merge base holds it, as
-Limits says.
+out in `getattr(user, "old")`, `importlib.import_module` or a patch. No rule names it on what a call returns,
+`getattr(build(), "old")`. A member read on a class itself is named only where the code calls it at once: `radius-types`
+names a plain `User.old`, and no rule `getattr(User, "old")`. It names neither `hasattr(app, "old")` nor `getattr(app,
+"old", None)`: each has an answer where the name is gone. A class can answer a removed name itself, by a `__getattr__`
+or a `__getattribute__` of its own or of a base in the project. So `user.old()`, on an object of such a class, is not
+named. No rule names the break where that method raises instead, or stands under `if TYPE_CHECKING:` alone.
+`User.old(user)` and `super().old()` never ask that method, so each is named. So is a patch of `User`, but not one of
+the class by another name, `patch.object(U, "old")`. A call that never runs, or fails nothing, is still named under such
+a `hasattr`; under a flag that a guarded import sets, `if HAS_FAST:`; in a `try` that catches AttributeError; where the
+`__getattr__` that answers is a subclass's or a metaclass's; and where the object goes by the name of a class,
+`self.User.old()`. `broken-uses` and `callers` also name `import pkg` where the change removed the package's
+`__init__.py`, or the file `pkg.py`, and a folder of that name stays. Python imports that folder as a namespace package,
+so only a use of what the file held fails. An import under `if TYPE_CHECKING:` is named as any other. It never runs, so
+the project's type check fails there, not the program. A test's call of a function the test replaces is held to the
+project's own function: after `monkeypatch.setattr(app, "run", fake)`, a call only the fake takes is named, though the
+test passes. A Python file the head's read left out is never read as removed: a use of it is not named. The map reads
+the project's configuration as the merge base holds it, as Limits says.
 
 ## Configuration
 
@@ -371,49 +372,50 @@ check or turns none on, or no `default` profile is exit 2. It is the one config:
 repository under review, and `--dry-run` names the file read. Another policy is a change to this file, or a flag for one
 run. A glob there or in a flag reads much as `.gitignore` reads one, a backslash as a slash, as Windows writes a path: a
 name with no wildcard, `external` or `libs/foo`, names that folder too, and a folder, vendor/ say, is read from the top,
-where `.gitignore` reads either at any depth; `**/vendor/**`, or `**/vendor/`, names one anywhere. A ./ or / before a
-glob is dropped. An installed command reads the copy it was installed with: installed from your own checkout with `uv
-tool install --editable <checkout>`, a change there applies at once, as to `uv run`; otherwise reinstall after one. A
-pre-commit hook reads the config of the commit it pins, so a policy of your own is a commit of your own fork, pinned
-instead. The shipped `skip` names images and fonts, in either case, which no rule or model reads, so a branch adding a
-logo is not a hole, lockfiles, which the rules read whole and no guideline judges, and protoc's generated modules
-(`*_pb2.py`, `*_pb2.pyi`, `*_pb2_grpc.py`, `*_pb2_grpc.pyi`), which say not to edit them, and the code graph a tool
-keeps in a `.codegraph` folder and the caches mypy, pytest, ruff, Hypothesis, tox, nox and Jupyter keep, at any depth; a
-dot-folder a tool, an agent or CI obeys is still read. `rule.lockfile-sources` reads where npm's, Yarn's, pnpm's, bun's,
-uv's, Poetry's, PDM's, Pipenv's, Cargo's, Bundler's, Dart's, Mix's and CocoaPods' lockfiles fetch from, and names a
-source outside the package manager's public registry, in any spelling a URL's parser reads: `HTTPS://`, `https:/` and
-`https:\\` are sources as `https://` is. A line that writes a string as no package manager does, with an escape,
-`\u0068ttps`, or over several lines, is named too, for what it may hide. A registry of your own, a company's Nexus say,
-is yours to name in `REVIEW_REGISTRIES`, below, never in a file of the reviewer: a lockfile that fetches from it then
-raises no finding, where another port, plain HTTP and any other host still do. A uv index your pyproject.toml's
-`[tool.uv]` or uv.toml beside the lock declares over TLS, as the change leaves it, is known too, by its scheme, host and
-port: its whole host, wider than an address in `REVIEW_REGISTRIES` that names a path. A git or a direct source uv writes
-there is still named. The repository's own declaration is trusted, one the change makes included. Known limit: on a host
-many share, Azure Artifacts' say, another organization's feed is known too. A company that serves its packages from
-several hosts of one domain names the domain once, as `*.example.com`. Known limit: an address a YAML lockfile writes
-over several lines of one string is not read. The other lockfiles the list names are read by the credential rules alone:
-`go.sum`, `gradle.lockfile` and NuGet's `packages.lock.json` name no source, Swift's `Package.resolved`, Nix's
-`flake.lock` and Composer's `composer.lock` name a URL for every package, and Deno's `deno.lock` imports from URLs by
-design. A keystore can carry a credential, and `scan` names it, so it stays a hole until the list names it too; an
-archive or a document is no file `scan` names, and is ignored. In an agent's own folder, `.claude` say, which `scan`
-names whole, one is a hole until the skip list names it, `*.pdf` say. A text file a glob names is still read by the
-rules, as any file the review reads is.
+where `.gitignore` reads either at any depth. `**/vendor/**` names one anywhere, and `**/vendor/` none: a glob that ends
+in a slash reads no wildcard. A ./ or / before a glob is dropped. An installed command reads the copy it was installed
+with: installed from your own checkout with `uv tool install --editable <checkout>`, a change there applies at once, as
+to `uv run`; otherwise reinstall after one. A pre-commit hook reads the config of the commit it pins, so a policy of
+your own is a commit of your own fork, pinned instead. The shipped `skip` names images and fonts, in either case, which
+no rule or model reads, so a branch adding a logo is not a hole, lockfiles, which the rules read whole and no guideline
+judges, and protoc's generated modules (`*_pb2.py`, `*_pb2.pyi`, `*_pb2_grpc.py`, `*_pb2_grpc.pyi`), which say not to
+edit them, and the code graph a tool keeps in a `.codegraph` folder and the caches mypy, pytest, ruff, Hypothesis, tox,
+nox and Jupyter keep, at any depth; a dot-folder a tool, an agent or CI obeys is still read. `rule.lockfile-sources`
+reads where npm's, Yarn's, pnpm's, bun's, uv's, Poetry's, PDM's, Pipenv's, Cargo's, Bundler's, Dart's, Mix's and
+CocoaPods' lockfiles fetch from, and names a source outside the package manager's public registry, in any spelling a
+URL's parser reads: `HTTPS://`, `https:/` and `https:\\` are sources as `https://` is. A line that writes a string as no
+package manager does, with an escape, `\u0068ttps`, or over several lines, is named too, for what it may hide. A
+registry of your own, a company's Nexus say, is yours to name in `REVIEW_REGISTRIES`, below, never in a file of the
+reviewer: a lockfile that fetches from it then raises no finding, where another port, plain HTTP and any other host
+still do. A uv index your pyproject.toml's `[tool.uv]` or uv.toml beside the lock declares over TLS, as the change
+leaves it, is known too, by its scheme, host and port: its whole host, wider than an address in `REVIEW_REGISTRIES` that
+names a path. A git or a direct source uv writes there is still named. The repository's own declaration is trusted, one
+the change makes included. Known limit: on a host many share, Azure Artifacts' say, another organization's feed is known
+too. A company that serves its packages from several hosts of one domain names the domain once, as `*.example.com`.
+Known limit: an address a YAML lockfile writes over several lines of one string is not read. The other lockfiles the
+list names are read by the credential rules alone: `go.sum`, `gradle.lockfile` and NuGet's `packages.lock.json` name no
+source, Swift's `Package.resolved`, Nix's `flake.lock` and Composer's `composer.lock` name a URL for every package, and
+Deno's `deno.lock` imports from URLs by design. A keystore can carry a credential, and `scan` names it, so it stays a
+hole until the list names it too; an archive or a document is no file `scan` names, and is ignored. In an agent's own
+folder, `.claude` say, which `scan` names whole, one is a hole until the skip list names it, `*.pdf` say. A text file a
+glob names is still read by the rules, as any file the review reads is.
 
 A review reads the change between two local branches, and of it only the files `scan` names — Python's and notebooks,
 the configs beside them (TOML, CFG, INI, YAML, JSON, `.env`, requirements, lockfiles, Dockerfiles), a credential's own
 files, keys and key stores, and what a coding agent or another tool obeys, each file `rule.steering-files` names, an
-agent's own folder, `.claude` or `.cursor` say, read at any depth, and GitHub's or an editor's at the top alone — and
-every file with no suffix, which a script that runs Python can be, as only its first line tells, and a submodule, a hole
-no rule can read. It never reads a file under a folder `third_party` names, other projects' code, vendored or installed:
-those named `vendor`, `third_party`, `_vendor`, `node_modules`, `site-packages`, `.venv` and their like, and `venv` at
-the top alone, a name a project's own package has too. Any other changed file is ignored: no guideline reads it, no tree
-parses it, and the report lists it, never a hole. Only the two credential rules, `secrets` and `named-secrets`, still
-read the project's own files of every kind, in a review and in each commit a push sends: a key leaks from a README or a
-script as from code, and a link among them as its own path, as its diff shows it: a key in the file it names is found
-where the review reads that file's own change. No rule reads another project's code; a change of nothing else is
-approved, in chat as by the command. A file the change moves out of an ignored one is read whole, as one it adds: no
-review read it where it lay. Nor does a review read the environment it runs in: only the repository's own commits. Code
-a branch puts in an ignored file goes unreviewed too, but for its credentials.
+agent's own folder, `.claude` or `.cursor` say, read at any depth, and GitHub's or an editor's at the top alone, each as
+its tool spells it: `.Claude`, which a Mac or Windows opens as `.claude`, is not named — and every file with no suffix,
+which a script that runs Python can be, as only its first line tells, and a submodule, a hole no rule can read. It never
+reads a file under a folder `third_party` names, other projects' code, vendored or installed: those named `vendor`,
+`third_party`, `_vendor`, `node_modules`, `site-packages`, `.venv` and their like, and `venv` at the top alone, a name a
+project's own package has too. Any other changed file is ignored: no guideline reads it, no tree parses it, and the
+report lists it, never a hole. Only the two credential rules, `secrets` and `named-secrets`, still read the project's
+own files of every kind, in a review and in each commit a push sends: a key leaks from a README or a script as from
+code, and a link among them as its own path, as its diff shows it: a key in the file it names is found where the review
+reads that file's own change. No rule reads another project's code; a change of nothing else is approved, in chat as by
+the command. A file the change moves out of an ignored one is read whole, as one it adds: no review read it where it
+lay. Nor does a review read the environment it runs in: only the repository's own commits. Code a branch puts in an
+ignored file goes unreviewed too, but for its credentials.
 
 The arm and the models are set under `[models]` in `config.toml`, and a flag overrides each for one run:
 
@@ -847,9 +849,10 @@ A form's message can read as a password: `"Required"`, given to `"password"` in 
 `lint` only one with no space, `"password_required"`, as a minor. In the second and the third form, `named-secrets`
 takes several words for a message, and any value with a letter outside ASCII, so it names neither
 `errors["password"] = "This field is required"` nor `os.getenv("DB_PASSWORD", "Not Set")`. It names an app password as
-Google writes one, `abcd efgh ijkl mnop`, and misses any other password or passphrase of several words,
-`"Correct Horse"`, or with such a letter there. `lint` names each of these in the second form, a message too, where
-ruff's S105 reads it: in Python, in a string and not in bytes, and under `db_password` and not under `dbPassword`.
+Google writes one, `abcd efgh ijkl mnop`, and misses any other password or passphrase of several words, `"Correct
+Horse"`, or with such a letter there. It misses a token with a space in it too, `"Bearer ..."`, where the name says
+password as well, `password_reset_token`. `lint` names each of these in the second form, a message too, where ruff's
+S105 reads it: in Python, in a string and not in bytes, and under `db_password` and not under `dbPassword`.
 
 `PWD` is ODBC's name for a password and the shell's for its folder. The second and the third form do not read it, nor
 `OLDPWD`: `os.environ["PWD"] = "/usr/src/app"` is no finding of `named-secrets`, though ruff's S105 makes it one of

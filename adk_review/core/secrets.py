@@ -753,7 +753,8 @@ def _is_message(value: str) -> bool:
     no password themselves, 248 were a message, 17 an app's password and 3 a list of users. Asked of these two forms
     alone, which were read last: read by review, asked of a dictionary's value too, it let go passwords that were found
     before. Read by four reviews, each reproduced: a test of how a message looks, by its capital, its digits or its
-    place on the line, let go of a password or made a blocker of a message."""
+    place on the line, let go of a password or made a blocker of a message. So a token behind its scheme, `Bearer ...`,
+    is let go too where its name says password as well: told by its digit, it made a blocker of `"Token v2"`."""
     words = value.strip()
     several = " " in words or any(char.isalpha() and not char.isascii() for char in words)
     return several and _APP_PASSWORD.fullmatch(words) is None
@@ -766,12 +767,10 @@ def is_credential(name: str, value: str, quoted: bool, written: bool, keyed: boo
     digit among them, no number and no mark of code. Under a name that says only a key's kind, or credentials, it also
     has a key's shape. Read by review, each reproduced: a path, a cloud's address, an algorithm and a variable's name
     were blockers there."""
+    if holds_no_secret(name, value, quoted) or (keyed and _CHOSEN.search(name) and _is_message(value)):
+        return False
     made = _SCHEME.sub("", value)
     digit = any(char.isdigit() for char in made)
-    # The blank of `"Bearer 9f8e…"` makes no message of the token behind it, where `"Token expired"` is one.
-    said = made if digit else value
-    if holds_no_secret(name, value, quoted) or (keyed and _CHOSEN.search(name) and _is_message(said)):
-        return False
     if written and _CHOSEN.search(name):
         return True
     if _BY_KIND.search(name) and not _BY_WORD.search(name):

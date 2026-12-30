@@ -92,13 +92,18 @@ class TestThePathReaders:
         assert matches("a/package-lock.json", "package-lock.json"), "a name alone is still the file's own, anywhere"
 
     def test_a_folder_at_any_depth_is_found_however_its_glob_is_spelled(self) -> None:
-        """Read by review, and reproduced: `--third-party '**/gen/'`, as `.gitignore` spells it, matched nothing and
-        said nothing, and the files it named were read. So did `**/gen//**`, a folder's name given with its slash, once
-        the folder was asked of the path as text."""
-        for glob in ("**/gen/**", "**/gen/", "**\\gen\\", "**/gen//**", "**/./gen/**", "**/g?n/", "src/*/gen/"):
-            assert matches("src/a/gen/x.py", glob) and matches("src/a/gen/b/x.py", glob), glob
+        """Read by review, and reproduced: `**/gen//**`, a folder's name given with its slash, matched nothing once the
+        folder was asked of the path as text."""
+        for glob in ("**/gen/**", "**\\gen\\**", "**/gen//**", "**/./gen/**"):
+            assert matches("src/a/gen/x.py", glob) and matches("gen/b/x.py", glob), glob
             assert not matches("src/a/gens/x.py", glob) and not matches("src/a/gen", glob), glob
-        assert matches("gen/x.py", "**/gen/") and not matches("src/gen/x.py", "gen/"), "from the top with no wildcard"
+
+    def test_a_glob_that_ends_in_a_slash_reads_no_wildcard(self) -> None:
+        """Read by review, and reproduced: read as wildcards there, `**/` named every file, one at the top too, and
+        `app/[id]/` another folder than the one of that name, so that a review approved what it never read."""
+        assert matches("app/[id]/page.py", "app/[id]/") and not matches("app/i/page.py", "app/[id]/")
+        for path in ("top.py", "src/a.py", "src/a/gen/x.py"):
+            assert not matches(path, "**/", "src/**/", "**/gen/"), path
 
 
 class TestTheSyntaxReaders:

@@ -15,7 +15,8 @@ too, the header its name: read by an audit, `"Authorization": "Bearer ..."` name
 password in base64, weighed as the password it decodes to. So is a value behind a name in quotes: a key that code sets,
 `config["SECRET_KEY"] = "..."`, or the default of an environment's read, which is in the code whatever the environment
 holds; but several words there are a form's message, `errors["password"] = "Too short"`, and no password but an app's,
-`abcd efgh ijkl mnop` (`is_credential`). A passphrase is weighed as a password is.
+`abcd efgh ijkl mnop` (`is_credential`), so a token behind `Bearer` is missed there where its name says password too. A
+passphrase is weighed as a password is.
 Credentials and a key by its kind, `private_key`, `signing_key` or `access_key`, hold a path, an algorithm or a
 variable's name as often as a key, so a value there also has a key's shape, twenty characters or more that change
 between capitals, letters and digits as a machine's do: over the installed libraries and three repositories they added

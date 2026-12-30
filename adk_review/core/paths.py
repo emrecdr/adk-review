@@ -17,24 +17,22 @@ def matches(path: str, *globs: str) -> bool:
     """Whether one of `globs` names `path`, each read much as `.gitignore` reads one. A name alone, `*.py` or
     `Dockerfile*`, is the file's own name, wherever the file lies. With a `/`, `deploy/*.yaml` or `src/**/*.py`, it
     is the whole path from the top, `**` standing for any folders. Ending in `/`, `vendor/`, it is everything under
-    that folder at the top, where `.gitignore` reads one at any depth. With no wildcard, `external` or `libs/foo`, it
-    names that folder from the top as well, and a `./` or `/` it starts with is dropped, the glob being read from the
-    top already: read by an audit, `--third-party external` matched nothing and said nothing. Letters match as written:
-    `*.PY` is not `*.py`. A backslash reads as a slash, as Windows writes a path and `--path` reads one: read by
-    review, `tests\\test_*.py` and `vendor\\` matched nothing."""
+    that folder at the top, where `.gitignore` reads one at any depth, and no wildcard is read there: `**/gen/**` names
+    a folder anywhere, `**/gen/` none. With no wildcard, `external` or `libs/foo`, it names that folder from the top as
+    well, and a `./` or `/` it starts with is dropped, the glob being read from the top already: read by an audit,
+    `--third-party external` matched nothing and said nothing. Letters match as written: `*.PY` is not `*.py`. A
+    backslash reads as a slash, as Windows writes a path and `--path` reads one: read by review, `tests\\test_*.py` and
+    `vendor\\` matched nothing."""
     return any(_matches(path, _from_the_top(glob)) for glob in globs)
 
 
 @functools.lru_cache(maxsize=4096)
 def _from_the_top(glob: str) -> str:
-    """A glob as git spells a path, from the top: `/` for `\\`, and no part empty or `.`. One that ends in `/` and names
-    its folder by a wildcard, `**/gen/`, as everything under that folder, `**/gen/**`. Read by review, and reproduced:
-    `--third-party '**/gen/'` matched nothing and said nothing."""
+    """A glob as git spells a path, from the top: `/` for `\\`, and no part empty or `.`. One that ends in `/` keeps it,
+    as text: read by review, a wildcard read there made `**/` every file, and `app/[id]/` another folder."""
     glob = glob.replace("\\", "/")
     spelled = "/".join(part for part in glob.split("/") if part not in ("", "."))
-    if not glob.endswith("/"):
-        return spelled
-    return f"{spelled}/**" if any(sign in spelled for sign in "*?[") else f"{spelled}/"
+    return f"{spelled}/" if glob.endswith("/") else spelled
 
 
 @functools.lru_cache(maxsize=4096)

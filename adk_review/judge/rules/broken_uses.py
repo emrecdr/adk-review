@@ -52,20 +52,20 @@ class BrokenUses(TreeRule):
     it cannot resolve whose name matches, is not named; nor is one on an object whose class, or a base of it in the
     project, has a `__getattr__` or a `__getattribute__`, which may answer the removed name, though it may raise, or
     stand under `if TYPE_CHECKING:` alone, nor a patch of such a class by another name, `patch.object(U, "old")`, while
-    one a subclass's or a metaclass's answers is named, and one on an object that goes by a class's name; nor is
-    `getattr(User, "old")` on any class, unless the result is called at once; a file the head's read left out is a
-    floor, never a removal; a change that adds Python files alone builds no map, so a call there that does not fit is
-    read by `radius-types` alone; a branch that moves its source folder and updates the configuration to match is read
-    by the merge base's, so its imports of the moved code read as broken; an import a `try` guards against `ImportError`
-    is left alone, as `callers` leaves it, since its fallback runs, and so is a call a test expects to raise TypeError,
-    the last statement in `with pytest.raises(TypeError)` or in a `try` whose `except` names TypeError, or a lambda
-    `assertRaises` is given, and a call on the same line, since codegraph's uses carry no column; a test's call of a
-    function it replaces is held to the project's own, though the fake takes other arguments; a call under `if
+    one a subclass's or a metaclass's answers is named, and one on an object that goes by a class's name; nor is a
+    member read on a class itself and not called at once, `User.old`, which `radius-types` names, or `getattr(User,
+    "old")`, which no rule does, nor `getattr(build(), "old")`, on what a call returns; a file the head's read left out
+    is a floor, never a removal; a change that adds Python files alone builds no map, so a call there that does not fit
+    is read by `radius-types` alone; a branch that moves its source folder and updates the configuration to match is
+    read by the merge base's, so its imports of the moved code read as broken; an import a `try` guards against
+    `ImportError` is left alone, as `callers` leaves it, since its fallback runs, and so is a call a test expects to
+    raise TypeError, the last statement in `with pytest.raises(TypeError)` or in a `try` whose `except` names TypeError,
+    or a lambda `assertRaises` is given, and a call on the same line, since codegraph's uses carry no column; a test's
+    call of a function it replaces is held to the project's own, though the fake takes other arguments; a call under `if
     hasattr(app, "old"):` is named, though it never runs once `old` is gone, and so is `import pkg` where
     `pkg/__init__.py` or `pkg.py` went and a folder `pkg/` stays, which Python imports as a namespace package; an import
     under `if TYPE_CHECKING:` is said to fail when it runs, where the type check alone fails; and a name only the run
-    works out, `getattr(app, name)`, or one
-    a plain string holds, is invisible to it."""
+    works out, `getattr(app, name)`, or one a plain string holds, is invisible to it."""
 
     id = "broken-uses"
     severity = "major"
