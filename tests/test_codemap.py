@@ -1019,6 +1019,24 @@ def test_a_name_only_a_handler_binds_is_none_to_import_or_to_patch(tmp_path: Pat
     assert [(file, line) for file, line, _title in found] == [("test_lib.py", 5), ("use.py", 1)], found
 
 
+def test_a_removed_member_its_object_s_class_may_still_answer_is_left_alone(tmp_path: Path, cli) -> None:
+    """Found by us, and read so from codegraph 0.5.9 on: Python asks a class's `__getattr__`, or a base's, for a name an
+    object lacks, so `user.name` runs once the property is gone. werkzeug put one in place of its properties, and 27
+    uses that ran were named, measured. Python never asks it for a name read through the class or `super()`, so each of
+    those still fails, and is named."""
+    late = "class Late:\n    def __getattr__(self, name):\n        return 'ada'\n\n\n"
+    kept = "    @property\n    def name(self):\n        return 'ada'\n\n    def old(self):\n        return 1\n"
+    before = {
+        "user.py": late + "class User(Late):\n" + kept,
+        "app.py": "from user import User\n\n\ndef run(user: User):\n    return user.name\n",
+        "raw.py": "from user import User\n\n\ndef run():\n    return User.old(User())\n",
+        "sub.py": "from user import User\n\n\nclass Sub(User):\n    def go(self):\n        return super().old()\n",
+    }
+    repo = branched(tmp_path, before, {"user.py": late + "class User(Late):\n    pass\n"})
+    found = _found(_checked(cli, repo)[1])
+    assert [(file, line) for file, line, _title in found] == [("raw.py", 5), ("sub.py", 6)], found
+
+
 def test_an_import_only_a_type_checker_reads_is_named_too(tmp_path: Path, cli) -> None:
     """Run: Python skips an import under `if TYPE_CHECKING:`, and pyrefly fails there once its name is gone, as the
     guide says. Where the module passes the name on under its own `TYPE_CHECKING`, pyrefly finds it, and nothing is

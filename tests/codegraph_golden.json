@@ -5858,6 +5858,39 @@
         "possibly": [],
         "missing_imports": []
       }
+    },
+    {
+      "name": "a member its object's class may answer by __getattr__ is a lead, and one read through the class still broken",
+      "from": "adk-review's finding (amb #1703), against CPython 3.14: `run()` returns 'ada' before and after, as Python asks the class's `__getattr__` for an object's attribute, and `direct()` raises AttributeError: type object 'Authorization' has no attribute 'known'. What `__getattr__` returns is not read, so the use is a lead. It stands for werkzeug's 0bdf9bac, whose `__getattr__` took the place of the properties of `Authorization` and `WWWAuthenticate`",
+      "files": {
+        "auth.py": "class Authorization:\n    def __init__(self, parameters):\n        self.parameters = parameters\n\n    @property\n    def username(self):\n        return self.parameters.get('username')\n\n    def known(self):\n        return True\n",
+        "use.py": "from auth import Authorization\n\n\ndef run():\n    auth = Authorization({'username': 'ada'})\n    return auth.username\n\n\ndef direct():\n    return Authorization.known(Authorization({}))\n"
+      },
+      "head": {
+        "auth.py": "class Authorization:\n    def __init__(self, parameters):\n        self.parameters = parameters\n\n    def __getattr__(self, name):\n        return self.parameters.get(name)\n"
+      },
+      "broken": {
+        "uses": [
+          [
+            "use.py",
+            "direct",
+            "Authorization.known",
+            "call",
+            "auth.py::Authorization.known"
+          ]
+        ],
+        "imports": [],
+        "ambiguous": [],
+        "possibly": [
+          [
+            "use.py",
+            "run",
+            "auth.username",
+            6
+          ]
+        ],
+        "missing_imports": []
+      }
     }
   ]
 }

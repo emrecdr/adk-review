@@ -33,8 +33,8 @@ dependencies = [
     "ruff==0.17.8",
     "pyrefly==1.5.3",
     # The code map: codegraph's graph of the base and the head, which `collect/codemap.py` alone imports, standard
-    # library only. Pinned by the full commit of its tag v0.5.8, as it is on GitHub and not on PyPI: a tag can move.
-    "codegraph-ast @ git+https://github.com/emrecdr/codegraph@297f850d3425161668fbff63d455a2480d167ed1",
+    # library only. Pinned by the full commit of its tag v0.5.9, as it is on GitHub and not on PyPI: a tag can move.
+    "codegraph-ast @ git+https://github.com/emrecdr/codegraph@b72484b4a9f59b2887bfb4b88d55062f1e6bc897",
 ]
 
 # `adk-review`: the command, installed where it is needed — `uv tool install <this repository>` — and run from any

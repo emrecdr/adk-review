@@ -345,9 +345,12 @@ module among them. It does not name a call through an object whose class codegra
 returns with no type hint, `store.repo().get_user()`, which `radius-types` reads; a use codegraph reads as ambiguous; or
 a name only the run works out, such as `getattr(app, name)`, or one a plain string holds. It does read a name written
 out in `getattr`, `importlib.import_module` or a patch. It names neither `hasattr(app, "old")` nor
-`getattr(app, "old", None)`: each has an answer where the name is gone. A call that never runs, or fails nothing, is
-still named under such a `hasattr`; under a flag that a guarded import sets, `if HAS_FAST:`; in a `try` that catches
-AttributeError; and where the class answers the removed method in a `__getattr__` of its own. `broken-uses` and
+`getattr(app, "old", None)`: each has an answer where the name is gone. A class can answer a removed name itself, by a
+`__getattr__` or a `__getattribute__` of its own or of a base in the project. So `user.old()`, on an object of such a
+class, is not named. Where that method raises instead, no rule names the break. `User.old(user)` and `super().old()`
+never ask that method, so each is named. A call that never runs, or fails nothing, is still named under such a
+`hasattr`; under a flag that a guarded import sets, `if HAS_FAST:`; in a `try` that catches AttributeError; and where
+the `__getattr__` that answers is a subclass's or a metaclass's. `broken-uses` and
 `callers` also name `import pkg` where the change removed the package's `__init__.py`, or the file `pkg.py`, and a
 folder of that name stays. Python imports that folder as a namespace package, so only a use of what the file held fails.
 An import under `if TYPE_CHECKING:` is named as any other. It never runs, so
