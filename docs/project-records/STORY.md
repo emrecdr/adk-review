@@ -62,3 +62,10 @@ Format:
 - What we set out to do: keep decisions, rejected options and lessons where every coding agent finds them.
 - What happened: the records system was added. See decision `2026-12-22-project-records`.
 - Where we stand now: the entries above give the path from the first commit, from commit messages. Each gap says "not recorded".
+
+## 2026-12-30: ten releases in nine days, 2.4.0 to 2.7.1 (9817015, 2b8c90d)
+- Where we stood: 2.3.3 was out, and the project records had just been added.
+- What we set out to do: name more real defects and fewer false ones, and keep every secret out of prompts and reports. The research behind it is not in the repository.
+- What happened: Google ADK 2.17.1 (2.4.0). New checks decided by code: a coroutine that nothing awaits (2.5.2), CORS open to every origin with credentials, and a 4xx that comes out as a 5xx (2.7.0). More forms of a secret are found and hidden (2.4.1, 2.6.1, 2.6.2, 2.7.0). codegraph moved from 0.5.3 to 0.5.9.
+- What changed our mind: lessons `2026-12-24-guideline-prompts-on-gpt-4-1` and `2026-12-29-secret-filter-against-the-release`, and decision `2026-12-29-ten-day-cooldown`.
+- Where we stand now: 2.7.1, green on Windows, macOS and Linux. Copilot on Windows comes first, by the owner's rule RULE-006.
