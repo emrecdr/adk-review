@@ -25,6 +25,8 @@ The reviewer needs uv 0.12 or later (https://docs.astral.sh/uv/getting-started/i
 2.42.2, 2.43.4, 2.44.1, 2.45 and later, or a distribution's build that carries it): without it, git ignores
 `GIT_NO_LAZY_FETCH`, and a review of a partial clone could fetch into it.
 
+On Windows, use Python 3.14.11 or later: "First run" in `GUIDE.md` says why, and which flag asks for it.
+
 ### 2. Get the reviewer
 
 ```bash
@@ -46,7 +48,15 @@ uv tool install --exclude-newer P10D git+<repository-url>    # the git+ is uv's:
 
 `uv tool install` reads no lock, so `--exclude-newer P10D` takes no release newer than ten days, the cooldown the
 lock keeps: measured, without it the install took a LiteLLM three days old or less. From a checkout, `make install`
-installs every dependency at the version the lock holds. Behind a company proxy, set `UV_SYSTEM_CERTS=true` for uv's own
+installs every dependency at the version the lock holds. Windows comes with no `make`: run the two commands behind it
+there, in cmd or PowerShell:
+
+```bash
+uv export --frozen --no-hashes --no-dev --no-emit-project --quiet --output-file ../adk-review-locked.txt
+uv tool install --reinstall --exclude-newer P10D --constraints ../adk-review-locked.txt .
+```
+
+Behind a company proxy, set `UV_SYSTEM_CERTS=true` for uv's own
 commands: uv trusts the roots it bundles, not the machine's, where the reviewer, once installed, trusts the machine's.
 
 Installed either way, the reviewer is a copy of the code as it was then: measured, a copy installed at one commit ran
@@ -55,7 +65,7 @@ commit too. To update it:
 
 ```bash
 git pull                                     # in the checkout: the new code
-make install                                 # again: the installed command is a copy, not the checkout
+make install                                 # again, or its two commands: the installed command is a copy
 uv tool install --reinstall --exclude-newer P10D git+<repository-url>    # or, with no checkout
 ```
 
@@ -75,13 +85,13 @@ uv run adk-review <that path> --head feature/orders --base main --profile rules-
 
 The rules find the demo's hard-coded key pair, its shell call and a float division of cents: exit 1, a blocker.
 `make demo` runs the first two lines. The second branch, `feature/orders`, adds an orders feature with a defect for
-each check, to show every check at work. Each rule of `rules-only` finds its own, offline: a call a file the branch
+each check but `requirements` and `intent`. Each rule of `rules-only` finds its own, offline: a call a file the branch
 left alone still makes the old way, a workflow that runs an issue's title as code, a lockfile that fetches from a
 private mirror, an order to the reviewing model, and more; that review ends in exit 1.
 Drop `--profile` to add the default guidelines, which need a model as step 5 says; `--profile full` adds all six,
 `requirements` too where `--work-items` names the work items, `intent` where `--pull-request` or `--work-items`
 makes a claim, and a second model checks each finding and writes its fix:
-the build prints that review ready to copy. Each guideline has a target of its kind there: an inverted condition, SQL
+the build prints that review ready to copy. Each of the six has a target of its kind there: an inverted condition, SQL
 built with an f-string, a query run for each line, a special case in shared code, a deeply nested function and code no
 test calls. The comments in `scripts/make_demo_repo.py` name each defect and the check that finds it.
 
@@ -299,7 +309,7 @@ points the wrong way.
 
 | Package | May import | Holds |
 |---|---|---|
-| `core/` | nothing else | `findings.py` (`Finding`, `Review`, `Checked`, the severity scale), `rules.py` (what a rule is: the `Rule`, the `FileRule` and the `TreeRule`, the `ChangedFile` and the `Tree` they read, the `Diagnostic` an outside tool hands a file rule, `Hit`, `UnreadError`, and `run_rule`, which runs any of them the same way), `guidelines.py` (what a guideline is), `health.py` (a whole project's measures under `--all`: what was read, size, McCabe complexity bands, each rule's findings in source and tests), `profiles.py` (a check's id and its state key, and the checks a profile turns on), `blast.py` (what at the head depends on each changed file, read from the syntax tree, and what each import binds, held to the one file it names, for `callers`: of several copies, the one in a folder above the importer, as Python runs it), `evidence.py` (what a review reads, each key spelled once: the `Evidence`, the `Change` of it the rules read, the `Failure` in its place, and each changed file in it, an `Entry`), `paths.py` (whether a glob names a path, as `.gitignore` reads one: the skip list's question, and a rule's; and `Links`, the file a symbolic link runs as, followed a part at a time as a system follows it; and `in_scope`, whether a path lies in what `--path` names, with `no_such_path`, what the report and a usage error say of a name the head holds no path under), `secrets.py` (the credential shapes: what redaction hides and what the secrets rules ask), `text.py` (flat whitespace, a cut that names itself, a file's text without its byte-order mark, lines as git numbers them, a ref's name without its folder), `verdict.py` (grounding, folding, deciding, `Outcome`, the exit codes), `intent.py` (the claims a pull request and its work items make, numbered, and a checklist's labels held to the diff) |
+| `core/` | nothing else | `findings.py` (`Finding`, `Review`, `Checked`, the severity scale), `rules.py` (what a rule is: the `Rule`, the `FileRule` and the `TreeRule`, the `ChangedFile` and the `Tree` they read, the `Diagnostic` an outside tool hands a file rule, `Hit`, `UnreadError`, and `run_rule`, which runs any of them the same way), `guidelines.py` (what a guideline is), `health.py` (a whole project's measures under `--all`: what was read, size, McCabe complexity bands, each rule's findings in source and tests), `profiles.py` (a check's id and its state key, and the checks a profile turns on), `blast.py` (what at the head depends on each changed file, read from the syntax tree, and what each import binds, held to the one file it names, for `callers`: of several copies, the one in a folder above the importer, as Python runs it), `evidence.py` (what a review reads, each key spelled once: the `Evidence`, the `Change` of it the rules read, the `Failure` in its place, and each changed file in it, an `Entry`), `paths.py` (whether a glob names a path, much as `.gitignore` reads one: the skip list's question, and a rule's; and `Links`, the file a symbolic link runs as, followed a part at a time as a system follows it; and `in_scope`, whether a path lies in what `--path` names, with `no_such_path`, what the report and a usage error say of a name the head holds no path under), `secrets.py` (the credential shapes: what redaction hides and what the secrets rules ask), `text.py` (flat whitespace, a cut that names itself, a file's text without its byte-order mark, lines as git numbers them, a ref's name without its folder), `verdict.py` (grounding, folding, deciding, `Outcome`, the exit codes), `intent.py` (the claims a pull request and its work items make, numbered, and a checklist's labels held to the diff) |
 | `collect/` | `core` | `git.py` (read-only git: what a review covers, each file's diff and its text at the head, the head's tree, a changed file's text at the base, `collect_evidence`), `change.py` (the change as the evidence holds it, decided from the diffs alone: what the guidelines are shown of each file and the block they read, what no one could read, the blast radius, each call into what the change touched, `callers_of`, and each definition an added line calls or overrides, `callees_of`, which shows the map's calls where it is given them), `codemap.py` (the one module that imports codegraph: its map of the base and of the head, built once a review from what the review read, with the project's configuration as the merge base holds it; the uses the change broke, which `broken-uses` names, who uses each definition, constant and class attribute the change touched, and the tests that reach each function it added, `uses_text`, and what each added line calls or reads, `callees_text`, which the guidelines are shown), `history.py` (what a push sends, commit by commit, for the pre-push hook), `diff.py` (a unified diff read without git: the lines it adds, the cap, the fence each guideline reads it in), `ruff.py` (ruff over the changed Python files' texts, in a folder of its own), `pyrefly.py` (pyrefly over the same copies, each file alone, under the reviewer's own configuration; and over the head's tree and the base's, for what a change broke elsewhere, each folder that holds a name another holds read with itself first; and asked again with the names of every system before a name is called missing), `tools.py` (each outside tool a rule may name, and the adapter that runs it: ruff's, pyrefly's, pyrefly's over the radius, and codegraph's diff of the code map), `release.py` (the reviewer's version, and the commit a checkout runs from) |
 | `judge/` | `core`, `collect` | `rules/` (every rule, one file each, and nothing else), `guidelines/` (every guideline, one file each, and nothing else), `rule_helpers/` (the one door a rule imports: the contract, passed on from `core`, and helpers named after what they read), `catalog.py` (finds every check, reads `config.toml`, chooses what a profile runs, for the command and chat alike), `checks.py` (`run_rules`, every rule over a `Change`, and the node that runs it before the guidelines, in both shapes), `agents.py` (a guideline as an agent: the instruction around its role, the fences, the state keys spelled once, the read-back), `settings.py` (what the environment says: the arm, each role's model name, the fallback, Copilot's token path; read, nothing built, so the login and a rules-only review's cache key import no engine), `config.py` (the models built from it, and the request every call carries: temperature zero, a deadline, retries; readiness), `plugins.py` (redaction, the ledger and its ceiling, provider errors, progress, the recorder, and in chat the readiness check and the judging agents' one turn), `graph.py` (the graph and the `App` in both shapes; not `agent.py`, since `adk web` lists any folder holding one as an agent), `run.py` (one seeded run through the engine, guarded, and what it left in state read back), `tools.py` (chat's model-facing tools and the guardrail in front of them), `verify.py` (the second opinion, and the fix it writes) |
 | `deliver/` | `core` alone: the driver hands it the rest | `report.py` (the text report, the JSON, the hand-off, the comment for the branch's author, a previous report read back for `--previous`, what `--dry-run`, `--list-checks`, `--explain` and `--try` print, and the rules that keep the branch's text from forging any of them), `junit.py` (the same review as JUnit XML, for a pipeline's test tab), `threads.py` (a pull request's open and decided comments, as the hand-off quotes them), `work_items.py` (the work items it links, their HTML read as text), `pull_request.py` (its title and description, the claims `intent` checks), `answer.py` (a file `--threads`, `--work-items` or `--pull-request` names, its JSON read, or a sentence that names what to do instead) |
@@ -569,7 +579,7 @@ class RequiredPaths(TreeRule):
    |---|---|---|
    | `Rule` | `path`, `line` | `True` where the line breaks the rule |
    | `FileRule` | `file.path`, `file.lines`, `file.line(n)`, `file.near(n)`, `file.added`, `file.changed`, `file.arrived(*globs)`, `file.new_lines(*globs)`, `file.module`, `file.before`, `file.indexes` for a uv lockfile, and `file.diagnostics` for a rule that names a `tool` | line numbers, the report quoting each line; `(line, what is wrong)` pairs, the line quoted and `what` its title, `None` for the file as a whole; or `Hit`s |
-   | `TreeRule` | `tree.paths`, `tree.has(path)`, a folder as `"tests/"`, `tree.module(path)`, `tree.modules()`, `tree.added`, `tree.imports(path)`, `tree.removed`, `tree.imports_before(path)`, `tree.modified` | `(path, what is wrong)` pairs, `(path, line, what)` triples, the line quoted and `what` its title, or `Hit`s |
+   | `TreeRule` | `tree.paths`, `tree.has(path)`, a folder as `"tests/"`, `tree.module(path)`, `tree.modules()`, `tree.added`, `tree.imports(path)`, `tree.removed`, `tree.imports_before(path)`, `tree.modified`, and `tree.diagnostics`, by path, for a rule that names a `tool` | `(path, what is wrong)` pairs, `(path, line, what)` triples, the line quoted and `what` its title, or `Hit`s |
 
    `file.added` holds the numbers of the lines the change added, and `file.changed` every path the change touched, for a
    rule about the change as a whole: a manifest changed and its lock file not. `file.arrived(*globs)` is whether its
@@ -626,7 +636,7 @@ with (`testing.py`), or passed on from `core/` where a review reads it too — `
 | `matches(path, *globs)`, `matching(paths, *globs)` | Whether a glob names a path, read much as `.gitignore` reads one, but a folder, `build/`, from the top alone, and one at any depth as `**/build/**`; the paths the globs name, sorted |
 | `calls(line, *names)` | Whether the line calls a named function, `*` for anything: never a definition, a comment or a string |
 | `comment_of(line)`, `words(line)`, `tokens(line)` | The comment a line ends with; its names, numbers and operators; its tokens |
-| `shape_of(text)`, `vendor_shape(text)`, `named_at(text)`, `named_values(text)`, `SECRET_WORDS`, `is_placeholder(value)`, `names_secret(name)`, `without_examples(text)` | The credential shape a text holds, and a vendor's alone, as `secrets` reads it; the name a generic one is given, whole on a `.env` line and from its secret word on in code, its value, whether the value is quoted and whether a key in brackets or a read of the environment names it, the first or each in turn; the words a secret goes by, as a pattern; whether a value only stands for a secret, `password` or `****`, or is blank; whether a name's last word says its value is a secret, `access_token` and never `token_count`; the text with each example credential blanked, a URL's to `example.com`, or to `localhost` with a placeholder password, never a vendor's key, and a private key's header before an ellipsis, so a rule weighs what is left |
+| `shape_of(text)`, `vendor_shape(text)`, `named_at(text)`, `named_values(text)`, `SECRET_WORDS`, `is_placeholder(value)`, `is_credential(name, value, quoted, written, keyed)`, `holds_no_secret(name, value, quoted)`, `names_secret(name)`, `without_examples(text)` | The credential shape a text holds, and a vendor's alone, as `secrets` reads it; the name a generic one is given, whole on a `.env` line and from its secret word on in code, its value, whether the value is quoted and whether a key in brackets or a read of the environment names it, the first or each in turn; the words a secret goes by, as a pattern; whether a value only stands for a secret, `password` or `****`, or is blank; whether a value given to a name can be the credential the name says, as `named-secrets` and `lint` ask; whether it is none whatever its characters, given to a name about a secret, `token_url`, or a placeholder or a label itself; whether a name's last word says its value is a secret, `access_token` and never `token_count`; the text with each example credential blanked, a URL's to `example.com`, or to `localhost` with a placeholder password, never a vendor's key, and a private key's header before an ellipsis, so a rule weighs what is left |
 | `calls_in(code, *names)`, `argument(call, name, position)` | Every call to a named function in a module, in written order; what a call passes for one parameter |
 | `functions_in(code)`, `imports_in(code)`, `nodes_in(code, *kinds)`, `name_of(node)`, `cognitive(function)` | Every function; every imported name with its line; every node of a kind; a name as written, dotted; how hard a function is to follow, as SonarSource's cognitive complexity counts it |
 | `defined(module)`, `classes(module)`, `parameters(module, function)` | What a module defines; its classes and their parents; a function's parameters |
@@ -706,7 +716,7 @@ A guideline whose findings change how code reads and never what it does adds `cl
 and the hand-off lists its findings as tidies, apart from the fixes. One it rates major or above is listed as a defect
 all the same: the scale every guideline is given calls a major a real bug.
 
-A guideline that needs a stronger or a cheaper model names one per arm, `models = Models(copilot="claude-sonnet-4",
+A guideline that needs a stronger or a cheaper model names one per arm, `models = Models(copilot="claude-opus-5.5",
 gemini="gemini-3.8-flash")`, with `Models` imported beside `Guideline`. An arm it leaves blank runs on `[models] model`.
 `[models.guidelines]` in `config.toml`, or `--guideline-model` for one run, overrides both: `naming = "…"`. The review
 checks each model before any call, and the report names a guideline on a model of its own. Its id is never `verifier`
@@ -1332,7 +1342,7 @@ runs from.
   order 150. A special name, `__init__`, is never searched for, since nearly every class names it: a constructor's
   change searches its class's name, and a package moved or removed its folder's. The head is
   read whole only for what reads it, a tree rule that needs it for the change or a guideline; with neither, as under
-  `default-rules` for a change that alters no function's parameters, the report shows no radius, which is neither a
+  `default-rules` where a change only adds a test or touches no Python, the report shows no radius, which is neither a
   hole nor a leaf. For a guideline alone it is read only when a changed file is Python, all the radius measures:
   measured on a 2,040-file tree, a change to a Markdown file collected its evidence in 56 ms where reading the head took
   over a second. A radius is counted, never listed, its own importers named: the files in an import cycle reach each

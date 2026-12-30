@@ -66,8 +66,8 @@ asyncio_mode = "strict"
 # and the suite warns of nothing. No fixture is async yet.
 asyncio_default_fixture_loop_scope = "function"
 # A test still running after five minutes prints every thread's stack and ends the run; the slowest takes seconds.
-# Measured: one full run stalled about half way, ten minutes and more, and never again in five; CI would have cancelled
-# it at its twenty-minute limit with nothing to read.
+# Measured: one full run stalled about half way, ten minutes and more, and never again in five; CI's own limit
+# would have cancelled it with nothing to read.
 faulthandler_timeout = 300
 faulthandler_exit_on_timeout = true
 testpaths = ["tests"]

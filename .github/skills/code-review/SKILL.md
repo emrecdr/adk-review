@@ -104,7 +104,8 @@ documented limit, a missing nicety or a nit is no major.
   `_environment`, with a timeout.
 - The verdict and the exit code are decided by code, never by a model: 0 approved, 1 a finding at the bar, 2 a usage
   error before any model call, 3 a hole.
-- Both arms work, Copilot first; `judge/config.py` alone builds a provider's model; temperature zero.
+- Both arms work on each system, Copilot on Windows first; `judge/config.py` alone builds a provider's model;
+  temperature zero.
 - `root_agent.name` is the folder's; no sub-package module is named `agent.py`; `__init__.py` imports nothing.
 - Each new test fails on the commit before, and is named as the sentence it proves.
 - The docs are tested: `GUIDE.md` holds every flag, check, JSON field and limit; a change says itself in every guide

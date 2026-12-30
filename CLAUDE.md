@@ -19,10 +19,11 @@ and `GUIDE.md` the user's: every flag, check, JSON field and limit, held to the 
   that does not reproduce is reported, never fixed.
 - Size a change to its benefit: never implement a big or complex change for a very small, minor benefit. Prefer the
   smallest fix, a sentence in the guide that names the limit, or no change, and say which was chosen and why.
-- Support Windows and macOS alike, and Linux: every change works, and is tested, on each. A test is skipped on one
-  only where what it tests cannot exist there — a signal Windows cannot catch, a file mode it does not hold — and its
-  reason says so; a feature a system runs another way is tested that way there, as Git for Windows runs a hook through
-  its own `sh`. Write each file a shell or git reads with `newline="\n"`, and each path given to a shell as POSIX.
+- Support Copilot and Gemini, on Windows and macOS, and on Linux: every change works, and is tested, on each. Copilot on
+  Windows comes first. A test is skipped on a system only where what it tests cannot exist there — a signal Windows
+  cannot catch, a file mode it does not hold — and its reason says so; a feature a system runs another way is tested
+  that way there, as Git for Windows runs a hook through its own `sh`. Write each file a shell or git reads with
+  `newline="\n"`, and each path given to a shell as POSIX.
 - Make the user's life easier, always, as the owner asks again and again: a sensible default wherever one fits, so a
   common task needs no extra flag or file; an example of each common task in the guides, ready to copy; and every
   message, error or report naming what to do next. Where a choice is the user's, offer it with a recommendation.
@@ -99,7 +100,7 @@ uv run pyrefly check                                  # types: the package and s
 
 uv run python scripts/make_demo_repo.py          # build <tmp>/adk-demo-repo: main + feature/payments with 4 planted defects + feature/orders with a defect for each check but requirements and intent
 uv run python scripts/make_demo_repo.py --fix    # commit the two fixes on feature/payments
-uv run adk-review [repo] [--head B] [--base main | --all | --staged] [--path DIR] [--path-exclude DIR] [--fail-on …] [--verify | --no-verify] [--max-tokens N] [--diff-cap N] [--skip GLOB] [--scan GLOB] [--third-party GLOB] [--profile NAME | --check ID] [--json FILE] [--junit FILE] [--handoff [FILE]] [--comment [FILE]] [--cache DIR] [--previous FILE] [--threads FILE] [--work-items FILE] [--pull-request FILE] [--progress | --quiet] [--debug-log FILE] [--trace FILE] [--record DIR] [--dry-run] [--list-checks] [--list-models] [--explain ID] [--try PATH…] [--version]
+uv run adk-review [repo] [--head B] [--base main | --all | --staged] [--path DIR] [--path-exclude DIR] [--fail-on …] [--verify | --no-verify] [--max-tokens N] [--diff-cap N] [--skip GLOB] [--scan GLOB] [--third-party GLOB] [--profile NAME | --check ID] [--provider ARM] [--model NAME] [--verifier-model NAME] [--fallback-model NAME] [--guideline-model ID=MODEL] [--json FILE] [--junit FILE] [--handoff [FILE]] [--comment [FILE]] [--cache DIR] [--previous FILE] [--threads FILE] [--work-items FILE] [--pull-request FILE] [--progress | --quiet] [--debug-log FILE] [--trace FILE] [--record DIR] [--dry-run] [--list-checks] [--list-models] [--explain ID] [--try PATH…] [--version]
 uv run adk-review <demo repo> --head feature/payments --base main --profile demo   # every rule, the demo's own among them, no model call, no key
 uv run adk-review <demo repo> --head feature/payments --base main --dry-run   # what a review would cover and run, nothing run
 uv run adk-review <demo repo> --head feature/orders --base main --profile rules-only   # each rule finds its own planted defect, exit 1; no model call

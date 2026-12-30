@@ -26,10 +26,11 @@ first: README's "Releases" says how.
   that does not reproduce is reported, never fixed.
 - Size a change to its benefit: never implement a big or complex change for a very small, minor benefit. Prefer the
   smallest fix, a sentence in the guide that names the limit, or no change, and say which was chosen and why.
-- Support Windows and macOS alike, and Linux: every change works, and is tested, on each. A test is skipped on one
-  only where what it tests cannot exist there — a signal Windows cannot catch, a file mode it does not hold — and its
-  reason says so; a feature a system runs another way is tested that way there, as Git for Windows runs a hook through
-  its own `sh`. Write each file a shell or git reads with `newline="\n"`, and each path given to a shell as POSIX.
+- Support Copilot and Gemini, on Windows and macOS, and on Linux: every change works, and is tested, on each. Copilot on
+  Windows comes first. A test is skipped on a system only where what it tests cannot exist there — a signal Windows
+  cannot catch, a file mode it does not hold — and its reason says so; a feature a system runs another way is tested
+  that way there, as Git for Windows runs a hook through its own `sh`. Write each file a shell or git reads with
+  `newline="\n"`, and each path given to a shell as POSIX.
 - Make the user's life easier, always, as the owner asks again and again: a sensible default wherever one fits, so a
   common task needs no extra flag or file; an example of each common task in the guides, ready to copy; and every
   message, error or report naming what to do next. Where a choice is the user's, offer it with a recommendation.
@@ -70,11 +71,12 @@ miss: a new flag, check, JSON field or limit the guide does not say.
   three). Run all three before calling anything done, and report what they printed.
 - `uv run python scripts/make_demo_repo.py` builds the demo repository with its planted defects (`--fix` commits its
   two fixes); `uv run adk-review <demo repo> --head feature/payments --base main --profile demo` reviews it with
-  no model call. Its second branch, `feature/orders`, plants a defect for each check:
-  `--head feature/orders --profile rules-only` shows each rule finding its own, exit 1, and the default profile gives each guideline a target of its kind, with a model. `tests/test_rules.py` holds
-  every rule to its planted defect there, so a new rule plants one. `--profile rules-only`, `--profile default-rules`,
-  `--check rule.<name>`, `--dry-run`, `--list-checks`, `--list-models`, `--explain` and `--try` make no model call either. A review
-  whose profile names a guideline calls a provider, and so do `--check guideline.<name>`, `adk web`, `adk run`,
+  no model call. Its second branch, `feature/orders`, plants a defect for each check but `requirements` and `intent`:
+  `--head feature/orders --profile rules-only` shows each rule finding its own, exit 1, and `--profile full` gives each
+  of its guidelines a target of its kind, with a model. `tests/test_rules.py` holds every rule to its planted defect
+  there, so a new rule plants one. `--profile rules-only`, `--profile default-rules`, `--check rule.<name>`,
+  `--dry-run`, `--list-checks`, `--list-models`, `--explain` and `--try` make no model call either. A review whose
+  profile names a guideline calls a provider, and so do `--check guideline.<name>`, `adk web`, `adk run`,
   `scripts/measure.py`, `scripts/injection_suite.py` and `scripts/labelled_set.py`, so run one only when the task says
   so.
 - A review under `default` makes three calls, `simplify` three, `code-review` five and `full` six, seven with

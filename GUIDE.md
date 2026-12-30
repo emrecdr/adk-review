@@ -23,13 +23,15 @@ answering there once a client reset its connection.
 uv sync --locked                             # once: the reviewer, its Python and its locked dependencies
 uv run python scripts/make_demo_repo.py      # a throwaway repository with planted defects; prints the reviews to run
 uv run adk-review <that path> --head feature/payments --base main --profile demo
-uv run adk-review <that path> --head feature/orders --base main --profile rules-only   # a defect for each check
+uv run adk-review <that path> --head feature/orders --base main --profile rules-only   # a defect for each rule
 uv run adk-review <repo> --base main --profile default-rules    # a repository of your own: the default's rules
 ```
 
 The demo has two branches off one `main`. `feature/payments` plants four defects: the rules find three, exit 1.
-`feature/orders` plants a defect for each check: each rule of `rules-only` finds its own, exit 1. `--profile full --verify` lets all six guidelines judge it too, with a model, and a second model check each
-finding: each guideline has a target of its kind there, and the build prints that review ready to copy.
+`feature/orders` plants a defect for each check but `requirements` and `intent`, which judge a file you give: each rule
+of `rules-only` finds its own, exit 1. `--profile full --verify` lets its six guidelines judge it too, with a model, and
+a second model check each finding: each of the six has a target of its kind there, and the build prints that review
+ready to copy.
 
 `<repo>` is the path of the repository to review, and `--head` defaults to its branch checked out: on `main` itself a
 change against `main` is nothing, exit 2, and the sentence names `--head`, `--base` and `--all`. `demo`, `rules-only`
@@ -38,7 +40,8 @@ guidelines: they need a model, set as "Configuration" below says. `uv run python
 command spelled long.
 
 To run it from any folder, install it as a command: `make install` in this checkout, which exports the lock and hands it
-to `uv tool install --constraints`, every dependency at the version the lock holds, or with none
+to `uv tool install --constraints`, every dependency at the version the lock holds (Windows comes with no `make`: step 2
+of `README.md`'s Quick start gives its two commands), or with none
 `uv tool install --exclude-newer P10D git+<repository-url>`, the `git+` being uv's own and `P10D` the
 ten days' cooldown the lock keeps, since `uv tool install` reads no lock: measured, the install without either took a
 LiteLLM three days old or less, the window LiteLLM 1.82.7 and 1.82.8 shipped a credential stealer in. Either puts
@@ -113,6 +116,8 @@ and how it runs on Windows, in cmd and PowerShell.
 `--dry-run`, `--list-checks`, `--list-models`, `--try` and `--explain` each stop before a review would start. They
 exclude one another, and each refuses a review's own flags — `--json`, `--junit`, `--handoff`, `--comment`, `--cache`,
 `--previous`, `--threads`, `--work-items`, `--pull-request`, `--record`, `--trace` and `--debug-log` — with exit 2.
+But `--dry-run` takes `--work-items` and `--pull-request` as the review it plans would, since each decides which
+guidelines run.
 `--try` reads the files it is given, so it also refuses each flag that names what a review reads: `--path`,
 `--path-exclude`, `--base`, `--head`, `--all` and `--staged`.
 
@@ -377,7 +382,7 @@ check or turns none on, or no `default` profile is exit 2. It is the one config:
 repository under review, and `--dry-run` names the file read. Another policy is a change to this file, or a flag for one
 run. A glob there or in a flag reads much as `.gitignore` reads one, a backslash as a slash, as Windows writes a path: a
 name with no wildcard, `external` or `libs/foo`, names that folder too, and a folder, vendor/ say, is read from the top,
-where `.gitignore` reads either at any depth. `**/vendor/**` names one anywhere, and `**/vendor/` none: a glob that ends
+where `.gitignore` reads vendor/ at any depth. `**/vendor/**` names it anywhere, and `**/vendor/` none: a glob that ends
 in a slash reads no wildcard. A ./ or / before a glob is dropped. An installed command reads the copy it was installed
 with: installed from your own checkout with `uv tool install --editable <checkout>`, a change there applies at once, as
 to `uv run`; otherwise reinstall after one. A pre-commit hook reads the config of the commit it pins, so a policy of
@@ -494,7 +499,7 @@ reviewer's checkout; a variable set in the shell wins over the file:
 | `GOOGLE_GENAI_USE_ENTERPRISE` | `true` sends the Gemini arm through Vertex AI. |
 | `GOOGLE_CLOUD_PROJECT` | Vertex AI's project, signed in with Application Default Credentials (`gcloud auth application-default login`); no `GOOGLE_API_KEY` is needed, a key being Vertex AI's express mode. Blank: the project the credentials name, gcloud's own or a service account's, as on Cloud Run or GKE. |
 | `GOOGLE_CLOUD_LOCATION` | Vertex AI's region. Blank: `global`. |
-| `GITHUB_COPILOT_TOKEN_DIR` | Where the Copilot login caches its token, and LiteLLM reads it; a `~` is expanded for both. Default: `~/.config/litellm/github_copilot`. |
+| `GITHUB_COPILOT_TOKEN_DIR` | Where the Copilot login caches its token, and LiteLLM reads it; a `~` is expanded for both. Default: `~/.config/litellm/github_copilot`, where `~` is `%USERPROFILE%` on Windows. |
 | `GITHUB_COPILOT_ACCESS_TOKEN_FILE` | The token's file in that folder. Default: `access-token`. |
 | `GITHUB_COPILOT_API_KEY_FILE` | The file in that folder where LiteLLM caches the short-lived Copilot key the token buys. Default: `api-key.json`. |
 | `GITHUB_COPILOT_API_BASE` | A GitHub Enterprise tenant's own Copilot endpoint. Blank: github.com's. LiteLLM sends the calls to the endpoint the cached API key names before this one, and the report names the host they go to, never github.com's own. |
@@ -806,13 +811,14 @@ about 33 bytes of memory a byte of source. Measured over a million lines, LiteLL
 the review's peak, two pyrefly runs of about 0.4 GB each beside it, and 1.7 GB under `--all`. Size a pipeline's
 runner for it.
 
-The checks that read code as a syntax tree read it with the Python the reviewer runs on: `callers`, `private-patch`,
-`tests-offline`, the import graph `radius-types` and the blast radius follow, and the health section. They leave out
-a file that Python does not parse. A real syntax error is still named, by `lint`, as `invalid-syntax`, a major. But
-ruff's parser knows a newer Python's syntax, so a file written for one, as a `lazy import` is for 3.15 on a reviewer
-run on 3.14, is no syntax error to `lint`: no check that parses names it, and no hole says so. The line rules and
-ruff's rules still read it, but `lint` cannot weigh there a string ruff names as a possible password, S105 to S107,
-and keeps it as a major.
+The checks that read code as a syntax tree read it with the Python the reviewer runs on: `callers`, `broken-uses`,
+`private-patch`, `tests-offline`, `cognitive-complexity`, `sensitive-logging`, `cors-credentials`,
+`client-error-as-500`, the import graph `radius-types` and the blast radius follow, and the health section. They leave
+out a file that Python does not parse. A real syntax error is still named, by `lint`, as `invalid-syntax`, a major. But
+ruff's parser knows a newer Python's syntax, so a file written for one, as a `lazy import` is for 3.15 on a reviewer run
+on 3.14, is no syntax error to `lint`: no check that parses names it, and no hole says so. The line rules, ruff's rules
+and pyrefly's still read it, but `lint` cannot weigh there a string ruff names as a possible password, S105 to S107, and
+keeps it as a major.
 
 `lint` names an undefined name, F821, only where the Python the reviewer runs on has none by it, whatever
 `requires-python` says. A class named in an annotation above its own end runs on 3.14, so `lint` does not name it, and
@@ -906,7 +912,8 @@ lacks the name.
 The code map, which `broken-uses` reads and which shows the guidelines who uses what the change touched, reads the
 project's own configuration where it says which folders a file imports from: pytest's `pythonpath`, a packaged project's
 install roots (setuptools', hatch's, poetry's and uv_build's settings, else `src` where it holds Python), and a uv
-workspace's members, in `pyproject.toml`, `setup.cfg`, `setup.py`, `tox.ini`, `pytest.ini` or `pytest.toml`. It reads
+workspace's members, in `pyproject.toml`, `setup.cfg`, `setup.py`, `tox.ini`, `pytest.ini`, `pytest.toml`, `.pytest.ini`
+or `.pytest.toml`. It reads
 each as the merge base holds it, as text, and never runs one: a branch cannot change how its own imports are read for
 its review, not even by deleting or moving the file. So a branch that moves its source folder and updates the
 configuration to match is read by the old one. Each import of the moved code is then named as broken, though the
@@ -1037,8 +1044,9 @@ For each ref a push sends, the hook asks git which commits the remote does not h
 with `default-rules`, against the commit they grow from on the remote's side, or with `--all` where the remote holds
 none of their history. Those rules read the whole head only where the change alters the parameters of a function that
 was there before, removes a name a module defined, or moves or removes a module, for `rule.callers`, which holds every
-call to the function and every file that still takes the name or imports the module, and wherever the change touches
-a Python file other than a test, for `rule.radius-types`, which runs pyrefly over the head and the
+call to the function and every file that still takes the name or imports the module, wherever it modifies, moves or
+removes a Python file, a test among them, for `rule.broken-uses`, and wherever it touches
+one other than a test, for `rule.radius-types`, which runs pyrefly over the head and the
 base, and sets a type error on a line the change kept against the base's own line for it, as the diff numbers that line;
 in a file the change itself edited, where a line may have moved, an error gone from one line and found on another of the
 same text is read as moved, never as new: measured, a push's review took 0.6 s more on this repository; on ADK's 815

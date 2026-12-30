@@ -21,7 +21,7 @@ RESERVED_IDS = frozenset({"verifier", "fallback"})
 
 @dataclass(frozen=True)
 class Models:
-    """The model a guideline runs on, one field for each arm: `Models(copilot="claude-sonnet-4")`. An arm left blank
+    """The model a guideline runs on, one field for each arm: `Models(copilot="claude-opus-5.5")`. An arm left blank
     runs on config.toml's `[models] model`, and `[models.guidelines]` or `--guideline-model` overrides both. Asked by
     the owner: a guideline may name its own model. A name is one arm's, so the file names one per arm."""
 

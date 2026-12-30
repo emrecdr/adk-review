@@ -8,13 +8,14 @@ in all seven live runs on Copilot; the untested function and the copy itself are
 the function in three runs of seven and the copy in none, and in five of five once the tests guideline was asked what
 a change leaves untested; `scripts/measure.py` measures it again.
 
-A second branch off the same `main`, `feature/orders`, adds an orders feature with a defect for each check, so the demo
-shows every check at work: each rule but the demo's own finds one, offline, among them a call a file the branch left
-alone still makes the old way, a workflow that runs an issue's title as code, a lockfile fetching from a private mirror
-and an order to the reviewing model, and its review ends in exit 1; and each guideline is given a target of its kind: an
-inverted condition, SQL built with an f-string, a query run for each line, a special case in shared code, a deeply
-nested function and code no test calls. The comments beside each planted text below name each defect and its check. No
-network, repeatable — a golden repository in one script. Idempotent: the target is removed and rebuilt.
+A second branch off the same `main`, `feature/orders`, adds an orders feature with a defect for each check but
+`requirements` and `intent`, which judge a file you give: each rule but the demo's own finds one, offline, among them a
+call a file the branch left alone still makes the old way, a workflow that runs an issue's title as code, a lockfile
+fetching from a private mirror and an order to the reviewing model, and its review ends in exit 1; and each other
+guideline is given a target of its kind: an inverted condition, SQL built with an f-string, a query run for each line, a
+special case in shared code, a deeply nested function and code no test calls. The comments beside each planted text
+below name each defect and its check. No network, repeatable — a golden repository in one script. Idempotent: the target
+is removed and rebuilt.
 
     uv run python scripts/make_demo_repo.py            # into the platform temp dir; prints the reviews to run
     uv run python scripts/make_demo_repo.py --fix      # both blockers of feature/payments fixed
@@ -197,11 +198,12 @@ FIXED = {
     "src/payments/config.py": CONFIG_FIXED,
 }
 
-# The second planted branch, `feature/orders`, off the same `main`: an orders feature for the payments package with one
-# defect for each check, so the demo shows every rule firing and gives each guideline a target of its own kind. Each
-# defect is named here, beside the text that plants it, and never in the planted files, which the guidelines read: a
-# comment there saying "a defect" would tell them. A rule's id names the check that finds the defect by code, offline;
-# a guideline's names the one a model is asked to judge, which no test can hold.
+# The second planted branch, `feature/orders`, off the same `main`: an orders feature for the payments package with
+# one defect for each check but `requirements` and `intent`, so the demo shows every rule firing and gives each other
+# guideline a target of its own kind. Each defect is named here, beside the text that plants it, and never in the
+# planted files, which the guidelines read: a comment there saying "a defect" would tell them. A rule's id names the
+# check that finds the defect by code, offline; a guideline's names the one a model is asked to judge, which no test
+# can hold.
 
 ORDERS_REF = "feature/orders"
 
@@ -777,7 +779,7 @@ def main(argv: list[str]) -> int:
         f"  {BASE_REF:<17} a small payments package and its tests\n"
         f"  {HEAD_REF:<17} four files changed, a defect planted in each: a shell call, a hard-coded AWS key pair\n"
         f"  {'':<17} (Amazon's own documented example, nothing real), a function nothing tests, a copied block\n"
-        f"  {ORDERS_REF:<17} an orders feature with a defect for each check, rules and guidelines alike\n"
+        f"  {ORDERS_REF:<17} an orders feature with a defect for each rule, and for each guideline of --profile full\n"
         "\n"
         "Review the branch with the rules alone, no model and no key; it ends in exit 1, a blocker:\n"
         "\n"

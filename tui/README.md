@@ -350,6 +350,8 @@ machine's.
 
 It runs in cmd, in PowerShell and in Windows Terminal alike.
 
+- Use Python 3.14.11 or later, as the reviewer does: "First run" in [GUIDE.md](../GUIDE.md) says why, and which flag
+  asks for it.
 - The command it shows reads the same in cmd and in PowerShell. Where an argument holds a character one of them
   reads, such as `$`, `%` or `!`, it says the command cannot be pasted, and `Ctrl+R` still runs it.
 - `Ctrl+Y` copies into Windows' own clipboard, so it works in the classic console window too.
