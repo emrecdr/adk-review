@@ -39,3 +39,8 @@ Write the ID line as a level-two heading.
 - Rule: Code MUST decide the verdict and the exit code. A model gives findings, never the verdict.
 - Why: The reviewed branch can hold text that tells a model to approve.
 - Enforced by: `tests/test_reviewer.py`
+
+## RULE-006: Copilot and Gemini are supported, on Windows and macOS
+- Rule: Every change MUST work with Copilot and with Gemini, on Windows and on macOS. Copilot on Windows comes first.
+- Why: The owner's rule. The reason for the order is not recorded.
+- Enforced by: `tests/test_engine.py`, `.github/workflows/ci.yml`

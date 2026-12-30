@@ -272,6 +272,7 @@ class TestRetriesOnBothArms:
         assert sorted(asked) == ["github_copilot/gpt-4.1"] * calls + ["github_copilot/gpt-4o"] * calls, asked
         assert report["could_not_look"] == {}, "each guideline answered by the fallback"
 
+    # Guards RULE-006 in docs/project-records/HARD_RULES.md.
     def test_the_planted_review_runs_end_to_end_on_the_copilot_arm(
         self, demo_repo: Path, monkeypatch, tmp_path: Path, capsys
     ) -> None:
