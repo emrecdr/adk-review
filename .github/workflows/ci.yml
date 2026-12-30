@@ -30,9 +30,9 @@ jobs:
         # Guards RULE-003 and RULE-006 in docs/project-records/HARD_RULES.md.
         os: [windows-latest, ubuntu-latest, macos-latest]
     runs-on: ${{ matrix.os }}
-    # A hung git once hung a review, and GitHub's default is six hours. Measured on Windows, the suite took 13 to 19.5
-    # minutes, and a job of 20 was cancelled after the tests ended.
-    timeout-minutes: 30
+    # A hung git once hung a review, and GitHub's default is six hours. Measured on Windows over sixty runs, the job
+    # took 15 to 29 minutes, and a job of 20 was once cancelled after the tests ended.
+    timeout-minutes: 45
     steps:
       # Pinned by commit, the only immutable reference an action has; the tag it was is beside it.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
