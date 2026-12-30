@@ -160,9 +160,9 @@ class TestTheConfig:
             return in_review(path, scan, third_party) or (rule.reads_every_kind and not matches(path, *third_party))
 
         shown = [(r, ex[0]) for r in checks().rules if r.kind != "tree" for ex in r.bad if isinstance(ex, tuple)]
-        folders = {glob: glob.replace("**/", "packages/api/").replace("/**", "/") for glob in STEERS}
-        named = [path.replace("*", "x") + ("x.md" if path.endswith("/") else "") for path in folders.values()]
-        assert all(matches(path, glob) for path, glob in zip(named, folders, strict=True)), named
+        paths = [glob.replace("**/", "packages/api/").replace("/**", "/").replace("*", "x") for glob in STEERS]
+        named = [path + "x.md" if path.endswith("/") else path for path in paths]
+        assert all(matches(path, glob) for path, glob in zip(named, STEERS, strict=True)), named
         unread = [path for rule, path in shown if not reads(rule, path)]
         unread += [path for path in named if not in_review(path, scan, third_party)]
         assert unread == [], unread

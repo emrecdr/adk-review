@@ -164,13 +164,12 @@ class TestRetriesOnBothArms:
         monkeypatch.setenv("GOOGLE_API_KEY", "test-key")
         async with await asyncio.start_server(never_answers, "127.0.0.1", 0) as server:
             port = server.sockets[0].getsockname()[1]
-            monkeypatch.setenv("GOOGLE_GEMINI_BASE_URL", f"http://127.0.0.1:{port}")
-            model = Gemini(model="gemini-3.5-flash-lite")
+            model = Gemini(model=config.build_model(), base_url=f"http://127.0.0.1:{port}")
             request = LlmRequest(
                 model=model.model, contents=[types.UserContent("review")], config=config.request_config()
             )
             with pytest.raises(TimeoutError):
-                _ = [response async for response in model.generate_content_async(request)]
+                await anext(model.generate_content_async(request))
         assert len(asked) == 1, asked
 
     @pytest.mark.parametrize(

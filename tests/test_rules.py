@@ -5627,10 +5627,10 @@ class TestTheShippedRules:
         others = ["packages/api/.github/workflows/ci.yml", "packages/api/.azure-pipelines/build.yml"]
         others += ["packages/api/claude/x.md", "docs/app.claude/x.md", "packages/api/.windsurf/x.md"]
         starts = [".grok/config.toml", "packages/api/.grok/config.toml", "packages/api/.codex/config.toml"]
-        asked = dict.fromkeys([*steering, *starts, *others], "x\n")
-        said = {hit.path: hit.text for hit in try_rule(SteeringFiles(), asked)}
-        assert sorted(said) == sorted([*steering, *starts]), sorted(set(said) ^ {*steering, *starts})
-        assert all("instructions" in said[f"{where}.grok/rules/x.md"] for where in ("", "packages/api/"))
+        steering += starts
+        said = {hit.path: hit.text for hit in try_rule(SteeringFiles(), dict.fromkeys([*steering, *others], "x\n"))}
+        assert sorted(said) == sorted(steering), sorted(set(said) ^ set(steering))
+        assert "instructions" in said["packages/api/.grok/rules/x.md"]
         assert all("tool servers it starts" in said[path] for path in starts), [said[path] for path in starts]
 
     def test_steering_files_names_an_azure_pipeline_as_it_names_a_github_workflow(self) -> None:

@@ -1024,15 +1024,15 @@ def test_a_removed_member_its_object_s_class_may_still_answer_is_left_alone(tmp_
     object lacks, so `user.name` runs once the property is gone. werkzeug put one in place of its properties, and 27
     uses that ran were named, measured. Python never asks it for a name read through the class or `super()`, so each of
     those still fails, and is named."""
-    late = "class Late:\n    def __getattr__(self, name):\n        return 'ada'\n\n\n"
-    kept = "    @property\n    def name(self):\n        return 'ada'\n\n    def old(self):\n        return 1\n"
+    user = "class Late:\n    def __getattr__(self, name):\n        return 'ada'\n\n\nclass User(Late):\n"
+    removed = "    @property\n    def name(self):\n        return 'ada'\n\n    def old(self):\n        return 1\n"
     before = {
-        "user.py": late + "class User(Late):\n" + kept,
+        "user.py": user + removed,
         "app.py": "from user import User\n\n\ndef run(user: User):\n    return user.name\n",
         "raw.py": "from user import User\n\n\ndef run():\n    return User.old(User())\n",
         "sub.py": "from user import User\n\n\nclass Sub(User):\n    def go(self):\n        return super().old()\n",
     }
-    repo = branched(tmp_path, before, {"user.py": late + "class User(Late):\n    pass\n"})
+    repo = branched(tmp_path, before, {"user.py": user + "    pass\n"})
     found = _found(_checked(cli, repo)[1])
     assert [(file, line) for file, line, _title in found] == [("raw.py", 5), ("sub.py", 6)], found
 

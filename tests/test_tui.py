@@ -4716,18 +4716,23 @@ async def _until(pilot, done, what: str):  # what `done()` gives once it holds
     raise AssertionError(what)
 
 
+async def _press_ended(app, pilot, button: str) -> None:
+    """Until `button` takes a press again: Textual's drops one while its last shows, as a double-click's second."""
+    await _until(pilot, lambda: not app.query_one(button).has_class("-active"), "the last press ended")
+
+
 async def _stop(app, pilot, *, button: bool = False) -> None:
     """Stop pressed, its key or its button, and waited for until the screen says its run stopped. Waiting for a worker
     Stop cancelled raises `WorkerCancelled`: measured on a Windows runner, where the cancel had not ended as the wait
     began, four tests failed that passed on macOS and Linux."""
     from textual.worker import WorkerCancelled
 
-    if button:  # Textual's button takes no click while its last press still shows, as a double-click's second
+    if button:
         import time
 
         from tui.app import STOP_GRACE_S
 
-        await _until(pilot, lambda: not app.query_one("#btn-run").has_class("-active"), "the last press ended")
+        await _press_ended(app, pilot, "#btn-run")
         await _until(pilot, lambda: time.monotonic() - app._run_started >= STOP_GRACE_S, "past the run's first second")
     await (pilot.click("#btn-run") if button else pilot.press("ctrl+x"))
     await _until(pilot, lambda: not app._reviewing, "the run stopped")
@@ -6263,9 +6268,7 @@ class TestWhatAnAuditFound:
             await settle()
             assert opened == [comment_file, handoff_file], opened
             answer[0] = f"Nothing here opens files. Open {handoff_file} by hand."
-            # Textual's button drops a press while its last one still shows, as it does for a double-click's second.
-            line = app.query_one("#handoff-file", Button)
-            await _until(pilot, lambda: not line.has_class("-active"), "the last press ended")
+            await _press_ended(app, pilot, "#handoff-file")
             await pilot.press("enter")
             await _until(pilot, lambda: answer[0] in said, "why it did not open, named")
             app.query_one("#sw-comment", Switch).value = False
@@ -7414,7 +7417,7 @@ class TestTheCommandBar:
             app.selected_base = "main"
             await pilot.click("#btn-run")
             await _until(pilot, lambda: app._said, "the run's first line")
-            await _until(pilot, lambda: not app.query_one("#btn-run").has_class("-active"), "the last press ended")
+            await _press_ended(app, pilot, "#btn-run")
             await pilot.click("#btn-run")
             await pilot.pause()
             running = app._reviewing

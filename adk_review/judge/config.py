@@ -75,8 +75,7 @@ class _HideBearer(logging.Filter):
 _HIDE_BEARER = _HideBearer()
 #: Attempts per model call on a transient failure — a brief rate limit, a 5xx: the original plus two, a few seconds
 #: apart. A call past its deadline is not retried on the Gemini arm (the retry test of the google-genai pinned leaves
-#: aiohttp's timeout out, where 3.7.0 and later take it in), and a quota window outlasts them (Gemini's free tier asked
-#: for 39 s) and is named instead.
+#: aiohttp's timeout out), and a quota window outlasts them (Gemini's free tier asked for 39 s) and is named instead.
 RETRY_ATTEMPTS = 3
 #: Seconds one model call may take; a hung provider call would otherwise hang the run for ever.
 REQUEST_TIMEOUT_S = 180.0
