@@ -48,7 +48,7 @@ STEERS = {
     ".vscode/mcp.json": "the tool servers an editor's coding agent starts",
     "*.code-workspace": "an editor's settings for a workspace, as `.vscode/settings.json` holds them",
     "**/.clinerules/**": "a coding agent's instructions",
-    "**/.windsurf/rules/**": "a coding agent's instructions",
+    "**/.windsurf/**": "a coding agent's instructions, and commands it runs",
     ".github/chatmodes/": "a coding agent's instructions",
     "**/.kiro/**": "a coding agent's instructions, and hooks it runs",
     "**/.junie/**": "a coding agent's instructions",

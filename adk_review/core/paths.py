@@ -25,12 +25,16 @@ def matches(path: str, *globs: str) -> bool:
     return any(_matches(path, _from_the_top(glob)) for glob in globs)
 
 
+@functools.lru_cache(maxsize=4096)
 def _from_the_top(glob: str) -> str:
-    """A glob with `/` for `\\` and no `./` or `/` before it."""
+    """A glob as git spells a path, from the top: `/` for `\\`, and no part empty or `.`. One that ends in `/` and names
+    its folder by a wildcard, `**/gen/`, as everything under that folder, `**/gen/**`. Read by review, and reproduced:
+    `--third-party '**/gen/'` matched nothing and said nothing."""
     glob = glob.replace("\\", "/")
-    while glob.startswith("./"):
-        glob = glob[2:]
-    return glob.lstrip("/")
+    spelled = "/".join(part for part in glob.split("/") if part not in ("", "."))
+    if not glob.endswith("/"):
+        return spelled
+    return f"{spelled}/**" if any(sign in spelled for sign in "*?[") else f"{spelled}/"
 
 
 @functools.lru_cache(maxsize=4096)

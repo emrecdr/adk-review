@@ -344,20 +344,22 @@ class, `Alias = Repo`, a part of a tuple, or what a module's function or a fixtu
 module among them. It does not name a call through an object whose class codegraph cannot read, such as what a method
 returns with no type hint, `store.repo().get_user()`, which `radius-types` reads; a use codegraph reads as ambiguous; or
 a name only the run works out, such as `getattr(app, name)`, or one a plain string holds. It does read a name written
-out in `getattr`, `importlib.import_module` or a patch. It names neither `hasattr(app, "old")` nor
-`getattr(app, "old", None)`: each has an answer where the name is gone. A class can answer a removed name itself, by a
-`__getattr__` or a `__getattribute__` of its own or of a base in the project. So `user.old()`, on an object of such a
-class, is not named. Where that method raises instead, no rule names the break. `User.old(user)` and `super().old()`
-never ask that method, so each is named. A call that never runs, or fails nothing, is still named under such a
-`hasattr`; under a flag that a guarded import sets, `if HAS_FAST:`; in a `try` that catches AttributeError; and where
-the `__getattr__` that answers is a subclass's or a metaclass's. `broken-uses` and
-`callers` also name `import pkg` where the change removed the package's `__init__.py`, or the file `pkg.py`, and a
-folder of that name stays. Python imports that folder as a namespace package, so only a use of what the file held fails.
-An import under `if TYPE_CHECKING:` is named as any other. It never runs, so
-the project's type check fails there, not the program. A test's call of a function the test replaces is held to the
-project's own function: after `monkeypatch.setattr(app, "run", fake)`, a call only the fake takes is named, though the
-test passes. A Python file the head's read left out is never read as removed: a use of it is not named. The map reads
-the project's configuration as the merge base holds it, as Limits says.
+out in `getattr`, `importlib.import_module` or a patch, but `getattr(User, "old")` on a class only where the result is
+called at once. It names neither `hasattr(app, "old")` nor `getattr(app, "old", None)`: each has an answer where the
+name is gone. A class can answer a removed name itself, by a `__getattr__` or a `__getattribute__` of its own or of a
+base in the project. So `user.old()`, on an object of such a class, is not named. No rule names the break where that
+method raises instead, or stands under `if TYPE_CHECKING:` alone. `User.old(user)` and `super().old()` never ask that
+method, so each is named. So is a patch of `User`, but not one of the class by another name, `patch.object(U, "old")`. A
+call that never runs, or fails nothing, is still named under such a `hasattr`; under a flag that a guarded import sets,
+`if HAS_FAST:`; in a `try` that catches AttributeError; where the `__getattr__` that answers is a subclass's or a
+metaclass's; and where the object goes by the name of a class, `self.User.old()`. `broken-uses` and `callers` also name
+`import pkg` where the change removed the package's `__init__.py`, or the file `pkg.py`, and a folder of that name
+stays. Python imports that folder as a namespace package, so only a use of what the file held fails. An import under `if
+TYPE_CHECKING:` is named as any other. It never runs, so the project's type check fails there, not the program. A test's
+call of a function the test replaces is held to the project's own function: after `monkeypatch.setattr(app, "run",
+fake)`, a call only the fake takes is named, though the test passes. A Python file the head's read left out is never
+read as removed: a use of it is not named. The map reads the project's configuration as the merge base holds it, as
+Limits says.
 
 ## Configuration
 
@@ -369,17 +371,17 @@ check or turns none on, or no `default` profile is exit 2. It is the one config:
 repository under review, and `--dry-run` names the file read. Another policy is a change to this file, or a flag for one
 run. A glob there or in a flag reads much as `.gitignore` reads one, a backslash as a slash, as Windows writes a path: a
 name with no wildcard, `external` or `libs/foo`, names that folder too, and a folder, vendor/ say, is read from the top,
-where `.gitignore` reads either at any depth; `**/vendor/**` names one anywhere. A ./ or / before a glob is dropped. An
-installed command reads the copy it was installed with: installed from your own checkout with `uv tool install
---editable <checkout>`, a change there applies at once, as to `uv run`; otherwise reinstall after one. A pre-commit hook
-reads the config of the commit it pins, so a policy of your own is a commit of your own fork, pinned instead. The
-shipped `skip` names images and fonts, in either case, which no rule or model reads, so a branch adding a logo is not a
-hole, lockfiles, which the rules read whole and no guideline judges, and protoc's generated modules (`*_pb2.py`,
-`*_pb2.pyi`, `*_pb2_grpc.py`, `*_pb2_grpc.pyi`), which say not to edit them, and the code graph a tool keeps in a
-`.codegraph` folder and the caches mypy, pytest, ruff, Hypothesis, tox, nox and Jupyter keep, at any depth; a dot-folder
-a tool, an agent or CI obeys is still read. `rule.lockfile-sources` reads where npm's, Yarn's, pnpm's, bun's, uv's,
-Poetry's, PDM's, Pipenv's, Cargo's, Bundler's, Dart's, Mix's and CocoaPods' lockfiles fetch from, and names a source
-outside the package manager's public registry, in any spelling a URL's parser reads: `HTTPS://`, `https:/` and
+where `.gitignore` reads either at any depth; `**/vendor/**`, or `**/vendor/`, names one anywhere. A ./ or / before a
+glob is dropped. An installed command reads the copy it was installed with: installed from your own checkout with `uv
+tool install --editable <checkout>`, a change there applies at once, as to `uv run`; otherwise reinstall after one. A
+pre-commit hook reads the config of the commit it pins, so a policy of your own is a commit of your own fork, pinned
+instead. The shipped `skip` names images and fonts, in either case, which no rule or model reads, so a branch adding a
+logo is not a hole, lockfiles, which the rules read whole and no guideline judges, and protoc's generated modules
+(`*_pb2.py`, `*_pb2.pyi`, `*_pb2_grpc.py`, `*_pb2_grpc.pyi`), which say not to edit them, and the code graph a tool
+keeps in a `.codegraph` folder and the caches mypy, pytest, ruff, Hypothesis, tox, nox and Jupyter keep, at any depth; a
+dot-folder a tool, an agent or CI obeys is still read. `rule.lockfile-sources` reads where npm's, Yarn's, pnpm's, bun's,
+uv's, Poetry's, PDM's, Pipenv's, Cargo's, Bundler's, Dart's, Mix's and CocoaPods' lockfiles fetch from, and names a
+source outside the package manager's public registry, in any spelling a URL's parser reads: `HTTPS://`, `https:/` and
 `https:\\` are sources as `https://` is. A line that writes a string as no package manager does, with an escape,
 `\u0068ttps`, or over several lines, is named too, for what it may hide. A registry of your own, a company's Nexus say,
 is yours to name in `REVIEW_REGISTRIES`, below, never in a file of the reviewer: a lockfile that fetches from it then
@@ -393,8 +395,9 @@ over several lines of one string is not read. The other lockfiles the list names
 `go.sum`, `gradle.lockfile` and NuGet's `packages.lock.json` name no source, Swift's `Package.resolved`, Nix's
 `flake.lock` and Composer's `composer.lock` name a URL for every package, and Deno's `deno.lock` imports from URLs by
 design. A keystore can carry a credential, and `scan` names it, so it stays a hole until the list names it too; an
-archive or a document is no file `scan` names, and is ignored. A text file a glob names is still read by the rules, as
-any file the review reads is.
+archive or a document is no file `scan` names, and is ignored. In an agent's own folder, `.claude` say, which `scan`
+names whole, one is a hole until the skip list names it, `*.pdf` say. A text file a glob names is still read by the
+rules, as any file the review reads is.
 
 A review reads the change between two local branches, and of it only the files `scan` names — Python's and notebooks,
 the configs beside them (TOML, CFG, INI, YAML, JSON, `.env`, requirements, lockfiles, Dockerfiles), a credential's own
@@ -1099,9 +1102,10 @@ What the hook cannot see, or stops on:
   so is one whose file was not read, past the size limits or a blob a partial clone lacks. One naming a binary file or a
   Git LFS pointer is named not read, as that file is, and stops the push, unless `[review] skip` names the link. A link
   of a kind `scan` leaves out is read by the credential rules as its own path, and stops nothing. One naming no file, a
-  folder outside any submodule say, holds nothing to run, and stops nothing. Known limits: a link to a file the same
-  change adds past the size limits is a hole, though that file's own lines were read; a `.py` link is parsed under its
-  own name by no tree rule and counted by no blast radius, even one to a `.py` file.
+  folder outside any submodule say, holds nothing to run, and stops nothing. Known limits: `steering-files` does not
+  name a link that makes another folder an agent's own, `.claude` say, nor the files in that folder; a link to a file
+  the same change adds past the size limits is a hole, though that file's own lines were read; a `.py` link is parsed
+  under its own name by no tree rule and counted by no blast radius, even one to a `.py` file.
 - A repository with no `.git` folder of its own, a bare one or one used through `--git-dir`, and a tag of a tree or a
   blob, stop the push: the hook reviews a working tree's commits.
 

@@ -449,7 +449,7 @@ def build_parser(review: dict, models: dict | None = None) -> argparse.ArgumentP
     parser.add_argument(
         FLAGS["fallback"],
         metavar="NAME",
-        help="a model that answers where a role's model fails on a 429 or a 5xx, for one run "
+        help="a second model for one run, asked on a 429, a 5xx or, on Copilot, a timeout "
         f"{config('fallback', 'none')}",
     )
     parser.add_argument(

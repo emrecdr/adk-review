@@ -1063,7 +1063,8 @@ class TestTheSecretShapes:
         268 such that say no password themselves 248 were a message, 17 a password as Google writes one for an app,
         which is found, and 3 a list of users. Read by four reviews, each reproduced: a test of how a message looks, by
         its capital or its digits, let go of a password that was found before, or made a blocker of a message in another
-        language. So a password of several words is missed there, as the guide says."""
+        language. So a password of several words is missed there, as the guide says. Read by a fifth, and reproduced: a
+        token behind its scheme, `Bearer`, holds a blank too, and was let go where its name says password as well."""
         import base64
 
         from adk_review.core.secrets import scrub
@@ -1084,6 +1085,7 @@ class TestTheSecretShapes:
             '{"password": "passwords_do_not_match"}', 'errors["password"] = "passwords-differ"',
             'password = "no-more-passwords!"', 'conf["password"] = "Tr0ub4dor' + ' &3"',
             'errors["password"] = "Must have four sets"', 'errors["password"] = "must have more than four sets"',
+            'errors["password_token"] = "Token expired"', 'errors["password_token"] = "Bearer token missing"',
         ):  # fmt: skip
             assert not rule.check("app/forms.py", line) and scrub(line)[1] == 1, line
         for line in (
@@ -1101,6 +1103,8 @@ class TestTheSecretShapes:
             f'conf["password"] = password = "C{words}"',
             f'login("admin", "C{words}", password="C{words}")', f'd = {{"a": "C{words}"}}; password = "C{words}"',
             '"access_token": "Bearer ABCDEFGHIJ' + '-12-KLMNOPQR"', 'conf["token"] = "Token KEY_42' + '_QWERTY_UIOP"',
+            'headers["X-Password-Reset-Token"] = "Bearer ' + "9f8e7d6c" + '5b4a3f2e"',
+            'os.getenv("PASSWORD_RESET_TOKEN", "Token ' + "9f8e7d6c" + '5b4a3f2e")',
             '"Authorization": "Basic ' + base64.b64encode(f"ana:C{words}".encode()).decode() + '"',
         ):  # fmt: skip
             assert rule.check("app/forms.py", line), line
@@ -5593,15 +5597,17 @@ class TestTheShippedRules:
         """Read by validation, on each vendor's own pages: Codex reads `.codex/`, whose hooks run commands, and an
         `AGENTS.override.md`; OpenCode its configuration and `.opencode/`, whose plugins are code it runs; Copilot
         hooks, settings, tool servers and language servers under `.github/`; Devin `.devin/`; and Cursor hooks and
-        skills beside its rules. None was named. A module named like one is not."""
+        skills beside its rules. None was named, and by review, nor were Windsurf's hooks, workflows and skills beside
+        its rules. A module named like one is not."""
         from adk_review.judge.rule_helpers import try_rule
         from adk_review.judge.rules.steering_files import SteeringFiles
 
         runs = [".codex/hooks.json", ".opencode/plugins/format.ts", ".github/hooks/check.json", ".cursor/hooks.json"]
-        runs += [".github/copilot/settings.json", ".devin/config.json"]
+        runs += [".github/copilot/settings.json", ".devin/config.json", ".windsurf/hooks.json"]
         starts = [".github/mcp.json", ".github/lsp.json", ".cursor/mcp.json", ".codex/config.toml", "opencode.json"]
         starts += ["opencode.jsonc", ".devin/mcp_config.json"]
         orders = ["api/AGENTS.override.md", ".cursor/skills/release/SKILL.md", ".cursor/rules/style.mdc"]
+        orders += [".windsurf/workflows/deploy.md", ".windsurf/skills/release/SKILL.md"]
         steering = [*runs, *starts, *orders]
         others = ["src/codex/hooks.py", "docs/opencode.md", ".github/dependabot.yml", "src/devin.py"]
         said = {hit.path: hit.text for hit in try_rule(SteeringFiles(), dict.fromkeys([*steering, *others], "x\n"))}
@@ -5621,11 +5627,11 @@ class TestTheShippedRules:
         folders = [
             ".claude/skills/release", ".codex", ".opencode/commands", ".agents/skills/release", ".agent/rules",
             ".cursor/rules", ".gemini/commands", ".devin/rules", ".windsurf/rules", ".clinerules", ".kiro/steering",
-            ".junie", ".roo/rules", ".amazonq/rules", ".continue/rules", ".grok/rules",
+            ".junie", ".roo/rules", ".amazonq/rules", ".continue/rules", ".grok/rules", ".windsurf/workflows",
         ]  # fmt: skip
         steering = [f"{where}{folder}/x.md" for folder in folders for where in ("", "packages/api/", "tests/app/")]
         others = ["packages/api/.github/workflows/ci.yml", "packages/api/.azure-pipelines/build.yml"]
-        others += ["packages/api/claude/x.md", "docs/app.claude/x.md", "packages/api/.windsurf/x.md"]
+        others += ["packages/api/claude/x.md", "docs/app.claude/x.md"]
         starts = [".grok/config.toml", "packages/api/.grok/config.toml", "packages/api/.codex/config.toml"]
         steering += starts
         said = {hit.path: hit.text for hit in try_rule(SteeringFiles(), dict.fromkeys([*steering, *others], "x\n"))}

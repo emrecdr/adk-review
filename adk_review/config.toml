@@ -11,7 +11,7 @@ model = ""            # every role's model; blank is the arm's default: gpt-4.1,
 # model = "claude-sonnet-5.5"
 verifier = ""         # the model that checks each finding and writes its fix; blank is the model above (--verifier-model)
 # verifier = "claude-opus-5.5"
-fallback = ""         # a model that answers where a role's model fails on a 429 or a 5xx; blank is none (--fallback-model)
+fallback = ""         # the model asked after a 429, a 5xx or, on Copilot, a timeout; blank is none (--fallback-model)
 # The Claude models, for a Copilot seat that serves them (`adk-review --list-models` says): move the `# ` from each
 # blank line above to the line under it, and remove it before `correctness` below. TOML refuses a key twice.
 

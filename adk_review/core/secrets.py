@@ -766,10 +766,12 @@ def is_credential(name: str, value: str, quoted: bool, written: bool, keyed: boo
     digit among them, no number and no mark of code. Under a name that says only a key's kind, or credentials, it also
     has a key's shape. Read by review, each reproduced: a path, a cloud's address, an algorithm and a variable's name
     were blockers there."""
-    if holds_no_secret(name, value, quoted) or (keyed and _CHOSEN.search(name) and _is_message(value)):
-        return False
     made = _SCHEME.sub("", value)
     digit = any(char.isdigit() for char in made)
+    # The blank of `"Bearer 9f8e…"` makes no message of the token behind it, where `"Token expired"` is one.
+    said = made if digit else value
+    if holds_no_secret(name, value, quoted) or (keyed and _CHOSEN.search(name) and _is_message(said)):
+        return False
     if written and _CHOSEN.search(name):
         return True
     if _BY_KIND.search(name) and not _BY_WORD.search(name):
