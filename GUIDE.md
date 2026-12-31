@@ -536,9 +536,9 @@ What a Copilot review can say, and what to do:
 - `[models] model=… cannot judge at temperature 0`, or the flag or the setting that named it, exit 2: name another
   model.
 - `model_not_supported`, under the guideline it stopped, exit 3: the plan or the organisation's Copilot policy leaves
-  that model off, and the report says to name one it serves, in `config.toml`'s `[models]` or `[models.guidelines]`,
-  or by its flag.
-  `--list-models` lists the models it serves, each marked `usable`, `off` or `refused`.
+  that model off. Run `adk-review --list-models`, as the report says: it lists the models Copilot serves you, each
+  marked `usable`, `off` or `refused`. Name a `usable` one in `config.toml`'s `[models]` or `[models.guidelines]`, or
+  by its flag.
 - A 401 from Copilot, exit 3: the token was revoked or the seat lost Copilot; run `adk-review-login --force`.
 - A 429, exit 3: Copilot's per-user rate limit, which GitHub does not publish; wait, or name a `fallback` model.
   Where Copilot names when it clears, the report says when to try again. No

@@ -758,8 +758,9 @@ class TestRetriesOnBothArms:
     async def test_a_model_copilot_does_not_serve_says_to_name_another(self, monkeypatch, tmp_path: Path) -> None:
         """Measured live on Copilot: `gemini-3.8-flash`, which GitHub's pricing lists, was refused for the seat with
         `model_not_supported`, each guideline a hole, and the report said only to check each by hand. GitHub has
-        deprecated `gpt-4.1`, the arm's default, so a review meets this the day Copilot stops serving it. Only the
-        network is replaced, below LiteLLM."""
+        deprecated `gpt-4.1`, the arm's default, so a review meets this the day Copilot stops serving it. Played
+        offline on a login without it, each guideline said to name a model the seat serves, and none how to find one.
+        Only the network is replaced, below LiteLLM."""
         import httpx
         import litellm
         from google.adk.models.llm_request import LlmRequest
@@ -786,7 +787,8 @@ class TestRetriesOnBothArms:
                 pass
         assert describe(raised.value) == (
             "model_not_supported: The requested model is not supported. "
-            "Name a model your Copilot seat serves, in config.toml's [models] or [models.guidelines], or by its flag."
+            "Run adk-review --list-models. "
+            "Name a model it marks usable, in config.toml's [models] or [models.guidelines], or by its flag."
         )
 
     def test_a_rate_limit_names_its_wait_from_either_header_and_nothing_without_one(self) -> None:
