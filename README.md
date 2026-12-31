@@ -18,6 +18,37 @@ out and configured, and how to write a rule or a guideline of your own.
 
 From a clone to a review of every push, in six steps. The first four call no model and need no key.
 
+### On Windows with Copilot: the short way
+
+It needs uv 0.14.0 or later, and git as step 1 below says. Behind a company proxy, let uv trust the machine's own
+certificates first: `$env:UV_SYSTEM_CERTS = "true"` in PowerShell, `set UV_SYSTEM_CERTS=true` in cmd. Then paste these
+lines into either, this repository's address in place of `<repository-url>`:
+
+```powershell
+git clone <repository-url> adk-review
+cd adk-review
+uv export --frozen --no-hashes --no-dev --no-emit-project --quiet --output-file ../adk-review-locked.txt
+uv tool install --reinstall --exclude-newer P10D --python "~=3.14.11" --constraints ../adk-review-locked.txt .
+adk-review-login
+adk-review --list-models
+```
+
+The two `uv` lines install the command, every dependency at the version the lock holds, on Python 3.14.11 or a later
+3.14. The login prints an address to open and a code to enter there. The list marks each model a review can use on your
+Copilot seat as `usable`. Then review the branch checked out in a repository of your own, against its `main`:
+
+```powershell
+adk-review <repo> --base main --profile default-rules
+adk-review <repo> --base main --model <model>
+```
+
+The first line runs the rules alone and calls no model. The second runs the guidelines too, on the `usable` model you
+name. To name it once for every review, set `model` under `[models]` in `adk_review/config.toml` here, and run the two
+`uv` lines again. Where the shell does not find `adk-review`, run `uv tool update-shell` and open a new one.
+
+CI runs the two `uv` lines on Windows, then a review with the command they install. The steps below say more, for every
+system.
+
 ### 1. Install what it runs on
 
 The reviewer needs uv 0.12 or later (https://docs.astral.sh/uv/getting-started/installation/), which installs Python
@@ -25,7 +56,7 @@ The reviewer needs uv 0.12 or later (https://docs.astral.sh/uv/getting-started/i
 2.42.2, 2.43.4, 2.44.1, 2.45 and later, or a distribution's build that carries it): without it, git ignores
 `GIT_NO_LAZY_FETCH`, and a review of a partial clone could fetch into it.
 
-On Windows, use Python 3.14.11 or later: "First run" in `GUIDE.md` says why, and which flag asks for it.
+On Windows, use Python 3.14.11 or later, as the short way above asks for: "First run" in `GUIDE.md` says why.
 
 ### 2. Get the reviewer
 
@@ -48,13 +79,8 @@ uv tool install --exclude-newer P10D git+<repository-url>    # the git+ is uv's:
 
 `uv tool install` reads no lock, so `--exclude-newer P10D` takes no release newer than ten days, the cooldown the
 lock keeps: measured, without it the install took a LiteLLM three days old or less. From a checkout, `make install`
-installs every dependency at the version the lock holds. Windows comes with no `make`: run the two commands behind it
-there, in cmd or PowerShell:
-
-```bash
-uv export --frozen --no-hashes --no-dev --no-emit-project --quiet --output-file ../adk-review-locked.txt
-uv tool install --reinstall --exclude-newer P10D --constraints ../adk-review-locked.txt .
-```
+installs every dependency at the version the lock holds. Windows comes with no `make`: the two `uv` lines of the short
+way above do the same there.
 
 Behind a company proxy, set `UV_SYSTEM_CERTS=true` for uv's own
 commands: uv trusts the roots it bundles, not the machine's, where the reviewer, once installed, trusts the machine's.
@@ -65,7 +91,7 @@ commit too. To update it:
 
 ```bash
 git pull                                     # in the checkout: the new code
-make install                                 # again, or its two commands: the installed command is a copy
+make install                                 # again, or the two uv lines: the installed command is a copy
 uv tool install --reinstall --exclude-newer P10D git+<repository-url>    # or, with no checkout
 ```
 

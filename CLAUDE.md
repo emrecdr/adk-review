@@ -489,7 +489,8 @@ Conventions:
   `.env` that is not UTF-8 is a sentence and exit 2 (1 from the login), and `.github/workflows/ci.yml` and
   `azure-pipelines.yml` run lint, the type check and the suite on Windows, Linux and macOS, once a release: on `main`,
   a pull request to it, and a run asked on `develop` (`gh workflow run ci.yml --ref develop`), never a feature's push.
-  GitHub's runs the suite in parts side by side, the last part each test file the others do not name.
+  GitHub's runs the suite in parts side by side, the last part each test file the others do not name, and on Windows
+  the install README's Quick start gives there, in PowerShell and in cmd, then a review with the command it installs.
   A push to `main` or `develop` starts the check of the project records too, `.github/workflows/project-records.yml`.
   Every action a workflow uses is pinned by its full commit SHA, the same commit in every workflow and the README's
   sample, and uv by one exact version in every pipeline and the README's, since `required-version` reads as a floor

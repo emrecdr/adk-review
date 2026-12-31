@@ -9,15 +9,15 @@ limits to the code.
 
 ## First run
 
-`README.md`'s Quick start walks these from a clone, step by step. They need uv 0.12 or later, which installs Python 3.14
-itself, and git 2.41 or later on `PATH`, with the fix for CVE-2024-32465 (2.41.1, 2.42.2, 2.43.4, 2.44.1, 2.45 and
-later, or a distribution's build that carries it): without it, git ignores `GIT_NO_LAZY_FETCH`, and a review of a
-partial clone could fetch into it.
+`README.md`'s Quick start walks these from a clone, step by step, and opens with the short way on Windows with Copilot.
+They need uv 0.12 or later, which installs Python 3.14 itself, and git 2.41 or later on `PATH`, with the fix for
+CVE-2024-32465 (2.41.1, 2.42.2, 2.43.4, 2.44.1, 2.45 and later, or a distribution's build that carries it): without it,
+git ignores `GIT_NO_LAZY_FETCH`, and a review of a partial clone could fetch into it.
 
-On Windows, use Python 3.14.11 or later: give `uv sync` or `uv tool install` the flag `--python 3.14.11`. That needs uv
-0.14.0 or later, the first that knows this Python. Python 3.14.0 ignores a time limit there while it sends a program its
-input, so a git that hangs could stop a review for good. Before 3.14.11, the server that `adk web` runs on could stop
-answering there once a client reset its connection.
+On Windows, use Python 3.14.11 or later: give `uv sync` or `uv tool install` the flag `--python "~=3.14.11"`, which
+takes that Python or a later 3.14. Where the machine has none, uv fetches it, and uv 0.14.0 is the first that can.
+Python 3.14.0 ignores a time limit there while it sends a program its input, so a git that hangs could stop a review for
+good. Before 3.14.11, the server that `adk web` runs on could stop answering there once a client reset its connection.
 
 ```bash
 uv sync --locked                             # once: the reviewer, its Python and its locked dependencies
@@ -40,8 +40,8 @@ guidelines: they need a model, set as "Configuration" below says. `uv run python
 command spelled long.
 
 To run it from any folder, install it as a command: `make install` in this checkout, which exports the lock and hands it
-to `uv tool install --constraints`, every dependency at the version the lock holds (Windows comes with no `make`: step 2
-of `README.md`'s Quick start gives its two commands), or with none
+to `uv tool install --constraints`, every dependency at the version the lock holds (Windows comes with no `make`: the
+short way in `README.md`'s Quick start gives its two commands), or with none
 `uv tool install --exclude-newer P10D git+<repository-url>`, the `git+` being uv's own and `P10D` the
 ten days' cooldown the lock keeps, since `uv tool install` reads no lock: measured, the install without either took a
 LiteLLM three days old or less, the window LiteLLM 1.82.7 and 1.82.8 shipped a credential stealer in. Either puts
