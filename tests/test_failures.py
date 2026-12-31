@@ -561,7 +561,8 @@ def test_ctrl_c_and_a_closed_pipe_are_one_sentence_each(
 
 def test_a_reviewer_that_cannot_load_is_a_sentence_and_exit_3(tmp_path) -> None:
     """Measured before: a package that would not import ended `python -m adk_review.review` in a traceback and
-    Python's exit 1, the code for "a blocker was found", before `main` ran."""
+    Python's exit 1, the code for "a blocker was found", before `main` ran. Each repair it names works on every system,
+    where Windows has no `make`, and puts back files that are gone, which `uv sync --locked` alone does not."""
     (tmp_path / "dotenv.py").write_text('raise RuntimeError("a broken install")\n', encoding="utf-8", newline="\n")
     env = {**os.environ, "PYTHONPATH": os.pathsep.join([str(tmp_path), os.environ.get("PYTHONPATH", "")])}
     done = subprocess.run(
@@ -574,7 +575,10 @@ def test_a_reviewer_that_cannot_load_is_a_sentence_and_exit_3(tmp_path) -> None:
     )
     assert done.returncode == 3, done.stderr
     assert "the reviewer could not load (RuntimeError: a broken install)" in done.stderr, done.stderr
-    assert done.stderr.rstrip().endswith("or `uv sync --locked` there for `uv run`"), "read by review: half the advice"
+    assert done.stderr.rstrip().endswith(
+        "). Install it again as its README says, with `--reinstall`. For `uv run adk-review`, run `uv sync --locked "
+        "--reinstall` in its checkout"
+    ), f"read by review: half the advice: {done.stderr}"
     assert "Traceback" not in done.stderr
 
 

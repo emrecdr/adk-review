@@ -1787,9 +1787,12 @@ def main(argv: list[str] | None = None) -> int:
     as one sentence and exit 3, the report undelivered. Measured before: a traceback and 130, and exit 3 or Python's
     own 120 for a closed pipe. A reviewer that could not load says so, exit 3."""
     if UNLOADED is not None:
+        # Never `uv tool upgrade --reinstall adk-review`: measured, uv refuses it once the checkout's pins have moved,
+        # and with the front end alone installed it names `uv tool install adk-review`, which asks PyPI, where the
+        # reviewer is not.
         print(
-            f"review: the reviewer could not load ({UNLOADED}). Install it again: `make install` in its checkout, "
-            "or `uv sync --locked` there for `uv run`",
+            f"review: the reviewer could not load ({UNLOADED}). Install it again as its README says, with "
+            "`--reinstall`. For `uv run adk-review`, run `uv sync --locked --reinstall` in its checkout",
             file=sys.stderr,
         )
         return 3  # EXIT_DEGRADED, which the imports that failed would have named

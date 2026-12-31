@@ -33,7 +33,7 @@ adk-review-tui
 ```
 
 It installs the reviewer with it, from the same commit. `uv tool install` reads no lock, so `--exclude-newer P10D`
-keeps the ten days' cooldown the lock keeps.
+keeps the ten days' cooldown the lock keeps. To update or repair it, run the same line with `--reinstall`.
 
 In a pipeline, install the reviewer as [GUIDE.md](../GUIDE.md) says, with no extra: no UI package is installed.
 
