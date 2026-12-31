@@ -29,9 +29,16 @@ jobs:
       matrix:
         # Guards RULE-003 and RULE-006 in docs/project-records/HARD_RULES.md.
         os: [windows-latest, ubuntu-latest, macos-latest]
+        # The suite in parts, side by side, each as pytest is given it: measured on Windows in one job, it took 27
+        # minutes, a third of them the screen's tests, and a release waited on it. The last part takes each file the
+        # others do not name, so a new test file runs with no change here (`tests/test_copilot.py` holds the lists).
+        tests:
+          - tests/test_tui.py
+          - tests/test_command.py tests/test_rules.py
+          - --ignore=tests/test_tui.py --ignore=tests/test_command.py --ignore=tests/test_rules.py
     runs-on: ${{ matrix.os }}
-    # A hung git once hung a review, and GitHub's default is six hours. Measured on Windows over sixty runs, the job
-    # took 15 to 29 minutes, and a job of 20 was once cancelled after the tests ended.
+    # A hung git once hung a review, and GitHub's default is six hours. Measured on Windows over sixty runs, the whole
+    # suite in one job took 15 to 29 minutes, and a job of 20 was once cancelled after the tests ended.
     timeout-minutes: 45
     steps:
       # Pinned by commit, the only immutable reference an action has; the tag it was is beside it.
@@ -51,7 +58,7 @@ jobs:
       - run: uv run ruff check .
       - run: uv run ruff format --check .
       - run: uv run pyrefly check
-      - run: uv run pytest -q
+      - run: uv run pytest -q ${{ matrix.tests }}
       # A release to main carries a version no earlier commit was released as: its tag, `vX.Y.Z`, is made after this.
       # Checkout fetched the tags under its own credential, which it removes after: measured at 2.1.0, a fetch of the
       # step's own, with none, failed at its user name once the repository went private.

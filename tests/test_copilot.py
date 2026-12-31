@@ -146,6 +146,18 @@ def test_the_release_check_reads_the_tags_checkout_fetched_under_its_own_credent
     assert "fetch" not in step["run"] and "env" not in step, step
 
 
+def test_the_parts_ci_runs_side_by_side_hold_every_test_file_once() -> None:
+    """Measured in one job, the suite took 27 minutes on Windows, and a release waited on it. The last part takes each
+    file the others do not name, so a new file runs with no change to the workflow. A file its list alone names would
+    never run, and one its list lacks would run twice."""
+    test = yaml.safe_load((GITHUB / "workflows" / "ci.yml").read_text(encoding="utf-8"))["jobs"]["test"]
+    *named, rest = [part.split() for part in test["strategy"]["matrix"]["tests"]]
+    files = [file for part in named for file in part]
+    assert files and all((ROOT / file).is_file() for file in files), files
+    assert sorted(rest) == sorted(f"--ignore={file}" for file in files)
+    assert "uv run pytest -q ${{ matrix.tests }}" in [step.get("run") for step in test["steps"]]
+
+
 def test_dependabot_proposes_a_release_only_after_the_locks_cooldown_and_no_package_skips_it() -> None:
     """A package three days old or less is the window LiteLLM 1.82.7 and 1.82.8 shipped a credential stealer in.
     Dependabot waits the span `[tool.uv]` gives the lock, for each ecosystem, with no package excluded from it."""

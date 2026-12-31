@@ -1,7 +1,8 @@
 # The checks of .github/workflows/ci.yml for the Azure DevOps copy of this repository: the lint, the type check and the
 # offline suite on the three platforms the reviewer runs on. No model is called, so the pipeline needs no key, no login
 # and no variable group. A pull request in Azure Repos runs it through a branch policy (build validation), not from
-# here.
+# here. The suite stays in one job a system, where ci.yml runs it in parts: Azure's free tier runs one job at a time,
+# so the parts would run one after another, each with a setup of its own.
 
 # Once a release, as ci.yml: main alone. Before a release, run the pipeline on develop by hand, from its page.
 trigger:
