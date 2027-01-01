@@ -45,6 +45,7 @@ from ..core.verdict import (
     at_bar,
     drop_ungrounded,
     fix_parts,
+    not_read,
     without_fences,
 )
 from .threads import AUTHOR_MAX_CHARS, DECIDED_STATUSES, OPEN_STATUSES, THREAD_MAX_CHARS, THREADS_SHOWN, OpenThread
@@ -1441,14 +1442,7 @@ def header(
             f"- skipped      {code_span(one_line(path))}: left to the rules by the operator's {code_span(glob)}"
             for path, glob in evidence.get("skipped", {}).items()
         ),
-        *(
-            [
-                f"- ignored      {len(left)} file(s), out of scope, but credential rules still read the project's own: "
-                f"{_spans(left)}"
-            ]
-            if (left := evidence.get("ignored"))
-            else []
-        ),
+        *_ignored(evidence),
         *_untracked(evidence.get("untracked")),
     ]
 
@@ -1466,6 +1460,24 @@ def _spans(names: Sequence[str], shown: int | None = None) -> str:
     listed = ", ".join(code_span(one_line(name)) for name in names[:shown])
     more = 0 if shown is None else len(names) - shown
     return listed + (f" and {more:,} more" if more > 0 else "")
+
+
+def _ignored(evidence: Evidence) -> list[str]:
+    """The changed files the review leaves out by the config's `scan` and `third_party`, and apart, those no check read.
+    Read by an audit, and reproduced: a script in UTF-16, which git reads as binary, held a password in the clear, and
+    was named here as one the credential rules still read."""
+    unseen = not_read(evidence.get("unscanned", []), ())
+    left = [path for path in evidence.get("ignored", ()) if path not in unseen]
+    lines = []
+    if left:
+        said = "out of scope, but credential rules still read the project's own"
+        lines.append(f"- ignored      {len(left)} file(s), {said}: {_spans(left)}")
+    if unseen:
+        why = "Each is binary, in Git LFS or UTF-16. Save UTF-16 text as UTF-8 to have it read"
+        lines.append(
+            f"- ignored      {len(unseen)} file(s), out of scope, and read by no check: {_spans([*unseen])}. {why}"
+        )
+    return lines
 
 
 def _untracked(names: Sequence[str] | None) -> list[str]:

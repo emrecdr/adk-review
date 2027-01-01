@@ -143,7 +143,7 @@ class Evidence(Change):
     left_out: NotRequired[int]  # how many files the change keeps the guidelines' block left out, each a hole
     skipped: dict[str, str]  # the files the operator's skip list left to the rules, by path with the glob
     #: The changed files the review leaves out, by the config's scan and third_party: the credential rules still read
-    #: the project's own among them, and nothing reads another project's code.
+    #: the project's own among them, but for a binary one, and nothing reads another project's code.
     ignored: NotRequired[list[str]]
     untracked: list[str] | None  # under --staged, what git neither tracks nor ignores; None otherwise
     outside: list[str]  # the changed files that lay outside the scope, for the report to count and the checklist

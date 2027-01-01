@@ -44,6 +44,7 @@ every check with its kind, its profiles and its file.
    read as "nothing found". Ctrl-C is 130, and a job's SIGTERM 143.
 4. The report lists findings under each check that ran, a section each (`rule.secrets`, `rule.lint`, …, then
    `guideline.security` and the other guidelines), the blast radius of each changed file, what was not read, the files
-   it ignored by `[review] scan` and `third_party` (the credential rules still read the project's own), and what the run
-   cost, and ends with the next steps, by its verdict. In a pipeline, `--quiet` prints nothing when the review passes.
-   Quote its lines when you report, rather than paraphrasing them.
+   it ignored by `[review] scan` and `third_party` (the credential rules still read the project's own, and a line apart
+   names those no check read: binary, UTF-16 or in Git LFS), and what the run cost, and ends with the next steps, by its
+   verdict. In a pipeline, `--quiet` prints nothing when the review passes. Quote its lines when you report, rather than
+   paraphrasing them.

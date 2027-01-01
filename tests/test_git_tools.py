@@ -92,7 +92,7 @@ THEIR_SETTINGS = {
 
 class TestNoOnesSettings:
     """What git prints for a review is git's default, whoever runs it: every inherited `GIT_*` variable left out, no
-    global or system config, no attributes but the repository's, and the diff read through plumbing, which no
+    global or system config, no attributes file but the clone's own, and the diff read through plumbing, which no
     display setting of the repository's own reaches."""
 
     @pytest.mark.parametrize("setting", THEIR_SETTINGS)
@@ -148,6 +148,28 @@ class TestNoOnesSettings:
         blob = _git_in(repo, "show", "change:data.py")
         _files, shown = _listed_and_shown(repo, "change", "data.py")
         assert f"+{blob}" in shown.splitlines() and "on disk alone" not in shown, shown
+
+    def test_a_staged_file_a_filter_rewrites_is_read_as_the_commit_will_hold_it(self, tmp_path: Path) -> None:
+        """Measured: Git LFS's own line in `.gitattributes` turns conversion off, `-text`, and under `--staged` git then
+        read the file on disk in place of the pointer the index holds, a token the commit will never hold among its
+        lines. With no committed attribute read, git reads the index's blob, as a review of the commit will."""
+        repo = tmp_path / "repo"
+        repo.mkdir()
+        fake = ("-c", "filter.lfs.clean=git hash-object --stdin", "-c", "filter.lfs.smudge=cat")  # theirs alone
+        _git_in(repo, "init", "-q", "-b", BASE)
+        line = "data.py filter=lfs diff=lfs merge=lfs -text\n"
+        (repo / ".gitattributes").write_text(line, encoding="utf-8", newline="\n")
+        (repo / "data.py").write_text("x = 1\n", encoding="utf-8", newline="\n")
+        _git_in(repo, *fake, "add", ".")
+        _git_in(repo, *fake, "commit", "-qm", "base")
+        (repo / "data.py").write_text('token = "on disk alone"\n', encoding="utf-8", newline="\n")
+        _git_in(repo, *fake, "add", "data.py")
+        old = time.time() - 60  # git trusts a file's stat data once it is older than its index
+        os.utime(repo / "data.py", (old, old))
+        _git_in(repo, *fake, "update-index", "--refresh")
+        git = importlib.import_module("adk_review.collect.git")
+        (entry,) = git.collect_evidence(str(repo), None, "HEAD", staged=True, guidelines=False)["files"]
+        assert [added for _at, added in entry["added"]] == [_git_in(repo, "cat-file", "-p", ":data.py")], entry["diff"]
 
     def test_the_history_a_push_sends_is_read_as_its_commits_hold_it(self, tmp_path: Path) -> None:
         """Read by review: the pre-push hook's read of each commit's patch ran under the person's own index, and where
@@ -647,6 +669,62 @@ class TestWhatABranchCannotHide:
         _files, diff = _listed_and_shown(hostile_repo, branch, HIDDEN[branch])
         assert f"+{KEY_LINE.strip()}" in diff, diff
 
+    @pytest.mark.parametrize("staged", [False, True], ids=["a branch", "the index"])
+    @pytest.mark.parametrize("mark", ["-diff", "binary"])
+    def test_a_file_the_base_marks_not_to_be_diffed_is_read_all_the_same(
+        self, mark: str, staged: bool, tmp_path: Path
+    ) -> None:
+        """Read by an audit, and reproduced: a project marks its lockfile or its generated modules so, to keep a long
+        diff off its pages, and git then printed "Binary files differ" for each, under the base's attributes. A key, a
+        password and a package's foreign source in such files were approved, exit 0, where the same files unmarked gave
+        exit 1. Under `--all`, and in the history a push sends, no committed attribute was read already."""
+        repo = tmp_path / "repo"
+        repo.mkdir()
+        _git_in(repo, "init", "-q", "-b", BASE)
+        _committed(repo, "uv.lock", "version = 1\n")
+        _committed(repo, ".gitattributes", f"*.lock {mark}\n")
+        _git_in(repo, "checkout", "-q", "-b", HEAD)
+        (repo / "uv.lock").write_text(f"version = 1\n{KEY_LINE}", encoding="utf-8", newline="\n")
+        _git_in(repo, "add", "uv.lock")
+        if not staged:
+            _git_in(repo, "commit", "-qm", "a key")
+        git = importlib.import_module("adk_review.collect.git")
+        evidence = git.collect_evidence(str(repo), None if staged else BASE, "HEAD", staged=staged, guidelines=False)
+        (lock,) = evidence["files"]
+        assert lock["added"] == [(2, KEY_LINE.strip())] and not lock["unread"], (lock["unread"], lock["diff"])
+
+    def test_a_repository_of_gits_longer_hash_is_read_as_any_other(self, tmp_path: Path) -> None:
+        """No committed attribute is read by naming the empty tree, which each of git's two hashes names its own way:
+        the other hash's name is no tree there, and git prints no diff."""
+        repo = tmp_path / "repo"
+        repo.mkdir()
+        _git_in(repo, "init", "-q", "-b", BASE, "--object-format=sha256")
+        _committed(repo, "app.py")
+        _git_in(repo, "checkout", "-q", "-b", HEAD)
+        _committed(repo, "app.py", "x = 2\n")
+        assert gathered(repo, HEAD, guidelines=False)["app.py"]["added"] == [(1, "x = 2")]
+
+    @pytest.mark.parametrize("read", ["a branch", "the index", "the whole project"])
+    @pytest.mark.parametrize("where", ["the clone's own config", "the checkout's .gitmodules"])
+    def test_a_submodule_git_is_told_to_ignore_is_named_unread(self, where: str, read: str, tmp_path: Path) -> None:
+        """Read by an audit, and reproduced: `ignore = all` keeps a submodule out of `git status` and of every diff git
+        prints, so one moved to another commit was listed nowhere, and the change approved, where the same move without
+        the setting is a hole. Git reads the setting in the `.gitmodules` checked out, which a branch writes."""
+        repo = _branch_off_empty(tmp_path / "repo", HEAD)
+        commit = _git_in(repo, "rev-parse", "HEAD")
+        _git_in(repo, "update-index", "--add", "--cacheinfo", f"160000,{commit},lib")
+        if read != "the index":
+            _git_in(repo, "commit", "-qm", "a submodule")
+        named = ("config", "-f", str(repo / ".gitmodules"))  # which gives the submodule its name
+        _git_in(repo, *named, "submodule.lib.path", "lib")
+        told = ("config",) if where == "the clone's own config" else named
+        _git_in(repo, *told, "submodule.lib.ignore", "all")
+        base = BASE if read == "a branch" else None
+        git = importlib.import_module("adk_review.collect.git")
+        evidence = git.collect_evidence(str(repo), base, "HEAD", staged=read == "the index")
+        assert evidence["status"] == "success", evidence
+        assert [(f["path"], f["unread"][:11]) for f in evidence["files"]] == [("lib", "a submodule")], evidence["files"]
+
     @pytest.mark.usefixtures("reviewers_git_config")
     def test_every_tool_reads_past_the_reviewers_git_config(self, demo_repo: Path) -> None:
         _files, diff = _listed_and_shown(demo_repo, HEAD, "src/payments/charge.py")
@@ -814,18 +892,24 @@ class TestWhatABranchCannotHide:
         found = run_rules(collect_evidence(str(repo), "main", "change"), [HiddenText()])["rule.hidden-text"].findings
         assert sorted((f.file, f.line) for f in found) == [("joined.md", 2), ("two.json", 1)], found
 
-    def test_a_binary_file_the_bases_attributes_diff_as_text_is_not_read(self, tmp_path: Path) -> None:
+    @pytest.mark.parametrize("where", [".gitattributes", ".git/info/attributes"])
+    def test_a_binary_file_attributes_diff_as_text_is_not_read(self, where: str, tmp_path: Path) -> None:
         """Read by an outside audit, and reproduced: where the base's `.gitattributes` sets `diff` on Python files, git
         prints a file holding NUL bytes as text, so a UTF-16 file of keys, which no credential shape reads through its
         NULs, was approved, where with no attribute it was a hole. The bytes decide: a file git reads as binary by its
-        own first bytes is named not read, as one a link runs is."""
+        own first bytes is named not read, as one a link runs is. No committed attribute is read now, and git still
+        reads the clone's own."""
         from adk_review.collect import change
         from adk_review.collect.git import collect_evidence
 
         repo = tmp_path / "repo"
         repo.mkdir()
         _git_in(repo, "init", "-q", "-b", BASE)
-        _committed(repo, ".gitattributes", "*.py diff\n")
+        _committed(repo, "app.py")
+        (repo / where).parent.mkdir(exist_ok=True)
+        (repo / where).write_text("*.py diff\n", encoding="utf-8", newline="\n")
+        _git_in(repo, "add", "-A")
+        _git_in(repo, "commit", "-q", "--allow-empty", "-m", "the attribute")
         _git_in(repo, "checkout", "-q", "-b", HEAD)
         _committed(repo, "keys.py", 'TOKEN = "x"\n'.encode("utf-16-le"))
         files = {entry["path"]: entry for entry in collect_evidence(str(repo), BASE, HEAD)["files"]}
@@ -1616,6 +1700,33 @@ class TestWhatIsThirdParty:
         assert code == 0 and "## Verdict: APPROVED" in said, said
         ignored = "- ignored      2 file(s), out of scope, but credential rules still read the project's own:"
         assert ignored in said, said
+
+    def test_an_ignored_file_no_check_can_read_is_named_so(self, tmp_path: Path, cli, capsys) -> None:
+        """Read by an audit, and reproduced: a PowerShell script in UTF-16, as Windows PowerShell 5.1 writes one, held a
+        password in the clear, and was approved and listed under "credential rules still read the project's own", which
+        no rule had read: git reads it as binary. Each such file is named read by no check, a picture the skip list
+        names and a Git LFS pointer's file too, and is no hole: every picture a change adds would be one. What the
+        change deletes, or moves as it is, had no line to read, and stays with the files a credential rule read."""
+        script = '$password = "correct horse battery staple"\r\n'.encode("utf-16")
+        repo = tmp_path / "repo"
+        repo.mkdir()
+        _git_in(repo, "init", "-q", "-b", BASE)
+        _committed(repo, "gone.ps1", "Remove-Item old.txt\r\n".encode("utf-16"))
+        _committed(repo, "old.md", "# a page\n" * 9)
+        _git_in(repo, "checkout", "-q", "-b", "change")
+        _git_in(repo, "rm", "-q", "gone.ps1")
+        _git_in(repo, "mv", "old.md", "new.md")
+        for name, held in {"deploy.ps1": script, "logo.png": bytes(range(256)), "art.psd": POINTER}.items():
+            _committed(repo, name, held)
+        _committed(repo, "page.md", "# words\n")
+        code = cli.main([str(repo), "--head", "change", "--base", BASE, "--profile", "default-rules"])
+        said = capsys.readouterr().out
+        assert code == 0 and [line for line in said.splitlines() if line.startswith("- ignored")] == [
+            "- ignored      3 file(s), out of scope, but credential rules still read the project's own: "
+            "`gone.ps1`, `new.md`, `page.md`",
+            "- ignored      3 file(s), out of scope, and read by no check: `art.psd`, `deploy.ps1`, `logo.png`. "
+            "Each is binary, in Git LFS or UTF-16. Save UTF-16 text as UTF-8 to have it read",
+        ], said
 
 
 class TestWhatTheBudgetReadsFirst:

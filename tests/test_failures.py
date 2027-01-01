@@ -1196,6 +1196,22 @@ def test_an_arm_that_cannot_run_is_a_sentence(arm: str, said: str, monkeypatch, 
     assert why and said in why, why
 
 
+def test_a_push_that_only_moves_a_submodule_git_is_told_to_ignore_is_reviewed(tmp_path) -> None:
+    """Reproduced: with `ignore = all` on the submodule, git saw no difference between what the remote holds and what
+    the push sends, and the hook read that as nothing to review, where the same push without the setting stops."""
+    from adk_review.collect.history import push_scope
+
+    _remote, work = _pushed_from(tmp_path)
+    first = _committed(work, "a.py")
+    _git_in(work, "push", "-q", "origin", "main")
+    _git_in(work, "update-index", "--add", "--cacheinfo", f"160000,{first},lib")
+    _git_in(work, "commit", "-qm", "a submodule")
+    _git_in(work, "config", "-f", str(work / ".gitmodules"), "submodule.lib.path", "lib")
+    _git_in(work, "config", "-f", str(work / ".gitmodules"), "submodule.lib.ignore", "all")
+    moved = _git_in(work, "rev-parse", "HEAD")
+    assert push_scope(str(work), "origin", moved, None) == (moved, [first])
+
+
 def test_what_a_push_sends_is_read_from_git(tmp_path) -> None:
     """`push_scope` against a real remote: the commits neither the ref nor any of the remote's branches hold, reviewed
     against the commits they grow from on the remote's side, or as a whole project where the remote holds none of the

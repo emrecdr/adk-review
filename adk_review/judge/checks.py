@@ -25,6 +25,7 @@ from ..core.evidence import Change, Entry, Evidence, Failure
 from ..core.findings import Checked
 from ..core.profiles import state_key
 from ..core.rules import AnyRule, FileRule, run_rule
+from ..core.verdict import not_read
 
 if TYPE_CHECKING:
     import threading
@@ -125,16 +126,18 @@ async def _checked(
 
 def _seen(found: Evidence | str) -> tuple[str, list[str], dict[str, dict]]:
     """What chat's later agents read of what the node gathered: the change the guidelines read, the files the review
-    ignored, and each file as grounding reads it. None where nothing was gathered, so every guideline's guard skips
-    and names the hole. Measured before, chat's guidelines judged the intake model's retyping of its tools' replies,
-    cut at the tools' own cap and under no skip list, and a tool's error, repeated, read as a change. The command
-    seeds the change at the session's start, where no event carries it: measured, a state delta carried the diff
-    unredacted into `--debug-log`'s file. Chat grounds the guidelines' findings before its verdict, as the command
-    does after."""
+    ignored, those no check read marked so and first, as the verdict is shown only so many names, and each file as
+    grounding reads it. None where nothing was gathered, so every guideline's guard skips and names the hole. Measured
+    before, chat's guidelines judged the intake model's retyping of its tools' replies, cut at the tools' own cap and
+    under no skip list, and a tool's error, repeated, read as a change. The command seeds the change at the session's
+    start, where no event carries it: measured, a state delta carried the diff unredacted into `--debug-log`'s file.
+    Chat grounds the guidelines' findings before its verdict, as the command does after."""
     if not isinstance(found, dict):
         return "", [], {}
     quotable = {f["path"]: {key: f[key] for key in ("quotable", "framing", "unread", "cut")} for f in found["files"]}
-    return found["diff"], found.get("ignored", []), quotable
+    unseen = not_read(found.get("unscanned", []), ())
+    ignored = [path for path in found.get("ignored", []) if path not in unseen]
+    return found["diff"], [f"{path} (read by no check)" for path in unseen] + ignored, quotable
 
 
 def build_checks(

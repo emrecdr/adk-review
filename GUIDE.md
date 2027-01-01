@@ -83,7 +83,7 @@ and how it runs on Windows, in cmd and PowerShell.
 | `--max-tokens` | Stop spending past this many tokens; 0 is no ceiling. Default: the config's `max_tokens`. |
 | `--diff-cap` | Characters of one file's diff a guideline reads; a file cut there, at a line's end, is named "not read". A Python file's diff shows each hunk within the function or class around it, and one that would so grow past 16,000 characters, or past the cap, shows git's three lines of context instead. Default: the config's `diff_cap`. |
 | `--skip` | A glob of changed files the guidelines leave to the rules: each is named, never a hole. A submodule, which no rule reads, is never skipped. Adds to the config's `skip`. Repeat it for more than one. |
-| `--scan` | A glob of changed files a review reads, beside the config's `scan`: Python's, notebooks' and configs' by default, and always a file with no suffix. Any other changed file is ignored, only listed. The credential rules still read the project's own. Repeat it for more than one. |
+| `--scan` | A glob of changed files a review reads, beside the config's `scan`: Python's, notebooks' and configs' by default, and always a file with no suffix. Any other changed file is ignored, only listed. The credential rules still read the project's own, but no binary file. Repeat it for more than one. |
 | `--third-party` | A glob of folders holding other projects' code, vendored or installed: a changed file under one is ignored, never read, only listed. Adds to the config's `third_party`. Repeat it for more than one. |
 | `--verify` | Ask a second model whether each finding of the change holds, and for its fix: every rule's and every guideline's. On by default. It packs the files that hold findings into as few calls as it can, each file whole: at most 12 findings and 40,000 characters of the change a call, and a file past either is a call of its own. Where the change is longer than that, the files it shows no part of, a caller it left alone among them, share one call that reads it whole. Each call numbers its findings, names each one's file, and shows each file's part of the change once, or the whole change where the guidelines were shown no part of one of its files, the calls into what the change touched, and the definitions it calls or overrides. Measured offline on the demo: 8 calls became 2 and their characters fell by 39% on `feature/orders`, and 3 calls became 1 and fell by 28% on `feature/payments`. Measured live on Copilot (gpt-4.1) over past changes of this repository, it held each of 9 findings of a real defect, and refuted 3 and 4 of 16 false ones in two runs. A refuted finding is dropped and named with the reason, and one at or above the bar holds the verdict back, exit 3, until a person reads it. A refuted finding of a security rule, one about what leaks, runs or steers, such as `secrets` or `script-injection`, is kept, counted at the bar as before, and named as disputed. A guideline's finding that names no defect, as one that calls the change right, is refuted too. A finding of `guideline.requirements`, judged against work items no verifier is shown, is asked of none. A finding the second model judges unsure, or does not judge, is kept and named, for you to check, and so is one it refutes that stands on no line of the change it was shown: in a file cut at `--diff-cap`, in code the change left alone, as a call it breaks is, or at no line at all, as `10 more uses, not listed` and a `steering-files` notice are. A profile with no guideline calls no model, the second model's included. In the same call it writes the fix of each finding it holds, as the next section says. `--no-verify` turns the check and its fixes off for one run, for a quick look or a quota nearly spent. Default: the config's `verify`, on as shipped. It helps most on a change that renames or removes names: a guideline then often says the change breaks callers that the same diff already updates, and the second model refutes that finding. Measured live on Copilot over a clean rename with its caller, when it asked about guideline findings alone: a false major in 1 of 3 reviews without it, none in 3 with it, for about a quarter more tokens. |
 | `--provider` | The arm the guidelines call, for one run: `copilot` or `gemini`. Default: the config's `[models] provider`. |
@@ -434,10 +434,12 @@ project's own package has too. Any other changed file is ignored: no guideline r
 report lists it, never a hole. Only the two credential rules, `secrets` and `named-secrets`, still read the project's
 own files of every kind, in a review and in each commit a push sends: a key leaks from a README or a script as from
 code, and a link among them as its own path, as its diff shows it: a key in the file it names is found where the review
-reads that file's own change. No rule reads another project's code; a change of nothing else is approved, in chat as by
-the command. A file the change moves out of an ignored one is read whole, as one it adds: no review read it where it
-lay. Nor does a review read the environment it runs in: only the repository's own commits. Code a branch puts in an
-ignored file goes unreviewed too, but for its credentials.
+reads that file's own change. No rule can read a binary file there, a file in Git LFS, or a UTF-16 text, which git takes
+for binary: the report names each as read by no check. Save such a text as UTF-8: Windows PowerShell 5.1's `>` writes
+UTF-16. No rule reads another project's code; a change of nothing else is approved, in chat as by the command. A file
+the change moves out of an ignored one is read whole, as one it adds: no review read it where it lay. Nor does a review
+read the environment it runs in: only the repository's own commits. Code a branch puts in an ignored file goes
+unreviewed too, but for its credentials.
 
 The arm and the models are set under `[models]` in `config.toml`, and a flag overrides each for one run:
 
@@ -1118,13 +1120,15 @@ What the hook cannot see, or stops on:
   passes where a merge moves the file out, since a merge's file a side brought is that side's. A file `scan`
   leaves out is read there by the credential rules alone, and a binary one is no hole.
 - A file no rule can read — a binary one, a submodule, a Git LFS pointer, whose content is stored elsewhere — is a hole
-  and stops the push, unless `[review] skip` in `config.toml` names it. A review of commits reads each file as its
-  commit holds it, a Git LFS file as its pointer, whatever is checked out. Under `--staged`, git can read a file a
-  filter of your own config rewrites, Git LFS's or git-crypt's, from disk. Name it in the skip list, as the shipped list
-  names images and fonts ("Configuration" above): then the report names it as skipped, and it stops nothing. A text file
-  past the size limits above, a lock file say, is read as far as its diff shows it, which is all `reviewer-instructions`
-  reads; a Python file past them is a hole for `lint`, `pitfalls` and `encoding-declaration`, which read a file whole,
-  and stops the push.
+  and stops the push, unless `[review] skip` in `config.toml` names it. A review reads each file as its commit holds it,
+  or the index under `--staged`: a Git LFS file as its pointer, whatever is checked out. Name it in the skip list, as
+  the shipped list names images and fonts ("Configuration" above): then the report names it as skipped, and it stops
+  nothing. A `-diff` or `binary` mark in `.gitattributes`, which a project sets on a lockfile or a generated file to
+  keep its diff off a page, hides nothing from a review: name a generated file in the skip list, and the rules alone
+  read it. A submodule's `ignore = all` hides nothing either. Only the clone's own `.git/info/attributes`, which no
+  branch can write, still counts. A text file past the size limits above, a lock file say, is read as far as its diff
+  shows it, which is all `reviewer-instructions` reads; a Python file past them is a hole for `lint`, `pitfalls` and
+  `encoding-declaration`, which read a file whole, and stops the push.
 - A symbolic link is read as the file it runs, followed a part at a time as a system follows it, through links to
   folders and links to links. A path out of the repository is read as coming back in, at every depth the repository
   could lie at: through the checkout's own folder, by whatever name a clone gave it, or into a copy deployed from the

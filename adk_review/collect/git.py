@@ -87,8 +87,8 @@ class GitError(Exception):
 #: What a glob pathspec reads as a pattern, each escaped where a path is only a name.
 _GLOB = re.compile(r"[*?[\\]")
 #: Settings that change what git prints, what it reads or what it runs, fixed for every call: set through the
-#: environment, they outrank every config file, the repository's own included. No attributes file but the
-#: repository's, and no file-system monitor: `core.fsmonitor` names a program git starts beside a diff. Measured,
+#: environment, they outrank every config file, the repository's own included. No attributes file of the person's own
+#: config, and no file-system monitor: `core.fsmonitor` names a program git starts beside a diff. Measured,
 #: `diff-tree` started the one the reviewed repository's own config named, in the review's environment, keys and all,
 #: and `core.fsmonitor=true` started git's own daemon, which wrote into `.git`. And `core.autocrlf`: with the person's
 #: config left out it read off, and `diff-tree` diffed a checked-out file its index called up to date in place of its
@@ -106,8 +106,9 @@ _SETTLED = {
 #: file in place of its blob where the index calls it up to date and no conversion it knows would apply, and a filter
 #: defined in a person's own config, Git LFS's or git-crypt's, is one the review leaves out. Read by review: a token on
 #: disk alone, never in the commit, was reported with that branch checked out and not with another. A missing index git
-#: reads as empty. `--staged` reads the person's own index, and git can still read such a file there: measured, neither
-#: an empty work tree nor a missing one kept `diff-index --cached` off it.
+#: reads as empty. `--staged` reads the person's own index, and git can still read such a file there where the clone's
+#: own `.git/info/attributes` turns conversion off: measured, neither an empty work tree nor a missing one kept
+#: `diff-index --cached` off it.
 NO_INDEX = os.path.join(tempfile.gettempdir(), f"adk-review-no-index-{uuid.uuid4().hex}", "index")
 
 
@@ -116,7 +117,7 @@ def _environment(
 ) -> dict[str, str]:
     """git's environment for a review: the caller's with every `GIT_*` variable left out, as git's own test suite
     leaves them out, and then only what a review needs: no config but the repository's own and what is fixed here,
-    no attributes but the repository's, nothing fetched (a partial clone would fetch what it lacks, into the
+    no attributes file but the clone's own, nothing fetched (a partial clone would fetch what it lacks, into the
     repository), no object replaced, no graft.
 
     Measured, each before: `GIT_DIR` reviewed another repository under the requested path's name, and git 2.54's
@@ -597,15 +598,22 @@ def preflight_staged(repo: str) -> dict:
     }
 
 
+#: A submodule moved to another commit is a change, whatever the clone's config, or the `.gitmodules` checked out, which
+#: a branch writes, tells git to ignore. Read by an audit, and reproduced: `ignore = all` there took one out of each
+#: listing and each patch, and the change was approved.
+SUBMODULES_TOO = "--ignore-submodules=none"
+
+
 def list_changed(resolved: dict) -> list[dict[str, str]]:
     """`[{"path", "status", "mode"}]` for the change, from NUL-separated records so odd paths survive: `mode` the
     file's at the head, `120000` a link's, known from the change itself, where a link moved whole shows no mode in its
     diff and the head's tree may not be listed; a rename also carries its `old` path, `-M` finding renames whatever
     the reviewer's `diff.renames` says."""
     if resolved.get("staged"):  # the index against the base: what the next commit would change
-        compared = ("diff-index", "--cached", "-r", "--raw", "-z", "-M", resolved["merge_base"])
+        compared = ("diff-index", "--cached", "-r", "--raw", "-z", "-M", SUBMODULES_TOO, resolved["merge_base"])
     else:
-        compared = ("diff-tree", "-r", "--raw", "-z", "-M", resolved["merge_base"], resolved["head_sha"])
+        base, head = resolved["merge_base"], resolved["head_sha"]
+        compared = ("diff-tree", "-r", "--raw", "-z", "-M", SUBMODULES_TOO, base, head)
     # `-M` reads each file to measure a rename, as a diff does.
     _, out = _git(resolved["repo"], *compared, away=_off_disk(resolved))
     parts = iter(p for p in out.split("\0") if p)
@@ -630,20 +638,21 @@ def _literally(*paths: str) -> list[str]:
 
 
 #: How every patch is read — `diff_of`, `whole_diffs` and a push's history: no colour, no external diff, no text
-#: conversion, renames found.
-_PLAIN = ("--no-color", "--no-ext-diff", "--no-textconv", "-M")
+#: conversion, renames found, no submodule left out.
+_PLAIN = ("--no-color", "--no-ext-diff", "--no-textconv", "-M", SUBMODULES_TOO)
 #: Where a Python function or class begins, as git's own `python` diff driver says: `--function-context` widens each
-#: hunk to the one around it. Set for git's `default` driver, the one a file with no diff attribute has, through the
-#: environment as the fixed settings are, and only on a Python file's diff, so the repository's own attributes still
-#: choose and no attributes file is written.
+#: hunk to the one around it. Set for git's `default` driver, the one a file with no diff attribute has, and no
+#: committed attribute is read, through the environment as the fixed settings are, and only on a Python file's diff: no
+#: attributes file is written.
 PYTHON_FUNCTION = "^[ \t]*((class|(async[ \t]+)?def)[ \t].*)$"
 
 
 def diff_of(resolved: dict, path: str, old: str = "", *, functions: bool = False) -> str:
     """One file's whole unified diff, as git prints it for no one's settings and with "\\n" its only line break: the
-    path taken literally, never as a pattern; the merge base's attributes, never the branch's own; no colour, no
+    path taken literally, never as a pattern; no committed attribute read, the branch's or the base's; no colour, no
     external diff, no text conversion; with `functions`, each hunk widened to the Python function or class around it.
-    Measured: each of those once hid a planted key, the branch's `-diff` or a path spelled `:config.py` among them.
+    Measured: each of those once hid a planted key, the branch's `-diff` or a path spelled `:config.py` among them, and
+    read by an audit, the base's own `-diff`, which a project sets to keep a lockfile's long diff off its pages.
     `--attr-source` is git 2.41's. A rename is diffed with its `old` path too, so it reads as the lines it moved
     and changed; by the new path alone, it read as a whole file added. Each path is a file and never a folder:
     measured, `a` renamed to `b.py` beside a new `a/x.py` brought `a/x.py`'s key into `b.py`'s diff."""
@@ -651,7 +660,8 @@ def diff_of(resolved: dict, path: str, old: str = "", *, functions: bool = False
     paths = _literally(old, path)
     settings = {"diff.default.xfuncname": PYTHON_FUNCTION} if functions else None
     shown = (*_PLAIN, "--function-context") if functions else _PLAIN
-    attrs, away = f"--attr-source={base}", _off_disk(resolved)
+    # The empty tree by the length of an id in the repository's hash: one diff a file, and no call more to ask for it.
+    attrs, away = f"--attr-source={EMPTY_TREE['sha1' if len(base) == 40 else 'sha256']}", _off_disk(resolved)
     if resolved.get("staged"):  # the index's text, against the base, as the next commit would hold it
         compared = ("diff-index", "--cached", "-p", *shown, base)
     else:
@@ -716,7 +726,7 @@ def whole_diffs(resolved: dict, entries: list[dict[str, str]], scope: Sequence[s
     away = _off_disk(resolved)
 
     def listed(*left_out: str) -> list[str]:  # git's names, those `left_out` names apart, as the patch holds them
-        listing = ("diff-tree", "-r", "-z", "--name-only", "-M", base, head, *specs, *left_out)
+        listing = ("diff-tree", "-r", "-z", "--name-only", "-M", SUBMODULES_TOO, base, head, *specs, *left_out)
         return _git(repo, *listing, strip=False, away=away)[1].split("\0")[:-1]
 
     paths = listed()
@@ -1243,7 +1253,7 @@ def read_texts(
     number, the ones added and those kept around them, for a rule that reads no more. A file the head does not hold, a
     binary, a Git LFS pointer, a link naming no text file there or a submodule has neither: nothing for a file rule to
     read, and the report names a binary and a pointer under not read already. A pointer only its text shows, its diff
-    showing none of its opening, is named here, and so is a binary file git printed as text, the base's attributes
+    showing none of its opening, is named here, and so is a binary file git printed as text, the clone's own attributes
     setting `diff` on it, unless the operator's skip list, `skipped`, names it."""
     for entry in files:
         # A link's lines are the file it names: a hole for each rule that reads it until that file is read as text.
@@ -1273,8 +1283,8 @@ def read_texts(
                 entry["unread_text"] = _unread_why(blobs[entry["path"]][1])
                 unread.append(entry)
             # A binary file's bytes are no rule's to read: read by review, a binary `.py` only made executable was
-            # linted as Python. It is named not read where git printed a line of it, as the base's `diff` attribute
-            # makes it, read by an audit; one a change only moved or gave a mode shows none, and is no hole.
+            # linted as Python. It is named not read where git printed a line of it, read by an audit, as a `diff`
+            # attribute makes it; one a change only moved or gave a mode shows none, and is no hole.
             elif isinstance(entry["text"], _Binary):
                 entry["text"] = None
                 if next(hunk_lines(unreleased(entry["diff"])), None) is not None:
@@ -1339,7 +1349,8 @@ def gather(
         files, block, excluded, left_out, parts = _read_change(
             resolved, own, scope, guidelines=guidelines, diff_cap=diff_cap, skip=skip
         )
-        unscanned = _read_change(resolved, others, scope, guidelines=False, diff_cap=diff_cap, skip=skip)[0]
+        # Under no skip list: a picture it names is one no check can read all the same, as the report says of it.
+        unscanned = _read_change(resolved, others, scope, guidelines=False, diff_cap=diff_cap, skip=())[0]
         away = untracked(resolved) if resolved.get("staged") else None
     except GitError as exc:  # the change half read is not the change: named, never reviewed as it stands
         return {"status": "error", "error_message": str(exc)}

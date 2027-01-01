@@ -708,6 +708,24 @@ class TestWhatAReviewCovers:
         assert said.startswith("verdict: APPROVED") and "README.md" in said, said
 
     @pytest.mark.asyncio
+    async def test_chat_is_told_which_ignored_file_no_check_read(
+        self, tmp_path: Path, monkeypatch, fake_provider
+    ) -> None:
+        """Reproduced: chat's verdict was told the credential rules read a script in UTF-16, which git reads as binary
+        and no rule had read, as the command's report said. Named first, so the cap on the names never cuts it."""
+        from adk_review.judge.agents import FINDINGS, IGNORED_NAMED
+
+        repo = _branch_off_empty(tmp_path / "repo", "feature", base="main")
+        for at in range(IGNORED_NAMED):
+            (repo / f"{at}.md").write_text("# A page\n", encoding="utf-8", newline="\n")
+        _committed(repo, "deploy.ps1", "Invoke-Deploy\r\n".encode("utf-16"))
+        module = load_agent(monkeypatch)
+        confirms(fake_provider, repo, head="feature")
+        _final, state = await run_turn(module, "Review feature against main.")
+        (said,) = [line for line in state.get(FINDINGS, "").splitlines() if line.startswith("## ignored")]
+        assert ": deploy.ps1 (read by no check), 0.md, 1.md, " in said and said.endswith(", and 1 more"), said
+
+    @pytest.mark.asyncio
     async def test_chat_approves_a_change_of_only_files_the_skip_list_names(
         self, tmp_path: Path, monkeypatch, fake_provider
     ) -> None:

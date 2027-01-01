@@ -412,7 +412,7 @@ def build_parser(review: dict, models: dict | None = None) -> argparse.ArgumentP
         metavar="GLOB",
         help="a glob of changed files a review reads, beside the config's scan list. The default reads Python, "
         "notebooks and configs, and every file with no suffix. The review ignores any other file and only lists it. "
-        "The credential rules still read the project's own. Repeat it for more globs",
+        "The credential rules still read the project's own, but no binary file. Repeat it for more globs",
     )
     parser.add_argument(
         "--third-party",
