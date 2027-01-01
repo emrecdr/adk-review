@@ -6088,14 +6088,16 @@ class TestWhatAnAuditFound:
         async with app.run_test(size=size) as pilot:
             await _wait_for_branches(app, pilot)
             banner = app.query_one("#status-banner")
+
+            def words() -> list[str]:
+                rows = ("".join(part.text for part in banner.render_line(y)) for y in range(banner.size.height))
+                return " ".join(rows).split()
+
             for told in (reason, longest, paths):
                 app._set_banner(told)
-                await pilot.pause()
-                rows = ["".join(part.text for part in banner.render_line(y)) for y in range(banner.size.height)]
-                assert " ".join(" ".join(rows).split()) == " ".join(told.split())
+                await _until(pilot, lambda told=told: words() == told.split(), f"every word shown: {told[:60]}")
             app._set_banner("Finished.")
-            await pilot.pause()
-            assert banner.size.height == 1, "and one row for a short one, as before"
+            await _until(pilot, lambda: banner.size.height == 1, "and one row for a short one, as before")
 
     @pytest.mark.asyncio
     async def test_the_line_under_the_screen_shows_a_findings_own_keys(self, tmp_path: Path) -> None:
