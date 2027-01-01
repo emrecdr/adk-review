@@ -553,6 +553,19 @@ What a Copilot review can say, and what to do:
   bundle that holds it. Each system adds its own words: "certificate is not trusted" on macOS,
   `CERTIFICATE_VERIFY_FAILED` on Linux, a sentence of Windows' own. `--list-models` shows those words alone.
 
+## The Copilot route
+
+The Copilot arm reaches your seat through LiteLLM, which tells GitHub that each call comes from VS Code's chat. GitHub's
+[policies](https://docs.github.com/en/site-policy/acceptable-use-policies/github-acceptable-use-policies) forbid
+"excessive automated bulk activity". Users report a [warning](https://github.com/orgs/community/discussions/184357) and
+a [suspended seat](https://github.com/orgs/community/discussions/186400), where GitHub's mail named scripted use and
+unsupported clients. Two reports are a risk, not proof of a ban. So choose the arm by who starts the review:
+
+- **You start it**, on a change of yours: the Copilot arm. Neither git hook below calls it, since both run
+  `default-rules`, which calls no model.
+- **A pipeline starts it**: `--profile default-rules`, which calls no model, or `--provider gemini` with the pipeline's
+  own key. Keep the Copilot arm off every runner, your own machines' too.
+
 ## What leaves the machine
 
 Code leaves the machine only where a guideline runs, and only for the model of the arm the review uses. A review under

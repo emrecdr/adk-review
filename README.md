@@ -153,7 +153,9 @@ uv run adk-review <repo> --base main --dry-run   # says whether the arm is ready
   for one run; `adk-review --list-models` lists them. Shipped blank, the arm's default is `gpt-4.1`, one GitHub has
   retired in Copilot, served to some seats still under per-user rate limits it does not publish. The file keeps Claude
   models commented for a seat that serves them, and says how to switch. A `*.ghe.com` tenant also sets its endpoints, as
-  `.env.example` shows.
+  `.env.example` shows. LiteLLM tells GitHub that each call comes from VS Code's chat, and GitHub may suspend a seat for
+  automated use. So start these reviews yourself, and let a pipeline use Gemini or `default-rules`: "The Copilot route"
+  in `GUIDE.md` names the sources.
 - **Gemini**: `provider = "gemini"` under `[models]` in `adk_review/config.toml`, or `--provider gemini` for one run,
   and `GOOGLE_API_KEY` in `.env`, or through Vertex AI a project, as `.env.example` says.
 
@@ -895,12 +897,13 @@ report when it does not. A pull request's checkout needs four things, each tried
 payments demo's, examples written for one project that `demo` alone runs. The
 guidelines need a credential the pipeline can hold, `--provider gemini` with
 `GOOGLE_API_KEY` from its secrets: the Copilot login is a device flow no hosted runner can complete, its token a
-person's own, and a pull request from a fork gets no secrets. A self-hosted runner where a person ran the login once can
-run the Copilot arm, each review billed to that person's seat. Run the
-guidelines on a fork's change only after a maintainer has read it, in a job that holds the provider's key and nothing
-else, and never under `pull_request_target`, which hands the base repository's secrets to a run over code the fork
-chose. The command runs from the reviewer's own folder, as below: from inside the checkout under review, `python -m`
-imports that folder's modules before its own, so run it there with `python -P`, or `PYTHONSAFEPATH=1`.
+person's own, and a pull request from a fork gets no secrets. Keep the Copilot arm off a self-hosted runner too, where a
+person could run the login once: each review is billed to that person's seat, and GitHub may suspend it for automated
+use, as "The Copilot route" in `GUIDE.md` says. Run the guidelines on a fork's change only after a maintainer has read
+it, in a job that holds the provider's key and nothing else, and never under `pull_request_target`, which hands the base
+repository's secrets to a run over code the fork chose. The command runs from the reviewer's own folder, as below: from
+inside the checkout under review, `python -m` imports that folder's modules before its own, so run it there with
+`python -P`, or `PYTHONSAFEPATH=1`.
 
 A GitHub Actions workflow in the repository to review:
 
