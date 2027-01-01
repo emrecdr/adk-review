@@ -190,8 +190,10 @@ cache key reading them too: a company's host is that setting, never a line of a 
 repository is public. Copilot needs a one-time `uv run adk-review-login`; Gemini needs `GOOGLE_API_KEY`, or through
 Vertex AI a project, `GOOGLE_CLOUD_PROJECT` or the one Application Default Credentials name — `require_ready` asks
 google-genai itself, never a copy of its rules, and on the Gemini arm refuses a model that is not Gemini's (`gpt-*`,
-`claude-*`). Both arms are first-class, Copilot the one this reviewer targets and the default: a change works, is tested
-and is measured live on each, on Copilot first. `adk_review/judge/config.py` injects `truststore` before any client is
+`claude-*`). An address of Copilot's or a proxy's that no request can go to is refused there too, and in the login,
+before anything is sent, and never quoted, since it can hold a login (`wrong_address`). Both arms are first-class,
+Copilot the one this reviewer targets and the default: a change works, is tested and is measured live on each, on
+Copilot first. `adk_review/judge/config.py` injects `truststore` before any client is
 built, so certificates are verified through the operating system's store (a company proxy's root the machine trusts,
 Python trusts too), with `SSL_CERT_FILE` still read where set; the login, `adk_review/login.py`, does the same and reads
 the `GITHUB_COPILOT_*` endpoints from `.env`. `adk_review/judge/settings.py` reads the environment and the models

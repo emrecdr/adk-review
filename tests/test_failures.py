@@ -7,6 +7,7 @@ import errno
 import importlib
 import json
 import os
+import re
 import ssl
 import subprocess
 import sys
@@ -36,6 +37,7 @@ from conftest import (
     _git_shell,
     _github_answers,
     _held_on_windows,
+    _no_proxy,
     _pushed_from,
     _script,
     _with_profiles,
@@ -670,9 +672,6 @@ def test_the_report_names_the_model_that_ran(monkeypatch, tmp_path: Path) -> Non
         issued.write_text(json.dumps({"token": "a key", "endpoints": {"api": f"https://{endpoint}"}}), encoding="utf-8")
         assert config.serving() == said, "the cached key's endpoint before the variable, as LiteLLM reads them"
     issued.unlink()
-    for mistyped in ("{}@copilot.invalid", "https:/{}@copilot.invalid", "https://[{}@copilot"):
-        monkeypatch.setenv("GITHUB_COPILOT_API_BASE", mistyped.format("jan:word"))
-        assert config.serving() == "fake on copilot through an address that is not a full URL", "it can hold a login"
     chose(monkeypatch, "gemini", "fake")
     assert config.serving() == "fake on gemini"
     monkeypatch.setenv("GOOGLE_GENAI_USE_VERTEXAI", "true")
@@ -994,6 +993,76 @@ def test_the_copilot_login_names_a_network_it_cannot_reach_and_the_certificate_f
     assert "GitHub could not be reached" in err and ("SSL_CERT_FILE" in err) is advised, err
 
 
+@pytest.mark.parametrize(
+    ("setting", "named"),
+    [
+        ("GITHUB_COPILOT_DEVICE_CODE_URL", "GITHUB_COPILOT_DEVICE_CODE_URL"),
+        ("GITHUB_COPILOT_ACCESS_TOKEN_URL", "GITHUB_COPILOT_ACCESS_TOKEN_URL"),
+        ("GITHUB_COPILOT_API_KEY_URL", "GITHUB_COPILOT_API_KEY_URL"),
+        ("HTTPS_PROXY", "The proxy's address"),
+    ],
+)
+def test_the_copilot_login_names_a_mistyped_address_before_it_shows_a_code(
+    setting: str, named: str, tmp_path, monkeypatch, capfd
+) -> None:
+    """Read by review, and reproduced: a mistyped address for the token ended the login in a traceback, after the
+    person had approved the code at GitHub, and its last line held a part of the login typed into the address."""
+    import httpx
+
+    from adk_review import login as copilot_login
+
+    _no_proxy(monkeypatch)
+    _cached_copilot_token(monkeypatch, tmp_path, None)
+    monkeypatch.setattr(litellm, "request_timeout", litellm.request_timeout)  # another test's again after this one
+    monkeypatch.setattr(httpx.Client, "send", lambda *_args, **_kwargs: pytest.fail("a request was sent"))
+    monkeypatch.setenv(setting, f"https://jan:{'x' * 12}/rd@copilot.invalid/login")
+    assert copilot_login.main([]) == 1
+    said = capfd.readouterr()
+    assert f"[copilot] {named}" in said.err and not re.search("jan|x{12}", said.out + said.err), said
+
+
+@pytest.mark.parametrize(
+    ("address", "sent"),
+    [
+        ("https://copilot-api.my-company.ghe.com", True),
+        ("http://127.0.0.1:8080/key?a=b", True),
+        ("https://[::1]:8443/v1", True),
+        ("copilot.example.com", False),
+        ("https:/copilot.example.com", False),
+        ("ftp://copilot.example.com", False),
+        ("https://copilot..example.com", False),
+        ("https://copilot.example.com:84x", False),
+        ("https://copilot.example.com:99999", False),
+        ("https://[copilot.example.com", False),
+        ("https://copilot.example.com /key", False),
+        ("https://jan:word@copilot.example.com", False),  # it takes the token's place, and the call is refused
+        ("https://jan:12/34@copilot.example.com", False),
+        ("https://made-up/@copilot.example.com", False),
+        ("", True),  # a blank setting is none
+    ],
+)
+def test_an_address_no_request_can_go_to_is_told_from_one_it_can(address: str, sent: bool, monkeypatch) -> None:
+    """A proxy's address takes a login, and no scheme: httpx reads a bare host as one over HTTP."""
+    from adk_review.judge.settings import wrong_address
+
+    _no_proxy(monkeypatch)
+    assert wrong_address({"GITHUB_COPILOT_API_BASE": None}) is None
+    assert (wrong_address({"GITHUB_COPILOT_API_BASE": address}) is None) is sent
+    for proxy, used in (
+        ("127.0.0.1:3128", True),
+        ("http://127.0.0.1:3128 ", True),  # as cmd's `set HTTPS_PROXY=http://127.0.0.1:3128 && ...` writes it
+        ("http://jan:word@proxy.example.com:3128", True),
+        ("http://jan:wo/rd@proxy.example.com:3128", False),
+        ("http://jan:12/34@proxy.example.com:3128", False),
+        ("htp://proxy.example.com", False),
+        ("socks5://127.0.0.1:1080", False),
+    ):
+        monkeypatch.setenv("HTTPS_PROXY", proxy)
+        assert (wrong_address({}) is None) is used, proxy
+    monkeypatch.setenv("no_proxy", "localhost, *")  # no request goes through the last one named
+    assert wrong_address({}) is None
+
+
 def test_the_copilot_login_imports_litellm_with_the_price_list_it_ships(tmp_path, monkeypatch) -> None:
     """Read by review, and reproduced: the login imported LiteLLM with no word on its price list, so LiteLLM asked
     raw.githubusercontent.com for it, which the guide says never happens, and behind a proxy two warnings of LiteLLM's
@@ -1017,6 +1086,32 @@ def test_the_copilot_login_imports_litellm_with_the_price_list_it_ships(tmp_path
     with pytest.raises(ModuleNotFoundError, match="the test stops here"):
         copilot_login.main([])
     assert found == {"LITELLM_LOCAL_MODEL_COST_MAP": "True", "LITELLM_MODE": None}
+
+
+def test_a_blank_address_in_env_leaves_the_login_at_github(tmp_path, monkeypatch) -> None:
+    """Reproduced: LiteLLM's import reads a checkout's `.env` again, its blank lines too, which the login had left out,
+    and the login then asked the empty address for a code."""
+    import httpx
+
+    from adk_review import login as copilot_login
+
+    def token_path() -> Path:  # the login's last step before LiteLLM's import, which reads `.env`
+        monkeypatch.setenv("GITHUB_COPILOT_DEVICE_CODE_URL", "")
+        return tmp_path / "none"
+
+    asked: list[str] = []
+
+    def refused(_client, request, *_args, **_kwargs):
+        asked.append(request.url.host)
+        raise httpx.ConnectError("refused", request=request)
+
+    _no_proxy(monkeypatch)
+    _cached_copilot_token(monkeypatch, tmp_path, None)
+    monkeypatch.setattr(litellm, "request_timeout", litellm.request_timeout)  # another test's again after this one
+    monkeypatch.setattr(copilot_login, "token_path", token_path)
+    monkeypatch.setattr(httpx.Client, "send", refused)
+    assert copilot_login.main([]) == 1
+    assert asked == ["github.com"]
 
 
 def test_the_copilot_login_asks_for_a_code_with_a_limit(tmp_path, monkeypatch) -> None:
@@ -1112,8 +1207,9 @@ def test_a_cached_token_in_a_folder_not_ones_own_is_still_authenticated(tmp_path
 
 def test_a_blank_copilot_folder_or_file_reads_as_the_default(tmp_path, monkeypatch) -> None:
     """Read by an audit, and reproduced: `GITHUB_COPILOT_TOKEN_DIR=` in `.env`, blank as each `REVIEW_*` default is,
-    read as the current folder, so a review asked for a login and the login said it was already done."""
-    from adk_review.judge.settings import copilot_dir, copilot_token
+    read as the current folder, so a review asked for a login and the login said it was already done. LiteLLM reads a
+    blank address or client id as set, and asked the empty address, where the guide says a blank one is github.com's."""
+    from adk_review.judge.settings import LOGIN_ADDRESSES, copilot_dir, copilot_token, pin_copilot_dir
 
     for name in ("HOME", "USERPROFILE"):
         monkeypatch.setenv(name, str(tmp_path))
@@ -1121,6 +1217,10 @@ def test_a_blank_copilot_folder_or_file_reads_as_the_default(tmp_path, monkeypat
     monkeypatch.setenv("GITHUB_COPILOT_ACCESS_TOKEN_FILE", "")
     assert copilot_dir() == tmp_path / ".config" / "litellm" / "github_copilot"
     assert copilot_token() == copilot_dir() / "access-token"
+    for name in (blank := (*LOGIN_ADDRESSES, "GITHUB_COPILOT_CLIENT_ID")):
+        monkeypatch.setenv(name, "")
+    pin_copilot_dir()
+    assert not set(blank) & set(os.environ), "LiteLLM then asks github.com"
 
 
 def test_a_copilot_key_that_cannot_be_refreshed_names_the_login() -> None:

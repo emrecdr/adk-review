@@ -4966,9 +4966,8 @@ class TestListModels:
         [
             ("{url}/key", r"\. Try again\. If it fails again, run adk-review-login --force with an account that has"),
             ("http://127.0.0.1:{closed}/key", r"did not come: 127\.0\.0\.1: .+\. Check the network, the firewall, "),
-            ("127.0.0.1/key", r"is missing an 'http://' or 'https://' protocol\. Check the network, the firewall, "),
         ],
-        ids=["a token revoked", "a closed port", "no https"],
+        ids=["a token revoked", "a closed port"],
     )
     def test_a_list_whose_key_could_not_be_renewed_says_why(
         self, monkeypatch, tmp_path: Path, capsys, fake_models, address: str, said: str
@@ -4986,6 +4985,9 @@ class TestListModels:
         fake_models.answer("/key", {"message": "Bad credentials"}, status=401)
         assert cli.main(["--list-models"]) == 3
         assert re.search(said, err := capsys.readouterr().err), err
+        monkeypatch.setenv("GITHUB_COPILOT_API_KEY_URL", "127.0.0.1/key")
+        assert cli.main(["--list-models"]) == 2
+        assert "GITHUB_COPILOT_API_KEY_URL holds no address" in capsys.readouterr().err
 
     def test_a_key_that_fails_again_is_never_told_by_the_failure_before(
         self, monkeypatch, tmp_path: Path, capsys, fake_models

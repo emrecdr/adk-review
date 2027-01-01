@@ -28,7 +28,7 @@ import truststore
 from dotenv import dotenv_values
 
 from .core.verdict import EXIT_INTERRUPTED
-from .judge.settings import copilot_key, pin_copilot_dir
+from .judge.settings import LOGIN_ADDRESSES, copilot_key, pin_copilot_dir, wrong_address
 
 # The token's path as the reviewer reads it, one spelling for both, from the module that reads the environment and
 # builds nothing: the engine is not imported for a one-time login.
@@ -87,6 +87,21 @@ def no_answer(status: int) -> int:
     return 1
 
 
+def _code(auth: Any) -> Mapping[str, Any] | int:
+    """GitHub's code for the person to enter, or the exit code where there is none: GitHub was not reached, or an
+    address the login asks is none a request can go to. Read by review, and reproduced: the token's address was asked
+    only after the person had approved the code, and a mistyped one ended the login in a traceback."""
+    from litellm.llms.github_copilot.common_utils import GetDeviceCodeError
+
+    if why := wrong_address({name: os.environ.get(name) for name in LOGIN_ADDRESSES}):
+        print(f"[copilot] {why}", file=sys.stderr)
+        return 1
+    try:
+        return auth._get_device_code()  # LiteLLM's request: its client id, its headers
+    except GetDeviceCodeError as exc:
+        return unreachable(exc)
+
+
 def _polled(client: Any, url: str, headers: Mapping[str, str], body: Mapping[str, str]) -> dict[str, Any] | int:
     """GitHub's answer to one poll, the JSON object it sends, or the exit code where there is none: the network went
     away between two polls, or the reply is no JSON object."""
@@ -123,7 +138,6 @@ def main(argv: list[str]) -> int:
     args = parser.parse_args(argv)
     if not _endpoints_from_env():
         return 1
-    pin_copilot_dir()  # LiteLLM reads the folder as written: one `~` it would read as a folder named so
     token = token_path()
     if token.is_file() and token.stat().st_size and not args.force:  # an empty file is no token, to the reviewer too
         # Read by an audit: a token another tool cached stayed readable by every account. A folder not this
@@ -143,14 +157,15 @@ def main(argv: list[str]) -> int:
         DEFAULT_GITHUB_CLIENT_ID,
         Authenticator,
     )
-    from litellm.llms.github_copilot.common_utils import GetDeviceCodeError
 
+    # LiteLLM reads the folder as written, one `~` as a folder named so, and its import read a checkout's `.env` again,
+    # each blank line of it with the rest.
+    pin_copilot_dir()
     litellm.request_timeout = ANSWER_TIMEOUT_S  # of its two requests, for the code and for the key, which name none
     auth = Authenticator()
-    try:
-        info = auth._get_device_code()  # LiteLLM's request: its client id, its headers
-    except GetDeviceCodeError as exc:
-        return unreachable(exc)
+    info = _code(auth)
+    if isinstance(info, int):
+        return info
     expires_in = _seconds(info, "expires_in", 900)
     interval = _seconds(info, "interval", 5)
     # Flushed: with stdout redirected to a file, a buffered code would sit unseen until the flow ended.

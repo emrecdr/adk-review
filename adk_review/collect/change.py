@@ -52,10 +52,11 @@ POINTER_UNREAD = "a Git LFS pointer: the file's content is stored elsewhere, and
 _SKIP_IT = "add the file to [review] skip in adk-review's config.toml (--skip for one run)"
 #: Why a binary file, or a link to one, is not read, and what to do: the same words for both, as both are the same hole.
 #: Git reads a text in UTF-16 as binary, and Windows PowerShell 5.1's `>` writes one. It shows no line where either
-#: version is binary. Read by review: a file the change had saved as UTF-8 was told to be saved so.
+#: version is binary. Read by review: a file the change had saved as UTF-8 was told to be saved so, then to stay in
+#: the setting for good, then no step at all, so a push was refused again.
 BINARY_UNREAD = (
     "binary before or after the change: no line of it can be read or quoted. Save new UTF-16 text as UTF-8. "
-    f"Check any other file by hand. Where it stays binary, {_SKIP_IT}"
+    f"Check any other file by hand, then {_SKIP_IT}. Where it is text now, remove it from there after this change"
 )
 #: Why a file that holds a private key is shown to no model, and what to do: the rules read it still.
 KEY_UNREAD = (

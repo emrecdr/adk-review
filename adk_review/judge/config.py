@@ -48,6 +48,7 @@ from .settings import (
     own_models,
     pin_copilot_dir,
     provider,
+    wrong_address,
 )
 
 # Certificates are verified through the operating system's own store, as a browser does, before any client is
@@ -78,7 +79,7 @@ class _LogLines(logging.Filter):
     def filter(self, record: logging.LogRecord) -> bool:
         if record.funcName == "_refresh_api_key":  # LiteLLM's line on each try that bought no key
             tried = sys.exception()
-            self.unreached = _unreached(tried) if isinstance(tried, (httpx.HTTPError, httpx.InvalidURL)) else ""
+            self.unreached = _unreached(tried) if isinstance(tried, httpx.HTTPError) else ""
         record.msg, record.args = _BEARER.sub(r"\1[REDACTED]", record.getMessage()), ()
         return True
 
@@ -121,14 +122,8 @@ def serving() -> str:
         # that went there.
         where = "Vertex AI" if is_enterprise_mode_enabled() else ""
     else:
-        address = _copilot_api()
-        try:
-            host = urlsplit(address).hostname
-        except ValueError:  # a bracket with no end
-            host = None
-        # Read by review, and reproduced: an address with no host to read was named whole, a login typed into it too.
-        where = host or (address and "an address that is not a full URL")
-        where = "" if where.endswith(".githubcopilot.com") else where  # github.com's own, a person's or a business's
+        host = urlsplit(_copilot_api()).hostname or ""  # a whole address, as `require_login` holds it to be
+        where = "" if host.endswith(".githubcopilot.com") else host  # github.com's own, a person's or a business's
     return f"{model_name()} on {arm}" + (f" through {where}" if where else "")
 
 
@@ -282,12 +277,9 @@ def _unreached(error: BaseException) -> str:
     and a closed port all read "500: Connection error.", as an error of Copilot's. A company's proxy is a first run's
     common case. The host asked comes first where the words name another alone, the proxy's. Read by review, and
     reproduced: the key a call is sent with is asked for first, where it has run out, and LiteLLM's error for it names
-    no cause, so the one it logged is read. A certificate goes by its error's name: each system has its own words. An
-    address set with no `https://` is none to ask, and is not quoted: it can hold a login."""
+    no cause, so the one it logged is read. A certificate goes by its error's name: each system has its own words."""
     request = _under(error, httpx.RequestError)
     if request is None:
-        if _under(error, httpx.InvalidURL):
-            return "an address set for it is not a full URL"
         return _LOG_LINES.unreached if REFRESH in str(error) else ""
     words, asked = said(request), request.request.url.host
     name = ssl.SSLCertVerificationError.__name__
@@ -707,7 +699,8 @@ def require_ready(*, roles: tuple[str, ...] = (), presets: Mapping[str, Models] 
 
 
 def require_login() -> str | None:
-    """Why the chosen arm cannot be asked anything, its models aside: no Copilot token, or no Gemini client, or None.
+    """Why the chosen arm cannot be asked anything, its models aside: an address no request can go to, no Copilot
+    token, or no Gemini client, or None.
     `--list-models` asks this alone: read by review, a review's readiness refused `gpt-5` with "Name another model",
     the very moment the list was needed."""
     try:
@@ -715,7 +708,10 @@ def require_login() -> str | None:
     except ValueError as exc:
         return str(exc)
     if arm == "gemini":
-        return _gemini_refused()
+        return wrong_address({}) or _gemini_refused()
+    key = "GITHUB_COPILOT_API_KEY_URL"
+    if why := wrong_address({key: os.environ.get(key), "GITHUB_COPILOT_API_BASE": _copilot_api()}):
+        return why
     if (token := copilot_token()).is_file() and token.stat().st_size:  # an empty file is no token
         return None
     return (

@@ -1757,7 +1757,10 @@ class TestWhatIsThirdParty:
         said = capsys.readouterr().out
         row = "`requirements.txt`: binary before or after the change: no line of it can be read or quoted"
         skip = "add the file to [review] skip in adk-review's config.toml (--skip for one run)"
-        steps = f"Save new UTF-16 text as UTF-8. Check any other file by hand. Where it stays binary, {skip}"
+        steps = (
+            f"Save new UTF-16 text as UTF-8. Check any other file by hand, then {skip}. "
+            "Where it is text now, remove it from there after this change"
+        )
         assert code == 3 and f"{row}. {steps}\n" in said, said
         assert skip in change.KEY_UNREAD and skip in change.KEY_REMOVED
 

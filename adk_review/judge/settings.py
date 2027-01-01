@@ -36,6 +36,8 @@ _REGISTRY = re.compile(r"https://[A-Za-z0-9._-]+(?::\d+)?(?:/[^\s?#@]*)?")
 #: A domain of the operator's own, `*.example.com`: the domain and every host under it, two names at least, so no
 #: setting holds a whole top-level domain. Asked by the owner: a company serves its packages from several hosts.
 _DOMAIN = re.compile(r"\*\.((?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z][a-z0-9-]*[a-z0-9])", re.IGNORECASE)
+#: The addresses the login asks: for the code, for the token, and for the key, which a review asks for too.
+LOGIN_ADDRESSES = ("GITHUB_COPILOT_DEVICE_CODE_URL", "GITHUB_COPILOT_ACCESS_TOKEN_URL", "GITHUB_COPILOT_API_KEY_URL")
 
 
 @dataclass(frozen=True)
@@ -185,6 +187,46 @@ def registries() -> tuple[str, ...]:
     return tuple(known)
 
 
+def wrong_address(addresses: Mapping[str, str | None]) -> str | None:
+    """Why no request could be sent, or None: one of Copilot's `addresses`, each by the setting that holds it, or a
+    proxy's is no address a request can go to. Asked before anything is sent, and no address is quoted. Read by three
+    rounds of review, and reproduced: each way to mistype one failed in a place of its own, some told the person to log
+    in again, and httpx's words, LiteLLM's log and the report's line on the model each held a part of a login typed
+    into it. A login in Copilot's own address takes the token's place, so none is taken there."""
+    from urllib.request import getproxies
+
+    for name, address in addresses.items():
+        if address and ("@" in address or not _can_be_asked(address)):
+            return (
+                f"{name} holds no address a request can go to. "
+                "Write it as https://host/path with no login in it, or remove it"
+            )
+    proxies = getproxies()
+    if "*" in (host.strip() for host in proxies.get("no", "").split(",")):  # no request goes through a proxy
+        return None
+    for address in filter(None, map(proxies.get, ("http", "https", "all"))):
+        if not _can_be_asked(address if "://" in address else f"http://{address}"):
+            return (
+                "The proxy's address, HTTPS_PROXY, HTTP_PROXY, ALL_PROXY or your system's, cannot be used. "
+                "Write it as http://host:port. Write a / in its login as %2F"
+            )
+    return None
+
+
+def _can_be_asked(address: str) -> bool:
+    """Whether httpx can send a request to `address`, a whole one over HTTP. An `@` behind the host is a login's, cut
+    at a `/`, a `?` or a `#` in it: the host read would be the login's first word."""
+    import httpx
+
+    try:
+        asked = httpx.URL(address)
+        asked.host.encode("idna")  # as Python looks a host up: one with an empty part raises
+    except httpx.InvalidURL, ValueError:
+        return False
+    whole = bool(asked.host) and "%" not in asked.host and (asked.port or 0) < 65536  # `%20`: a blank in the host
+    return asked.scheme in ("http", "https") and whole and "@" not in f"{asked.raw_path!r}{asked.fragment}"
+
+
 def copilot_token() -> Path:
     """Where LiteLLM caches the Copilot device-flow token: one spelling of the path, which `config.py` asks for
     readiness and the login, `login.py` at the package root, writes to."""
@@ -205,11 +247,13 @@ def copilot_dir() -> Path:
 
 def pin_copilot_dir() -> None:
     """The Copilot folder and its files written for LiteLLM, which reads them as written, as this module reads them:
-    `GITHUB_COPILOT_TOKEN_DIR` with its `~` expanded, and a blank file name dropped. Read by review and by an audit:
+    `GITHUB_COPILOT_TOKEN_DIR` with its `~` expanded, and each other setting of its own dropped where it is blank,
+    as the guide reads a blank one: LiteLLM asked the empty address. Read by review and by an audit:
     `~/tokens` read ready, and the login wrote under the home folder, where LiteLLM looked in a folder named `~` and
     started a device login of its own."""
     if "GITHUB_COPILOT_TOKEN_DIR" in os.environ:
         os.environ["GITHUB_COPILOT_TOKEN_DIR"] = str(copilot_dir())
-    for name in ("GITHUB_COPILOT_ACCESS_TOKEN_FILE", "GITHUB_COPILOT_API_KEY_FILE"):
+    files = ("GITHUB_COPILOT_ACCESS_TOKEN_FILE", "GITHUB_COPILOT_API_KEY_FILE")
+    for name in (*files, *LOGIN_ADDRESSES, "GITHUB_COPILOT_CLIENT_ID"):
         if os.environ.get(name) == "":
             del os.environ[name]
