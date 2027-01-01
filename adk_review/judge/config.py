@@ -244,7 +244,7 @@ def _unreached(error: Exception) -> str:
     below: BaseException | None = error
     while below is not None:
         if isinstance(below, httpx.RequestError):
-            words, asked = _NO_CAUSE.sub("", str(below)), below.request.url.host
+            words, asked = said(below), below.request.url.host
             return words if asked in words else f"{asked}: {words}"
         below = below.__cause__ or below.__context__
     return ""
@@ -732,9 +732,11 @@ _WRAPPED = re.compile(r"(?:\w+Error: )?\w+Exception - (.*)", re.DOTALL)
 def said(error: Exception) -> str:
     """A provider's error in its own words: genai's `.message`, the sentence its `str` wraps in JSON; LiteLLM's with
     the class it puts before them gone and the provider's body unwrapped, a JSON body read as its code and the
-    sentence it holds. Measured by review on Copilot: a JSON body read raw, and live, a rate limit read
-    "RateLimitError: 429: RateLimitError: Github_copilotException - Sorry, …"."""
-    message = str(getattr(error, "message", None) or error).removeprefix(f"litellm.{type(error).__name__}: ")
+    sentence it holds; and aiohttp's, which both arms call through, with no `_NO_CAUSE` in them. Measured by review on
+    Copilot: a JSON body read raw, and live, a rate limit read "RateLimitError: 429: RateLimitError:
+    Github_copilotException - Sorry, …"."""
+    message = _NO_CAUSE.sub("", str(getattr(error, "message", None) or error))
+    message = message.removeprefix(f"litellm.{type(error).__name__}: ")
     wrapped = _WRAPPED.fullmatch(message)
     if wrapped is None:
         return message

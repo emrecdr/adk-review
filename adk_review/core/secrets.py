@@ -427,9 +427,10 @@ _HOLDS_KEY = re.compile(
 
 #: What each form of a key above holds. Nearly no text holds one, and only one that does is read for a key.
 _KEY_MARKS = ("PRIVATE KEY", "PuTTY-User-Key-File-", "LS0tLS1CRUdJTi")
-#: A line of a notebook's cell, past a diff's mark: one of JSON's strings alone on its line, a line break its last. Its
+#: A line of a notebook's cell, past a diff's mark: one of JSON's strings alone on its line, a line break its last. Each
+#: run of it is read once and kept: measured, a way back for each character took 545 MB over an output line of 4 MB. Its
 #: tail is one class, as the key's above is.
-_CELL_LINE = re.compile(r'^[+\- ]?[ \t]*("(?:[^"\\\n]|\\[^\n])*\\n")[ \t,]*\r?$', re.MULTILINE)
+_CELL_LINE = re.compile(r'^[+\- ]?[ \t]*("(?:[^"\\\n]++|\\(?!n")[^\n])*+\\n")[ \t,]*\r?$', re.MULTILINE)
 
 
 def _as_the_cell_reads(line: re.Match[str]) -> str:
@@ -448,7 +449,7 @@ def holds_private_key(text: str) -> bool:
     the file with the key's header, and each model call held the key's lines."""
     if not any(mark in text for mark in _KEY_MARKS):
         return False
-    return any(_HOLDS_KEY.search(read) for read in (text, _CELL_LINE.sub(_as_the_cell_reads, text)))
+    return bool(_HOLDS_KEY.search(text) or _HOLDS_KEY.search(_CELL_LINE.sub(_as_the_cell_reads, text)))
 
 
 def scrub(text: str, *, cut: bool = False) -> tuple[str, int]:

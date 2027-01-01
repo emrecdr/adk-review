@@ -528,6 +528,22 @@ class TestWhatTheSecretsGateKnows:
         holds_private_key(f'"{head}\\n"' + " " * 40_000 + "x")
         assert time.perf_counter() - started < 0.5
 
+    def test_a_notebooks_long_line_is_read_for_a_key_in_little_memory(self) -> None:
+        """Read by review, and measured: a cell's line read one character at a time kept a way back for each, 545 MB
+        over an output line of 4 MB, such as a plot's own script, where the notebook also names a private key."""
+        import tracemalloc
+
+        from adk_review.core.secrets import holds_private_key
+
+        text = '"# the PRIVATE ' + 'KEY is in the vault\\n",\n"' + "a" * 2**20 + '\\n"\n'
+        tracemalloc.start()
+        try:
+            assert not holds_private_key(text)
+            peak = tracemalloc.get_traced_memory()[1]
+        finally:
+            tracemalloc.stop()
+        assert peak < 8 * len(text), f"{peak:,} bytes for {len(text):,} characters"
+
     def test_a_byte_order_mark_before_a_credential_hides_none(self) -> None:
         """Reproduced: a mark an editor opens a file with is taken off the file's text, and stays in its diff and where
         git takes the file as a commit's message or a tag's. Each shape that opens on a line ended at it: a password

@@ -183,6 +183,26 @@ class TestNoOnesSettings:
         added = history._added_by(str(repo), [head], f"--attr-source={history._empty_tree(str(repo))}")
         assert "on disk alone" not in str(added) and blob in str(added), added
 
+    @pytest.mark.parametrize("staged", [False, True])
+    def test_a_moved_file_is_listed_as_moved_whatever_attributes_are_checked_out(
+        self, staged: bool, tmp_path: Path
+    ) -> None:
+        """Read by review, and reproduced: git measures a move by the attributes of the files on disk, and the listing
+        read them still. With `*.py -diff` there, a module moved with new line ends was listed as one removed and one
+        added, each of its lines new: a review of the same two commits gave exit 1 with one branch checked out, and
+        exit 0 with another."""
+        lines = [f"value_{n} = {n}" for n in range(60)]
+        moved = "".join(line + ("\n" if n < 25 else "\r\n") for n, line in enumerate(lines))
+        repo = branched(tmp_path, {"conf.py": "\n".join(lines) + "\n"}, {"settings.py": moved})
+        _git_in(repo, "rm", "-q", "conf.py")
+        _git_in(repo, "commit", "-q", "--amend", "-m", "moved")
+        if staged:  # its commit undone, the change left in the index
+            _git_in(repo, "reset", "-q", "--soft", BASE)
+        (repo / ".gitattributes").write_text("*.py -diff\n", encoding="utf-8", newline="\n")
+        git = importlib.import_module("adk_review.collect.git")
+        scope = git.preflight_staged(str(repo)) if staged else git.preflight(str(repo), BASE, "change")
+        assert [(entry["status"], entry["path"]) for entry in git.list_changed(scope)] == [("R", "settings.py")]
+
     def test_a_variable_naming_another_repositorys_refs_is_never_inherited(
         self, tmp_path: Path, demo_repo: Path, monkeypatch
     ) -> None:

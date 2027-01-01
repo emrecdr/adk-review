@@ -14,7 +14,7 @@ from .change import lfs_pointer
 from .diff import as_one_parent, file_added, readable, written_binary
 
 # git.py's own verbs: this module was its push half, split off for its weight, and reads git as it does.
-from .git import _PLAIN, OBJECT_ID, OFF_DISK, GitError, _empty_tree, _git, _git_raw, _sha, _text
+from .git import _PLAIN, OBJECT_ID, OFF_DISK, GitError, _empty_tree, _git, _git_raw, _no_attributes, _sha, _text
 
 
 def push_scope(repo: str, remote: str | None, head: str, held: str | None) -> tuple[str, list[str]] | None:
@@ -94,7 +94,7 @@ def sent(
     )
     fields = listed.split("\0")[1:]
     said = dict(zip(fields[::2], (message.rstrip("\n") for message in fields[1::2]), strict=True))
-    commits, attributes = list(said), f"--attr-source={_empty_tree(repo)}"
+    commits, attributes = list(said), _no_attributes(pushed)
     for batch in batched(commits, HISTORY_BATCH, strict=False):
         added = _added_by(repo, batch, attributes)
         yield from ((commit, said[commit], added.get(commit, [])) for commit in batch)

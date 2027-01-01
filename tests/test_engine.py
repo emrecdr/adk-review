@@ -889,15 +889,18 @@ class TestRetriesOnBothArms:
 
     def test_the_words_of_a_failed_connection_hold_no_objects_address(self) -> None:
         """Measured in the command's own process: aiohttp's words name the call's TLS setting as an object, by an
-        address that differs each run. The tests' process makes that object earlier, and reads another word there."""
+        address that differs each run. The tests' process makes that object earlier, and reads another word there. On
+        Gemini, aiohttp's own error is the one the report words: the address stood there still."""
         import httpx
 
         from adk_review.judge.config import _unreached
+        from adk_review.judge.plugins import describe
 
-        tls = "ssl:<truststore._api.SSLContext object at 0x116030200>"
+        words = "Cannot connect to host copilot.invalid:443{} [no such name]"
+        wrote = words.format(" ssl:<truststore._api.SSLContext object at 0x116030200>")
         call = httpx.Request("POST", "https://copilot.invalid/chat/completions")
-        failed = httpx.ConnectError(f"Cannot connect to host copilot.invalid:443 {tls} [no such name]", request=call)
-        assert _unreached(failed) == "Cannot connect to host copilot.invalid:443 [no such name]"
+        assert _unreached(httpx.ConnectError(wrote, request=call)) == words.format("")
+        assert describe(OSError(wrote)) == words.format("")
 
     def test_a_rate_limit_names_its_wait_from_either_header_and_nothing_without_one(self) -> None:
         """`retry-after` in seconds or as an HTTP date, or GitHub's `x-ratelimit-reset`, the second it clears; a time

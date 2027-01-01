@@ -447,6 +447,12 @@ def _empty_tree(root: str) -> str:
     return EMPTY_TREE[form]
 
 
+def _no_attributes(commit: str) -> str:
+    """git's option, before its command, by which a diff reads no committed attribute, the branch's or the base's: the
+    empty tree as their source, its hash told by the length of `commit`'s id, with no call more to ask for it."""
+    return f"--attr-source={EMPTY_TREE['sha1' if len(commit) == 40 else 'sha256']}"
+
+
 def preflight(repo: str, base: str | None, head: str) -> dict:
     """The scope of a review — the repository, both shas and their merge base — or an error envelope. With no base,
     the whole project at the head: the empty tree stands for the base and the merge base, and a shallow clone
@@ -611,12 +617,13 @@ def list_changed(resolved: dict) -> list[dict[str, str]]:
     file's at the head, `120000` a link's, known from the change itself, where a link moved whole shows no mode in its
     diff and the head's tree may not be listed; a rename also carries its `old` path, `-M` finding renames whatever
     the reviewer's `diff.renames` says."""
+    base = resolved["merge_base"]
     if resolved.get("staged"):  # the index against the base: what the next commit would change
-        compared = ("diff-index", "--cached", "-r", "--raw", "-z", *_PLAIN, resolved["merge_base"])
+        compared = ("diff-index", "--cached", "-r", "--raw", "-z", *_PLAIN, base)
     else:
-        compared = ("diff-tree", "-r", "--raw", "-z", *_PLAIN, resolved["merge_base"], resolved["head_sha"])
-    # `-M` reads each file to measure a rename, as a diff does.
-    _, out = _git(resolved["repo"], *compared, away=_off_disk(resolved))
+        compared = ("diff-tree", "-r", "--raw", "-z", *_PLAIN, base, resolved["head_sha"])
+    # `-M` reads each file, by its attributes, to measure a rename, as a diff does.
+    _, out = _git(resolved["repo"], _no_attributes(base), *compared, away=_off_disk(resolved))
     parts = iter(p for p in out.split("\0") if p)
     files: list[dict[str, str]] = []
     for field in parts:
@@ -658,13 +665,11 @@ def diff_of(resolved: dict, path: str, old: str = "", *, functions: bool = False
     paths = _literally(old, path)
     settings = {"diff.default.xfuncname": PYTHON_FUNCTION} if functions else None
     shown = (*_PLAIN, "--function-context") if functions else _PLAIN
-    # The empty tree by the length of an id in the repository's hash: one diff a file, and no call more to ask for it.
-    attrs, away = f"--attr-source={EMPTY_TREE['sha1' if len(base) == 40 else 'sha256']}", _off_disk(resolved)
     if resolved.get("staged"):  # the index's text, against the base, as the next commit would hold it
         compared = ("diff-index", "--cached", "-p", *shown, base)
     else:
         compared = ("diff-tree", "-r", "-p", *shown, base, head)
-    _, diff = _git(repo, attrs, *compared, "--", *paths, settings=settings, away=away)
+    _, diff = _git(repo, _no_attributes(base), *compared, "--", *paths, settings=settings, away=_off_disk(resolved))
     return unguessed(readable(diff))
 
 
@@ -738,7 +743,7 @@ def whole_diffs(resolved: dict, entries: list[dict[str, str]], scope: Sequence[s
     if unasked := _unasked(paths, asked, _UNASKED_CHARS - sum(len(spec) + 1 for spec in specs)):
         paths = listed(*unasked)
     # Split as bytes, each part decoded alone: one str of the whole patch is as wide as its widest character.
-    args = (f"--attr-source={base}", "diff-tree", "-r", "-p", *_PLAIN, base, head, *specs, *unasked)
+    args = (_no_attributes(base), "diff-tree", "-r", "-p", *_PLAIN, base, head, *specs, *unasked)
     # Every line of an added file opens with `+`, so a line opening with `diff --git ` is a file's header: a literal
     # split, where a pattern tested every line's start (measured: 45 ms against 5 on a 15 MB patch).
     pieces = _git_raw(repo, *args, away=away).stdout.split(b"\ndiff --git ")  # the whole, freed once split
