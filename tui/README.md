@@ -93,7 +93,8 @@ whose lines are gone is counted fixed, and one the second model refutes is dropp
 1. The folder of repositories, where `root_dirs` names more than one.
 2. The repository.
 3. The branch under review.
-4. The target branch.
+4. The target branch. The screen chooses it again for each branch you pick, until you choose one yourself. Then it
+   stays, and a review saves it for the repository.
 5. The folders to include or leave out: `--path` and `--path-exclude`. Type any other path in the field below
    them, from the repository's top, `src/api` say, a comma or a new line between two. A full path, `C:\shop\src` say,
    starts no review: the line at the top says what to type.

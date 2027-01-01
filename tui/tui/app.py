@@ -550,6 +550,7 @@ class AdkReviewTuiApp(App[int]):
         self.selected_mode: ReviewMode = "branch"
         self.selected_head: str = ""
         self.selected_base: str = ""
+        self._base_picked: bool = False  # the person chose the target: it stays for each branch they pick
         self.last_report_md: str = ""
         self.last_comment_md: str = ""
         self.last_handoff_md: str = ""
@@ -960,6 +961,7 @@ class AdkReviewTuiApp(App[int]):
         if isinstance(opened, tuple):
             head_default, base_default = opened
         self.selected_head = head_default
+        self._base_picked = self._base_picked and base_default == self.selected_base
         self.selected_base = base_default
         if isinstance(opened, tuple):
             if self._target() != before:
@@ -1020,16 +1022,19 @@ class AdkReviewTuiApp(App[int]):
         local = next((b.local_name for b in self.branches if b.name == head), head)
         return lambda branch: branch.name == head or branch.local_name == local or branch.remote_name == head
 
-    def _reconcile_base_against_head(self, repo: str) -> None:
-        """Ensure Target Branch (`--base`) differs from Branch Under Review (`--head`)."""
+    def _reconcile_base_against_head(self, repo: str, *, anew: bool = False) -> None:
+        """Choose the Target Branch (`--base`) where there is none, where it is the Branch Under Review (`--head`), or
+        `anew`, for another branch where the person chose no target. Read by an audit: with `main` checked out and no
+        `develop`, the first other branch was the target, and stayed it for the branch picked next."""
         is_head = self._head_test()
         same = not self.selected_base or any(b.name == self.selected_base and is_head(b) for b in self.branches)
-        if same or self.selected_base == self.selected_head:
+        if anew or same or self.selected_base == self.selected_head:
             candidates = [b for b in self.branches if not is_head(b)]
             preset = self.tui_config.projects.get(self.selected_project.name) if self.selected_project else None
             self.selected_base = preferred_base_branch(
                 repo, candidates, self.selected_head, preset.base if preset else ""
             )
+            self._base_picked = False
 
     def _render_branch_lists(self) -> None:
         if self.selected_project is not None:
@@ -1083,10 +1088,12 @@ class AdkReviewTuiApp(App[int]):
                 return
         before = self._target()
         if role == "head":
+            anew = resolved != self.selected_head and not self._base_picked
             self.selected_head = resolved
+            self._reconcile_base_against_head(repo, anew=anew)
             self._restore_pull_request()  # another branch: its own pull request's address
         else:
-            self.selected_base = resolved
+            self.selected_base, self._base_picked = resolved, True
         if self._target() != before:
             self._reset_outputs()
         refreshed = await asyncio.to_thread(list_branches, repo)
@@ -2184,11 +2191,12 @@ class AdkReviewTuiApp(App[int]):
                 markup=False,
             )
 
-    @staticmethod
-    def _preset(sel: ReviewSelection) -> RepoPreset:
-        """The choices a review saves for its repository."""
+    def _preset(self, name: str, sel: ReviewSelection) -> RepoPreset:
+        """The choices a review saves for its repository `name`: of the target, only one the person chose, now or
+        before, since a saved one is every later branch's."""
+        saved = self.tui_config.projects.get(name, RepoPreset())
         return RepoPreset(
-            base=sel.base,
+            base=sel.base if self._base_picked else saved.base,
             profile=sel.profile,
             fail_on=sel.fail_on,
             comment=sel.comment,
@@ -2294,7 +2302,7 @@ class AdkReviewTuiApp(App[int]):
         if not dry_run:
             # Under the repository the review started for, named here; the thread writes the file alone. Read by an
             # audit: the thread read the repository picked when it ran, so a pick made meanwhile took these choices.
-            await self._save_choices(project.name, self._preset(sel))
+            await self._save_choices(project.name, self._preset(project.name, sel))
             await asyncio.to_thread(make_output_dir, sel, self.tui_config.config_path)
         argv, outputs = build_review_argv(sel)
         self._report_says("")  # read by an audit: a stopped run left the last report for Ctrl+Y as its own

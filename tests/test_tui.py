@@ -4823,6 +4823,86 @@ def _billing(app):  # the second repository, as the screen lists it
     return next(project for project in app.projects if project.name == "b_billing")
 
 
+class TestTheTargetOfEachBranch:
+    """Read by an audit, and reproduced: in a clone on `main` with no `develop`, the target was the first other branch,
+    and stayed so for the branch picked next. Its review read the commits that other branch lacks, and named what they
+    did as the change's own."""
+
+    @staticmethod
+    async def _chooses(app, role: str, branch: str) -> str:
+        """The target once the person has picked `branch` for `role`."""
+        app._sync_chosen_branch(role, branch)
+        await app.workers.wait_for_complete()
+        return app.selected_base
+
+    @pytest.mark.asyncio
+    async def test_the_target_is_chosen_again_for_each_branch_until_the_person_chooses_it(
+        self, tmp_path: Path, monkeypatch
+    ) -> None:
+        pytest.importorskip("textual")
+        import tui.app as screen
+        from tui.app import AdkReviewTuiApp
+
+        listed, seen = screen.list_branches, []
+        monkeypatch.setattr(screen, "list_branches", lambda repo: seen.append(app.selected_base) or listed(repo))
+        held = ("main", "feature/orders", "feature/tax", "feature/vat")
+        for name in ("anotes", "payments"):
+            _repository(tmp_path / "workspace" / name, held, "main")
+        app = AdkReviewTuiApp(config_path=_screen_config(tmp_path, "fetch_on_select = false"))
+        async with app.run_test(size=(140, 45)) as pilot:
+            await _wait_for_branches(app, pilot)
+            assert (app.selected_head, app.selected_base) == ("main", "feature/orders")
+            seen.clear()
+            assert await self._chooses(app, "head", "feature/tax") == "main"
+            assert seen == ["main"], "with no target for a moment, Ctrl+R would start no review"
+            app.selected_base = "feature/orders"  # as a pull request opened chooses it
+            assert await self._chooses(app, "head", "feature/tax") == "feature/orders", "the same branch, picked again"
+            assert await self._chooses(app, "head", "main") == "feature/orders"
+            assert await self._chooses(app, "head", "feature/tax") == "main"
+            assert await self._chooses(app, "base", "feature/orders") == "feature/orders"
+            assert await self._chooses(app, "head", "feature/vat") == "feature/orders", "the person's own choice"
+            assert await self._chooses(app, "base", "feature/tax") == "feature/tax"
+            assert await self._chooses(app, "head", "feature/tax") == "main", "no branch is its own target"
+            assert await self._chooses(app, "head", "main") == "feature/orders"
+            assert await self._chooses(app, "head", "feature/tax") == "main", "the choice ended with its branch"
+            assert await self._chooses(app, "base", "feature/orders") == "feature/orders"
+            app._on_project_chosen(app.projects[1])
+            await _wait_for_branches(app, pilot)
+            assert (app.selected_head, app.selected_base) == ("main", "feature/orders")
+            assert await self._chooses(app, "head", "feature/tax") == "main", "another repository's choice"
+
+    @pytest.mark.asyncio
+    async def test_a_review_saves_only_a_target_the_person_chose(self, tmp_path: Path, monkeypatch) -> None:
+        """Saved as the person's own, the target the screen had taken for `main` was every later branch's too."""
+        pytest.importorskip("textual")
+        from tui.app import AdkReviewTuiApp
+        from tui.config import load_tui_config
+
+        _repository(tmp_path / "workspace" / "payments", ("main", "feature/orders", "feature/tax"), "main")
+        config = _screen_config(tmp_path, "fetch_on_select = false")
+        _child_runs(monkeypatch, "pass")
+        app = AdkReviewTuiApp(config_path=config)
+        async with app.run_test(size=(140, 45)) as pilot:
+            await _wait_for_branches(app, pilot)
+
+            async def saved() -> str:
+                app.action_run_review()
+                await app.workers.wait_for_complete()
+                return load_tui_config(config).projects["payments"].base
+
+            assert await saved() == ""
+            assert await self._chooses(app, "head", "feature/tax") == "main"
+            await self._chooses(app, "base", "feature/orders")
+            assert await saved() == "feature/orders"
+        again = AdkReviewTuiApp(config_path=config)
+        async with again.run_test(size=(140, 45)) as pilot:
+            await _wait_for_branches(again, pilot)
+            assert again.selected_base == "feature/orders"
+            again.action_run_review()
+            await again.workers.wait_for_complete()
+            assert load_tui_config(config).projects["payments"].base == "feature/orders", "a saved choice stays one"
+
+
 class TestThePolishAnAuditAskedFor:
     """Small changes to the screen an outside audit asked for, each reproduced by a test that failed first."""
 
