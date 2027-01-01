@@ -452,7 +452,8 @@ class TestGitSyncEngine:
         attributes = local / ".git" / "info" / "attributes"
         attributes.parent.mkdir(exist_ok=True)
         attributes.write_text("*.py filter=named\n", encoding="utf-8", newline="\n")
-        (local / "src" / "app.py").write_text("x = 2\n", encoding="utf-8", newline="\n")  # as long as it was
+        app = local / "src" / "app.py"  # Git for Windows checks it out with CRLF
+        app.write_bytes(app.read_bytes().replace(b"1", b"2"))  # as long: an older git asks no filter else
         _git(local, "--no-optional-locks", "status")
         assert set(ran.read_text(encoding="utf-8").split()) == {"monitor", "filter"}, "a plain status starts both"
         ran.unlink()
