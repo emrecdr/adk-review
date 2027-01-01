@@ -232,8 +232,8 @@ def _stored(auth: Any, token: Path, access_token: str) -> int:
         token.unlink()
         print(f"[copilot] GitHub signed you in, but Copilot gave no key: {exc}", file=sys.stderr)
         print(
-            "[copilot] usually that account has no Copilot seat. A proxy that blocks api.github.com reads "
-            "the same. Run this again with an account that has one",
+            "[copilot] usually that account has no Copilot seat. A proxy that blocks api.github.com, or an outage "
+            "there, reads the same. Run this again with an account that has one, or once api.github.com answers",
             file=sys.stderr,
         )
         return 1

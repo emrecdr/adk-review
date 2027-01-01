@@ -1056,7 +1056,10 @@ def test_the_copilot_login_caches_no_token_for_an_account_without_copilot(tmp_pa
     _github_answers(monkeypatch, {"access_token": "gho_test"})  # once the person has approved the code
     assert copilot_login.main([]) == 1
     assert not (tmp_path / "access-token").exists(), "nothing is cached for an account Copilot does not serve"
-    assert "no Copilot seat" in capsys.readouterr().err
+    err = capsys.readouterr().err
+    assert "no Copilot seat" in err
+    # Read by review: LiteLLM says the same where api.github.com is down, and the login blamed the account alone.
+    assert "an outage there, reads the same" in err and err.endswith("or once api.github.com answers\n"), err
 
 
 def test_the_copilot_login_hands_litellm_the_folder_it_writes_and_no_older_key(tmp_path, monkeypatch) -> None:
@@ -1123,6 +1126,8 @@ def test_a_copilot_key_that_cannot_be_refreshed_names_the_login() -> None:
 
     said = describe(Exception("litellm.AuthenticationError: Failed to refresh API key: 401 Bad credentials"))
     assert said.endswith("with an account that has a Copilot seat, or let api.github.com through."), said
+    # Read by review: GitHub's own outage reads the same, and a new login ends none.
+    assert ". Try again. If it fails again, run adk-review-login --force " in said, said
 
 
 def test_the_copilot_login_waits_as_long_and_as_often_as_github_says(tmp_path, monkeypatch, capsys) -> None:

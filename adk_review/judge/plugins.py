@@ -82,7 +82,7 @@ def describe(error: Exception) -> str:
     `.message` that wraps the provider's own; `config.said` reads both, the one
     place that knows a provider's format. One line, cut at `REASON_MAX_CHARS`,
     the cut named. A rate limit says when to try again, where the provider names it, a model Copilot does not
-    serve says to name another, and a request to Copilot that reached no host, or bought no key, what to do.
+    serve says to name another, and a request to Copilot that got no answer, or bought no key, what to do.
     """
     code = getattr(error, "code", None) or getattr(error, "status_code", None)
     message = said(error)

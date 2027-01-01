@@ -329,11 +329,11 @@ _HEADER_VALUE = r"[^\s\"'`<>(){}\[\],;\\]"
 #: An `Authorization` header's token after its scheme, as code, a config or a command writes the header:
 #: `"Authorization": "Bearer ..."`, `Authorization: Basic ...`, `.header("Proxy-Authorization", "Token ...")`. Read by
 #: an audit, and reproduced: the header's name holds no word a secret goes by, so the token was named by no rule and
-#: reached the model and the report. Between the name and the scheme stand the marks a language puts there, ten at
-#: most, PHP's and Ruby's `=>` and a template's backtick among them, which the branch's review found missing, and the
-#: backslash a notebook's JSON writes before each quote. The token holds a digit, or base64's `=`, within 255
-#: characters, as a query's value holds a digit: a word after the scheme, `Basic authentication`, is none, and a
-#: `Basic` pair whose base64 holds neither is missed.
+#: reached the model and the report. Between the name and the scheme stand the marks a language puts there, PHP's and
+#: Ruby's `=>` and a template's backtick among them, which the branch's review found missing, and the backslash a
+#: notebook's JSON writes before each quote. The token holds a digit, or base64's `=`, within 255 characters, as a
+#: query's value holds a digit: a word after the scheme, `Basic authentication`, is none, and a `Basic` pair whose
+#: base64 holds neither is missed.
 #: Measured over 2.99 million lines of the installed packages: 10 lines, each a documentation's.
 _HEADER = re.compile(
     r"(?i)((?<![a-z0-9])authorization[\\\"'`\]:=>,( \t]{1,10}+(?:bearer|basic|token)[ \t]++)(?="

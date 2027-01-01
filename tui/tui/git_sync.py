@@ -514,11 +514,13 @@ def fast_forward_local_branch(repo: str, local_branch: str, upstream_ref: str) -
     return SyncOutcome(ok=False, resolved_ref=upstream_ref, message=done.stderr.strip() or "branch update failed")
 
 
-def preferred_base_branch(repo: str, branches: list[BranchInfo], head_ref: str, preset_base: str = "") -> str:
-    """Choose the best default `--base` branch for `repo`, excluding `head_ref`."""
+def preferred_base_branch(repo: str, branches: list[BranchInfo], head_ref: str, *wanted: str) -> str:
+    """Choose the best default `--base` branch for `repo`, excluding `head_ref`: the first of `wanted` it holds, if
+    any."""
     names = {b.name for b in branches}
-    if preset_base and preset_base in names and preset_base != head_ref:
-        return preset_base
+    for base in wanted:
+        if base in names and base != head_ref:
+            return base
     try:
         detected = default_base(repo)
     except GitError:

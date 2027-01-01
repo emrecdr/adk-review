@@ -515,14 +515,17 @@ class TestGitSyncEngine:
     def test_the_target_origin_head_names_is_preferred_where_no_main_is_held(self, tmp_path: Path) -> None:
         """Read by an audit, and reproduced: with no local `main` or `master`, the reviewer's own default target is
         the branch `origin/HEAD` names, by its full name, which the screen's list holds as `origin/main`; the screen
-        then fell back to `develop`. It takes the default by the name its list shows."""
+        then fell back to `develop`. It takes the default by the name its list shows. A target wanted comes first, but
+        for the branch under review itself and one that is gone."""
         from tui.git_sync import list_branches, preferred_base_branch
 
         _remote, local = _init_repo_with_remote(tmp_path)
         _git(local, "switch", "-q", "-c", "feat")
         _git(local, "branch", "-q", "develop")
         _git(local, "branch", "-q", "-D", "main")
-        assert preferred_base_branch(str(local), list_branches(str(local)), "feat") == "origin/main"
+        branches = list_branches(str(local))
+        assert preferred_base_branch(str(local), branches, "feat") == "origin/main"
+        assert preferred_base_branch(str(local), branches, "feat", "", "gone", "feat", "develop") == "develop"
 
     @pytest.mark.asyncio
     async def test_the_banner_tells_the_commits_and_each_kind_of_change_before_a_review_runs(
@@ -4875,7 +4878,7 @@ class TestTheTargetOfEachBranch:
             seen.clear()
             assert await self._chooses(app, "head", "feature/tax") == "main"
             assert seen == ["main"], "with no target for a moment, Ctrl+R would start no review"
-            app.selected_base = "feature/orders"  # as a pull request opened chooses it
+            app.selected_base = "feature/orders"  # a target the person did not choose
             assert await self._chooses(app, "head", "feature/tax") == "feature/orders", "the same branch, picked again"
             assert await self._chooses(app, "head", "main") == "feature/orders"
             assert await self._chooses(app, "head", "feature/tax") == "main"
@@ -4890,6 +4893,43 @@ class TestTheTargetOfEachBranch:
             await _wait_for_branches(app, pilot)
             assert (app.selected_head, app.selected_base) == ("main", "feature/orders")
             assert await self._chooses(app, "head", "feature/tax") == "main", "another repository's choice"
+
+    @pytest.mark.asyncio
+    async def test_a_pull_requests_own_target_comes_back_with_its_branch(self, tmp_path: Path, fake_ado) -> None:
+        """Read by review, and reproduced: with a pull request into a release branch open, another branch was picked
+        and then the pull request's own again. Its address came back in its field, and `main` was the target, so a
+        review read the release branch's own commits as the change's. The target is kept with the address, for a
+        screen opened later too, and goes with it. It comes before the one saved for the repository, which every other
+        branch gets."""
+        pytest.importorskip("textual")
+        from conftest import FakeToken
+
+        from tui.app import AdkReviewTuiApp
+
+        config, clone = _two_clones(tmp_path), tmp_path / "workspace" / "payments"
+        _git(clone, "update-ref", "refs/remotes/origin/release/1", "main")
+        _opened(fake_ado, _git(clone, "rev-parse", "feature/tax").strip(), targetRefName="refs/heads/release/1")
+        app = AdkReviewTuiApp(config_path=config)
+        async with app.run_test(size=(140, 45)) as pilot:
+            await _wait_for_branches(app, pilot)
+            app._credential = FakeToken()
+            app._open_pull_request(fake_ado.pr)
+            await _until(pilot, lambda: app.selected_head and app.selected_project is not app.projects[0], "opened")
+            await _wait_for_branches(app, pilot)
+            assert (app.selected_head, app.selected_base) == ("origin/feature/tax", "origin/release/1")
+            assert await self._chooses(app, "head", "feature/orders") == "main", "another branch takes its own"
+            assert await self._chooses(app, "head", "origin/feature/tax") == "origin/release/1"
+        with config.open("a", encoding="utf-8", newline="\n") as file:
+            file.write('[projects.payments]\nbase = "origin/main"\n')  # as a review saves a target the person chose
+        again = AdkReviewTuiApp(config_path=config)
+        async with again.run_test(size=(140, 45)) as pilot:
+            await _wait_for_branches(again, pilot)
+            again._on_project_chosen(again.projects[1])
+            await _wait_for_branches(again, pilot)
+            assert await self._chooses(again, "head", "origin/feature/tax") == "origin/release/1"
+            again._read_pull_request("", keep=True)  # the address emptied
+            assert await self._chooses(again, "head", "feature/orders") == "origin/main"
+            assert await self._chooses(again, "head", "origin/feature/tax") == "origin/main"
 
     @pytest.mark.asyncio
     async def test_a_review_saves_only_a_target_the_person_chose(self, tmp_path: Path, monkeypatch) -> None:

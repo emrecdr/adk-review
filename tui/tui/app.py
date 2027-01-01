@@ -81,7 +81,14 @@ from .azure_client import (
     PullRequestHead,
     post_comment,
 )
-from .azure_state import forget_posted, keep_posted, keep_pull_request_url, posted_threads, pull_request_url
+from .azure_state import (
+    forget_posted,
+    keep_posted,
+    keep_pull_request_url,
+    posted_threads,
+    pull_request_target,
+    pull_request_url,
+)
 from .clipboard import copy_text
 from .commands import ReviewCommandProvider
 from .config import RepoPreset, RootDir, TuiConfig, load_tui_config, save_repo_preset
@@ -987,13 +994,18 @@ class AdkReviewTuiApp(App[int]):
             # another takes its own. Read by review: F5 set them back to the branch checked out and the default
             # target; and, kept at every fetch, another repository took the last one's head and base.
             return self.selected_head, self.selected_base
-        preset = self.tui_config.projects.get(project.name)
         head = (
             project.branch
             if any(b.name == project.branch for b in branches)
             else (branches[0].name if branches else "HEAD")
         )
-        return head, preferred_base_branch(project.path, list(branches), head, preset.base if preset else "")
+        return head, preferred_base_branch(project.path, list(branches), head, *self._wanted_bases(project, head))
+
+    def _wanted_bases(self, project: ProjectInfo, head: str) -> tuple[str, str]:
+        """The targets that come before any default, each `""` where there is none: the one of the pull request opened
+        for `head`, then the one the person's last choice saved for the repository."""
+        saved = self.tui_config.projects.get(project.name, RepoPreset())
+        return pull_request_target(project.path, head), saved.base
 
     async def _tell_opened(self, project: ProjectInfo, opening: _Opening, head: str) -> None:
         """The banner naming the pull request now chosen, and, where its remote's branch here is not at its last push,
@@ -1030,10 +1042,8 @@ class AdkReviewTuiApp(App[int]):
         same = not self.selected_base or any(b.name == self.selected_base and is_head(b) for b in self.branches)
         if anew or same or self.selected_base == self.selected_head:
             candidates = [b for b in self.branches if not is_head(b)]
-            preset = self.tui_config.projects.get(self.selected_project.name) if self.selected_project else None
-            self.selected_base = preferred_base_branch(
-                repo, candidates, self.selected_head, preset.base if preset else ""
-            )
+            wanted = self._wanted_bases(self.selected_project, self.selected_head) if self.selected_project else ()
+            self.selected_base = preferred_base_branch(repo, candidates, self.selected_head, *wanted)
             self._base_picked = False
 
     def _render_branch_lists(self) -> None:
@@ -1756,7 +1766,7 @@ class AdkReviewTuiApp(App[int]):
         if head is None or base is None:
             missing = f"{opening.remote}/{source if head is None else target}"
             return f"{missing} is not in {project.name}. Press F5 to fetch it, then open the pull request again."
-        self._kept("address", lambda: keep_pull_request_url(project.path, head, opening.pr.web))
+        self._kept("address", lambda: keep_pull_request_url(project.path, head, opening.pr.web, base))
         self._opened = (opening, head)
         return head, base
 

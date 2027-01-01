@@ -850,6 +850,7 @@ class TestRetriesOnBothArms:
             ("a closed port", "Cannot connect to host {here} [", "127.0.0.1: "),
             ("a certificate nobody trusts", "Cannot connect to host {here} [SSLCertVerificationError: ", ""),
             ("a proxy that asks for a login", "copilot.invalid: 407, message=", "copilot.invalid: 407 "),
+            ("a call taken and cut", "127.0.0.1: Server disconnected", "127.0.0.1: Server disconnected"),
         ],
     )
     def test_a_copilot_call_that_reaches_no_host_names_the_host_and_the_cause(
@@ -862,6 +863,7 @@ class TestRetriesOnBothArms:
         monkeypatch,
         tmp_path: Path,
         capsys,
+        caplog,
     ) -> None:
         """Read by an audit, and reproduced: each of these read "500: Connection error.", as an error of Copilot's, and
         the guide's step for a company proxy's certificate named words no report showed. Run whole, since the error
@@ -869,11 +871,18 @@ class TestRetriesOnBothArms:
         no report shows it. Measured: aiohttp's words for a proxy's refusal quote the address whole. Read by review,
         and reproduced: the short-lived key a call is sent with is asked for first, where it has run out, and that
         request failed so too. LiteLLM logs why and raises an error that does not say it, and the report told the
-        person to log in again."""
+        person to log in again. Read by the next round, and reproduced: a call the host took and cut was told to let
+        that host through. The one step holds for every cause."""
 
         class Proxy(http.server.BaseHTTPRequestHandler):
             def do_CONNECT(self) -> None:  # http.server's own name
                 self.send_error(407)
+
+            def do_GET(self) -> None:  # taken whole, and the connection closed with no answer
+                self.rfile.read(int(self.headers.get("Content-Length") or 0))
+
+            def do_POST(self) -> None:
+                self.do_GET()
 
         server = QuietServer(("127.0.0.1", 0), Proxy)
         here = f"127.0.0.1:{server.server_address[1]}"
@@ -886,11 +895,14 @@ class TestRetriesOnBothArms:
         elif stopped == "a proxy that asks for a login":
             monkeypatch.setenv("HTTPS_PROXY", f"http://{'jan' * 3}:{'x' * 12}@{here}")
         asked = "copilot.invalid" if stopped == "a proxy that asks for a login" else here
+        address = f"http://{asked}" if stopped == "a call taken and cut" else f"https://{asked}"
         if key:
+            # Each line LiteLLM has, as `adk web -v` logs them: those after the last try leave its cause.
+            caplog.set_level("DEBUG", logger="LiteLLM")
             _cached_copilot_token(monkeypatch, tmp_path)
-            monkeypatch.setenv("GITHUB_COPILOT_API_KEY_URL", f"https://{asked}/key")
+            monkeypatch.setenv("GITHUB_COPILOT_API_KEY_URL", f"{address}/key")
         else:
-            _copilot_login_at(monkeypatch, tmp_path, f"https://{asked}")
+            _copilot_login_at(monkeypatch, tmp_path, address)
         cli, data = load_command(monkeypatch, "copilot", "gpt-4.1"), tmp_path / "review.json"
         monkeypatch.setattr(importlib.import_module("adk_review.judge.config"), "RETRY_ATTEMPTS", 1)
         flags = ("--check", "guideline.tests", "--no-verify", "--json", str(data))
@@ -902,10 +914,11 @@ class TestRetriesOnBothArms:
         begins = "InternalServerError: 500: Connection error: " + said.format(here=here)
         if key:
             begins = "BadRequestError: 400: Failed to refresh API key: Connection error: " + said_of_the_key
-        assert why.startswith(begins) and (asked.partition(":")[0] if key else here) in why, why
+        named = asked.partition(":")[0] if key or stopped == "a call taken and cut" else here
+        assert why.startswith(begins) and named in why, why
         assert ("SSLCertVerificationError: " in why) is (stopped == "a certificate nobody trusts"), why
         step = "Where a certificate is the cause, set SSL_CERT_FILE to your proxy's root certificate."
-        assert why.endswith(f". Let that host through. {step}"), why
+        assert why.endswith(f". Check the network, the firewall and the proxy. {step} Then try again."), why
         assert not re.search(r"ssl:|object at|jan|x{12}", why), "no address of an object, and no person's login"
 
     def test_the_words_of_a_failed_connection_hold_no_objects_address(self) -> None:

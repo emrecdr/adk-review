@@ -1258,6 +1258,21 @@ class TestWhatTheScreenRemembers:
         listed = [os.path.normcase("/work/payments")]  # the key is the path as the file system reads it
         assert list(kept["pull_requests"]) == listed, "a repository with no address left is not listed"
 
+    def test_an_opened_pull_requests_target_is_kept_with_its_address_and_goes_with_it(
+        self, state: ModuleType, tmp_path: Path
+    ) -> None:
+        """An address pasted names no target, so the one of a pull request opened before it goes."""
+        place, one = ("/work/payments", "origin/feature/tax"), "https://dev.azure.com/contoso/a/_git/b/pullrequest/"
+        assert state.pull_request_target(*place) == "", "nothing kept, and no file yet"
+        for address in (f"{one}2", ""):
+            state.keep_pull_request_url(*place, f"{one}1", "origin/release/1")
+            assert state.pull_request_target(*place) == "origin/release/1"
+            assert state.pull_request_target("/work/payments", "origin/feature/orders") == ""
+            state.keep_pull_request_url(*place, address)
+            assert (state.pull_request_url(*place), state.pull_request_target(*place)) == (address, "")
+        kept = json.loads((tmp_path / "state" / "azure.json").read_text(encoding="utf-8"))
+        assert kept["pull_requests"] == kept["targets"] == {}, kept
+
     def test_a_posted_thread_is_kept_per_pull_request_and_finding(self, state: ModuleType, azure: ModuleType) -> None:
         one, other = _pr(azure), replace(_pr(azure), number=124)
         assert state.posted_threads(one).get("ab" * 8) is None
@@ -1272,7 +1287,8 @@ class TestWhatTheScreenRemembers:
         assert found == [148, 7, 149]
 
     @pytest.mark.parametrize(
-        "damaged", [b"{", b"[]", b'{"pull_requests": 7, "posted": "x"}', b"\xff\xfe\x00", b'{"posted": {"k": [1]}}']
+        "damaged",
+        [b"{", b"[]", b'{"pull_requests": 7, "targets": 7, "posted": "x"}', b"\xff\xfe\x00", b'{"posted": {"k": [1]}}'],
     )
     def test_a_damaged_file_reads_as_empty_and_the_next_write_repairs_it(
         self, state: ModuleType, azure: ModuleType, tmp_path: Path, damaged: bytes
@@ -1280,14 +1296,14 @@ class TestWhatTheScreenRemembers:
         """The marks kept here are a convenience: the thread's own text is what stops a second post."""
         (tmp_path / "state").mkdir()
         (tmp_path / "state" / "azure.json").write_bytes(damaged)
-        assert (
-            state.pull_request_url("/work/payments", "main") == ""
-            and state.posted_threads(_pr(azure)).get("ab" * 8) is None
-        )
+        place = ("/work/payments", "main")
+        assert state.pull_request_url(*place) == state.pull_request_target(*place) == ""
+        assert state.posted_threads(_pr(azure)).get("ab" * 8) is None
         state.keep_posted(_pr(azure), "ab" * 8, 148)
         assert state.posted_threads(_pr(azure)).get("ab" * 8) == 148
         assert set(json.loads((tmp_path / "state" / "azure.json").read_text(encoding="utf-8"))) == {
             "pull_requests",
+            "targets",
             "posted",
         }
 
@@ -1329,6 +1345,7 @@ class TestWhatTheScreenRemembers:
         written = (tmp_path / "state" / "azure.json").read_text(encoding="utf-8")
         assert json.loads(written) == {
             "pull_requests": {os.path.normcase("/work/payments"): {"feature/orders": _pr(azure).web}},
+            "targets": {},
             "posted": {},
         }
         assert written.endswith("\n") and "\r" not in written

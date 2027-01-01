@@ -1732,13 +1732,18 @@ class TestWhatIsThirdParty:
 
     def test_a_file_in_scope_git_reads_as_binary_says_what_to_do(self, tmp_path: Path, cli, capsys) -> None:
         """Reproduced: `pip freeze > requirements.txt` in Windows PowerShell 5.1 writes UTF-16, which git reads as
-        binary, so the review ended at exit 3 and said the file was binary, with no word of why or what to do."""
+        binary, so the review ended at exit 3 and said the file was binary, with no word of why or what to do. Read
+        by review, and reproduced: it named `--skip` alone, which neither git hook takes, nor chat, nor the screen."""
+        from adk_review.collect import change
+
         repo = _branch_off_empty(tmp_path / "repo", "change")
         _committed(repo, "requirements.txt", "requests==2.32.5\r\n".encode("utf-16"))
         code = cli.main([str(repo), "--head", "change", "--base", BASE, "--profile", "default-rules"])
         said = capsys.readouterr().out
         row = "`requirements.txt`: binary: no line of it can be read or quoted"
-        assert code == 3 and f"{row}. Save UTF-16 text as UTF-8, or add the file to --skip\n" in said, said
+        skip = "add the file to [review] skip in config.toml (--skip for one run)"
+        assert code == 3 and f"{row}. Save UTF-16 text as UTF-8, or {skip}\n" in said, said
+        assert skip in change.KEY_UNREAD and skip in change.KEY_REMOVED
 
 
 class TestWhatTheBudgetReadsFirst:
@@ -2219,7 +2224,7 @@ class TestWhatTheGuidelinesAreShown:
         both = [*entries, {"path": "app.py", "status": "M"}]
         block = change.shown_to_guidelines(both, [removed, app], 2_000, ())[1]
         assert "removes a private key" in block and "holds a private key" not in block, block
-        assert "or add the file to --skip" not in change.KEY_REMOVED, change.KEY_REMOVED
+        assert "or add the file" not in change.KEY_REMOVED, change.KEY_REMOVED
 
     def test_a_deleted_file_takes_the_room_last_and_is_never_counted_as_left_out(self, monkeypatch) -> None:
         """Read by review: a deleted file is never a hole, what it removes reviewed when it came in, yet the block gave

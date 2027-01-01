@@ -1,5 +1,6 @@
 """What the front end keeps of Azure DevOps, in `azure.json` of the person's state folder: the pull request's address
-a repository's branch was given, pasted once, and the thread each finding was posted as.
+a repository's branch was given, pasted once, the target of one the screen opened, and the thread each finding was
+posted as.
 
 No secret is kept: the screen gives a pull request's own address, never the text a person pasted, which can hold a
 credential. What is kept is a convenience. A missing or damaged file reads as empty, and the thread's own text, its
@@ -21,14 +22,15 @@ def _file() -> Path:
 
 
 def _kept() -> dict[str, dict[str, dict]]:
-    """The file's two tables, each entry kept only where it is what was written: an address is text, and a thread a
-    whole number, which a `bool` is not."""
+    """The file's tables, each entry kept only where it is what was written: an address and a target are text, and a
+    thread a whole number, which a `bool` is not."""
     try:
         raw = json.loads(_file().read_text(encoding="utf-8"))
     except OSError, ValueError:  # missing, unreadable, no JSON, or no UTF-8
         raw = None
     held = raw if isinstance(raw, dict) else {}
-    return {"pull_requests": _table(held.get("pull_requests"), str), "posted": _table(held.get("posted"), int)}
+    kinds = {"pull_requests": str, "targets": str, "posted": int}
+    return {name: _table(held.get(name), kind) for name, kind in kinds.items()}
 
 
 def _table(raw: object, kind: type) -> dict[str, dict]:
@@ -57,16 +59,23 @@ def pull_request_url(repo: str, branch: str) -> str:
     return _kept()["pull_requests"].get(_place(repo), {}).get(branch, "")
 
 
-def keep_pull_request_url(repo: str, branch: str, url: str) -> None:
-    """`url` kept for `branch` of `repo`; an empty one forgets it."""
+def pull_request_target(repo: str, branch: str) -> str:
+    """The branch that the pull request opened for `branch` of the repository at `repo` merges into, or `""`, as for
+    one whose address was pasted."""
+    return _kept()["targets"].get(_place(repo), {}).get(branch, "")
+
+
+def keep_pull_request_url(repo: str, branch: str, url: str, target: str = "") -> None:
+    """`url` kept for `branch` of `repo`, with its `target` where the screen read it; an empty one forgets it."""
     kept, place = _kept(), _place(repo)
-    held = kept["pull_requests"].setdefault(place, {})
-    if url:
-        held[branch] = url
-    else:
-        held.pop(branch, None)
-    if not held:
-        del kept["pull_requests"][place]
+    for table, value in (("pull_requests", url), ("targets", target)):
+        held = kept[table].setdefault(place, {})
+        if value:
+            held[branch] = value
+        else:
+            held.pop(branch, None)
+        if not held:
+            del kept[table][place]
     _keep(kept)
 
 

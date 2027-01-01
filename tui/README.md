@@ -80,7 +80,8 @@ that is no TOML, stops the start with one sentence that says what to write, and 
 order mark, as Notepad and PowerShell 5 save one, is read.
 
 The state folder holds the last report of each target, which marks findings new, resolved, or not found again with
-their code unchanged, the review cache, and `azure.json`: the pull request's address you gave for each branch, and the thread each finding was posted as.
+their code unchanged, the review cache, and `azure.json`: the pull request's address you gave for each branch, the
+target of each pull request you opened, and the thread each finding was posted as.
 A target's last report moves on only where a review found other findings or read other commits, so the same review
 run a third time is served from the cache with no model call. A rerun of the same branches keeps a finding the saved
 review made and this run passed over, as a model can: it stays a finding, and its detail says the earlier review
@@ -93,8 +94,9 @@ whose lines are gone is counted fixed, and one the second model refutes is dropp
 1. The folder of repositories, where `root_dirs` names more than one.
 2. The repository.
 3. The branch under review.
-4. The target branch. The screen chooses it again for each branch you pick, until you choose one yourself. Then it
-   stays, and a review saves it for the repository.
+4. The target branch. The screen chooses it again for each branch you pick. A branch whose pull request you opened
+   gets the target that pull request names. Once you choose a target yourself, it stays for each branch you pick, and a
+   review saves it for the repository.
 5. The folders to include or leave out: `--path` and `--path-exclude`. Type any other path in the field below
    them, from the repository's top, `src/api` say, a comma or a new line between two. A full path, `C:\shop\src` say,
    starts no review: the line at the top says what to type.
@@ -194,7 +196,7 @@ when you ask. The reviewer itself posts nothing, as before: this is the screen's
    an address as the browser shows it: the screen reads the pull request, picks the repository under the workspace
    whose remote names its repository, the one chosen first, and chooses its source and target branches as that remote
    holds them, never a local copy, which can hold work not pushed. It fetches as a pick does, and keeps the address
-   for that branch, so step 3 is done. A pull request from a fork, whose branch is in
+   and the target for that branch, so step 3 is done. A pull request from a fork, whose branch is in
    another repository, and one of a repository no folder here clones are said, and nothing changes. Where the remote's
    branch here is not at the pull request's last push, the banner names it and says to press F5. A repository you
    pick while it opens wins, and the pull request is not opened.
@@ -380,7 +382,7 @@ It runs in cmd, in PowerShell and in Windows Terminal alike.
 | `findings.py` | A `--json` report read for the findings tab, with the commit it reviewed, its filters, and a check's explanation |
 | `azure.py` | Azure DevOps, with no call made: a pull request's address read, the repository a clone's address names, a finding's links built, the comment drafted from a finding, with the mark that finds it again, the thread it is posted as, and which of a pull request's threads is a finding's already |
 | `azure_client.py` | The calls to Azure DevOps and their login: a token from `az`, with fixed arguments, kept in memory alone, a pull request's branches and last push read, its open and decided threads and linked work items read, and one comment's post, with the checks before it |
-| `azure_state.py` | `azure.json` in the state folder: the pull request's address given for a branch, and the thread each finding was posted as |
+| `azure_state.py` | `azure.json` in the state folder: the pull request's address given for a branch, the target of one you opened, and the thread each finding was posted as |
 | `divider.py` | The line between the findings and a finding's detail, which you drag |
 | `modals.py` | The dialogs: a branch behind or apart from its remote, a pull request's address to open, a check's explanation, and a comment's editor and the question before its post |
 | `commands.py` | The command palette |

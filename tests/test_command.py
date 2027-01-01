@@ -4959,8 +4959,8 @@ class TestListModels:
     @pytest.mark.parametrize(
         ("address", "said"),
         [
-            ("{url}/key", r"Run adk-review-login --force with an account that has a Copilot seat"),
-            ("http://127.0.0.1:{closed}/key", r"did not come: 127\.0\.0\.1: .+\. Let that host through\. Where a cert"),
+            ("{url}/key", r"\. Try again\. If it fails again, run adk-review-login --force with an account that has"),
+            ("http://127.0.0.1:{closed}/key", r"did not come: 127\.0\.0\.1: .+\. Check the network, the firewall and"),
         ],
         ids=["a token revoked", "a closed port"],
     )
@@ -4980,6 +4980,24 @@ class TestListModels:
         fake_models.answer("/key", {"message": "Bad credentials"}, status=401)
         assert cli.main(["--list-models"]) == 3
         assert re.search(said, err := capsys.readouterr().err), err
+
+    def test_a_key_that_fails_again_is_never_told_by_the_failure_before(
+        self, monkeypatch, tmp_path: Path, capsys, fake_models
+    ) -> None:
+        """Read by review, and reproduced in one process, as `adk web` is: a request for the key reached no host, and
+        the next one was answered by what holds no key, a network's own login page say. The report still named the
+        first one's host and cause."""
+        cli = load_command(monkeypatch, "copilot", "")
+        _no_proxy(monkeypatch)
+        _cached_copilot_token(monkeypatch, tmp_path)
+        with socket.socket() as taken:
+            taken.bind(("127.0.0.1", 0))
+            closed = taken.getsockname()[1]
+        fake_models.answer("/key", {"message": "no key"})
+        for address, unreached in ((f"http://127.0.0.1:{closed}/key", True), (f"{fake_models.url}/key", False)):
+            monkeypatch.setenv("GITHUB_COPILOT_API_KEY_URL", address)
+            assert cli.main(["--list-models"]) == 3
+            assert ("did not come: 127.0.0.1: " in (err := capsys.readouterr().err)) is unreached, err
 
     def test_geminis_list_names_each_model_that_writes_text(self, monkeypatch, capsys, fake_models) -> None:
         cli = load_command(monkeypatch)

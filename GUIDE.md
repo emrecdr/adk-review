@@ -541,16 +541,18 @@ What a Copilot review can say, and what to do:
   that model off. Run `adk-review --list-models`, as the report says: it lists the models Copilot serves you, each
   marked `usable`, `off` or `refused`. Name a `usable` one in `config.toml`'s `[models]` or `[models.guidelines]`, or
   by its flag.
-- A 401 from Copilot, or `Failed to refresh API key`, exit 3: the token was revoked or the seat lost Copilot; run
-  `adk-review-login --force` with an account that has a Copilot seat.
+- A 401 from Copilot, or `Failed to refresh API key`, exit 3: the token was revoked or the seat lost Copilot. An
+  outage of GitHub's reads the same, and so does a proxy that blocks `api.github.com`. Run the review again. If it
+  fails again, run `adk-review-login --force` with an account that has a Copilot seat.
 - A 429, exit 3: Copilot's per-user rate limit, which GitHub does not publish; wait, or name a `fallback` model.
   Where Copilot names when it clears, the report says when to try again. No
   call of the review after it is sent, each named `RATE_LIMITED`, since the limit lasts hours and a review with a hole
   is run again.
 - `Connection error: …`, exit 3, after `Failed to refresh API key` too, where the key a call is sent with had run out:
-  the request reached no host. The line names the host and the cause, in your system's own words. Let that host through
-  the firewall. Where a proxy stands between, the reviewer uses your system's, or the one `HTTPS_PROXY` names. A 407 is
-  the proxy's: it wants a login, which goes into that variable's address.
+  the request got no answer. The line names the host and the cause, in your system's own words. Where the connection was
+  cut, as `Server disconnected` says, run the review again. Else let that host through the firewall. Where a proxy
+  stands between, the reviewer uses your system's, or the one `HTTPS_PROXY` names. A 407 is the proxy's: it wants a
+  login, which goes into that variable's address.
 - `SSLCertVerificationError` in that line: a proxy's root the machine does not trust. Set `SSL_CERT_FILE` to a PEM
   bundle that holds it. Each system adds its own words: "certificate is not trusted" on macOS,
   `CERTIFICATE_VERIFY_FAILED` on Linux, a sentence of Windows' own.

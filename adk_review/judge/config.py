@@ -68,15 +68,17 @@ _BEARER = re.compile(r"(Bearer\s+)[^\s'\",}]+")
 class _LogLines(logging.Filter):
     """Every LiteLLM log line with its bearer token hidden. Measured with a fake token: `adk web -v`, which writes its
     log where any account on the machine can read it, printed the Copilot token whole. And why the last request for a
-    key reached no host, kept: LiteLLM logs each try's error as it handles it, and raises one that names none."""
+    key got no answer, kept: LiteLLM logs each try's error as it handles it, and raises one that names none. Each try
+    writes over the last one's: read by review, an answer that held no key was told by an earlier try's cause."""
 
     def __init__(self) -> None:
         super().__init__()
         self.unreached = ""
 
     def filter(self, record: logging.LogRecord) -> bool:
-        if isinstance(tried := sys.exception(), httpx.HTTPError):
-            self.unreached = _unreached(tried)  # "" where the host answered
+        if record.funcName == "_refresh_api_key":  # LiteLLM's line on each try that bought no key
+            tried = sys.exception()
+            self.unreached = _unreached(tried) if isinstance(tried, httpx.HTTPError) else ""
         record.msg, record.args = _BEARER.sub(r"\1[REDACTED]", record.getMessage()), ()
         return True
 
@@ -244,13 +246,19 @@ def _bounded() -> type[BaseLlm]:
 _NO_CAUSE = re.compile(r" ssl:(?:<[^>]*>|\w+)|(?<=//)[^/@\s]*@")
 
 
-#: LiteLLM's words where the token cached bought no key: revoked, or the account lost its seat, and what to do. Read by
-#: an audit against a server answering 401: every guideline failed with these words and no next step.
+#: LiteLLM's words where the token cached bought no key, and what to do: the token revoked, the seat lost, or GitHub
+#: itself down, which those words do not tell apart. Read by an audit against a server answering 401: every guideline
+#: failed with these words and no next step.
 REFRESH = "Failed to refresh API key"
-REFRESH_NEXT = "Run adk-review-login --force with an account that has a Copilot seat, or let api.github.com through."
-#: What to do where a request reached no host, which `_unreached` names with the cause.
+REFRESH_NEXT = (
+    "Try again. If it fails again, run adk-review-login --force with an account that has a Copilot seat, "
+    "or let api.github.com through."
+)
+#: What to do where a request got no answer, which `_unreached` names with the cause: one step for every cause. Read by
+#: review, a step meant for one, to let the host through, was given for a call that host had taken and cut.
 UNREACHED_NEXT = (
-    "Let that host through. Where a certificate is the cause, set SSL_CERT_FILE to your proxy's root certificate."
+    "Check the network, the firewall and the proxy. "
+    "Where a certificate is the cause, set SSL_CERT_FILE to your proxy's root certificate. Then try again."
 )
 
 
@@ -553,7 +561,7 @@ def available_models() -> tuple[str, list[tuple[str, str]], list[str]]:
         again = "Check the network, then run --list-models again"
         if unreached := _unreached(exc):
             again = UNREACHED_NEXT
-        elif REFRESH in str(exc):  # GitHub answered: the token or the seat is the cause
+        elif REFRESH in str(exc):
             again = REFRESH_NEXT
         why = f"{arm.capitalize()}'s model list did not come: {unreached or said(exc)}"
         raise ValueError(f"{why}. {again.removesuffix('.')}") from exc
