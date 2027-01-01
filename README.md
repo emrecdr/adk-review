@@ -1122,8 +1122,10 @@ runs from.
   value given a name that says secret. Under `credentials` or a key by its kind, it names only a value with a key's own
   shape. A value with no vendor's shape, in no URL and no header, is read in the forms `GUIDE.md`'s limits give alone:
   in any other, triple quotes or a Docker Compose list's item among them, neither rule finds it, and no redaction
-  hides it. No cut falls inside a credential, since half of one matches no shape and would be sent unredacted. A file
-  that holds a private key is shown to no model at all
+  hides it. A notebook's line is weighed as the line of code it stands for: a notebook is JSON, which writes each double
+  quote behind a backslash, and reproduced, a password in a cell was named by no rule and sent with each model call.
+  No cut falls inside a credential, since half of one matches no shape and would be sent unredacted. A file
+  that holds a private key, in a notebook's cell too, is shown to no model at all
   (`holds_private_key`): a diff shows three lines around each change, so a change beside a key, or inside one, showed
   lines of it with neither its header nor its footer, which the redaction hides it between. The block leaves it out
   where its diff shows a key's header or footer, and where only its text at the head does, a change inside a long key or

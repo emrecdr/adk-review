@@ -780,11 +780,12 @@ adk-review <repo> --head <branch> --base develop --profile default-rules --comme
 A file that holds a private key is shown to no model: its header or footer on a line of its own, as a key file, a YAML
 block or a Python string holds one, a Python string of the header or the footer and its line break alone, as a key
 joined from strings is written, a PuTTY key's header, or a key in base64 opening a line or wrapped over lines after a
-name, as a dotenv value holds one. A diff shows three lines around each change, so a change beside a key, or inside one,
-would show lines of it that no redaction can tell for a key's. Where a guideline runs, the file is named under "not
-read", and the review ends in exit 3. The rules still read it, and a review with no guideline names no hole for it. In
-every review, a rule's finding there names its line and withholds its quote, and `--verify` asks no verifier of it. Move
-the key out of the file, which is best, since a key belongs in a secret store, or add the file to the skip list:
+name, as a dotenv value holds one. A notebook's cell is read as the code it holds. A diff shows three lines around each
+change, so a change beside a key, or inside one, would show lines of it that no redaction can tell for a key's. Where a
+guideline runs, the file is named under "not read", and the review ends in exit 3. The rules still read it, and a review
+with no guideline names no hole for it. In every review, a rule's finding there names its line and withholds its quote,
+and `--verify` asks no verifier of it. Move the key out of the file, which is best, since a key belongs in a secret
+store, or add the file to the skip list:
 
 ```
 adk-review <repo> --head <branch> --base main --skip config/deploy.yaml
@@ -867,6 +868,9 @@ A key of a vendor's own shape is found and hidden wherever it stands on one line
 - without quotes, alone on its line after its name, 8 characters or more with a digit among them and no space, quote,
   bracket or `#`: `DB_PASSWORD=...` or `DB_PASSWORD: ...`.
 
+The forms in quotes are read in a notebook's cell too, where JSON writes each `"` of the code as `\"`. So they are in
+JSON inside a string, `"{\"password\": \"...\"}"`.
+
 A form's message can read as a password: `"Required"`, given to `"password"` in a dictionary, is a finding. Say
 `password` or `passwords` in the message, `"Passwords do not match"`, and it is a label: `named-secrets` names none, and
 `lint` only one with no space, `"password_required"`, as a minor. In the second and the third form, `named-secrets`
@@ -890,6 +894,7 @@ read:
 - inside a sentence, a pull request's too, `set DB_PASSWORD=... first`: write `set DB_PASSWORD="..." first`;
 - as an item of a YAML list, `- password: ...`: write `- password: "..."`;
 - as an item of a Docker Compose list, `- DB_PASSWORD=...`: write `DB_PASSWORD: ...`;
+- without quotes in a notebook's cell, `%env DB_PASSWORD=...`: write `os.environ["DB_PASSWORD"] = "..."`;
 - on a Dockerfile's `ENV` line after another pair, `ENV A=1 DB_PASSWORD=...`: write `ENV A=1 DB_PASSWORD="..."`;
 - on an `ENV` line that ends in a backslash, `ENV DB_PASSWORD=... \`: write `ENV DB_PASSWORD="..." \`;
 - on an `ENV` line with no `=`, `ENV DB_PASSWORD ...`: write `ENV DB_PASSWORD=...`;

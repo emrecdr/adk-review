@@ -14,6 +14,7 @@ shows a credential's shape, an example, `without_examples` blanks for the rules;
 from __future__ import annotations
 
 import base64
+import json
 import re
 from typing import Any
 
@@ -51,6 +52,10 @@ def _name(words: str) -> str:
 
 
 _NAMED = _name(SECRET_WORDS)
+#: A quote around a name or a value, a backslash before it or not: a notebook is JSON, which writes each double quote of
+#: its code so, and so does JSON inside a string. Reproduced: `db_password = "..."` in a notebook's cell was named by no
+#: rule and reached each model call, where the same line of a script was a blocker and hidden.
+_QUOTE = r"\\?[\"']"
 #: Not a value but a stand-in for one: a template, a placeholder, or what an earlier shape already hid.
 _STAND_IN = r"(?![$%{<]|\[REDACTED)"
 #: Every run a shape scans is bounded: a name to 80 characters past its keyword, a scheme to 40, a token's segment to
@@ -94,7 +99,7 @@ _VENDOR = (
     ("aws_access_key_id", re.compile(r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b"), "[REDACTED:aws_access_key_id]"),
     (
         "aws_secret_access_key",
-        re.compile(r"(?i)(aws_secret_access_key[\"']?\s*[:=]\s*[\"']?)[A-Za-z0-9/+=]{40}"),
+        re.compile(rf"(?i)(aws_secret_access_key(?:{_QUOTE})?\s*[:=]\s*(?:{_QUOTE})?)[A-Za-z0-9/+=]{{40}}"),
         r"\1[REDACTED:aws_secret_access_key]",
     ),
     (
@@ -259,8 +264,10 @@ _VENDOR = (
 #: A value in quotes: no quote of either kind, or no white space and no quote of its own kind, so `"P@ss'w0rd99!"` is
 #: one. Measured over 3.31 million lines of the installed packages and eight projects: a value that could also hold
 #: white space reached across the strings of a line of code 17 times, `'TOKEN = "ghp_' + ...`; with none, two lines
-#: more matched, each a real value of a test. A password of words holding the other quote is still missed.
-_QUOTED_VALUE = r"([^\"'\n]{6,}|(?:(?!\2)\S){6,})"
+#: more matched, each a real value of a test. A password of words holding the other quote is still missed. A quote of
+#: its own kind ends it, a backslash before it or not: in code that joins JSON with no space, `"\":\""+pw+"\""`, the
+#: value was else `"+pw+"`.
+_QUOTED_VALUE = r"([^\"'\n]{6,}|(?:(?!\3)\S){6,})"
 #: A type annotation between a name and its value, `token: str = ...`, `KEY: Final[str] = ...` or a parameter's
 #: default: read by a replay audit, and reproduced, it hid a credential from both rules and from the redaction.
 #: Measured over 2.4 million lines of the installed packages and this repository: every line the shape matched
@@ -276,12 +283,12 @@ _ASSIGNS = r"\s*(?::=|[:=])\s*"
 
 def _assigned(words: str) -> str:
     """The pattern of a name that `words` spell and of what assigns a value to it."""
-    return rf"{_name(words)}[\"']?{_ANNOTATION}{_ASSIGNS}"
+    return rf"{_name(words)}(?:{_QUOTE})?{_ANNOTATION}{_ASSIGNS}"
 
 
 #: A name in quotes, as code writes a key: any but the shell's own folders, `PWD` and `OLDPWD`, which hold a word a
 #: password goes by.
-_KEY = rf"\s*(?!(?-i:[\"'](?:OLD)?PWD[\"']))[\"'][\w.-]{{0,80}}?{_NAMED}[\"']\s*"
+_KEY = rf"\s*(?!(?-i:{_QUOTE}(?:OLD)?PWD{_QUOTE})){_QUOTE}[\w.-]{{0,80}}?{_NAMED}{_QUOTE}\s*"
 #: What gives a value to a name in quotes: `=` after a key in brackets, `config["SECRET_KEY"] = "..."`, or the default
 #: of an environment's read, `os.getenv("DB_PASSWORD", "...")` or `os.getenv("DB_PASSWORD") or "..."`. Read in an
 #: analysis of another repository's checks, and reproduced: neither rule named such a value, and a model was shown it.
@@ -297,7 +304,7 @@ _KEYED = (
 def _quoted(lead: str, end: str) -> re.Pattern[str]:
     """A value in quotes after `lead`, the pattern of a name and what gives it the value, `end` what closes it. Python's
     bytes are one, `b"..."`, but raw ones, which hold a pattern to search for."""
-    return re.compile(rf"(?i)({lead}(?:b(?=[\"']))?)([\"']){_STAND_IN}{_QUOTED_VALUE}{end}")
+    return re.compile(rf"(?i)({lead}(?:b(?={_QUOTE}))?)(\\?([\"'])){_STAND_IN}{_QUOTED_VALUE}{end}")
 
 
 #: A character of a query parameter's value: none that ends one, nor a bracket. Read by review: the digit's search,
@@ -322,13 +329,14 @@ _HEADER_VALUE = r"[^\s\"'`<>(){}\[\],;\\]"
 #: An `Authorization` header's token after its scheme, as code, a config or a command writes the header:
 #: `"Authorization": "Bearer ..."`, `Authorization: Basic ...`, `.header("Proxy-Authorization", "Token ...")`. Read by
 #: an audit, and reproduced: the header's name holds no word a secret goes by, so the token was named by no rule and
-#: reached the model and the report. Between the name and the scheme stand the marks a language puts there, eight at
-#: most, PHP's and Ruby's `=>` and a template's backtick among them, which the branch's review found missing. The
-#: token holds a digit, or base64's `=`, within 255 characters, as a query's value holds a digit: a word
-#: after the scheme, `Basic authentication`, is none, and a `Basic` pair whose base64 holds neither is missed.
+#: reached the model and the report. Between the name and the scheme stand the marks a language puts there, ten at
+#: most, PHP's and Ruby's `=>` and a template's backtick among them, which the branch's review found missing, and the
+#: backslash a notebook's JSON writes before each quote. The token holds a digit, or base64's `=`, within 255
+#: characters, as a query's value holds a digit: a word after the scheme, `Basic authentication`, is none, and a
+#: `Basic` pair whose base64 holds neither is missed.
 #: Measured over 2.99 million lines of the installed packages: 10 lines, each a documentation's.
 _HEADER = re.compile(
-    r"(?i)((?<![a-z0-9])authorization[\"'`\]:=>,( \t]{1,8}+(?:bearer|basic|token)[ \t]++)(?="
+    r"(?i)((?<![a-z0-9])authorization[\\\"'`\]:=>,( \t]{1,10}+(?:bearer|basic|token)[ \t]++)(?="
     + _HEADER_VALUE
     + r"{0,255}?[\d=])"
     + _STAND_IN
@@ -417,11 +425,30 @@ _HOLDS_KEY = re.compile(
 )
 
 
+#: What each form of a key above holds. Nearly no text holds one, and only one that does is read for a key.
+_KEY_MARKS = ("PRIVATE KEY", "PuTTY-User-Key-File-", "LS0tLS1CRUdJTi")
+#: A line of a notebook's cell, past a diff's mark: one of JSON's strings alone on its line, a line break its last. Its
+#: tail is one class, as the key's above is.
+_CELL_LINE = re.compile(r'^[+\- ]?[ \t]*("(?:[^"\\\n]|\\[^\n])*\\n")[ \t,]*\r?$', re.MULTILINE)
+
+
+def _as_the_cell_reads(line: re.Match[str]) -> str:
+    """A notebook's line as its cell reads; as it stands where JSON has no such string."""
+    try:
+        return json.loads(line[1], strict=False)[:-1]
+    except ValueError:  # another language's string, `"\\d+\\n"`
+        return line[0]
+
+
 def holds_private_key(text: str) -> bool:
     """Whether a file's text, or the part of a diff that shows it, holds a private key, which no model is shown any
     line of. Read by a finding from adk-spec, and reproduced: `scrub` hides a key from its header to its footer, and a
-    diff shows three lines around each change, so a change beside a key, or inside one, showed lines of it alone."""
-    return _HOLDS_KEY.search(text) is not None
+    diff shows three lines around each change, so a change beside a key, or inside one, showed lines of it alone. A
+    notebook's lines are read as its cells read too: reproduced, `KEY = \"\"\"-----BEGIN ...` in a cell ends no line of
+    the file with the key's header, and each model call held the key's lines."""
+    if not any(mark in text for mark in _KEY_MARKS):
+        return False
+    return any(_HOLDS_KEY.search(read) for read in (text, _CELL_LINE.sub(_as_the_cell_reads, text)))
 
 
 def scrub(text: str, *, cut: bool = False) -> tuple[str, int]:
@@ -519,7 +546,7 @@ def named_values(text: str) -> list[tuple[str, str, bool, bool]]:
 
 #: A name as code, a `.env` line, YAML or a Dockerfile spells it, past a diff's marker and an `export`, `ENV` or `ARG`,
 #: or past the bracket and the quote that open a key.
-_NAME = re.compile(r"(?i)[+ -]?\ufeff*\s*(?:(?:export|env|arg)\s+)?(?:[\[(]\s*[\"'])?([\w.-]+)")
+_NAME = re.compile(rf"(?i)[+ -]?\ufeff*\s*(?:(?:export|env|arg)\s+)?(?:[\[(]\s*{_QUOTE})?([\w.-]+)")
 
 
 def _named(found: re.Match[str]) -> tuple[str, str, bool, bool]:

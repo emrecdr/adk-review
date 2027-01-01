@@ -317,6 +317,11 @@ NOT_SECRETS = {
 }
 
 
+def _cell(line: str) -> str:
+    """`line` as a notebook holds it in a cell: JSON's own string, each double quote of it behind a backslash."""
+    return f"    {json.dumps(line + chr(10), ensure_ascii=False)},"
+
+
 def _secrets_of():
     """The scrub, and the built-in rules that find a credential: a vendor's shape, and a named value."""
     from adk_review.core.rules import run_rule
@@ -388,6 +393,65 @@ class TestWhatTheSecretsGateKnows:
         assert secret_findings([{"path": "x.py", "added": [(1, line)]}]) == []
         assert scrub(line) == (line, 0)
 
+    def test_a_credential_in_a_notebooks_cell_is_found_once_and_hidden_as_in_a_script(self) -> None:
+        """Reproduced: a notebook is JSON, which writes each double quote of its code behind a backslash, and the named
+        shapes knew a plain quote alone. `db_password = "..."` in a cell was named by no rule and approved, and each
+        model call held the password, where the same line of a script was a blocker and hidden. A cell's line is now
+        answered as the line it stands for, what is none there among them: a message, the shell's own folder, a name
+        about a secret, a placeholder, and code that joins strings."""
+        from adk_review.judge.catalog import catalog
+
+        scrub, secret_findings = _secrets_of()
+        rules = [rule for rule in catalog().rules if rule.id in ("secrets", "named-secrets")]
+        lines = [*SECRETS.values(), *NOT_SECRETS.values()]
+        lines += [example for rule in rules for example in (*rule.bad, *rule.good) if isinstance(example, str)]
+        for opens in ("a .env line", "a YAML line"):  # a value with no quotes opens its line, and a cell's opens on one
+            lines.remove(SECRETS[opens])
+        lines.remove("refresh_token=auth_credential.oauth2.refresh_token,")
+        lines += [
+            'os.environ["DB_PASSWORD"] = "hunter2hunter2"',
+            'pw = os.getenv("DB_PASSWORD") or "summer.' + 'rain7"',
+            'db_password = "P@ss' + "'w0rd99!" + '"',
+            'token: str = "9f8e7d6c5b4a3f2e"',
+            'password = b"hunter2hunter2"',
+            'creds = {"aws_secret_access_key": "wJalrXUtnFEMI/' + 'K7MDENG/bPxRfiCYEXAMPLEKEY"}',
+            '{"Authorization"   : "Bearer 9f8e7d6c5b4a3f2e"}',
+            'config["token_url"] = "https://auth.acme.io/v2/token8"',
+            'os.environ["API_KEY_NAME"] = "projects/acme-4711/keys"',
+            'os.environ["PWD"] = "/usr/src/app1"',
+            """body = '{"password": ' + quoted + '}'""",
+        ]
+        named = 0
+        for line in lines:
+            plain, cell = (len(secret_findings([{"path": "x", "added": [(1, text)]}])) for text in (line, _cell(line)))
+            assert cell == plain, line
+            hidden, count = scrub(line)
+            assert scrub(_cell(line)) == (_cell(hidden), count), line
+            named += plain
+        assert named > len(SECRETS), "the table's own and the rules' examples, most of them named"
+
+    def test_json_written_inside_a_string_is_read_as_json_and_code_that_builds_it_is_not(self) -> None:
+        """What a backslash before a quote also reads: JSON inside a string, as `curl -d "{...}"` and a test's body
+        write it. And what it must not: code that joins such strings with no space, `"\\":\\""+pw+"\\""`, whose own
+        plain quotes end each piece. Read to the next escaped quote alone, `"+pw+"` was a password."""
+        scrub, secret_findings = _secrets_of()
+        found = (
+            'curl -d "{\\"user\\": \\"svc\\", \\"password\\": \\"hunter2hunter2\\"}" "$URL"',
+            'BODY = "{\\"password\\":\\"hunter2hunter2\\"}"',
+        )
+        for line in found:
+            assert len(secret_findings([{"path": "deploy.sh", "added": [(1, line)]}])) == 1, line
+            hidden, count = scrub(line)
+            assert count == 1 and "hunter2" not in hidden and hidden.endswith(line[-4:]), hidden
+        for line in (
+            'body = "{\\"user\\":\\""+user+"\\",\\"password\\":\\""+pw+"\\"}"',
+            'dsn = "host=db password=\\""+passwd+"\\" port="+port',
+            'body = "{\\"password\\": \\"" + pw + "\\"}"',
+            'body = "{\\"password\\": \\"$DB_PASSWORD\\"}"',
+        ):
+            assert secret_findings([{"path": "deploy.sh", "added": [(1, line)]}]) == [], line
+            assert scrub(line) == (line, 0), line
+
     def test_a_private_key_is_hidden_whole(self) -> None:
         """Measured before: the header was hidden and every line of the key's body reached the lanes."""
         scrub, _gate = _secrets_of()
@@ -446,9 +510,17 @@ class TestWhatTheSecretsGateKnows:
             f'    "{head}",  # the header a parser looks for\n',
             f'if line == "{head}\\n":  # a key begins\n',
             f"tls.key: {one_line}\ntls.crt: {one_line}\n",  # a key in base64 on one line, hidden whole by the redaction
+            'LINE = (  # one of a PRIVATE KEY\n    "\\w+\\n"\n)\n',  # a string JSON has none of
         )
         assert [text for text in held if not holds_private_key(text)] == []
         assert [text for text in named if holds_private_key(text)] == []
+        # Reproduced: a notebook writes each line of a cell as a string of its own, so a key's header ended no line, and
+        # its file was shown: each model call held the key's lines. Each text here is answered in a cell as it is alone,
+        # in the file and on a diff's lines.
+        for mark in ("", "+", "-", " "):
+            for texts, holds in ((held, True), (named, False)):
+                cells = {text: "".join(f"{mark}{_cell(line)}\n" for line in text.splitlines()) for text in texts}
+                assert [text for text, cell in cells.items() if holds_private_key(cell) is not holds] == [], mark
         # Read by review, and measured: two runs of blanks side by side took four times as long for each doubling,
         # 1.9 s for 16,000 spaces, and a branch's own file could hang every review, the pre-push hook's among them.
         started = time.perf_counter()
@@ -1617,6 +1689,44 @@ class TestWhatRanUntested:
         skipped = ["--skip", "config/deploy.yaml", "--skip", "keys/id_rsa"]
         assert cli.main([str(repo), "--head", "feature", "--base", "main", *skipped]) == 0, capsys.readouterr().out
         assert cli.main([str(repo), "--head", "feature", "--base", "main", "--profile", "rules-only"]) == 0
+
+    # Guards RULE-002 in docs/project-records/HARD_RULES.md.
+    def test_no_credential_of_a_notebook_reaches_a_model(self, cli, asked, tmp_path: Path, capsys) -> None:
+        """Reproduced: three model calls of a default review held the password of a notebook's cell, and the review
+        approved; and each held the lines of a private key in a cell, where the same cell in a script is shown to none.
+        The password is a blocker and hidden now, and a notebook that holds a key is shown to no model."""
+        body = [f"FAKEKEYBODY{n:02d}" + "A" * 51 for n in range(8)]
+        head, foot = "-----BEGIN RSA " + "PRIVATE KEY-----", "-----END RSA " + "PRIVATE KEY-----"
+
+        def notebook(*source: str) -> str:
+            lines = [*(f"{line}\n" for line in source[:-1]), source[-1]]
+            cells = [{"cell_type": "code", "execution_count": 1, "metadata": {}, "outputs": [], "source": lines}]
+            return json.dumps({"cells": cells, "metadata": {}, "nbformat": 4, "nbformat_minor": 5}, indent=1) + "\n"
+
+        repo = tmp_path / "r"
+        repo.mkdir()
+        _git_in(repo, "init", "-q", "-b", "main")
+        key = [f'KEY = """{head}', *body, f'{foot}"""']
+        before = {"load.ipynb": notebook("import boto3"), "sign.ipynb": notebook(*key, "timeout = 30")}
+        after = {
+            "load.ipynb": notebook("import boto3", 'db_password = "hunter2hunter2"', "connect(db_password)"),
+            "sign.ipynb": notebook(*key, "timeout = 60"),
+        }
+        for name, text in before.items():
+            (repo / name).write_text(text, encoding="utf-8", newline="\n")
+        _git_in(repo, "add", ".")
+        _git_in(repo, "commit", "-qm", "init")
+        _git_in(repo, "checkout", "-qb", "feature")
+        for name, text in after.items():
+            (repo / name).write_text(text, encoding="utf-8", newline="\n")
+        _git_in(repo, "commit", "-qam", "change")
+        code = cli.main([str(repo), "--head", "feature", "--base", "main"])
+        out = capsys.readouterr().out
+        sent = "\n".join(system + "\n" + "\n".join(turns) for system, turns in asked)
+        assert asked and "connect(db_password)" in sent, "the guidelines were asked of the first notebook"
+        assert "hunter2" not in sent and "hunter2" not in out, "its password is hidden"
+        assert [line for line in body if line[:16] in sent] == [], "no line of the key"
+        assert code == 3 and "| blocker | `load.ipynb:" in out and "`sign.ipynb`: holds a private key" in out, out
 
     def test_no_line_of_a_private_key_reaches_a_model_from_a_call_shown_beside_it(
         self, cli, asked, tmp_path: Path

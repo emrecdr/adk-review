@@ -26,7 +26,8 @@ no rule.
 Not read, as known limits: a docker-compose file's list item, `- DB_PASSWORD=...`, a Dockerfile's `ENV` line continued
 with a backslash, a value in triple quotes or split over lines, as a parenthesized concatenation writes it, and a
 value of words holding the other quote, `"my dog's name 7"`, which the redaction misses too: measured, none of the 2.3
-million lines of library code this project installs held a credential so. Read by review, three rounds running: each
+million lines of library code this project installs held a credential so. Nor is one without quotes in a notebook's
+cell, `%env DB_PASSWORD=...`, where a line opens on JSON's own quote. Read by review, three rounds running: each
 widening of the shape this rule shares with the redaction before every model call moved what it missed and what it
 flagged, for every format at once. Nor does either read Ruby's and PHP's `'password' => '...'`, a Makefile's `PASSWORD
 := ...`, or the default of a call other than the environment's own, `config("PASSWORD", default="...")`. Both read a
