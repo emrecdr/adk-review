@@ -174,8 +174,9 @@ def code_span(text: str) -> str:
 
 
 def _reason(text: str) -> str:
-    """A model's or a provider's words about a finding or a guideline, as one line of readable length."""
-    return cut_at(prose(text), REASON_MAX_CHARS)
+    """A model's or a provider's words about a finding or a guideline, as one line of readable length. Cut as the
+    JSON's, before `prose` widens it: read by review, a gateway's page in the cause cut the next step here alone."""
+    return _unopened(cut_at(one_line(text), REASON_MAX_CHARS))
 
 
 def _named(items: Iterable[tuple[Sourced, str]]) -> list[str]:

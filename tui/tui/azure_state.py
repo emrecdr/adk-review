@@ -21,7 +21,7 @@ def _file() -> Path:
 
 
 def _kept() -> dict[str, dict[str, dict]]:
-    """The file's two tables, each entry kept only where it is what was written: an address is text, and a thread a
+    """The file's tables, each entry kept only where it is what was written: an address is text, and a thread a
     whole number, which a `bool` is not."""
     try:
         raw = json.loads(_file().read_text(encoding="utf-8"))

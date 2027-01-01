@@ -1742,7 +1742,8 @@ class TestWhatIsThirdParty:
         by review, and reproduced: it named `--skip` alone, which neither git hook takes, nor chat, nor the screen.
         Read by the next round, and reproduced: git compares both versions, so a file the change had saved as UTF-8
         was told to be saved so. What to do holds for each case, and the setting is said to be adk-review's: an
-        author reads it in the comment too."""
+        author reads it in the comment too. Read by the round after: that file was told into the setting for good, and
+        no guideline would read its later changes, so the setting is for a file that stays binary."""
         from adk_review.collect import change
 
         pinned = "requests==2.32.5\r\n"
@@ -1756,7 +1757,7 @@ class TestWhatIsThirdParty:
         said = capsys.readouterr().out
         row = "`requirements.txt`: binary before or after the change: no line of it can be read or quoted"
         skip = "add the file to [review] skip in adk-review's config.toml (--skip for one run)"
-        steps = f"Save new UTF-16 text as UTF-8. Check any other file by hand, then {skip}"
+        steps = f"Save new UTF-16 text as UTF-8. Check any other file by hand. Where it stays binary, {skip}"
         assert code == 3 and f"{row}. {steps}\n" in said, said
         assert skip in change.KEY_UNREAD and skip in change.KEY_REMOVED
 

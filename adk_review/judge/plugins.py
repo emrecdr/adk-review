@@ -92,10 +92,11 @@ def describe(error: Exception) -> str:
         # LiteLLM's own words where the key's request failed: four errors, one inside the next, none naming the cause.
         message = f"{REFRESH}: Connection error" if REFRESH in message else message.rstrip(".")
         message = f"{message}: {' '.join(notes)}"
+    unreached = notes or message == "Connection error."  # LiteLLM's words for a call with no answer, whatever its cause
     wait = _wait_of(error) if rate_limited(error) else None
     said_so = squash(f"{code}: {message}" if code else message)
     # Copilot's code is the error's own, or in its message where LiteLLM's mapping made the code 400.
-    steps = ((UNSERVED in said_so, UNSERVED_NEXT), (notes, UNREACHED_NEXT), (REFRESH in said_so, REFRESH_NEXT))
+    steps = ((UNSERVED in said_so, UNSERVED_NEXT), (unreached, UNREACHED_NEXT), (REFRESH in said_so, REFRESH_NEXT))
     after = wait or next((step for holds, step in steps if holds), None)
     if after is None:
         return cut_at(said_so, REASON_MAX_CHARS)

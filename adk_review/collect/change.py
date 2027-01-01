@@ -55,7 +55,7 @@ _SKIP_IT = "add the file to [review] skip in adk-review's config.toml (--skip fo
 #: version is binary. Read by review: a file the change had saved as UTF-8 was told to be saved so.
 BINARY_UNREAD = (
     "binary before or after the change: no line of it can be read or quoted. Save new UTF-16 text as UTF-8. "
-    f"Check any other file by hand, then {_SKIP_IT}"
+    f"Check any other file by hand. Where it stays binary, {_SKIP_IT}"
 )
 #: Why a file that holds a private key is shown to no model, and what to do: the rules read it still.
 KEY_UNREAD = (

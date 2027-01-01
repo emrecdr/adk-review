@@ -552,10 +552,10 @@ What a Copilot review can say, and what to do:
   is run again.
 - `Connection error: …`, exit 3, after `Failed to refresh API key` too, where the key a call is sent with had run out:
   the request got no answer. The line names the host and the cause, in your system's own words. Where the connection was
-  cut, as `Server disconnected` says, run the review again. Where it says `InvalidURL`, or that the URL is missing
-  `https://`, correct the address set in `.env`, or the proxy's. Else let that host through the firewall. Where a proxy
-  stands between, the reviewer uses your system's, or the one `HTTPS_PROXY` names. A 407 is the proxy's: it wants a
-  login, which goes into that variable's address.
+  cut, as `Server disconnected` says, run the review again. Where it says that an address is not a full URL, or
+  that the URL is missing `https://`, correct the address set in `.env`, or the proxy's. Else let that host through the
+  firewall. Where a proxy stands between, the reviewer uses your system's, or the one `HTTPS_PROXY` names. A 407 is the
+  proxy's: it wants a login, which goes into that variable's address.
 - `SSLCertVerificationError` in that line: a proxy's root the machine does not trust. Set `SSL_CERT_FILE` to a PEM
   bundle that holds it. Each system adds its own words: "certificate is not trusted" on macOS,
   `CERTIFICATE_VERIFY_FAILED` on Linux, a sentence of Windows' own.
@@ -1148,9 +1148,11 @@ What the hook cannot see, or stops on:
   leaves out is read there by the credential rules alone, and a binary one is no hole.
 - A file no rule can read — one binary before or after the change, as git reads a text in UTF-16, a submodule, a Git
   LFS pointer, whose content is stored elsewhere — is a hole and stops the push, unless `[review] skip` in
-  `config.toml` names it. A review reads
-  each file as its commit holds it, or the index under `--staged`: a Git LFS file as its pointer, whatever is checked
-  out. Name it in the skip list, as the shipped list names images and fonts ("Configuration" above): then the report
+  `config.toml` names it. A push reads each commit it sends: save a new UTF-16 text as UTF-8 in the commit that added
+  it, with `git commit --amend`, or `git rebase -i` for an older one. Where the change saves as UTF-8 one that the
+  target branch holds, check it by hand. Then leave it out of that one review with `--skip`, and push with
+  `--no-verify`. A review reads each file as its commit holds it, or the index under `--staged`: a Git LFS file as its
+  pointer, whatever is checked out. Name it in the skip list, as the shipped list names images and fonts ("Configuration" above): then the report
   names it as skipped, and it stops nothing. A `-diff` or `binary` mark in `.gitattributes`, which a project sets on a
   lockfile or a generated file to keep its diff off a page, hides nothing from a review: name a generated file in the
   skip list, and the rules alone read it. A submodule's `ignore = all` hides nothing either. Only the clone's own

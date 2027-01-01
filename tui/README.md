@@ -197,7 +197,7 @@ when you ask. The reviewer itself posts nothing, as before: this is the screen's
    whose remote names its repository, the one chosen first, and chooses its source and target branches as that remote
    holds them, never a local copy, which can hold work not pushed. It fetches as a pick does, and keeps the address
    for that branch, so step 3 is done. To go back to a pull request, open it again: its branch picked in the list brings
-   back the address, and leaves the target as it is. A pull request from a fork, whose branch is in
+   back its address, never its target. A pull request from a fork, whose branch is in
    another repository, and one of a repository no folder here clones are said, and nothing changes. Where the remote's
    branch here is not at the pull request's last push, the banner names it and says to press F5. A repository you
    pick while it opens wins, and the pull request is not opened.

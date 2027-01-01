@@ -4966,8 +4966,9 @@ class TestListModels:
         [
             ("{url}/key", r"\. Try again\. If it fails again, run adk-review-login --force with an account that has"),
             ("http://127.0.0.1:{closed}/key", r"did not come: 127\.0\.0\.1: .+\. Check the network, the firewall, "),
+            ("127.0.0.1/key", r"is missing an 'http://' or 'https://' protocol\. Check the network, the firewall, "),
         ],
-        ids=["a token revoked", "a closed port"],
+        ids=["a token revoked", "a closed port", "no https"],
     )
     def test_a_list_whose_key_could_not_be_renewed_says_why(
         self, monkeypatch, tmp_path: Path, capsys, fake_models, address: str, said: str

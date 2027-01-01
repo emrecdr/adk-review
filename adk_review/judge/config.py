@@ -78,7 +78,7 @@ class _LogLines(logging.Filter):
     def filter(self, record: logging.LogRecord) -> bool:
         if record.funcName == "_refresh_api_key":  # LiteLLM's line on each try that bought no key
             tried = sys.exception()
-            self.unreached = _unreached(tried) if isinstance(tried, httpx.HTTPError) else ""
+            self.unreached = _unreached(tried) if isinstance(tried, (httpx.HTTPError, httpx.InvalidURL)) else ""
         record.msg, record.args = _BEARER.sub(r"\1[REDACTED]", record.getMessage()), ()
         return True
 
@@ -121,8 +121,14 @@ def serving() -> str:
         # that went there.
         where = "Vertex AI" if is_enterprise_mode_enabled() else ""
     else:
-        host = urlsplit(base := _copilot_api()).hostname or base
-        where = "" if host.endswith(".githubcopilot.com") else host  # github.com's own, an individual's or a business's
+        address = _copilot_api()
+        try:
+            host = urlsplit(address).hostname
+        except ValueError:  # a bracket with no end
+            host = None
+        # Read by review, and reproduced: an address with no host to read was named whole, a login typed into it too.
+        where = host or (address and "an address that is not a full URL")
+        where = "" if where.endswith(".githubcopilot.com") else where  # github.com's own, a person's or a business's
     return f"{model_name()} on {arm}" + (f" through {where}" if where else "")
 
 
@@ -280,8 +286,8 @@ def _unreached(error: BaseException) -> str:
     address set with no `https://` is none to ask, and is not quoted: it can hold a login."""
     request = _under(error, httpx.RequestError)
     if request is None:
-        if wrong := _under(error, httpx.InvalidURL):
-            return f"{type(wrong).__name__}: an address set for it is not a full URL"
+        if _under(error, httpx.InvalidURL):
+            return "an address set for it is not a full URL"
         return _LOG_LINES.unreached if REFRESH in str(error) else ""
     words, asked = said(request), request.request.url.host
     name = ssl.SSLCertVerificationError.__name__
@@ -568,7 +574,7 @@ def available_models() -> tuple[str, list[tuple[str, str]], list[str]]:
         elif REFRESH in str(exc):
             again = REFRESH_NEXT
         why = f"{arm.capitalize()}'s model list did not come: {unreached or said(exc)}"
-        raise ValueError(f"{why}. {again.removesuffix('.')}") from exc
+        raise ValueError(f"{why.removesuffix('.')}. {again.removesuffix('.')}") from exc
     if arm == "gemini":
         return "Gemini", rows, ["Google says its Gemini 3 models may loop below temperature 1.0. A review runs at 0."]
     off = any(word == OFF for _name, word in rows)

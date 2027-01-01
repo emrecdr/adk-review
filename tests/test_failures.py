@@ -669,6 +669,10 @@ def test_the_report_names_the_model_that_ran(monkeypatch, tmp_path: Path) -> Non
     ):
         issued.write_text(json.dumps({"token": "a key", "endpoints": {"api": f"https://{endpoint}"}}), encoding="utf-8")
         assert config.serving() == said, "the cached key's endpoint before the variable, as LiteLLM reads them"
+    issued.unlink()
+    for mistyped in ("{}@copilot.invalid", "https:/{}@copilot.invalid", "https://[{}@copilot"):
+        monkeypatch.setenv("GITHUB_COPILOT_API_BASE", mistyped.format("jan:word"))
+        assert config.serving() == "fake on copilot through an address that is not a full URL", "it can hold a login"
     chose(monkeypatch, "gemini", "fake")
     assert config.serving() == "fake on gemini"
     monkeypatch.setenv("GOOGLE_GENAI_USE_VERTEXAI", "true")
@@ -1152,10 +1156,11 @@ def test_a_next_step_is_whole_in_the_report_however_long_the_cause(
 ) -> None:
     """Measured: with a company's host of 30 characters and a certificate nobody trusts, the report's cut fell in the
     step, which ended "set SSL_CERT_FILE to [… cut at 400 characters]". The room kept for the step counted neither the
-    error's name before the line nor the cut's own mark. The cause's end goes, never the step's."""
+    error's name before the line nor the cut's own mark. The cause's end goes, never the step's. Read by review: a
+    gateway's page cut the step in the text alone, which made the line safe, and so longer, before it cut it."""
     from adk_review.judge import config, plugins
 
-    long = "a cause as long as a proxy's own page, " * 12
+    long = "a cause as long as a proxy's own <html><body> page, for @jan in #12, " * 8
     at = {"llm_provider": "github_copilot", "model": "gpt-4.1"}
     error, step = {
         "no answer": (litellm.InternalServerError("Connection error.", **at), config.UNREACHED_NEXT),
