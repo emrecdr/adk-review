@@ -4,9 +4,11 @@ second opinion, the fences every judging agent reads in, the state keys and the 
 from __future__ import annotations
 
 import asyncio
+import http.server
 import importlib
 import json
 import re
+import threading
 import time
 from pathlib import Path
 from types import SimpleNamespace
@@ -21,12 +23,16 @@ from conftest import (
     HEAD,
     REFUTED,
     SECURITY,
+    QuietServer,
+    _a_root_and_its_certificate,
     _branch_off_empty,
     _cached_copilot_token,
     _committed,
+    _copilot_login_at,
     _entry,
     _git_in,
     _no_proxy,
+    _pythons_own_tls_server,
     branched,
     catalog,
     chose,
@@ -835,6 +841,70 @@ class TestRetriesOnBothArms:
             "Run adk-review --list-models. "
             "Name a model it marks usable, in config.toml's [models] or [models.guidelines], or by its flag."
         )
+
+    @pytest.mark.parametrize(
+        ("stopped", "said"),
+        [
+            ("a closed port", "Cannot connect to host {here} ["),
+            ("a certificate nobody trusts", "Cannot connect to host {here} [SSLCertVerificationError: "),
+            ("a proxy that asks for a login", "copilot.invalid: 407, message="),
+        ],
+    )
+    def test_a_copilot_call_that_reaches_no_host_names_the_host_and_the_cause(
+        self, stopped: str, said: str, demo_repo: Path, monkeypatch, tmp_path: Path, capsys
+    ) -> None:
+        """Read by an audit, and reproduced: each of these read "500: Connection error.", as an error of Copilot's, and
+        the guide's step for a company proxy's certificate named words no report showed. Run whole, since the error
+        reaches the plugin that words it with its causes gone. The login in a proxy's address is the person's own, and
+        no report shows it. Measured: aiohttp's words for a proxy's refusal quote the address whole."""
+
+        class Proxy(http.server.BaseHTTPRequestHandler):
+            def do_CONNECT(self) -> None:  # http.server's own name
+                self.send_error(407)
+
+        server = QuietServer(("127.0.0.1", 0), Proxy)
+        here = f"127.0.0.1:{server.server_address[1]}"
+        _no_proxy(monkeypatch)
+        for name in ("SSL_CERT_FILE", "SSL_CERT_DIR"):
+            monkeypatch.delenv(name, raising=False)
+        if stopped == "a certificate nobody trusts":
+            _root, served, key = _a_root_and_its_certificate(tmp_path)
+            server.socket = _pythons_own_tls_server(served, key).wrap_socket(server.socket, server_side=True)
+        elif stopped == "a proxy that asks for a login":
+            monkeypatch.setenv("HTTPS_PROXY", f"http://{'jan' * 3}:{'x' * 12}@{here}")
+        asked = "copilot.invalid" if stopped == "a proxy that asks for a login" else here
+        _copilot_login_at(monkeypatch, tmp_path, f"https://{asked}")
+        cli, data = load_command(monkeypatch, "copilot", "gpt-4.1"), tmp_path / "review.json"
+        monkeypatch.setattr(importlib.import_module("adk_review.judge.config"), "RETRY_ATTEMPTS", 1)
+        thread = threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True)
+        if stopped == "a closed port":
+            server.server_close()
+        else:
+            thread.start()
+        try:
+            flags = ("--check", "guideline.tests", "--no-verify", "--json", str(data))
+            assert run_review(cli, demo_repo, *flags) == 3, capsys.readouterr().out
+        finally:
+            if thread.is_alive():
+                server.shutdown()
+                server.server_close()
+                thread.join(timeout=5)
+        why = json.loads(data.read_text(encoding="utf-8"))["could_not_look"]["guideline.tests"]
+        begins = "InternalServerError: 500: Connection error: " + said.format(here=here)
+        assert why.startswith(begins) and here in why, why
+        assert not re.search(r"ssl:|object at|jan|x{12}", why), "no address of an object, and no person's login"
+
+    def test_the_words_of_a_failed_connection_hold_no_objects_address(self) -> None:
+        """Measured in the command's own process: aiohttp's words name the call's TLS setting as an object, by an
+        address that differs each run. The tests' process makes that object earlier, and reads another word there."""
+        import httpx
+
+        from adk_review.judge.config import _unreached
+
+        tls = "ssl:<truststore._api.SSLContext object at 0x116030200>"
+        call = httpx.Request("POST", "https://copilot.invalid/chat/completions")
+        failed = httpx.ConnectError(f"Cannot connect to host copilot.invalid:443 {tls} [no such name]", request=call)
+        assert _unreached(failed) == "Cannot connect to host copilot.invalid:443 [no such name]"
 
     def test_a_rate_limit_names_its_wait_from_either_header_and_nothing_without_one(self) -> None:
         """`retry-after` in seconds or as an HTTP date, or GitHub's `x-ratelimit-reset`, the second it clears; a time

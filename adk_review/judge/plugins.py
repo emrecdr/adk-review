@@ -77,6 +77,8 @@ def describe(error: Exception) -> str:
     message = said(error)
     if not message.strip() and isinstance(error, TimeoutError):  # Gemini's past its deadline says nothing of itself
         message = f"no answer within the call's deadline, {REQUEST_TIMEOUT_S:.0f} s"
+    if notes := getattr(error, "__notes__", None):  # the host and the cause, where a call to Copilot reached no host
+        message = f"{message.rstrip('.')}: {' '.join(notes)}"
     # LiteLLM's `code` is the text "429" and its `status_code` the number, as `StopAtRateLimit` reads them.
     wait = _wait_of(error) if 429 in (getattr(error, "code", None), getattr(error, "status_code", None)) else None
     said_so = squash(f"{code}: {message}" if code else message)

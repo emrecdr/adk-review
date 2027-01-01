@@ -26,6 +26,7 @@ import json
 import os
 import re
 import shutil
+import ssl
 import subprocess
 import sys
 import tempfile
@@ -38,6 +39,7 @@ from types import SimpleNamespace
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
+import truststore
 from google.adk.models.google_llm import Gemini
 from google.adk.models.llm_request import LlmRequest
 from google.adk.models.llm_response import LlmResponse
@@ -1213,6 +1215,94 @@ def _no_proxy(monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv("NO_PROXY", "127.0.0.1")
     monkeypatch.setenv("no_proxy", "127.0.0.1")
+
+
+def _a_root_and_its_certificate(folder: Path) -> tuple[Path, Path, Path]:
+    """A root of the test's own, and a certificate it signed for `127.0.0.1`, as a company's proxy signs a host's:
+    the root's file, then the server's certificate and key."""
+    import datetime
+    import ipaddress
+
+    from cryptography import x509
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+    from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
+
+    now = datetime.datetime.now(datetime.UTC)
+    since, until = now - datetime.timedelta(days=1), now + datetime.timedelta(days=2)
+    root_key, key = ec.generate_private_key(ec.SECP256R1()), ec.generate_private_key(ec.SECP256R1())
+    issuer = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "a test's own root")])
+    signs = x509.KeyUsage(
+        digital_signature=True,
+        key_cert_sign=True,
+        crl_sign=True,
+        content_commitment=False,
+        key_encipherment=False,
+        data_encipherment=False,
+        key_agreement=False,
+        encipher_only=False,
+        decipher_only=False,
+    )
+    root = (
+        x509.CertificateBuilder()
+        .subject_name(issuer)
+        .issuer_name(issuer)
+        .public_key(root_key.public_key())
+        .serial_number(x509.random_serial_number())
+        .not_valid_before(since)
+        .not_valid_after(until)
+        .add_extension(x509.BasicConstraints(ca=True, path_length=None), critical=True)
+        .add_extension(signs, critical=True)
+        .add_extension(x509.SubjectKeyIdentifier.from_public_key(root_key.public_key()), critical=False)
+        .sign(root_key, hashes.SHA256())
+    )
+    served = (
+        x509.CertificateBuilder()
+        .subject_name(x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "127.0.0.1")]))
+        .issuer_name(issuer)
+        .public_key(key.public_key())
+        .serial_number(x509.random_serial_number())
+        .not_valid_before(since)
+        .not_valid_after(until)
+        .add_extension(x509.SubjectAlternativeName([x509.IPAddress(ipaddress.ip_address("127.0.0.1"))]), critical=False)
+        .add_extension(x509.BasicConstraints(ca=False, path_length=None), critical=True)
+        .add_extension(x509.ExtendedKeyUsage([ExtendedKeyUsageOID.SERVER_AUTH]), critical=False)
+        .add_extension(x509.AuthorityKeyIdentifier.from_issuer_public_key(root_key.public_key()), critical=False)
+        .sign(root_key, hashes.SHA256())
+    )
+    pem = serialization.Encoding.PEM
+    files = folder / "root.pem", folder / "served.pem", folder / "served.key"
+    files[0].write_bytes(root.public_bytes(pem))
+    files[1].write_bytes(served.public_bytes(pem))
+    plain = serialization.NoEncryption()
+    files[2].write_bytes(key.private_bytes(pem, serialization.PrivateFormat.PKCS8, plain))
+    return files
+
+
+def _pythons_own_tls_server(certificate: Path, key: Path) -> ssl.SSLContext:
+    """A server's TLS context of Python's own class, whatever stands in `ssl` for it now. Once a test loads the
+    reviewer's engine, truststore's context stands there: a client's, and a server built from it reset each
+    connection. Seen in a full run, eight times of eight after `tests/test_git_tools.py`, never in this file alone.
+    truststore's own two calls take it out and put it back."""
+    injected = ssl.SSLContext is truststore.SSLContext
+    if injected:
+        truststore.extract_from_ssl()
+    try:
+        secure = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    finally:
+        if injected:
+            truststore.inject_into_ssl()
+    secure.load_cert_chain(certificate, key)
+    return secure
+
+
+class QuietServer(http.server.ThreadingHTTPServer):
+    """A server on a local port that prints nothing of a client that leaves."""
+
+    daemon_threads = True
+
+    def handle_error(self, request: object, client_address: object) -> None:
+        """Nothing printed: a client that trusts no such root ends the handshake, as the test asks."""
 
 
 @pytest.fixture

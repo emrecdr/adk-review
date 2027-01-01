@@ -220,9 +220,34 @@ def _bounded() -> type[BaseLlm]:
                     answered = [response async for response in asked]
             except TimeoutError as exc:
                 raise CallTimeoutError(f"no answer within {REQUEST_TIMEOUT_S:g} s, the retries included") from exc
+            except Exception as exc:
+                # Read here, kept as the error's note: ADK raises the error again on the way to the plugin that words
+                # it, and its causes are gone there.
+                if unreached := _unreached(exc):
+                    exc.add_note(unreached)
+                raise
             return [_answer_of(response) if claude else response for response in answered]
 
     return Bounded
+
+
+#: What aiohttp's words for a failed connection hold that is no cause: its TLS setting, an object's address in it, and
+#: the login in a proxy's address, the person's own.
+_NO_CAUSE = re.compile(r" ssl:(?:<[^>]*>|\w+)|(?<=//)[^/@\s]*@")
+
+
+def _unreached(error: Exception) -> str:
+    """Where a call that reached no host was going and what stopped it, from the error under LiteLLM's "Connection
+    error.", or "" for any other error. Read by an audit, and reproduced: a certificate nobody trusts, an unknown host
+    and a closed port all read "500: Connection error.", as an error of Copilot's. A company's proxy is a first run's
+    common case. The host asked comes first where the words name another alone, the proxy's."""
+    below: BaseException | None = error
+    while below is not None:
+        if isinstance(below, httpx.RequestError):
+            words, asked = _NO_CAUSE.sub("", str(below)), below.request.url.host
+            return words if asked in words else f"{asked}: {words}"
+        below = below.__cause__ or below.__context__
+    return ""
 
 
 #: The key of `custom_metadata` on an answer the model was asked for again: its first reply, as it was shown again,
