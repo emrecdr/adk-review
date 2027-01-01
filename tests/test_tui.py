@@ -677,12 +677,43 @@ class TestOptionsAndCliBuilder:
         assert "--check" in argv and "rule.secrets" in argv and "guideline.security" in argv
         assert "--diff-cap" in argv and "50000" in argv
 
+    @pytest.mark.parametrize(
+        "typed",
+        [
+            r"C:\work\shop\src",
+            "C:src",
+            r"\\server\share\src",
+            r"..\shop\src",
+            "src/../src",
+            "/Users/dev/shop/src",
+            r"\src\api",
+            "/",
+            "./",
+        ],
+    )
+    def test_an_excluded_folder_the_reviewer_cannot_read_is_handed_on_to_it_and_refused(self, typed: str) -> None:
+        """Read by an audit, and reproduced: the screen dropped a folder with a drive, a share or `..`, and the whole
+        repository, without a word, and took the first slash off a full path of a Mac, which then named nothing. The
+        review read the code the person had left out, and a model was sent it. The reviewer refuses each before any
+        model call, and names what to type."""
+        from adk_review.review import exclude_of
+        from tui.options import parse_csv_paths
+
+        typed_out = parse_csv_paths(f"docs, {typed}")
+        assert typed_out[0] == "docs" and len(typed_out) == 2
+        with pytest.raises(ValueError, match=r"^--path-exclude .*(Name (the|a) folder|inside the repository)"):
+            exclude_of(typed_out)
+
     def test_windows_paths_quoting_and_missing_git_guard(self, tmp_path: Path, monkeypatch) -> None:
         from tui import git_sync
         from tui.git_sync import BranchInfo, discover_projects, fetch_remote, inspect_branch_sync
         from tui.options import format_cli_command, parse_csv_paths
 
-        assert parse_csv_paths(r"\src\api\, C:\Users\dev\src, sub\\nested\ ") == ["src/api", "sub/nested"]
+        assert parse_csv_paths(r"src\api\, C:\Users\dev\src, sub\\nested\ ") == [
+            "src/api",
+            "C:/Users/dev/src",
+            "sub/nested",
+        ]
         cmd = format_cli_command([r"C:\My Repos\app", "--head", "feat/x"], windows=True)
         assert cmd == 'adk-review "C:\\My Repos\\app" --head feat/x'
 

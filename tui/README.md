@@ -95,7 +95,8 @@ whose lines are gone is counted fixed, and one the second model refutes is dropp
 3. The branch under review.
 4. The target branch.
 5. The folders to include or leave out: `--path` and `--path-exclude`. Type any other path in the field below
-   them, a comma or a new line between two.
+   them, from the repository's top, `src/api` say, a comma or a new line between two. A full path, `C:\shop\src` say,
+   starts no review: the line at the top says what to type.
 6. How it reviews: the branch against its target, what is staged (`--staged`), or every file (`--all`); the profile
    or `--check`; `--fail-on`; `--diff-cap`.
 7. The outputs: `--comment`, `--handoff`, `--verify` (on unless you turn it off: a second model checks each finding

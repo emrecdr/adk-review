@@ -11,7 +11,7 @@ import sys
 import time
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from pathlib import Path, PureWindowsPath
+from pathlib import Path
 from typing import Literal
 
 from adk_review.core.findings import RANK
@@ -123,16 +123,12 @@ def fail_on_choices() -> list[tuple[str, str]]:
 
 
 def parse_csv_paths(raw: str) -> list[str]:
-    """Split typed paths at each comma or line into normalized relative POSIX paths, each keeping its spaces. Read by
-    review: split at every space too, `My Docs` left out `My` and `Docs`, two folders no one named."""
-    items: list[str] = []
-    for piece in (part.strip() for part in re.split(r"[,\r\n]+", raw)):
-        if not piece or PureWindowsPath(piece).drive:
-            continue
-        cleaned = re.sub(r"/+", "/", piece.replace("\\", "/")).strip("/")
-        if cleaned and cleaned != "." and ".." not in cleaned.split("/"):
-            items.append(cleaned)
-    return list(dict.fromkeys(items))
+    """Split typed paths at each comma or line, each keeping its spaces, with `/` between its names and none at its
+    end. Read by review: split at every space too, `My Docs` left out `My` and `Docs`, two folders no one named. A path
+    from a drive, a root or `..` is handed on, for the reviewer to refuse with what to type. Read by an audit: dropped
+    here without a word, a folder the person had left out was reviewed, and a model was sent it."""
+    typed = (part.strip() for part in re.split(r"[,\r\n]+", raw))
+    return list(dict.fromkeys(re.sub(r"[/\\]+", "/", piece).rstrip("/") or "/" for piece in typed if piece))
 
 
 #: What the screen shows where no quoting keeps the command one command in the shell a person pastes it into.
