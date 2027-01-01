@@ -918,8 +918,36 @@ class TestRetriesOnBothArms:
         assert why.startswith(begins) and named in why, why
         assert ("SSLCertVerificationError: " in why) is (stopped == "a certificate nobody trusts"), why
         step = "Where a certificate is the cause, set SSL_CERT_FILE to your proxy's root certificate."
-        assert why.endswith(f". Check the network, the firewall and the proxy. {step} Then try again."), why
+        first = "Check the network, the firewall, the proxy and any address set in .env."
+        assert why.endswith(f". {first} {step} Then try again."), why
         assert not re.search(r"ssl:|object at|jan|x{12}", why), "no address of an object, and no person's login"
+
+    @pytest.mark.parametrize(
+        ("setting", "cause"),
+        [
+            ("GITHUB_COPILOT_API_BASE", "InvalidURL: an address set for it is not a full URL"),
+            ("GITHUB_COPILOT_API_KEY_URL", "Request URL is missing an 'http://' or 'https://' protocol"),
+        ],
+        ids=["the call", "its key"],
+    )
+    def test_an_address_set_with_no_https_is_one_to_check_and_its_login_is_not_shown(
+        self, setting: str, cause: str, demo_repo: Path, monkeypatch, tmp_path: Path, capsys
+    ) -> None:
+        """Read by review, and reproduced: a company's own host, set in `.env` with no `https://` before it, reaches no
+        host either. For the key, the report said to check the network, the firewall and the proxy; for the call, no
+        more than "500: Connection error.". The address is not quoted: httpx's own words for it hold a login typed
+        into it."""
+        _copilot_login_at(monkeypatch, tmp_path, "")  # the key names no host of its own, so the setting's is asked
+        if setting == "GITHUB_COPILOT_API_KEY_URL":
+            (tmp_path / "api-key.json").unlink()  # run out
+        monkeypatch.setenv(setting, f"{'jan' * 3}:{'x' * 12}@copilot.invalid")
+        cli, data = load_command(monkeypatch, "copilot", "gpt-4.1"), tmp_path / "review.json"
+        monkeypatch.setattr(importlib.import_module("adk_review.judge.config"), "RETRY_ATTEMPTS", 1)
+        flags = ("--check", "guideline.tests", "--no-verify", "--json", str(data))
+        assert run_review(cli, demo_repo, *flags) == 3, capsys.readouterr().out
+        why = json.loads(data.read_text(encoding="utf-8"))["could_not_look"]["guideline.tests"]
+        step = "Check the network, the firewall, the proxy and any address set in .env. "
+        assert f": Connection error: {cause}. {step}" in why and not re.search(r"jan|x{12}", why), why
 
     def test_the_words_of_a_failed_connection_hold_no_objects_address(self) -> None:
         """Measured in the command's own process: aiohttp's words name the call's TLS setting as an object, by an

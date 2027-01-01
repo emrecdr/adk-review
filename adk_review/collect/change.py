@@ -47,14 +47,19 @@ LFS_VERSIONS = frozenset(
 POINTER_BYTES = 1_024
 #: Why no one read a pointer: what the report says of one, under not read.
 POINTER_UNREAD = "a Git LFS pointer: the file's content is stored elsewhere, and none of it was read"
-#: How a person leaves a file to the rules: the setting first, since a git hook, chat and the screen take no flag.
-_SKIP_IT = "add the file to [review] skip in config.toml (--skip for one run)"
+#: How a person leaves a file to the rules: the setting first, since a git hook, chat and the screen take no flag, and
+#: whose it is, since the comment and the hand-off show it to one who does not run the reviewer.
+_SKIP_IT = "add the file to [review] skip in adk-review's config.toml (--skip for one run)"
 #: Why a binary file, or a link to one, is not read, and what to do: the same words for both, as both are the same hole.
-#: Git reads a text in UTF-16 as binary, and Windows PowerShell 5.1's `>` writes one.
-BINARY_UNREAD = f"binary: no line of it can be read or quoted. Save UTF-16 text as UTF-8, or {_SKIP_IT}"
+#: Git reads a text in UTF-16 as binary, and Windows PowerShell 5.1's `>` writes one. It shows no line where either
+#: version is binary. Read by review: a file the change had saved as UTF-8 was told to be saved so.
+BINARY_UNREAD = (
+    "binary before or after the change: no line of it can be read or quoted. Save new UTF-16 text as UTF-8. "
+    f"Check any other file by hand, then {_SKIP_IT}"
+)
 #: Why a file that holds a private key is shown to no model, and what to do: the rules read it still.
 KEY_UNREAD = (
-    f"holds a private key, so no model is shown a line of it. Move the key out of the file (recommended), or {_SKIP_IT}"
+    f"holds a private key, so no model is shown a line of it. Move the key out of the file (recommended). Or {_SKIP_IT}"
 )
 #: Why a file whose change removes a private key is shown to no model, and what to do: the head holds the key no more.
 KEY_REMOVED = (

@@ -1708,17 +1708,21 @@ class TestWhatIsThirdParty:
         password in the clear, and was approved and listed under "credential rules still read the project's own", which
         no rule had read: git reads it as binary. Each such file is named read by no check, a picture the skip list
         names and a Git LFS pointer's file too, and is no hole: every picture a change adds would be one. What the
-        change deletes, or moves as it is, had no line to read, and stays with the files a credential rule read."""
+        change deletes, or moves as it is, had no line to read, and stays with the files a credential rule read. Read
+        by review, and reproduced: git shows no line of `saved.ps1` either, which the change saves as UTF-8 as it was
+        told to, since it compares both versions."""
         script = '$password = "correct horse battery staple"\r\n'.encode("utf-16")
         repo = tmp_path / "repo"
         repo.mkdir()
         _git_in(repo, "init", "-q", "-b", BASE)
-        _committed(repo, "gone.ps1", "Remove-Item old.txt\r\n".encode("utf-16"))
+        for name in ("gone.ps1", "saved.ps1"):
+            _committed(repo, name, "Remove-Item old.txt\r\n".encode("utf-16"))
         _committed(repo, "old.md", "# a page\n" * 9)
         _git_in(repo, "checkout", "-q", "-b", "change")
         _git_in(repo, "rm", "-q", "gone.ps1")
         _git_in(repo, "mv", "old.md", "new.md")
-        for name, held in {"deploy.ps1": script, "logo.png": bytes(range(256)), "art.psd": POINTER}.items():
+        unread = {"deploy.ps1": script, "logo.png": bytes(range(256)), "art.psd": POINTER}
+        for name, held in {**unread, "saved.ps1": script.decode("utf-16")}.items():
             _committed(repo, name, held)
         _committed(repo, "page.md", "# words\n")
         code = cli.main([str(repo), "--head", "change", "--base", BASE, "--profile", "default-rules"])
@@ -1726,23 +1730,34 @@ class TestWhatIsThirdParty:
         assert code == 0 and [line for line in said.splitlines() if line.startswith("- ignored")] == [
             "- ignored      3 file(s), out of scope, but credential rules still read the project's own: "
             "`gone.ps1`, `new.md`, `page.md`",
-            "- ignored      3 file(s), out of scope, and read by no check: `art.psd`, `deploy.ps1`, `logo.png`. "
-            "Each is binary, in Git LFS or UTF-16. Save UTF-16 text as UTF-8 to have it read",
+            "- ignored      4 file(s), out of scope, and read by no check: `art.psd`, `deploy.ps1`, `logo.png`, "
+            "`saved.ps1`. Each is binary, in Git LFS or UTF-16, before or after the change. "
+            "Save new UTF-16 text as UTF-8 to have it read",
         ], said
 
-    def test_a_file_in_scope_git_reads_as_binary_says_what_to_do(self, tmp_path: Path, cli, capsys) -> None:
+    @pytest.mark.parametrize("new", [True, False], ids=["new in UTF-16", "saved as UTF-8 by the change"])
+    def test_a_file_in_scope_git_reads_as_binary_says_what_to_do(self, tmp_path: Path, cli, capsys, new: bool) -> None:
         """Reproduced: `pip freeze > requirements.txt` in Windows PowerShell 5.1 writes UTF-16, which git reads as
         binary, so the review ended at exit 3 and said the file was binary, with no word of why or what to do. Read
-        by review, and reproduced: it named `--skip` alone, which neither git hook takes, nor chat, nor the screen."""
+        by review, and reproduced: it named `--skip` alone, which neither git hook takes, nor chat, nor the screen.
+        Read by the next round, and reproduced: git compares both versions, so a file the change had saved as UTF-8
+        was told to be saved so. What to do holds for each case, and the setting is said to be adk-review's: an
+        author reads it in the comment too."""
         from adk_review.collect import change
 
-        repo = _branch_off_empty(tmp_path / "repo", "change")
-        _committed(repo, "requirements.txt", "requests==2.32.5\r\n".encode("utf-16"))
+        pinned = "requests==2.32.5\r\n"
+        repo = tmp_path / "repo"
+        repo.mkdir()
+        _git_in(repo, "init", "-q", "-b", BASE)
+        _committed(repo, *(("page.md", "# words\n") if new else ("requirements.txt", pinned.encode("utf-16"))))
+        _git_in(repo, "checkout", "-q", "-b", "change")
+        _committed(repo, "requirements.txt", pinned.encode("utf-16" if new else "utf-8"))
         code = cli.main([str(repo), "--head", "change", "--base", BASE, "--profile", "default-rules"])
         said = capsys.readouterr().out
-        row = "`requirements.txt`: binary: no line of it can be read or quoted"
-        skip = "add the file to [review] skip in config.toml (--skip for one run)"
-        assert code == 3 and f"{row}. Save UTF-16 text as UTF-8, or {skip}\n" in said, said
+        row = "`requirements.txt`: binary before or after the change: no line of it can be read or quoted"
+        skip = "add the file to [review] skip in adk-review's config.toml (--skip for one run)"
+        steps = f"Save new UTF-16 text as UTF-8. Check any other file by hand, then {skip}"
+        assert code == 3 and f"{row}. {steps}\n" in said, said
         assert skip in change.KEY_UNREAD and skip in change.KEY_REMOVED
 
 
@@ -2224,7 +2239,7 @@ class TestWhatTheGuidelinesAreShown:
         both = [*entries, {"path": "app.py", "status": "M"}]
         block = change.shown_to_guidelines(both, [removed, app], 2_000, ())[1]
         assert "removes a private key" in block and "holds a private key" not in block, block
-        assert "or add the file" not in change.KEY_REMOVED, change.KEY_REMOVED
+        assert "or add the file" not in change.KEY_REMOVED.lower(), change.KEY_REMOVED
 
     def test_a_deleted_file_takes_the_room_last_and_is_never_counted_as_left_out(self, monkeypatch) -> None:
         """Read by review: a deleted file is never a hole, what it removes reviewed when it came in, yet the block gave

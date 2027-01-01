@@ -515,7 +515,7 @@ class TestGitSyncEngine:
     def test_the_target_origin_head_names_is_preferred_where_no_main_is_held(self, tmp_path: Path) -> None:
         """Read by an audit, and reproduced: with no local `main` or `master`, the reviewer's own default target is
         the branch `origin/HEAD` names, by its full name, which the screen's list holds as `origin/main`; the screen
-        then fell back to `develop`. It takes the default by the name its list shows. A target wanted comes first, but
+        then fell back to `develop`. It takes the default by the name its list shows. A saved target comes first, but
         for the branch under review itself and one that is gone."""
         from tui.git_sync import list_branches, preferred_base_branch
 
@@ -524,8 +524,9 @@ class TestGitSyncEngine:
         _git(local, "branch", "-q", "develop")
         _git(local, "branch", "-q", "-D", "main")
         branches = list_branches(str(local))
-        assert preferred_base_branch(str(local), branches, "feat") == "origin/main"
-        assert preferred_base_branch(str(local), branches, "feat", "", "gone", "feat", "develop") == "develop"
+        for saved in ("", "gone", "feat"):
+            assert preferred_base_branch(str(local), branches, "feat", saved) == "origin/main", saved
+        assert preferred_base_branch(str(local), branches, "feat", "develop") == "develop"
 
     @pytest.mark.asyncio
     async def test_the_banner_tells_the_commits_and_each_kind_of_change_before_a_review_runs(
@@ -4895,18 +4896,23 @@ class TestTheTargetOfEachBranch:
             assert await self._chooses(app, "head", "feature/tax") == "main", "another repository's choice"
 
     @pytest.mark.asyncio
-    async def test_a_pull_requests_own_target_comes_back_with_its_branch(self, tmp_path: Path, fake_ado) -> None:
+    async def test_a_pull_request_opened_chooses_its_target_as_a_pick_does(
+        self, tmp_path: Path, monkeypatch, fake_ado
+    ) -> None:
         """Read by review, and reproduced: with a pull request into a release branch open, another branch was picked
         and then the pull request's own again. Its address came back in its field, and `main` was the target, so a
-        review read the release branch's own commits as the change's. The target is kept with the address, for a
-        screen opened later too, and goes with it. It comes before the one saved for the repository, which every other
-        branch gets."""
+        review read the release branch's own commits as the change's. Read by the next round, and reproduced: kept
+        beside the address, the target was lost as the address was typed again, and at the next start it came before
+        one the person had chosen since. No target is kept for a pull request: the one it chose stays until the next
+        choice, and a review saves it, as both did before."""
         pytest.importorskip("textual")
         from conftest import FakeToken
 
         from tui.app import AdkReviewTuiApp
+        from tui.config import load_tui_config
 
         config, clone = _two_clones(tmp_path), tmp_path / "workspace" / "payments"
+        _child_runs(monkeypatch, "pass")
         _git(clone, "update-ref", "refs/remotes/origin/release/1", "main")
         _opened(fake_ado, _git(clone, "rev-parse", "feature/tax").strip(), targetRefName="refs/heads/release/1")
         app = AdkReviewTuiApp(config_path=config)
@@ -4917,19 +4923,20 @@ class TestTheTargetOfEachBranch:
             await _until(pilot, lambda: app.selected_head and app.selected_project is not app.projects[0], "opened")
             await _wait_for_branches(app, pilot)
             assert (app.selected_head, app.selected_base) == ("origin/feature/tax", "origin/release/1")
-            assert await self._chooses(app, "head", "feature/orders") == "main", "another branch takes its own"
-            assert await self._chooses(app, "head", "origin/feature/tax") == "origin/release/1"
-        with config.open("a", encoding="utf-8", newline="\n") as file:
-            file.write('[projects.payments]\nbase = "origin/main"\n')  # as a review saves a target the person chose
+            for branch in ("feature/orders", "origin/feature/tax"):
+                assert await self._chooses(app, "head", branch) == "origin/release/1", branch
+            for chosen in ("origin/release/1", "origin/main"):  # the pull request's, then one the person picks
+                if chosen != app.selected_base:
+                    await self._chooses(app, "base", chosen)
+                app.action_run_review()
+                await app.workers.wait_for_complete()
+                assert load_tui_config(config).projects["payments"].base == chosen
         again = AdkReviewTuiApp(config_path=config)
         async with again.run_test(size=(140, 45)) as pilot:
             await _wait_for_branches(again, pilot)
             again._on_project_chosen(again.projects[1])
             await _wait_for_branches(again, pilot)
-            assert await self._chooses(again, "head", "origin/feature/tax") == "origin/release/1"
-            again._read_pull_request("", keep=True)  # the address emptied
-            assert await self._chooses(again, "head", "feature/orders") == "origin/main"
-            assert await self._chooses(again, "head", "origin/feature/tax") == "origin/main"
+            assert await self._chooses(again, "head", "origin/feature/tax") == "origin/main", "the later choice"
 
     @pytest.mark.asyncio
     async def test_a_review_saves_only_a_target_the_person_chose(self, tmp_path: Path, monkeypatch) -> None:

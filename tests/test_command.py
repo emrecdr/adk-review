@@ -4792,11 +4792,16 @@ def _scoped(tree) -> list[tuple[object, dict[str, str]]]:
 
 def test_every_sentence_the_command_and_its_hook_print_is_short_and_one_command() -> None:
     """Asked by the owner: the app's own output follows ASD-STE100. Each sentence the command or the pre-push hook
-    prints, each flag's help, and each rule's title and fix, holds at most 20 words and one command; no `;` joins
-    two."""
+    prints, each flag's help, each rule's title and fix, why a file is not read and the next step a failed call gets
+    holds at most 20 words and one command; no `;` joins two."""
     import ast
 
-    said = []
+    from adk_review.collect import change
+    from adk_review.judge import config, plugins
+
+    ends = ("_UNREAD", "_REMOVED", "_NEXT")
+    said = [(name, text) for m in (change, config, plugins) for name, text in vars(m).items() if name.endswith(ends)]
+    assert {"BINARY_UNREAD", "KEY_REMOVED", "REFRESH_NEXT", "UNSERVED_NEXT"} <= {name for name, _ in said}, said
     for module in ("review.py", "push.py"):
         tree = ast.parse((ROOT / "adk_review" / module).read_text(encoding="utf-8"))
         calls = [
@@ -4960,7 +4965,7 @@ class TestListModels:
         ("address", "said"),
         [
             ("{url}/key", r"\. Try again\. If it fails again, run adk-review-login --force with an account that has"),
-            ("http://127.0.0.1:{closed}/key", r"did not come: 127\.0\.0\.1: .+\. Check the network, the firewall and"),
+            ("http://127.0.0.1:{closed}/key", r"did not come: 127\.0\.0\.1: .+\. Check the network, the firewall, "),
         ],
         ids=["a token revoked", "a closed port"],
     )

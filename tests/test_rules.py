@@ -2917,7 +2917,7 @@ class TestTheCleanupAndThePitfalls:
         repo = _link_on_branch(tmp_path, "assets/logo.png", png, "run.py")
         assert run_review(cli, repo, "--profile", "default-rules") == 3
         out = capsys.readouterr().out
-        assert "run.py" in out and "binary: no line of it can be read or quoted" in out, out
+        assert "run.py" in out and "binary before or after the change: no line of it can be read" in out, out
 
     def test_a_links_file_is_binary_by_its_first_8000_bytes_as_git_reads_one(self, cli, tmp_path: Path, capsys) -> None:
         """Read by review: the NUL that makes a link's file binary was looked for in its first 8,000 characters, where
@@ -2933,7 +2933,7 @@ class TestTheCleanupAndThePitfalls:
         binary file. Each such character counts as one byte, never past where git looks."""
         repo = _link_on_branch(tmp_path, "assets/notes.dat", b"\x80" * 3_000 + b"\x00\n" + KEY_LINE.encode(), "run.py")
         assert run_review(cli, repo, "--profile", "default-rules") == 3
-        assert "binary: no line of it can be read or quoted" in capsys.readouterr().out
+        assert "binary before or after the change: no line of it can be read" in capsys.readouterr().out
 
     def test_a_links_file_is_text_where_git_reads_its_bytes_as_text(self, cli, tmp_path: Path, capsys) -> None:
         """Read by review: the NUL that makes a link's file binary was looked for in characters counted one byte each,

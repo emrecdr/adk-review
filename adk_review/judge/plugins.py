@@ -97,9 +97,21 @@ def describe(error: Exception) -> str:
     # Copilot's code is the error's own, or in its message where LiteLLM's mapping made the code 400.
     steps = ((UNSERVED in said_so, UNSERVED_NEXT), (notes, UNREACHED_NEXT), (REFRESH in said_so, REFRESH_NEXT))
     after = wait or next((step for holds, step in steps if holds), None)
-    room = REASON_MAX_CHARS - (len(after) + 2 if after else 0)  # the next step is kept whole, inside the cap
-    line = cut_at(said_so, room)
-    return f"{line.removesuffix('.')}. {after}" if after else line
+    if after is None:
+        return cut_at(said_so, REASON_MAX_CHARS)
+    # The next step is kept whole, so the cause is cut for it: the report cuts the whole line at the cap, with the
+    # error's name before it. Measured: with that name and the cut's own mark not counted, a host's name cut the step.
+    limit = room = REASON_MAX_CHARS - len(f"{_kind(error)}: . {after}")
+    while len(line := cut_at(said_so, limit)) > room:
+        limit -= len(line) - room
+    return f"{line.removesuffix('.')}. {after}"
+
+
+def _kind(error: Exception) -> str:
+    """The name an error is answered under, before its line: Google's status, or its class, as ADK names one that
+    escapes."""
+    status = getattr(error, "status", None)
+    return status if isinstance(status, str) else type(error).__name__
 
 
 #: Copilot's code for a model it does not serve the seat, and what to do. Measured live: `gemini-3.8-flash`, which
@@ -273,9 +285,7 @@ class ReportProviderErrors(BasePlugin):
     async def on_model_error_callback(
         self, *, callback_context: Any, llm_request: Any, error: Exception
     ) -> LlmResponse | None:
-        status = getattr(error, "status", None)
-        kind = status if isinstance(status, str) else type(error).__name__  # ADK's own rule for an error that escapes
-        return _failed(callback_context, llm_request.config.response_schema, kind, describe(error))
+        return _failed(callback_context, llm_request.config.response_schema, _kind(error), describe(error))
 
 
 def _failed(

@@ -1130,6 +1130,49 @@ def test_a_copilot_key_that_cannot_be_refreshed_names_the_login() -> None:
     assert ". Try again. If it fails again, run adk-review-login --force " in said, said
 
 
+def test_a_gemini_error_is_named_by_googles_own_status(
+    demo_repo: Path, cli, fake_provider, tmp_path: Path, capsys
+) -> None:
+    """As ADK names one that escapes: google-genai raises one class for every refusal, so its name says nothing."""
+    from google.genai import errors
+
+    message = "You exceeded your current quota."
+    fake_provider.raises_when(
+        "", errors.ClientError(429, {"error": {"code": 429, "message": message, "status": "RESOURCE_EXHAUSTED"}})
+    )
+    data = tmp_path / "review.json"
+    assert run_review(cli, demo_repo, "--check", "guideline.tests", "--no-verify", "--json", str(data)) == 3
+    why = json.loads(data.read_text(encoding="utf-8"))["could_not_look"]["guideline.tests"]
+    assert why == f"RESOURCE_EXHAUSTED: 429: {message}", capsys.readouterr().out
+
+
+@pytest.mark.parametrize("failed", ["no answer", "no key", "not served"])
+def test_a_next_step_is_whole_in_the_report_however_long_the_cause(
+    failed: str, demo_repo: Path, cli, fake_provider, tmp_path: Path, capsys
+) -> None:
+    """Measured: with a company's host of 30 characters and a certificate nobody trusts, the report's cut fell in the
+    step, which ended "set SSL_CERT_FILE to [… cut at 400 characters]". The room kept for the step counted neither the
+    error's name before the line nor the cut's own mark. The cause's end goes, never the step's."""
+    from adk_review.judge import config, plugins
+
+    long = "a cause as long as a proxy's own page, " * 12
+    at = {"llm_provider": "github_copilot", "model": "gpt-4.1"}
+    error, step = {
+        "no answer": (litellm.InternalServerError("Connection error.", **at), config.UNREACHED_NEXT),
+        "no key": (litellm.AuthenticationError(f"{plugins.REFRESH}: 401 {long}", **at), plugins.REFRESH_NEXT),
+        "not served": (litellm.BadRequestError(f"{plugins.UNSERVED}: {long}", **at), plugins.UNSERVED_NEXT),
+    }[failed]
+    if failed == "no answer":
+        error.add_note(long)
+    fake_provider.raises_when("", error)
+    data = tmp_path / "review.json"
+    assert run_review(cli, demo_repo, "--check", "guideline.tests", "--no-verify", "--json", str(data)) == 3
+    why = json.loads(data.read_text(encoding="utf-8"))["could_not_look"]["guideline.tests"]
+    assert why.startswith(f"{type(error).__name__}: ") and why.endswith(f" characters]. {step}"), why
+    assert len(why) <= 400, "the cap the report cuts at, so nothing is cut twice"
+    assert f" characters]. {step}" in capsys.readouterr().out, "the report's text, as its JSON"
+
+
 def test_the_copilot_login_waits_as_long_and_as_often_as_github_says(tmp_path, monkeypatch, capsys) -> None:
     """GitHub's device-code reply names how long its code lives and how often to ask, as integers. LiteLLM 1.106.0
     types them `object`, so the login reads each as GitHub sends it; a conversion made for the type checker alone

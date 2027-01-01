@@ -255,9 +255,10 @@ REFRESH_NEXT = (
     "or let api.github.com through."
 )
 #: What to do where a request got no answer, which `_unreached` names with the cause: one step for every cause. Read by
-#: review, a step meant for one, to let the host through, was given for a call that host had taken and cut.
+#: review, a step meant for one, to let the host through, was given for a call that host had taken and cut. The address
+#: can be a company's own, and set with no `https://`.
 UNREACHED_NEXT = (
-    "Check the network, the firewall and the proxy. "
+    "Check the network, the firewall, the proxy and any address set in .env. "
     "Where a certificate is the cause, set SSL_CERT_FILE to your proxy's root certificate. Then try again."
 )
 
@@ -275,9 +276,12 @@ def _unreached(error: BaseException) -> str:
     and a closed port all read "500: Connection error.", as an error of Copilot's. A company's proxy is a first run's
     common case. The host asked comes first where the words name another alone, the proxy's. Read by review, and
     reproduced: the key a call is sent with is asked for first, where it has run out, and LiteLLM's error for it names
-    no cause, so the one it logged is read. A certificate goes by its error's name: each system has its own words."""
+    no cause, so the one it logged is read. A certificate goes by its error's name: each system has its own words. An
+    address set with no `https://` is none to ask, and is not quoted: it can hold a login."""
     request = _under(error, httpx.RequestError)
     if request is None:
+        if wrong := _under(error, httpx.InvalidURL):
+            return f"{type(wrong).__name__}: an address set for it is not a full URL"
         return _LOG_LINES.unreached if REFRESH in str(error) else ""
     words, asked = said(request), request.request.url.host
     name = ssl.SSLCertVerificationError.__name__

@@ -1473,10 +1473,9 @@ def _ignored(evidence: Evidence) -> list[str]:
         said = "out of scope, but credential rules still read the project's own"
         lines.append(f"- ignored      {len(left)} file(s), {said}: {_spans(left)}")
     if unseen:
-        why = "Each is binary, in Git LFS or UTF-16. Save UTF-16 text as UTF-8 to have it read"
-        lines.append(
-            f"- ignored      {len(unseen)} file(s), out of scope, and read by no check: {_spans([*unseen])}. {why}"
-        )
+        why = "Each is binary, in Git LFS or UTF-16, before or after the change"
+        said = f"out of scope, and read by no check: {_spans([*unseen])}. {why}"
+        lines.append(f"- ignored      {len(unseen)} file(s), {said}. Save new UTF-16 text as UTF-8 to have it read")
     return lines
 
 

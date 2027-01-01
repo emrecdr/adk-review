@@ -436,7 +436,9 @@ own files of every kind, in a review and in each commit a push sends: a key leak
 code, and a link among them as its own path, as its diff shows it: a key in the file it names is found where the review
 reads that file's own change. No rule can read a binary file there, a file in Git LFS, or a UTF-16 text, which git takes
 for binary: the report names each as read by no check. Save such a text as UTF-8: Windows PowerShell 5.1's `>` writes
-UTF-16. No rule reads another project's code; a change of nothing else is approved, in chat as by the command. A file
+UTF-16. Where the target branch holds it in UTF-16, check the change that saves it as UTF-8 by hand: git compares both
+versions and shows no line of it. Each later change is read. No rule reads another project's code; a change of nothing
+else is approved, in chat as by the command. A file
 the change moves out of an ignored one is read whole, as one it adds: no review read it where it lay. Nor does a review
 read the environment it runs in: only the repository's own commits. Code a branch puts in an ignored file goes
 unreviewed too, but for its credentials.
@@ -550,7 +552,8 @@ What a Copilot review can say, and what to do:
   is run again.
 - `Connection error: …`, exit 3, after `Failed to refresh API key` too, where the key a call is sent with had run out:
   the request got no answer. The line names the host and the cause, in your system's own words. Where the connection was
-  cut, as `Server disconnected` says, run the review again. Else let that host through the firewall. Where a proxy
+  cut, as `Server disconnected` says, run the review again. Where it says `InvalidURL`, or that the URL is missing
+  `https://`, correct the address set in `.env`, or the proxy's. Else let that host through the firewall. Where a proxy
   stands between, the reviewer uses your system's, or the one `HTTPS_PROXY` names. A 407 is the proxy's: it wants a
   login, which goes into that variable's address.
 - `SSLCertVerificationError` in that line: a proxy's root the machine does not trust. Set `SSL_CERT_FILE` to a PEM
@@ -1143,8 +1146,9 @@ What the hook cannot see, or stops on:
 - A file under a folder `[review] third_party` names is read in no commit: a credential there passes, and still
   passes where a merge moves the file out, since a merge's file a side brought is that side's. A file `scan`
   leaves out is read there by the credential rules alone, and a binary one is no hole.
-- A file no rule can read — a binary one, as git reads a text in UTF-16, a submodule, a Git LFS pointer, whose content
-  is stored elsewhere — is a hole and stops the push, unless `[review] skip` in `config.toml` names it. A review reads
+- A file no rule can read — one binary before or after the change, as git reads a text in UTF-16, a submodule, a Git
+  LFS pointer, whose content is stored elsewhere — is a hole and stops the push, unless `[review] skip` in
+  `config.toml` names it. A review reads
   each file as its commit holds it, or the index under `--staged`: a Git LFS file as its pointer, whatever is checked
   out. Name it in the skip list, as the shipped list names images and fonts ("Configuration" above): then the report
   names it as skipped, and it stops nothing. A `-diff` or `binary` mark in `.gitattributes`, which a project sets on a
