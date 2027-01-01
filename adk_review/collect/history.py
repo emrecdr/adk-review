@@ -14,7 +14,7 @@ from .change import lfs_pointer
 from .diff import as_one_parent, file_added, readable, written_binary
 
 # git.py's own verbs: this module was its push half, split off for its weight, and reads git as it does.
-from .git import _PLAIN, OBJECT_ID, OFF_DISK, SUBMODULES_TOO, GitError, _empty_tree, _git, _git_raw, _sha, _text
+from .git import _PLAIN, OBJECT_ID, OFF_DISK, GitError, _empty_tree, _git, _git_raw, _sha, _text
 
 
 def push_scope(repo: str, remote: str | None, head: str, held: str | None) -> tuple[str, list[str]] | None:
@@ -44,7 +44,7 @@ def push_scope(repo: str, remote: str | None, head: str, held: str | None) -> tu
         if len(bases) > 1:
             bases = _git(repo, "merge-base", "--independent", *bases)[1].split()
     for base in bases or [_empty_tree(repo)]:
-        if _git(repo, "diff-tree", "--quiet", SUBMODULES_TOO, base, pushed, ok=(0, 1))[0] == 0:
+        if _git(repo, "diff-tree", "--quiet", *_PLAIN, base, pushed, ok=(0, 1))[0] == 0:
             return None
     return pushed, bases
 

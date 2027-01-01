@@ -16,6 +16,7 @@ plugins all run.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import errno
 import functools
 import hashlib
@@ -1282,8 +1283,8 @@ def _a_root_and_its_certificate(folder: Path) -> tuple[Path, Path, Path]:
 def _pythons_own_tls_server(certificate: Path, key: Path) -> ssl.SSLContext:
     """A server's TLS context of Python's own class, whatever stands in `ssl` for it now. Once a test loads the
     reviewer's engine, truststore's context stands there: a client's, and a server built from it reset each
-    connection. Seen in a full run, eight times of eight after `tests/test_git_tools.py`, never in this file alone.
-    truststore's own two calls take it out and put it back."""
+    connection. Seen in a full run, eight times of eight after `tests/test_git_tools.py`, never in
+    `tests/test_tui_azure.py` alone. truststore's own two calls take it out and put it back."""
     injected = ssl.SSLContext is truststore.SSLContext
     if injected:
         truststore.extract_from_ssl()
@@ -1299,10 +1300,22 @@ def _pythons_own_tls_server(certificate: Path, key: Path) -> ssl.SSLContext:
 class QuietServer(http.server.ThreadingHTTPServer):
     """A server on a local port that prints nothing of a client that leaves."""
 
-    daemon_threads = True
-
     def handle_error(self, request: object, client_address: object) -> None:
         """Nothing printed: a client that trusts no such root ends the handshake, as the test asks."""
+
+
+@contextlib.contextmanager
+def _served(server: http.server.ThreadingHTTPServer) -> Iterator[None]:
+    """`server` answering in a thread of its own, and closed after."""
+    # Asked often whether to stop: by default each test would wait half a second for the server to see it should.
+    thread = threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True)
+    thread.start()
+    try:
+        yield
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=5)
 
 
 @pytest.fixture
@@ -1333,17 +1346,9 @@ def fake_ado(monkeypatch: pytest.MonkeyPatch) -> Iterator[FakeAdo]:
             """Nothing printed: the suite's output stays its own."""
 
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-    server.daemon_threads = True
     fake = FakeAdo(importlib.import_module("tui.azure"), server.server_address[1])
-    # Asked often whether to stop: by default each test would wait half a second for the server to see it should.
-    thread = threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True)
-    thread.start()
-    try:
+    with _served(server):
         yield fake
-    finally:
-        server.shutdown()
-        server.server_close()
-        thread.join(timeout=5)
 
 
 class FakeModels:
@@ -1387,16 +1392,9 @@ def fake_models(monkeypatch: pytest.MonkeyPatch) -> Iterator[FakeModels]:
             """Nothing printed: the suite's output stays its own."""
 
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-    server.daemon_threads = True
     fake = FakeModels(server.server_address[1])
-    thread = threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True)
-    thread.start()
-    try:
+    with _served(server):
         yield fake
-    finally:
-        server.shutdown()
-        server.server_close()
-        thread.join(timeout=5)
 
 
 class FakeToken:

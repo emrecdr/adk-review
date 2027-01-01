@@ -239,12 +239,10 @@ def _git(
 
 def read_only(repo: str, *args: str, ok: tuple[int, ...] = (0,), strip: bool = True) -> tuple[int, str]:
     """`_git` by a name another package may import, the terminal front end's: one read-only command in `repo`, under a
-    review's own environment. Read by review, and reproduced: the front end ran `git status` with a person's own
-    environment over every repository under a folder, and the `core.fsmonitor` of one a person was handed started its
-    program, where this environment turns that setting off. Ask no `git status` here either: it starts a filter's
-    program for an edited file, and no setting turns every filter off. `strip=False` keeps the answer's ends,
-    for a file's text read by its line numbers: trimmed, a file's opening blank lines are gone, and each line after
-    them answers to a lower number."""
+    review's own environment, where `core.fsmonitor` starts no program. Ask no `git status` here: it starts a filter's
+    program for an edited file, and no setting turns every filter off. `strip=False` keeps the answer's ends, for a
+    file's text read by its line numbers: trimmed, a file's opening blank lines are gone, and each line after them
+    answers to a lower number."""
     return _git(repo, *args, ok=ok, strip=strip)
 
 
@@ -603,6 +601,9 @@ def preflight_staged(repo: str) -> dict:
 #: a branch writes, tells git to ignore. Read by an audit, and reproduced: `ignore = all` there took one out of each
 #: listing and each patch, and the change was approved.
 SUBMODULES_TOO = "--ignore-submodules=none"
+#: How every diff is read — each listing, each patch and a push's history: no colour, no external diff, no text
+#: conversion, renames found, no submodule left out.
+_PLAIN = ("--no-color", "--no-ext-diff", "--no-textconv", "-M", SUBMODULES_TOO)
 
 
 def list_changed(resolved: dict) -> list[dict[str, str]]:
@@ -611,10 +612,9 @@ def list_changed(resolved: dict) -> list[dict[str, str]]:
     diff and the head's tree may not be listed; a rename also carries its `old` path, `-M` finding renames whatever
     the reviewer's `diff.renames` says."""
     if resolved.get("staged"):  # the index against the base: what the next commit would change
-        compared = ("diff-index", "--cached", "-r", "--raw", "-z", "-M", SUBMODULES_TOO, resolved["merge_base"])
+        compared = ("diff-index", "--cached", "-r", "--raw", "-z", *_PLAIN, resolved["merge_base"])
     else:
-        base, head = resolved["merge_base"], resolved["head_sha"]
-        compared = ("diff-tree", "-r", "--raw", "-z", "-M", SUBMODULES_TOO, base, head)
+        compared = ("diff-tree", "-r", "--raw", "-z", *_PLAIN, resolved["merge_base"], resolved["head_sha"])
     # `-M` reads each file to measure a rename, as a diff does.
     _, out = _git(resolved["repo"], *compared, away=_off_disk(resolved))
     parts = iter(p for p in out.split("\0") if p)
@@ -638,13 +638,10 @@ def _literally(*paths: str) -> list[str]:
     return specs
 
 
-#: How every patch is read — `diff_of`, `whole_diffs` and a push's history: no colour, no external diff, no text
-#: conversion, renames found, no submodule left out.
-_PLAIN = ("--no-color", "--no-ext-diff", "--no-textconv", "-M", SUBMODULES_TOO)
 #: Where a Python function or class begins, as git's own `python` diff driver says: `--function-context` widens each
-#: hunk to the one around it. Set for git's `default` driver, the one a file with no diff attribute has, and no
-#: committed attribute is read, through the environment as the fixed settings are, and only on a Python file's diff: no
-#: attributes file is written.
+#: hunk to the one around it. Set for git's `default` driver, the one a file has unless the clone's own attributes name
+#: another, through the environment as the fixed settings are, and only on a Python file's diff: no attributes file is
+#: written.
 PYTHON_FUNCTION = "^[ \t]*((class|(async[ \t]+)?def)[ \t].*)$"
 
 
@@ -727,7 +724,7 @@ def whole_diffs(resolved: dict, entries: list[dict[str, str]], scope: Sequence[s
     away = _off_disk(resolved)
 
     def listed(*left_out: str) -> list[str]:  # git's names, those `left_out` names apart, as the patch holds them
-        listing = ("diff-tree", "-r", "-z", "--name-only", "-M", SUBMODULES_TOO, base, head, *specs, *left_out)
+        listing = ("diff-tree", "-r", "-z", "--name-only", *_PLAIN, base, head, *specs, *left_out)
         return _git(repo, *listing, strip=False, away=away)[1].split("\0")[:-1]
 
     paths = listed()

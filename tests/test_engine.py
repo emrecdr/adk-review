@@ -4,11 +4,11 @@ second opinion, the fences every judging agent reads in, the state keys and the 
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import http.server
 import importlib
 import json
 import re
-import threading
 import time
 from pathlib import Path
 from types import SimpleNamespace
@@ -33,6 +33,7 @@ from conftest import (
     _git_in,
     _no_proxy,
     _pythons_own_tls_server,
+    _served,
     branched,
     catalog,
     chose,
@@ -876,19 +877,11 @@ class TestRetriesOnBothArms:
         _copilot_login_at(monkeypatch, tmp_path, f"https://{asked}")
         cli, data = load_command(monkeypatch, "copilot", "gpt-4.1"), tmp_path / "review.json"
         monkeypatch.setattr(importlib.import_module("adk_review.judge.config"), "RETRY_ATTEMPTS", 1)
-        thread = threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True)
+        flags = ("--check", "guideline.tests", "--no-verify", "--json", str(data))
         if stopped == "a closed port":
             server.server_close()
-        else:
-            thread.start()
-        try:
-            flags = ("--check", "guideline.tests", "--no-verify", "--json", str(data))
+        with contextlib.nullcontext() if stopped == "a closed port" else _served(server):
             assert run_review(cli, demo_repo, *flags) == 3, capsys.readouterr().out
-        finally:
-            if thread.is_alive():
-                server.shutdown()
-                server.server_close()
-                thread.join(timeout=5)
         why = json.loads(data.read_text(encoding="utf-8"))["could_not_look"]["guideline.tests"]
         begins = "InternalServerError: 500: Connection error: " + said.format(here=here)
         assert why.startswith(begins) and here in why, why

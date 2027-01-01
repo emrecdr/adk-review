@@ -473,7 +473,7 @@ class TestGitSyncEngine:
         whose `.git` holds none is no repository: the list shows the one and passes over the other."""
         from tui.git_sync import discover_projects
 
-        _remote, local = _init_repo_with_remote(tmp_path)
+        local = _repository(tmp_path / "workspace" / "my-service", ("main",), "main")
         (local.parent / "no-repository" / ".git").mkdir(parents=True)
         assert [project.label() for project in discover_projects(str(local.parent))] == ["my-service  (main)"]
         _git(local, "checkout", "-q", "--detach")

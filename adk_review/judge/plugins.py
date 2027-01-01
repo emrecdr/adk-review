@@ -79,8 +79,7 @@ def describe(error: Exception) -> str:
         message = f"no answer within the call's deadline, {REQUEST_TIMEOUT_S:.0f} s"
     if notes := getattr(error, "__notes__", None):  # the host and the cause, where a call to Copilot reached no host
         message = f"{message.rstrip('.')}: {' '.join(notes)}"
-    # LiteLLM's `code` is the text "429" and its `status_code` the number, as `StopAtRateLimit` reads them.
-    wait = _wait_of(error) if 429 in (getattr(error, "code", None), getattr(error, "status_code", None)) else None
+    wait = _wait_of(error) if rate_limited(error) else None
     said_so = squash(f"{code}: {message}" if code else message)
     # Copilot's code is the error's own, or in its message where LiteLLM's mapping made the code 400.
     after = wait or (UNSERVED_NEXT if UNSERVED in said_so else REFRESH_NEXT if REFRESH in said_so else None)

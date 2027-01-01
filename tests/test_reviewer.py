@@ -23,6 +23,7 @@ from conftest import (
     _committed,
     _git_in,
     _long,
+    branched,
     in_tags,
     judge_module,
     load_agent,
@@ -1704,24 +1705,13 @@ class TestWhatRanUntested:
             cells = [{"cell_type": "code", "execution_count": 1, "metadata": {}, "outputs": [], "source": lines}]
             return json.dumps({"cells": cells, "metadata": {}, "nbformat": 4, "nbformat_minor": 5}, indent=1) + "\n"
 
-        repo = tmp_path / "r"
-        repo.mkdir()
-        _git_in(repo, "init", "-q", "-b", "main")
         key = [f'KEY = """{head}', *body, f'{foot}"""']
         before = {"load.ipynb": notebook("import boto3"), "sign.ipynb": notebook(*key, "timeout = 30")}
         after = {
             "load.ipynb": notebook("import boto3", 'db_password = "hunter2hunter2"', "connect(db_password)"),
             "sign.ipynb": notebook(*key, "timeout = 60"),
         }
-        for name, text in before.items():
-            (repo / name).write_text(text, encoding="utf-8", newline="\n")
-        _git_in(repo, "add", ".")
-        _git_in(repo, "commit", "-qm", "init")
-        _git_in(repo, "checkout", "-qb", "feature")
-        for name, text in after.items():
-            (repo / name).write_text(text, encoding="utf-8", newline="\n")
-        _git_in(repo, "commit", "-qam", "change")
-        code = cli.main([str(repo), "--head", "feature", "--base", "main"])
+        code = cli.main([str(branched(tmp_path, before, after)), "--head", "change", "--base", "main"])
         out = capsys.readouterr().out
         sent = "\n".join(system + "\n" + "\n".join(turns) for system, turns in asked)
         assert asked and "connect(db_password)" in sent, "the guidelines were asked of the first notebook"

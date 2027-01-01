@@ -72,6 +72,31 @@ def _twenty_lines(root: Path) -> Path:
     return repo
 
 
+#: Git LFS's filter as a person's own config defines it, which a review leaves out: git then holds another text than the
+#: file on disk.
+LFS = ("-c", "filter.lfs.clean=git hash-object --stdin", "-c", "filter.lfs.smudge=cat")
+
+
+def _filtered(root: Path, where: str, line: str) -> Path:
+    """A repository whose `data.py` has that filter by the attributes `line` in the file `where`: on `change` a second
+    text of it staged, which on disk alone holds a token, and the index calls the file up to date."""
+    repo = root / "repo"
+    repo.mkdir()
+    _git_in(repo, "init", "-q", "-b", BASE)
+    (repo / where).parent.mkdir(exist_ok=True)
+    (repo / where).write_text(line, encoding="utf-8", newline="\n")
+    (repo / "data.py").write_text("x = 1\n", encoding="utf-8", newline="\n")
+    _git_in(repo, *LFS, "add", ".")
+    _git_in(repo, *LFS, "commit", "-qm", "base")
+    _git_in(repo, "checkout", "-q", "-b", "change")
+    (repo / "data.py").write_text('token = "on disk alone"\n', encoding="utf-8", newline="\n")
+    _git_in(repo, *LFS, "add", "data.py")
+    old = time.time() - 60  # git trusts a file's stat data once it is older than its index
+    os.utime(repo / "data.py", (old, old))
+    _git_in(repo, *LFS, "update-index", "--refresh")
+    return repo
+
+
 #: A person's own git settings that each changed what the review read, measured before: no context lines, no `a/`
 #: and `b/` in the header, or every Python file read as binary, so the gates saw no added line at all.
 THEIR_SETTINGS = {
@@ -130,21 +155,10 @@ class TestNoOnesSettings:
         """Read by review: Git LFS and git-crypt define their filter in a person's own config, which the review leaves
         out, so a checked-out file the index called up to date was diffed in place of its blob. A token the commit
         never held, only the file on disk, was reported, exit 1, with that branch checked out and not with another. A
-        review of commits reads no index at all, so git reads each blob as the commit holds it."""
-        repo = tmp_path / "repo"
-        repo.mkdir()
-        fake = ("-c", "filter.fake.clean=git hash-object --stdin", "-c", "filter.fake.smudge=cat")  # theirs alone
-        _git_in(repo, "init", "-q", "-b", BASE)
-        (repo / ".gitattributes").write_text("data.py filter=fake -text\n", encoding="utf-8", newline="\n")
-        (repo / "data.py").write_text("x = 1\n", encoding="utf-8", newline="\n")
-        _git_in(repo, *fake, "add", ".")
-        _git_in(repo, *fake, "commit", "-qm", "base")
-        _git_in(repo, "checkout", "-q", "-b", "change")
-        (repo / "data.py").write_text('token = "on disk alone"\n', encoding="utf-8", newline="\n")
-        _git_in(repo, *fake, "commit", "-qam", "head")
-        old = time.time() - 60  # git trusts a file's stat data once it is older than its index
-        os.utime(repo / "data.py", (old, old))
-        _git_in(repo, *fake, "update-index", "--refresh")
+        review of commits reads no index at all, so git reads each blob as the commit holds it. With no committed
+        attribute read, only the clone's own attributes can turn conversion off, which is where git reads the disk."""
+        repo = _filtered(tmp_path, ".git/info/attributes", "* -text\ndata.py filter=lfs\n")
+        _git_in(repo, *LFS, "commit", "-qm", "head")
         blob = _git_in(repo, "show", "change:data.py")
         _files, shown = _listed_and_shown(repo, "change", "data.py")
         assert f"+{blob}" in shown.splitlines() and "on disk alone" not in shown, shown
@@ -153,20 +167,7 @@ class TestNoOnesSettings:
         """Measured: Git LFS's own line in `.gitattributes` turns conversion off, `-text`, and under `--staged` git then
         read the file on disk in place of the pointer the index holds, a token the commit will never hold among its
         lines. With no committed attribute read, git reads the index's blob, as a review of the commit will."""
-        repo = tmp_path / "repo"
-        repo.mkdir()
-        fake = ("-c", "filter.lfs.clean=git hash-object --stdin", "-c", "filter.lfs.smudge=cat")  # theirs alone
-        _git_in(repo, "init", "-q", "-b", BASE)
-        line = "data.py filter=lfs diff=lfs merge=lfs -text\n"
-        (repo / ".gitattributes").write_text(line, encoding="utf-8", newline="\n")
-        (repo / "data.py").write_text("x = 1\n", encoding="utf-8", newline="\n")
-        _git_in(repo, *fake, "add", ".")
-        _git_in(repo, *fake, "commit", "-qm", "base")
-        (repo / "data.py").write_text('token = "on disk alone"\n', encoding="utf-8", newline="\n")
-        _git_in(repo, *fake, "add", "data.py")
-        old = time.time() - 60  # git trusts a file's stat data once it is older than its index
-        os.utime(repo / "data.py", (old, old))
-        _git_in(repo, *fake, "update-index", "--refresh")
+        repo = _filtered(tmp_path, ".gitattributes", "data.py filter=lfs diff=lfs merge=lfs -text\n")
         git = importlib.import_module("adk_review.collect.git")
         (entry,) = git.collect_evidence(str(repo), None, "HEAD", staged=True, guidelines=False)["files"]
         assert [added for _at, added in entry["added"]] == [_git_in(repo, "cat-file", "-p", ":data.py")], entry["diff"]
@@ -175,21 +176,8 @@ class TestNoOnesSettings:
         """Read by review: the pre-push hook's read of each commit's patch ran under the person's own index, and where
         the repository's `.git/info/attributes` turns conversion off, git read a checked-out file in place of its blob,
         as a branch's diff was read before. It reads no index either."""
-        repo = tmp_path / "repo"
-        repo.mkdir()
-        fake = ("-c", "filter.fake.clean=git hash-object --stdin", "-c", "filter.fake.smudge=cat")  # theirs alone
-        _git_in(repo, "init", "-q", "-b", BASE)
-        (repo / ".git" / "info").mkdir(exist_ok=True)
-        info = repo / ".git" / "info" / "attributes"
-        info.write_text("* -text\ndata.py filter=fake\n", encoding="utf-8", newline="\n")
-        (repo / "data.py").write_text("x = 1\n", encoding="utf-8", newline="\n")
-        _git_in(repo, *fake, "add", ".")
-        _git_in(repo, *fake, "commit", "-qm", "base")
-        (repo / "data.py").write_text('token = "on disk alone"\n', encoding="utf-8", newline="\n")
-        _git_in(repo, *fake, "commit", "-qam", "head")
-        old = time.time() - 60  # git trusts a file's stat data once it is older than its index
-        os.utime(repo / "data.py", (old, old))
-        _git_in(repo, *fake, "update-index", "--refresh")
+        repo = _filtered(tmp_path, ".git/info/attributes", "* -text\ndata.py filter=lfs\n")
+        _git_in(repo, *LFS, "commit", "-qm", "head")
         history = importlib.import_module("adk_review.collect.history")
         head, blob = _git_in(repo, "rev-parse", "HEAD"), _git_in(repo, "show", "HEAD:data.py")
         added = history._added_by(str(repo), [head], f"--attr-source={history._empty_tree(str(repo))}")
@@ -678,16 +666,10 @@ class TestWhatABranchCannotHide:
         diff off its pages, and git then printed "Binary files differ" for each, under the base's attributes. A key, a
         password and a package's foreign source in such files were approved, exit 0, where the same files unmarked gave
         exit 1. Under `--all`, and in the history a push sends, no committed attribute was read already."""
-        repo = tmp_path / "repo"
-        repo.mkdir()
-        _git_in(repo, "init", "-q", "-b", BASE)
-        _committed(repo, "uv.lock", "version = 1\n")
-        _committed(repo, ".gitattributes", f"*.lock {mark}\n")
-        _git_in(repo, "checkout", "-q", "-b", HEAD)
-        (repo / "uv.lock").write_text(f"version = 1\n{KEY_LINE}", encoding="utf-8", newline="\n")
-        _git_in(repo, "add", "uv.lock")
-        if not staged:
-            _git_in(repo, "commit", "-qm", "a key")
+        before = {"uv.lock": "version = 1\n", ".gitattributes": f"*.lock {mark}\n"}
+        repo = branched(tmp_path, before, {"uv.lock": f"version = 1\n{KEY_LINE}"})
+        if staged:  # its commit undone, the change left in the index
+            _git_in(repo, "reset", "-q", "--soft", BASE)
         git = importlib.import_module("adk_review.collect.git")
         evidence = git.collect_evidence(str(repo), None if staged else BASE, "HEAD", staged=staged, guidelines=False)
         (lock,) = evidence["files"]

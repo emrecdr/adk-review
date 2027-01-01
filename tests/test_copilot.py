@@ -25,6 +25,7 @@ WORKFLOWS = sorted((GITHUB / "workflows").glob("*.yml"))
 #: Every pipeline a reader runs or copies: the workflows, and the README's sample for a pull request.
 PIPELINES = [*WORKFLOWS, ROOT / "README.md"]
 UV = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["tool"]["uv"]
+CI = yaml.safe_load((GITHUB / "workflows" / "ci.yml").read_text(encoding="utf-8"))["jobs"]
 
 
 def _front_matter(path: Path) -> dict:
@@ -138,7 +139,7 @@ def test_the_release_check_reads_the_tags_checkout_fetched_under_its_own_credent
     credential since checkout keeps none, failed at its user name. Read by review in the pinned checkout's source:
     `fetch-tags` adds every tag's refspec to checkout's own fetch at any depth, under the credential it removes after,
     so the step fetches nothing itself and is handed no token."""
-    steps = yaml.safe_load((GITHUB / "workflows" / "ci.yml").read_text(encoding="utf-8"))["jobs"]["test"]["steps"]
+    steps = CI["test"]["steps"]
     (checkout,) = [step for step in steps if str(step.get("uses", "")).startswith("actions/checkout@")]
     assert (checkout.get("with") or {}).get("fetch-tags") is True, checkout
     (step,) = [step for step in steps if "release_check.py" in str(step.get("run", ""))]
@@ -146,10 +147,9 @@ def test_the_release_check_reads_the_tags_checkout_fetched_under_its_own_credent
 
 
 def test_the_parts_ci_runs_side_by_side_hold_every_test_file_once() -> None:
-    """Measured in one job, the suite took 27 minutes on Windows, and a release waited on it. The last part takes each
-    file the others do not name, so a new file runs with no change to the workflow. A file its list alone names would
-    never run, and one its list lacks would run twice."""
-    test = yaml.safe_load((GITHUB / "workflows" / "ci.yml").read_text(encoding="utf-8"))["jobs"]["test"]
+    """The last part takes each file the others do not name. One its list alone names would never run, and one its list
+    lacks would run twice."""
+    test = CI["test"]
     *named, rest = [part.split() for part in test["strategy"]["matrix"]["tests"]]
     files = [file for part in named for file in part]
     assert files and all((ROOT / file).is_file() for file in files), files
@@ -158,13 +158,12 @@ def test_the_parts_ci_runs_side_by_side_hold_every_test_file_once() -> None:
 
 
 def test_ci_installs_on_windows_with_the_lines_the_readme_gives_and_reviews_with_the_command_they_install() -> None:
-    """No pipeline ran an install, and the lines a person on Windows pastes had never run there. The suite runs the
-    checkout's own copy, so an install that fails, or leaves a tool out, passes it. A line holds no comment: cmd hands
-    a `#` and the words after it to the command, where PowerShell drops them."""
+    """No pipeline ran an install, and the lines a person on Windows pastes had never run there. A line holds no
+    comment: cmd hands a `#` and the words after it to the command, where PowerShell drops them."""
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
     pasted = "".join(re.findall(r"```powershell\n(.*?)```", readme, re.DOTALL)).splitlines()
     installs = [line for line in pasted if line.startswith("uv ")]
-    job = yaml.safe_load((GITHUB / "workflows" / "ci.yml").read_text(encoding="utf-8"))["jobs"]["install"]
+    job = CI["install"]
     runs = [step["run"] for step in job["steps"] if "run" in step]
     assert job["runs-on"] == "windows-latest" and job["strategy"]["matrix"]["shell"] == ["powershell", "cmd"]
     assert installs and installs == runs[: len(installs)], runs

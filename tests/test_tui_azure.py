@@ -13,7 +13,6 @@ import os
 import re
 import socket
 import subprocess
-import threading
 import time
 from dataclasses import replace
 from pathlib import Path
@@ -28,6 +27,7 @@ from conftest import (
     _long,
     _pythons_own_tls_server,
     _ready_to_comment,
+    _served,
 )
 
 
@@ -1362,9 +1362,7 @@ class TestACompanysOwnRoot:
         root, served, key = _a_root_and_its_certificate(tmp_path)
         server = QuietServer(("127.0.0.1", 0), _OneAnswer)
         server.socket = _pythons_own_tls_server(served, key).wrap_socket(server.socket, server_side=True)
-        thread = threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True)
-        thread.start()
-        try:
+        with _served(server):
             _no_proxy(monkeypatch)
             pr = azure.PullRequest(f"https://127.0.0.1:{server.server_address[1]}/contoso", "Web", "payments", 123)
             monkeypatch.delenv("SSL_CERT_FILE", raising=False)
@@ -1373,10 +1371,6 @@ class TestACompanysOwnRoot:
                 client.Client(pr, FakeToken()).status()
             monkeypatch.setenv("SSL_CERT_FILE", str(root))
             assert client.Client(pr, FakeToken()).status() == "active"
-        finally:
-            server.shutdown()
-            server.server_close()
-            thread.join(timeout=5)
 
 
 class TestAReportReadOnce:

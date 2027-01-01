@@ -239,14 +239,7 @@ def discover_projects(root_dir: str, max_depth: int = 2) -> list[ProjectInfo]:
         except GitError:  # a folder git reads no repository in
             continue
         rel = repo_path.relative_to(base).as_posix() if repo_path != base else repo_path.name
-        projects.append(
-            ProjectInfo(
-                name=rel,
-                path=path_str,
-                root_path=str(base),
-                branch=branch,
-            )
-        )
+        projects.append(ProjectInfo(name=rel, path=path_str, root_path=str(base), branch=branch))
     return projects
 
 
