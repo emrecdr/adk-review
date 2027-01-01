@@ -1,9 +1,9 @@
 """Git discovery, the person's own fetch, and branch states for the TUI.
 
-The screen reads a repository as the reviewer does: each read runs under a review's own environment (`read_only`),
-where a repository's config names no program for git to start, and takes no lock, and the change a review would
-read is read by the review's own collector (`read_change`). Three commands write, each only
-where the person acts: `git fetch --no-prune` as they pick a repository, which adds the branches its remote got since
+The screen reads a repository as the reviewer does: each read runs under a review's own environment (`read_only`) and
+takes no lock, none is a `git status`, so git starts no program a repository's own config names, and the change a
+review would read is read by the review's own collector (`read_change`). Three commands write, each only where the
+person acts: `git fetch --no-prune` as they pick a repository, which adds the branches its remote got since
 and removes none, unless `fetch_on_select = false`; `git fetch --prune` at F5; and `git branch -f` at the question a
 branch behind its remote raises, never on a branch a working tree holds. They run with the person's own environment,
 since a fetch needs their remotes, credentials and proxy, and with no terminal to prompt on: a session of their own,
@@ -49,12 +49,10 @@ class ProjectInfo:
     path: str
     root_path: str
     branch: str
-    dirty: bool
 
     def label(self) -> str:
         """Display label for the repository selector."""
-        state = "dirty" if self.dirty else "clean"
-        return f"{self.name}  ({self.branch}, {state})"
+        return f"{self.name}  ({self.branch})"
 
 
 @dataclass(frozen=True)
@@ -224,32 +222,10 @@ def file_lines(repo: str, commit: str, path: str) -> list[str] | None:
     return lines_of(text)
 
 
-def _status(repo: str, *args: str) -> str | None:
-    """`git status` as a reader runs it: with no optional lock, so git never writes the index it refreshed. Measured
-    by review: a plain status rewrote the index of each repository the scan passed."""
-    done = _read(repo, "--no-optional-locks", "status", "--untracked-files=no", *args)
-    return None if done is None else done[1]
-
-
-def _inspect_repo_status(repo: str) -> tuple[bool, str, bool]:
-    """Inspect repository validity, checked-out branch, and tracked dirtiness in one `git status` pass."""
-    said = _status(repo, "--porcelain=v2", "--branch")
-    if said is None:
-        return False, "", False
-    branch = "DETACHED"
-    dirty = False
-    for line in said.splitlines():
-        if line.startswith("# branch.head "):
-            head_name = line.removeprefix("# branch.head ").strip()
-            if head_name and head_name != "(detached)":
-                branch = head_name
-        elif line and not line.startswith("#"):
-            dirty = True
-    return True, branch, dirty
-
-
 def discover_projects(root_dir: str, max_depth: int = 2) -> list[ProjectInfo]:
-    """Find all Git repositories under `root_dir` up to `max_depth` directory levels."""
+    """Find all Git repositories under `root_dir` up to `max_depth` directory levels, each with the branch it has
+    checked out, and never whether its files were edited. Read by an audit, and reproduced: `git status`, which tells
+    that, started a program a repository's own config names as a filter, as the screen opened, before any pick."""
     base = Path(root_dir).expanduser().resolve()
     if not base.is_dir():
         return []
@@ -258,8 +234,9 @@ def discover_projects(root_dir: str, max_depth: int = 2) -> list[ProjectInfo]:
     projects: list[ProjectInfo] = []
     for repo_path in sorted(found_paths, key=lambda p: p.name.lower()):
         path_str = str(repo_path)
-        ok, branch, dirty = _inspect_repo_status(path_str)
-        if not ok:
+        try:
+            branch = checked_out(path_str) or "DETACHED"
+        except GitError:  # a folder git reads no repository in
             continue
         rel = repo_path.relative_to(base).as_posix() if repo_path != base else repo_path.name
         projects.append(
@@ -268,7 +245,6 @@ def discover_projects(root_dir: str, max_depth: int = 2) -> list[ProjectInfo]:
                 path=path_str,
                 root_path=str(base),
                 branch=branch,
-                dirty=dirty,
             )
         )
     return projects
@@ -307,11 +283,6 @@ def commit_of(repo: str, ref: str) -> str | None:
     """The commit `ref` names in `repo`, or None where it names none."""
     read = _read(repo, "rev-parse", "--verify", "--quiet", "--end-of-options", f"{ref}^{{commit}}", ok=(0, 1))
     return read[1] if read and read[0] == 0 and read[1] else None
-
-
-def is_dirty(repo: str) -> bool:
-    """Whether `repo` has uncommitted tracked modifications in its working tree or index."""
-    return bool(_status(repo, "--porcelain"))
 
 
 def fetch_remote(repo: str, timeout_s: int = 15, *, prune: bool = False) -> FetchResult:

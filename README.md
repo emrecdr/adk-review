@@ -1105,20 +1105,20 @@ runs from.
   variable but `GIT_INDEX_FILE`, the index git hands a commit hook, which `--staged` reads, runs git in the C locale so
   its messages read as written, and reads no global or system config; no `.gitattributes` is read, the branch's or the
   base's, and no submodule left out for its `ignore` setting; no replace ref or graft is followed and nothing is
-  fetched; and `core.fsmonitor` is off, so no program the repository's own config names ever starts. Measured, each
-  before it was fixed: `GIT_DIR` reviewed another repository, a replace ref swapped the key's file for a harmless one,
-  the branch's own `-diff` attribute hid a planted key, and so did the base's, which a project sets to keep a lockfile's
-  long diff off its pages, and `ignore = all` hid a submodule's move. `core.autocrlf` is `input` too: with the person's
-  config left out it read off, and `diff-tree` diffed a checked-out file its index called up to date in place of its
-  blob, where no conversion applies, so a checkout Windows wrote with CRLF over blobs of LF read as changed in every
-  line (35 of 35 modified files on one branch, one of them 248 lines removed and 243 added where it changed 6 and 1);
-  `input` writes no CRLF and makes git read the blob. A filter from the person's own config, Git LFS's or git-crypt's,
-  is left out the same way, and no setting stops that reading: a review of commits diffs under an index no file holds,
-  `NO_INDEX`, so git reads every blob. Read by review, a token on disk alone, never in the commit, was reported with
-  that branch checked out and not with another. `--staged` reads the person's own index, and with no `.gitattributes`
-  read, git reads the blob there too, a Git LFS file's pointer. Only a clone's own `.git/info/attributes`, which git
-  always reads, can still turn conversion off and have it read from disk: neither an empty work tree nor a missing one
-  kept `diff-index --cached` off it.
+  fetched; and `core.fsmonitor` is off and no `git status` runs, which starts a filter's program, so no program the
+  repository's own config names ever starts. Measured, each before it was fixed: `GIT_DIR` reviewed another repository,
+  a replace ref swapped the key's file for a harmless one, the branch's own `-diff` attribute hid a planted key, and so
+  did the base's, which a project sets to keep a lockfile's long diff off its pages, and `ignore = all` hid a
+  submodule's move. `core.autocrlf` is `input` too: with the person's config left out it read off, and `diff-tree`
+  diffed a checked-out file its index called up to date in place of its blob, where no conversion applies, so a checkout
+  Windows wrote with CRLF over blobs of LF read as changed in every line (35 of 35 modified files on one branch, one of
+  them 248 lines removed and 243 added where it changed 6 and 1); `input` writes no CRLF and makes git read the blob. A
+  filter from the person's own config, Git LFS's or git-crypt's, is left out the same way, and no setting stops that
+  reading: a review of commits diffs under an index no file holds, `NO_INDEX`, so git reads every blob. Read by review,
+  a token on disk alone, never in the commit, was reported with that branch checked out and not with another. `--staged`
+  reads the person's own index, and with no `.gitattributes` read, git reads the blob there too, a Git LFS file's
+  pointer. Only a clone's own `.git/info/attributes`, which git always reads, can still turn conversion off and have it
+  read from disk: neither an empty work tree nor a missing one kept `diff-index --cached` off it.
 - **Secrets are found by code.** Every model call is redacted, so no guideline ever sees a key: measured on Copilot with
   the redaction on, no guideline reported the planted one. A key must be found by code, from the diff itself, before any
   model runs: `secrets` reads the added lines of each file's whole diff, past any cap, and `named-secrets` weighs a

@@ -368,7 +368,6 @@ class TestGitSyncEngine:
             fast_forward_local_branch,
             fetch_remote,
             inspect_branch_sync,
-            is_dirty,
             list_branches,
             preferred_base_branch,
             read_change,
@@ -382,7 +381,7 @@ class TestGitSyncEngine:
         # Create a local feature branch and leave uncommitted edits on disk
         _git(local, "switch", "-c", "feat-local")
         (local / "src" / "app.py").write_text("x = 999  # uncommitted work in progress\n", encoding="utf-8")
-        assert is_dirty(str(local)) is True
+        assert _git(local, "status", "--porcelain") == "M src/app.py", "an edit no commit holds"
         assert checked_out(str(local)) == "feat-local"
 
         # 1. Fetch remote refs
@@ -439,25 +438,46 @@ class TestGitSyncEngine:
     def test_reading_a_repository_starts_no_program_its_own_config_names(self, tmp_path: Path) -> None:
         """The scan reads every repository under a root, one a person was handed among them. Read by review, and
         reproduced: `git status` there started the program its `core.fsmonitor` names, the moment the screen opened.
-        Each read runs under a review's own environment now, where that setting is fixed, and takes no lock."""
-        from tui.git_sync import discover_projects, is_dirty, list_branches, read_change
+        Each read runs under a review's own environment now, where that setting is fixed, and takes no lock. Read by an
+        audit, and reproduced: `git status` started a filter's program too, for an edited file the clone's own
+        `.git/info/attributes` gives it, and no setting turns every filter off. The list asks for the branch alone."""
+        from tui.git_sync import discover_projects, list_branches, read_change
 
         _remote, local = _init_repo_with_remote(tmp_path)
-        ran, script = tmp_path / "ran.txt", tmp_path / "named.py"
-        script.write_text(f"open({str(ran)!r}, 'w').close()\n", encoding="utf-8")
-        _git(local, "config", "core.fsmonitor", f'"{Path(sys.executable).as_posix()}" "{script.as_posix()}"')
-        _git(local, "status")
-        assert ran.exists(), "git starts it for a plain status, so this test can see it"
+        ran, script = tmp_path / "ran", tmp_path / "named.py"
+        script.write_text(f"import sys\nopen({str(ran)!r}, 'a').write(sys.argv[1] + ' ')\n", encoding="utf-8")
+        program = f'"{Path(sys.executable).as_posix()}" "{script.as_posix()}"'
+        _git(local, "config", "core.fsmonitor", f"{program} monitor")
+        _git(local, "config", "filter.named.clean", f"{program} filter")
+        attributes = local / ".git" / "info" / "attributes"
+        attributes.parent.mkdir(exist_ok=True)
+        attributes.write_text("*.py filter=named\n", encoding="utf-8", newline="\n")
+        (local / "src" / "app.py").write_text("x = 2\n", encoding="utf-8", newline="\n")  # as long as it was
+        _git(local, "--no-optional-locks", "status")
+        assert set(ran.read_text(encoding="utf-8").split()) == {"monitor", "filter"}, "a plain status starts both"
         ran.unlink()
         index = local / ".git" / "index"
         held = (index.read_bytes(), index.stat().st_mtime_ns)
-        assert [project.name for project in discover_projects(str(tmp_path / "workspace"))] == ["my-service"]
-        assert is_dirty(str(local)) is False
+        found = discover_projects(str(tmp_path / "workspace"))
+        assert [(project.name, project.branch) for project in found] == [("my-service", "main")]
         assert list_branches(str(local))[0].name == "main"
         read_change(str(local), "origin/main", "main")
         read_change(str(local), None, "main", mode="staged")
-        assert not ran.exists(), "no read started the program"
+        assert not ran.exists(), f"a read started a program: {ran.read_text(encoding='utf-8')}"
         assert (index.read_bytes(), index.stat().st_mtime_ns) == held, "and none rewrote the index"
+
+    def test_the_list_names_each_branch_checked_out_and_no_folder_git_reads_no_repository_in(
+        self, tmp_path: Path
+    ) -> None:
+        """A detached head, as a checkout of a commit leaves it, is a repository with no branch to name, and a folder
+        whose `.git` holds none is no repository: the list shows the one and passes over the other."""
+        from tui.git_sync import discover_projects
+
+        _remote, local = _init_repo_with_remote(tmp_path)
+        (local.parent / "no-repository" / ".git").mkdir(parents=True)
+        assert [project.label() for project in discover_projects(str(local.parent))] == ["my-service  (main)"]
+        _git(local, "checkout", "-q", "--detach")
+        assert [project.label() for project in discover_projects(str(local.parent))] == ["my-service  (DETACHED)"]
 
     def test_a_tag_named_as_a_branch_never_stands_in_for_it(self, tmp_path: Path) -> None:
         """Read by an audit, and reproduced: with a tag `release` beside the branch `release`, the screen read the tag
@@ -1134,7 +1154,7 @@ class TestOptionsAndCliBuilder:
             await pilot.pause()
             assert "Branch Under Review [main]" in str(app.query_one("#head-box CollapsibleTitle").render())
             assert "Local Repository [my[service]]" in str(app.query_one("#repo-box CollapsibleTitle").render())
-            assert drawn(app.query_one("#repo-list", OptionList)).startswith("my[service]  (main, clean)")
+            assert drawn(app.query_one("#repo-list", OptionList)).startswith("my[service]  (main)")
             assert "Repo: my[service]" in str(app.query_one("#selection-summary", Static).render())
             app._set_banner("guideline.security [done] in src/[id]/page.py [/bold]")
             assert "[done] in src/[id]/page.py [/bold]" in str(app.query_one("#status-banner", Static).render())
@@ -1958,7 +1978,7 @@ class TestWhatTheCodeReviewFound:
 
         from tui.commands import highlighted
 
-        for label in ("Repo: my[service]  (main, clean)", "Repo: x[/old]"):
+        for label in ("Repo: my[service]  (main)", "Repo: x[/old]"):
             assert highlighted(Matcher("old"), label).plain == label
 
     @pytest.mark.asyncio
