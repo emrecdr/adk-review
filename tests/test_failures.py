@@ -990,6 +990,31 @@ def test_the_copilot_login_names_a_network_it_cannot_reach_and_the_certificate_f
     assert "GitHub could not be reached" in err and ("SSL_CERT_FILE" in err) is advised, err
 
 
+def test_the_copilot_login_imports_litellm_with_the_price_list_it_ships(tmp_path, monkeypatch) -> None:
+    """Read by review, and reproduced: the login imported LiteLLM with no word on its price list, so LiteLLM asked
+    raw.githubusercontent.com for it, which the guide says never happens, and behind a proxy two warnings of LiteLLM's
+    came before the login's own words. LiteLLM's mode is left alone: told it runs in production, it reads no `.env`,
+    and measured, the login then lost the `SSL_CERT_FILE` and the proxy a checkout's `.env` names."""
+    from adk_review import login as copilot_login
+
+    found: dict[str, str | None] = {}
+
+    class Import:
+        def find_spec(self, name: str, _path=None, _target=None) -> None:
+            if name == "litellm":
+                found.update({key: os.environ.get(key) for key in ("LITELLM_LOCAL_MODEL_COST_MAP", "LITELLM_MODE")})
+                raise ModuleNotFoundError("the test stops here")
+
+    _cached_copilot_token(monkeypatch, tmp_path, None)
+    for name in ("LITELLM_LOCAL_MODEL_COST_MAP", "LITELLM_MODE"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.delitem(sys.modules, "litellm", raising=False)  # imported anew, as in the login's own process
+    monkeypatch.setattr(sys, "meta_path", [Import(), *sys.meta_path])
+    with pytest.raises(ModuleNotFoundError, match="the test stops here"):
+        copilot_login.main([])
+    assert found == {"LITELLM_LOCAL_MODEL_COST_MAP": "True", "LITELLM_MODE": None}
+
+
 def test_the_copilot_login_asks_for_a_code_with_a_limit(tmp_path, monkeypatch) -> None:
     """Read by review, and reproduced: LiteLLM asks for the code and for the key with the limit it gives a request that
     names none, 600 s, and the key three times. Behind an address that took the request and never answered, the login

@@ -47,8 +47,9 @@ LFS_VERSIONS = frozenset(
 POINTER_BYTES = 1_024
 #: Why no one read a pointer: what the report says of one, under not read.
 POINTER_UNREAD = "a Git LFS pointer: the file's content is stored elsewhere, and none of it was read"
-#: Why a binary file, or a link to one, is not read: the same sentence for both, as both are the same hole.
-BINARY_UNREAD = "binary: no line of it can be read or quoted"
+#: Why a binary file, or a link to one, is not read, and what to do: the same words for both, as both are the same hole.
+#: Git reads a text in UTF-16 as binary, and Windows PowerShell 5.1's `>` writes one.
+BINARY_UNREAD = "binary: no line of it can be read or quoted. Save UTF-16 text as UTF-8, or add the file to --skip"
 #: Why a file that holds a private key is shown to no model, and what to do: the rules read it still.
 KEY_UNREAD = (
     "holds a private key, so no model is shown a line of it. "

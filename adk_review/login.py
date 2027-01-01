@@ -133,6 +133,9 @@ def main(argv: list[str]) -> int:
         print(f"[copilot] already authenticated: {token}")
         print("[copilot] re-authenticate with: adk-review-login --force")
         return 0
+    # Else LiteLLM asks the network for its price list as it is imported. Its own reading of a checkout's `.env` stays
+    # on, unlike in a review: it is what brings the login the SSL_CERT_FILE and the proxy named there.
+    os.environ.setdefault("LITELLM_LOCAL_MODEL_COST_MAP", "True")
     import httpx
     import litellm
     from litellm.llms.github_copilot.authenticator import (

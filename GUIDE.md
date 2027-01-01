@@ -541,17 +541,19 @@ What a Copilot review can say, and what to do:
   that model off. Run `adk-review --list-models`, as the report says: it lists the models Copilot serves you, each
   marked `usable`, `off` or `refused`. Name a `usable` one in `config.toml`'s `[models]` or `[models.guidelines]`, or
   by its flag.
-- A 401 from Copilot, exit 3: the token was revoked or the seat lost Copilot; run `adk-review-login --force`.
+- A 401 from Copilot, or `Failed to refresh API key`, exit 3: the token was revoked or the seat lost Copilot; run
+  `adk-review-login --force` with an account that has a Copilot seat.
 - A 429, exit 3: Copilot's per-user rate limit, which GitHub does not publish; wait, or name a `fallback` model.
   Where Copilot names when it clears, the report says when to try again. No
   call of the review after it is sent, each named `RATE_LIMITED`, since the limit lasts hours and a review with a hole
   is run again.
-- `Connection error: …`, exit 3: the call reached no host. The line names the host and the cause, in your system's own
-  words. Let that host through the firewall. Where a proxy stands between, the reviewer uses your system's, or the one
-  `HTTPS_PROXY` names. A 407 is the proxy's: it wants a login, which goes into that variable's address.
+- `Connection error: …`, exit 3, after `Failed to refresh API key` too, where the key a call is sent with had run out:
+  the request reached no host. The line names the host and the cause, in your system's own words. Let that host through
+  the firewall. Where a proxy stands between, the reviewer uses your system's, or the one `HTTPS_PROXY` names. A 407 is
+  the proxy's: it wants a login, which goes into that variable's address.
 - `SSLCertVerificationError` in that line: a proxy's root the machine does not trust. Set `SSL_CERT_FILE` to a PEM
   bundle that holds it. Each system adds its own words: "certificate is not trusted" on macOS,
-  `CERTIFICATE_VERIFY_FAILED` on Linux, a sentence of Windows' own. `--list-models` shows those words alone.
+  `CERTIFICATE_VERIFY_FAILED` on Linux, a sentence of Windows' own.
 
 ## The Copilot route
 
@@ -655,7 +657,7 @@ strings are as safe as the text report's, and plain text: a reader that renders 
 | `exit_code` | The command's exit code. |
 | `fail_on` | The bar. |
 | `findings_at_fail_on` | How many kept findings sit at or above the bar. |
-| `reviewed` | The repository, the head and its sha, the base, its sha and the merge base (null under `--all`), the scope, what `--path-exclude` left out, the files the skip list left to the rules, the files the review ignored, by `scan` and `third_party`, the untracked files under `--staged` (null otherwise), and the changed files. |
+| `reviewed` | The repository, the head and its sha, the base, its sha and the merge base (null under `--all`), the scope, what `--path-exclude` left out, the files the skip list left to the rules, the files the review ignored, by `scan` and `third_party`, those no check could read among them, which the text report names apart, the untracked files under `--staged` (null otherwise), and the changed files. |
 | `model` | The model and arm that ran, or null where no guideline ran. |
 | `profile` | The profile, or the `--check` list. |
 | `off` | Every check the profile left off, and a guideline that judges the change against its work items where the review was given none. |
@@ -667,7 +669,7 @@ strings are as safe as the text report's, and plain text: a reader that renders 
 | `resolved` | With `--previous`, the earlier findings no longer found whose quoted lines are gone from the head, as that report wrote them: fixed; null without it, or where this review has a hole. |
 | `unchanged` | With `--previous`, the earlier findings no longer found whose quoted lines all still stand at the head, read as the report writes a quote: a check passed over them, as a model can, and none is counted fixed; null as `resolved` is. Each says why no check looked at it again, `why_unchanged`, one of the reasons "An earlier review's findings" lists. A guideline's finding of the same branches or commits that a verifier holds is kept under `findings` instead, `carried`, and one it refutes is under `refuted`. A quote the report cut, or whose credential it hid, never stands, and is listed under `resolved`. |
 | `could_not_look` | Each check that failed or could not look, and why. |
-| `not_read` | Each changed file no check can read whole, or where a guideline runs one it was not shown whole, unless the skip list names it, and why. |
+| `not_read` | Each changed file the review covers that no check can read whole, or where a guideline runs one it was not shown whole, unless the skip list names it, and why. An ignored file is never here, read or not: see `reviewed`. |
 | `folded` | Each finding folded into another on the same lines, and the check it folded into. |
 | `dropped` | Each finding dropped for a quote the diff does not bear out. |
 | `dropped_at_fail_on` | How many of those sit at or above the bar. |
@@ -752,7 +754,8 @@ check finds it again, since the head no longer holds that line.
 | The findings one ruff run names that the rules read: past them, a hole | 500,000 findings | `collect/ruff.py`, `RUFF_FINDINGS_MAX` |
 | One model call, every retry Copilot's client makes of it included, and a reply asked for again | 180 seconds | `judge/config.py`, `REQUEST_TIMEOUT_S` |
 | A model's own reply it is shown again, where it did not fit its schema | 20,000 characters | `judge/config.py`, `AGAIN_MAX_CHARS` |
-| One try for the short-lived key each Copilot call is sent with, of three | 10 seconds | `judge/config.py`, `KEY_TIMEOUT_S` |
+| One try for the short-lived key each Copilot call is sent with, LiteLLM trying several times | 10 seconds | `judge/config.py`, `KEY_TIMEOUT_S` |
+| One answer of GitHub's to `adk-review-login` | 30 seconds | `login.py`, `ANSWER_TIMEOUT_S` |
 | Copilot's model list, `--list-models` | 30 seconds | `judge/config.py`, `MODELS_TIMEOUT_S` |
 | The longest wait a rate limit's header is read as naming, past which the report names none | 604,800 seconds | `judge/plugins.py`, `WAIT_MAX_S` |
 | One run of the guidelines, or of the verifiers | 600 seconds | `judge/config.py`, `RUN_DEADLINE_S` |
@@ -928,6 +931,7 @@ read:
 - in triple quotes, `password = """..."""`, or split over lines;
 - after Ruby's or PHP's `=>`, `'password' => '...'`, or a Makefile's spaced `:=`, `PASSWORD := ...`;
 - in words that hold the other quote, `password = "my dog's ..."`;
+- past a quote of its own kind behind a backslash, `password = "my\"..."`: write `password = 'my"...'`;
 - after a prompt's text that ends in the name and a colon, `ask("Password: ", "...")`.
 
 A guideline also reads code beside the change: the lines around a call, and each function the change calls, every line
@@ -1137,16 +1141,16 @@ What the hook cannot see, or stops on:
 - A file under a folder `[review] third_party` names is read in no commit: a credential there passes, and still
   passes where a merge moves the file out, since a merge's file a side brought is that side's. A file `scan`
   leaves out is read there by the credential rules alone, and a binary one is no hole.
-- A file no rule can read — a binary one, a submodule, a Git LFS pointer, whose content is stored elsewhere — is a hole
-  and stops the push, unless `[review] skip` in `config.toml` names it. A review reads each file as its commit holds it,
-  or the index under `--staged`: a Git LFS file as its pointer, whatever is checked out. Name it in the skip list, as
-  the shipped list names images and fonts ("Configuration" above): then the report names it as skipped, and it stops
-  nothing. A `-diff` or `binary` mark in `.gitattributes`, which a project sets on a lockfile or a generated file to
-  keep its diff off a page, hides nothing from a review: name a generated file in the skip list, and the rules alone
-  read it. A submodule's `ignore = all` hides nothing either. Only the clone's own `.git/info/attributes`, which no
-  branch can write, still counts. A text file past the size limits above, a lock file say, is read as far as its diff
-  shows it, which is all `reviewer-instructions` reads; a Python file past them is a hole for `lint`, `pitfalls` and
-  `encoding-declaration`, which read a file whole, and stops the push.
+- A file no rule can read — a binary one, as git reads a text in UTF-16, a submodule, a Git LFS pointer, whose content
+  is stored elsewhere — is a hole and stops the push, unless `[review] skip` in `config.toml` names it. A review reads
+  each file as its commit holds it, or the index under `--staged`: a Git LFS file as its pointer, whatever is checked
+  out. Name it in the skip list, as the shipped list names images and fonts ("Configuration" above): then the report
+  names it as skipped, and it stops nothing. A `-diff` or `binary` mark in `.gitattributes`, which a project sets on a
+  lockfile or a generated file to keep its diff off a page, hides nothing from a review: name a generated file in the
+  skip list, and the rules alone read it. A submodule's `ignore = all` hides nothing either. Only the clone's own
+  `.git/info/attributes`, which no branch can write, still counts. A text file past the size limits above, a lock file
+  say, is read as far as its diff shows it, which is all `reviewer-instructions` reads; a Python file past them is a
+  hole for `lint`, `pitfalls` and `encoding-declaration`, which read a file whole, and stops the push.
 - A symbolic link is read as the file it runs, followed a part at a time as a system follows it, through links to
   folders and links to links. A path out of the repository is read as coming back in, at every depth the repository
   could lie at: through the checkout's own folder, by whatever name a clone gave it, or into a copy deployed from the

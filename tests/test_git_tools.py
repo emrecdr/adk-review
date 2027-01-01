@@ -1730,6 +1730,16 @@ class TestWhatIsThirdParty:
             "Each is binary, in Git LFS or UTF-16. Save UTF-16 text as UTF-8 to have it read",
         ], said
 
+    def test_a_file_in_scope_git_reads_as_binary_says_what_to_do(self, tmp_path: Path, cli, capsys) -> None:
+        """Reproduced: `pip freeze > requirements.txt` in Windows PowerShell 5.1 writes UTF-16, which git reads as
+        binary, so the review ended at exit 3 and said the file was binary, with no word of why or what to do."""
+        repo = _branch_off_empty(tmp_path / "repo", "change")
+        _committed(repo, "requirements.txt", "requests==2.32.5\r\n".encode("utf-16"))
+        code = cli.main([str(repo), "--head", "change", "--base", BASE, "--profile", "default-rules"])
+        said = capsys.readouterr().out
+        row = "`requirements.txt`: binary: no line of it can be read or quoted"
+        assert code == 3 and f"{row}. Save UTF-16 text as UTF-8, or add the file to --skip\n" in said, said
+
 
 class TestWhatTheBudgetReadsFirst:
     def test_a_file_a_rule_reads_whole_is_read_before_text_none_does(self, tmp_path: Path, monkeypatch) -> None:

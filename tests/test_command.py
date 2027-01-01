@@ -11,6 +11,7 @@ import os
 import re
 import shlex
 import signal
+import socket
 import subprocess
 import sys
 import time
@@ -28,10 +29,12 @@ from conftest import (
     WHOLE_CONFIG,
     Terminal,
     _branch_off_empty,
+    _cached_copilot_token,
     _committed,
     _copilot_login_at,
     _git_in,
     _long,
+    _no_proxy,
     _script,
     _with_profiles,
     as_json,
@@ -4952,6 +4955,31 @@ class TestListModels:
         assert cli.main(["--list-models"]) == 3
         assert said in capsys.readouterr().err
         assert [seen.path for seen in fake_models.seen] == ["/models"]
+
+    @pytest.mark.parametrize(
+        ("address", "said"),
+        [
+            ("{url}/key", r"Run adk-review-login --force with an account that has a Copilot seat"),
+            ("http://127.0.0.1:{closed}/key", r"did not come: 127\.0\.0\.1: .+\. Let that host through\. Where a cert"),
+        ],
+        ids=["a token revoked", "a closed port"],
+    )
+    def test_a_list_whose_key_could_not_be_renewed_says_why(
+        self, monkeypatch, tmp_path: Path, capsys, fake_models, address: str, said: str
+    ) -> None:
+        """Read by review, and reproduced: the list is asked for with a short-lived key, renewed first where it has run
+        out. A revoked token and a host not reached both read "Failed to refresh API key after maximum retries. Check
+        the network", with neither the login to run nor the host."""
+        cli = load_command(monkeypatch, "copilot", "")
+        _no_proxy(monkeypatch)
+        _cached_copilot_token(monkeypatch, tmp_path)
+        with socket.socket() as taken:
+            taken.bind(("127.0.0.1", 0))
+            closed = taken.getsockname()[1]
+        monkeypatch.setenv("GITHUB_COPILOT_API_KEY_URL", address.format(url=fake_models.url, closed=closed))
+        fake_models.answer("/key", {"message": "Bad credentials"}, status=401)
+        assert cli.main(["--list-models"]) == 3
+        assert re.search(said, err := capsys.readouterr().err), err
 
     def test_geminis_list_names_each_model_that_writes_text(self, monkeypatch, capsys, fake_models) -> None:
         cli = load_command(monkeypatch)

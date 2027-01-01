@@ -427,16 +427,19 @@ _HOLDS_KEY = re.compile(
 
 #: What each form of a key above holds. Nearly no text holds one, and only one that does is read for a key.
 _KEY_MARKS = ("PRIVATE KEY", "PuTTY-User-Key-File-", "LS0tLS1CRUdJTi")
-#: A line of a notebook's cell, past a diff's mark: one of JSON's strings alone on its line, a line break its last. Each
-#: run of it is read once and kept: measured, a way back for each character took 545 MB over an output line of 4 MB. Its
-#: tail is one class, as the key's above is.
-_CELL_LINE = re.compile(r'^[+\- ]?[ \t]*("(?:[^"\\\n]++|\\(?!n")[^\n])*+\\n")[ \t,]*\r?$', re.MULTILINE)
+#: A line of a notebook's cell, past a diff's mark: one of JSON's strings alone on its line, a line break its last, or
+#: none at the cell's end. Each run of it is read once and kept: measured, a way back for each character took 545 MB
+#: over an output line of 4 MB. Its tail is one class, as the key's above is.
+_CELL_LINE = re.compile(r'^[+\- ]?[ \t]*("(?:[^"\\\n]++|\\(?!n")[^\n])*+(\\n)?")[ \t,]*\r?$', re.MULTILINE)
 
 
 def _as_the_cell_reads(line: re.Match[str]) -> str:
-    """A notebook's line as its cell reads; as it stands where JSON has no such string."""
+    """A notebook's line as its cell reads; as it stands where JSON has no such string, or where it holds no line break
+    and follows no line of a cell: a parser's list names a key's header so."""
+    if line[2] is None and not line.string.endswith(('\\n",\n', '\\n",\r\n'), 0, line.start()):
+        return line[0]
     try:
-        return json.loads(line[1], strict=False)[:-1]
+        return json.loads(line[1], strict=False).removesuffix("\n")
     except ValueError:  # another language's string, `"\\d+\\n"`
         return line[0]
 

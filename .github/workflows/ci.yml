@@ -68,7 +68,8 @@ jobs:
   # The two `uv` lines README's Quick start gives a person on Windows, as they stand there (`tests/test_copilot.py`),
   # then a review with the command they install: the suite runs the checkout's own copy, so an install that fails, or
   # leaves a tool out, passes it. The rules alone, over the demo's fixed branch, so no model is called: exit 0, and 3
-  # where ruff, pyrefly or codegraph was left out.
+  # where ruff, pyrefly or codegraph was left out. The uv pinned here fetches no Python as new as the line asks for: it
+  # takes the one the runner's image holds, and a job that finds none fails there.
   install:
     strategy:
       fail-fast: false

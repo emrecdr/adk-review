@@ -477,6 +477,7 @@ class TestWhatTheSecretsGateKnows:
             f"deploy_key: |\n  {head}\n  MIIEowIBAAKCAQEA\n",  # a YAML block
             f'KEY = """{head}\nMIIEowIBAAKCAQEA\n',  # a Python string it opens
             f'MIIEowIBAAKCAQEA\n{foot}"""\n',  # one it closes, as a hunk below a key shows it
+            f"MIIEowIBAAKCAQEA\n{foot}\n",  # a key file's end
             f" MIIEowIBAAKCAQEA\n {foot}\n-timeout: 30\n+timeout: 60\n",  # a diff's context line
             f"+{head}\n+MIIEowIBAAKCAQEA\n",  # an added line
             f"-{head}\n",  # a deleted one
@@ -522,6 +523,11 @@ class TestWhatTheSecretsGateKnows:
             for texts, holds in ((held, True), (named, False)):
                 cells = {text: "".join(f"{mark}{_cell(line)}\n" for line in text.splitlines()) for text in texts}
                 assert [text for text, cell in cells.items() if holds_private_key(cell) is not holds] == [], mark
+                # Read by review, and reproduced: a cell's last line holds no line break. A key's footer there read as
+                # code that names one, and a hunk below it, in a notebook too large to read whole, showed the key's end.
+                ends = [cell.removesuffix('\\n",\n') + '"\n' for text, cell in cells.items() if "\n" in text[:-1]]
+                ends += [cell.replace("\n", "\r\n") for cell in ends]
+                assert ends and [cell for cell in ends if holds_private_key(cell) is not holds] == [], mark
         # Read by review, and measured: two runs of blanks side by side took four times as long for each doubling,
         # 1.9 s for 16,000 spaces, and a branch's own file could hang every review, the pre-push hook's among them.
         started = time.perf_counter()

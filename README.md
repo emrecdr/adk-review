@@ -1257,8 +1257,10 @@ runs from.
   offline against a server that never answered, three attempts of 180 s each, nine minutes, the fallback never asked,
   where a timeout now ends the call, a 408 the fallback moves on from. LiteLLM renews the short-lived key those calls
   are sent with by a request that blocks the event loop, out of reach of that deadline: `KEY_TIMEOUT_S` limits each of
-  its three tries, 600 s each before, by LiteLLM's one setting for every request that names no limit, so each agent's
-  call names its own, chat's intake too. Measured against a slow local server, the key's limit alone had cut its answer.
+  its tries, 600 s each before, by LiteLLM's one setting for every request that names no limit, so each agent's call
+  names its own, chat's intake too. Measured against a slow local server, the key's limit alone had cut its answer.
+  LiteLLM logs why a try failed, and its error names no cause, so the filter on its log keeps why the last one reached
+  no host, for the report to name.
   A call's request asks for no retry: ADK's LiteLLM wrapper forwards the request's attempts as `num_retries`, a retry
   around the SDK's. Measured, asked for three the two made seven, and against a local server answering 429, asking for
   one added LiteLLM's own retry twenty milliseconds after the SDK's last, its Retry-After unread, where asking for none

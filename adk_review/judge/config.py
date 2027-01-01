@@ -16,6 +16,8 @@ import json
 import logging
 import os
 import re
+import ssl
+import sys
 from collections.abc import AsyncGenerator, Awaitable, Callable, Mapping
 from typing import Any
 from urllib.parse import urlsplit
@@ -63,16 +65,23 @@ COPILOT = "github_copilot"
 _BEARER = re.compile(r"(Bearer\s+)[^\s'\",}]+")
 
 
-class _HideBearer(logging.Filter):
+class _LogLines(logging.Filter):
     """Every LiteLLM log line with its bearer token hidden. Measured with a fake token: `adk web -v`, which writes its
-    log where any account on the machine can read it, printed the Copilot token whole."""
+    log where any account on the machine can read it, printed the Copilot token whole. And why the last request for a
+    key reached no host, kept: LiteLLM logs each try's error as it handles it, and raises one that names none."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.unreached = ""
 
     def filter(self, record: logging.LogRecord) -> bool:
+        if isinstance(tried := sys.exception(), httpx.HTTPError):
+            self.unreached = _unreached(tried)  # "" where the host answered
         record.msg, record.args = _BEARER.sub(r"\1[REDACTED]", record.getMessage()), ()
         return True
 
 
-_HIDE_BEARER = _HideBearer()
+_LOG_LINES = _LogLines()
 #: Attempts per model call on a transient failure — a brief rate limit, a 5xx: the original plus two, a few seconds
 #: apart. A call past its deadline is not retried on the Gemini arm (the retry test of the google-genai pinned leaves
 #: aiohttp's timeout out), and a quota window outlasts them (Gemini's free tier asked for 39 s) and is named instead.
@@ -84,7 +93,7 @@ REQUEST_TIMEOUT_S = 180.0
 RUN_DEADLINE_S = 600.0
 #: Model calls in flight at once — the guidelines, or the verifiers: what a free-tier quota tolerates.
 CONCURRENCY = 3
-#: Seconds one try for the key each Copilot call is sent with may take: LiteLLM asks GitHub for it, and makes three.
+#: Seconds one try for the key each Copilot call is sent with may take: LiteLLM asks GitHub for it, and tries again.
 KEY_TIMEOUT_S = 10.0
 #: Seconds Copilot's model list may take, `--list-models`: a list, no model's answer, comes back at once or not at all.
 MODELS_TIMEOUT_S = 30.0
@@ -164,7 +173,6 @@ def build_model(*, role: str = "", preset: Models | None = None) -> str | BaseLl
     litellm.disable_copilot_system_to_assistant = True
 
     # Copilot authenticates with a cached device-flow token, not a key: `adk-review-login`, once.
-    logging.getLogger("LiteLLM").addFilter(_HIDE_BEARER)  # once: a filter already there is not added again
     # Copilot's attempts are the OpenAI SDK's own retries, spaced and waiting out a Retry-After, `RETRY_ATTEMPTS` in
     # all: the reviewer's constant, where LiteLLM's default of two retries made them before, unwritten here.
     # LiteLLM's MCP gateway, which nothing here uses, is skipped: measured offline, from LiteLLM 1.106.0 a call carrying
@@ -236,18 +244,38 @@ def _bounded() -> type[BaseLlm]:
 _NO_CAUSE = re.compile(r" ssl:(?:<[^>]*>|\w+)|(?<=//)[^/@\s]*@")
 
 
-def _unreached(error: Exception) -> str:
-    """Where a call that reached no host was going and what stopped it, from the error under LiteLLM's "Connection
+#: LiteLLM's words where the token cached bought no key: revoked, or the account lost its seat, and what to do. Read by
+#: an audit against a server answering 401: every guideline failed with these words and no next step.
+REFRESH = "Failed to refresh API key"
+REFRESH_NEXT = "Run adk-review-login --force with an account that has a Copilot seat, or let api.github.com through."
+#: What to do where a request reached no host, which `_unreached` names with the cause.
+UNREACHED_NEXT = (
+    "Let that host through. Where a certificate is the cause, set SSL_CERT_FILE to your proxy's root certificate."
+)
+
+
+def _under[E: BaseException](error: BaseException | None, kind: type[E]) -> E | None:
+    """The first error of `kind` that `error` stands over, itself among them, or None."""
+    while error is not None and not isinstance(error, kind):
+        error = error.__cause__ or error.__context__
+    return error
+
+
+def _unreached(error: BaseException) -> str:
+    """Where a request that reached no host was going and what stopped it, from the error under LiteLLM's "Connection
     error.", or "" for any other error. Read by an audit, and reproduced: a certificate nobody trusts, an unknown host
     and a closed port all read "500: Connection error.", as an error of Copilot's. A company's proxy is a first run's
-    common case. The host asked comes first where the words name another alone, the proxy's."""
-    below: BaseException | None = error
-    while below is not None:
-        if isinstance(below, httpx.RequestError):
-            words, asked = said(below), below.request.url.host
-            return words if asked in words else f"{asked}: {words}"
-        below = below.__cause__ or below.__context__
-    return ""
+    common case. The host asked comes first where the words name another alone, the proxy's. Read by review, and
+    reproduced: the key a call is sent with is asked for first, where it has run out, and LiteLLM's error for it names
+    no cause, so the one it logged is read. A certificate goes by its error's name: each system has its own words."""
+    request = _under(error, httpx.RequestError)
+    if request is None:
+        return _LOG_LINES.unreached if REFRESH in str(error) else ""
+    words, asked = said(request), request.request.url.host
+    name = ssl.SSLCertVerificationError.__name__
+    if name not in words and _under(request, ssl.SSLCertVerificationError):
+        words = f"{name}: {words}"
+    return words if asked in words else f"{asked}: {words}"
 
 
 #: The key of `custom_metadata` on an answer the model was asked for again: its first reply, as it was shown again,
@@ -499,6 +527,7 @@ def _litellm():  # unannotated: a checker then knows the module and its typed fl
     pin_copilot_dir()
     import litellm
 
+    logging.getLogger("LiteLLM").addFilter(_LOG_LINES)  # once: a filter already there is not added again
     # Else a red "Give Feedback" banner on stdout with every error, and a "Provider List" line for a model it cannot
     # place, which readiness weighs before any model is built: measured, the line reached a dry run's output.
     litellm.suppress_debug_info = True
@@ -522,7 +551,12 @@ def available_models() -> tuple[str, list[tuple[str, str]], list[str]]:
         raise ValueError(f"Copilot answered the model list with HTTP {status}. {login}") from exc
     except Exception as exc:  # the network, the key's refresh, the project or the answer: one sentence each
         again = "Check the network, then run --list-models again"
-        raise ValueError(f"{arm.capitalize()}'s model list did not come: {said(exc)}. {again}") from exc
+        if unreached := _unreached(exc):
+            again = UNREACHED_NEXT
+        elif REFRESH in str(exc):  # GitHub answered: the token or the seat is the cause
+            again = REFRESH_NEXT
+        why = f"{arm.capitalize()}'s model list did not come: {unreached or said(exc)}"
+        raise ValueError(f"{why}. {again.removesuffix('.')}") from exc
     if arm == "gemini":
         return "Gemini", rows, ["Google says its Gemini 3 models may loop below temperature 1.0. A review runs at 0."]
     off = any(word == OFF for _name, word in rows)

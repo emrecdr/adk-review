@@ -38,7 +38,18 @@ from ..core.profiles import guideline_id, state_key
 from ..core.secrets import scrub, scrub_value
 from ..core.text import REASON_MAX_CHARS, cut_at, squash
 from .agents import BOUNDARY, FAILURE, JUDGED_BOUNDARY, VERIFIER, mismatch, without_evidence
-from .config import ASKED_AGAIN, REQUEST_TIMEOUT_S, fitted, rate_limited, require_ready, said, schema_refusal
+from .config import (
+    ASKED_AGAIN,
+    REFRESH,
+    REFRESH_NEXT,
+    REQUEST_TIMEOUT_S,
+    UNREACHED_NEXT,
+    fitted,
+    rate_limited,
+    require_ready,
+    said,
+    schema_refusal,
+)
 
 #: Room reserved for an answer on top of a request's own size, in tokens: chat's intake and its verdict are well under
 #: it.
@@ -70,22 +81,25 @@ def describe(error: Exception) -> str:
     quota … Please retry in 19s"; LiteLLM's errors carry `.status_code` and a
     `.message` that wraps the provider's own; `config.said` reads both, the one
     place that knows a provider's format. One line, cut at `REASON_MAX_CHARS`,
-    the cut named. A rate limit says when to try again, where the provider names it, and a model Copilot does not
-    serve says to name another.
+    the cut named. A rate limit says when to try again, where the provider names it, a model Copilot does not
+    serve says to name another, and a request to Copilot that reached no host, or bought no key, what to do.
     """
     code = getattr(error, "code", None) or getattr(error, "status_code", None)
     message = said(error)
     if not message.strip() and isinstance(error, TimeoutError):  # Gemini's past its deadline says nothing of itself
         message = f"no answer within the call's deadline, {REQUEST_TIMEOUT_S:.0f} s"
     if notes := getattr(error, "__notes__", None):  # the host and the cause, where a call to Copilot reached no host
-        message = f"{message.rstrip('.')}: {' '.join(notes)}"
+        # LiteLLM's own words where the key's request failed: four errors, one inside the next, none naming the cause.
+        message = f"{REFRESH}: Connection error" if REFRESH in message else message.rstrip(".")
+        message = f"{message}: {' '.join(notes)}"
     wait = _wait_of(error) if rate_limited(error) else None
     said_so = squash(f"{code}: {message}" if code else message)
     # Copilot's code is the error's own, or in its message where LiteLLM's mapping made the code 400.
-    after = wait or (UNSERVED_NEXT if UNSERVED in said_so else REFRESH_NEXT if REFRESH in said_so else None)
-    room = REASON_MAX_CHARS - (len(after) + 1 if after else 0)  # the next step is kept whole, inside the cap
+    steps = ((UNSERVED in said_so, UNSERVED_NEXT), (notes, UNREACHED_NEXT), (REFRESH in said_so, REFRESH_NEXT))
+    after = wait or next((step for holds, step in steps if holds), None)
+    room = REASON_MAX_CHARS - (len(after) + 2 if after else 0)  # the next step is kept whole, inside the cap
     line = cut_at(said_so, room)
-    return f"{line} {after}" if after else line
+    return f"{line.removesuffix('.')}. {after}" if after else line
 
 
 #: Copilot's code for a model it does not serve the seat, and what to do. Measured live: `gemini-3.8-flash`, which
@@ -96,10 +110,6 @@ UNSERVED_NEXT = (
     "Run adk-review --list-models. "
     "Name a model it marks usable, in config.toml's [models] or [models.guidelines], or by its flag."
 )
-#: LiteLLM's words where the token cached cannot buy a key: revoked, or the account lost its seat, and what to do.
-#: Read by an audit against a server answering 401: every guideline failed with these words and no next step.
-REFRESH = "Failed to refresh API key"
-REFRESH_NEXT = "Run adk-review-login --force with an account that has a Copilot seat, or let api.github.com through."
 
 
 #: The longest wait a rate limit's header is read as naming, a week, the longest limit GitHub's documents name. Past it,

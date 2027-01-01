@@ -404,7 +404,7 @@ class TestRetriesOnBothArms:
         self, monkeypatch, tmp_path: Path
     ) -> None:
         """Read by an audit, and reproduced: LiteLLM renews Copilot's short-lived key with a request that blocks the
-        event loop, 600 s each of three tries, out of reach of every deadline here. Behind an address that never
+        event loop, 600 s a try, out of reach of every deadline here. Behind an address that never
         answered, a review waited for hours. LiteLLM has one setting for each request that names no limit. Measured
         against a slow local server, chat's intake named none, and the key's limit alone cut its answer: it names the
         call's deadline now, as every judging call does."""
@@ -843,21 +843,33 @@ class TestRetriesOnBothArms:
             "Name a model it marks usable, in config.toml's [models] or [models.guidelines], or by its flag."
         )
 
+    @pytest.mark.parametrize("key", [False, True], ids=["the call", "its key"])
     @pytest.mark.parametrize(
-        ("stopped", "said"),
+        ("stopped", "said", "said_of_the_key"),
         [
-            ("a closed port", "Cannot connect to host {here} ["),
-            ("a certificate nobody trusts", "Cannot connect to host {here} [SSLCertVerificationError: "),
-            ("a proxy that asks for a login", "copilot.invalid: 407, message="),
+            ("a closed port", "Cannot connect to host {here} [", "127.0.0.1: "),
+            ("a certificate nobody trusts", "Cannot connect to host {here} [SSLCertVerificationError: ", ""),
+            ("a proxy that asks for a login", "copilot.invalid: 407, message=", "copilot.invalid: 407 "),
         ],
     )
     def test_a_copilot_call_that_reaches_no_host_names_the_host_and_the_cause(
-        self, stopped: str, said: str, demo_repo: Path, monkeypatch, tmp_path: Path, capsys
+        self,
+        stopped: str,
+        said: str,
+        said_of_the_key: str,
+        key: bool,
+        demo_repo: Path,
+        monkeypatch,
+        tmp_path: Path,
+        capsys,
     ) -> None:
         """Read by an audit, and reproduced: each of these read "500: Connection error.", as an error of Copilot's, and
         the guide's step for a company proxy's certificate named words no report showed. Run whole, since the error
         reaches the plugin that words it with its causes gone. The login in a proxy's address is the person's own, and
-        no report shows it. Measured: aiohttp's words for a proxy's refusal quote the address whole."""
+        no report shows it. Measured: aiohttp's words for a proxy's refusal quote the address whole. Read by review,
+        and reproduced: the short-lived key a call is sent with is asked for first, where it has run out, and that
+        request failed so too. LiteLLM logs why and raises an error that does not say it, and the report told the
+        person to log in again."""
 
         class Proxy(http.server.BaseHTTPRequestHandler):
             def do_CONNECT(self) -> None:  # http.server's own name
@@ -869,12 +881,16 @@ class TestRetriesOnBothArms:
         for name in ("SSL_CERT_FILE", "SSL_CERT_DIR"):
             monkeypatch.delenv(name, raising=False)
         if stopped == "a certificate nobody trusts":
-            _root, served, key = _a_root_and_its_certificate(tmp_path)
-            server.socket = _pythons_own_tls_server(served, key).wrap_socket(server.socket, server_side=True)
+            _root, served, its_key = _a_root_and_its_certificate(tmp_path)
+            server.socket = _pythons_own_tls_server(served, its_key).wrap_socket(server.socket, server_side=True)
         elif stopped == "a proxy that asks for a login":
             monkeypatch.setenv("HTTPS_PROXY", f"http://{'jan' * 3}:{'x' * 12}@{here}")
         asked = "copilot.invalid" if stopped == "a proxy that asks for a login" else here
-        _copilot_login_at(monkeypatch, tmp_path, f"https://{asked}")
+        if key:
+            _cached_copilot_token(monkeypatch, tmp_path)
+            monkeypatch.setenv("GITHUB_COPILOT_API_KEY_URL", f"https://{asked}/key")
+        else:
+            _copilot_login_at(monkeypatch, tmp_path, f"https://{asked}")
         cli, data = load_command(monkeypatch, "copilot", "gpt-4.1"), tmp_path / "review.json"
         monkeypatch.setattr(importlib.import_module("adk_review.judge.config"), "RETRY_ATTEMPTS", 1)
         flags = ("--check", "guideline.tests", "--no-verify", "--json", str(data))
@@ -884,7 +900,12 @@ class TestRetriesOnBothArms:
             assert run_review(cli, demo_repo, *flags) == 3, capsys.readouterr().out
         why = json.loads(data.read_text(encoding="utf-8"))["could_not_look"]["guideline.tests"]
         begins = "InternalServerError: 500: Connection error: " + said.format(here=here)
-        assert why.startswith(begins) and here in why, why
+        if key:
+            begins = "BadRequestError: 400: Failed to refresh API key: Connection error: " + said_of_the_key
+        assert why.startswith(begins) and (asked.partition(":")[0] if key else here) in why, why
+        assert ("SSLCertVerificationError: " in why) is (stopped == "a certificate nobody trusts"), why
+        step = "Where a certificate is the cause, set SSL_CERT_FILE to your proxy's root certificate."
+        assert why.endswith(f". Let that host through. {step}"), why
         assert not re.search(r"ssl:|object at|jan|x{12}", why), "no address of an object, and no person's login"
 
     def test_the_words_of_a_failed_connection_hold_no_objects_address(self) -> None:
