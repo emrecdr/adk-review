@@ -17,6 +17,7 @@ from __future__ import annotations
 import argparse
 import contextlib
 import os
+import ssl
 import sys
 import time
 from collections.abc import Mapping
@@ -37,6 +38,9 @@ from .judge.settings import copilot_token as token_path
 truststore.inject_into_ssl()
 
 ROOT = Path(__file__).resolve().parents[1]
+#: How long the login waits for one answer of GitHub's, in seconds. Read by review, and reproduced: LiteLLM's requests
+#: waited 600 s a try, and behind an address that never answered the login said nothing for ten minutes.
+ANSWER_TIMEOUT_S = 30
 
 
 def keep_private(token: Path) -> None:
@@ -54,11 +58,15 @@ def keep_private(token: Path) -> None:
 
 
 def unreachable(exc: Exception) -> int:
-    """GitHub could not be reached: the reason, and the fix where the reason is a certificate. Measured on a company
-    Windows machine: the proxy re-signs HTTPS with a root certificate Windows trusts and Python's own list does not,
-    so `uv` installed everything and the first request to GitHub ended in a traceback."""
+    """GitHub could not be reached: the reason, and the fix where the reason is a certificate, known by the kind of an
+    error under this one, since each system words it in its own way. Measured on a company Windows machine: the proxy
+    re-signs HTTPS with a root certificate Windows trusts and Python's own list does not, so `uv` installed everything
+    and the first request to GitHub ended in a traceback."""
     print(f"[copilot] GitHub could not be reached: {exc}", file=sys.stderr)
-    if "CERTIFICATE_VERIFY_FAILED" in str(exc):
+    below: BaseException | None = exc
+    while below is not None and not isinstance(below, ssl.SSLCertVerificationError):
+        below = below.__cause__ or below.__context__
+    if below is not None:
         print(
             "[copilot] a proxy on this network re-signs HTTPS: point Python at its root certificate with "
             'SSL_CERT_FILE, a PEM bundle that holds it ("Configuration" in GUIDE.md says so), then run this again',
@@ -126,6 +134,7 @@ def main(argv: list[str]) -> int:
         print("[copilot] re-authenticate with: adk-review-login --force")
         return 0
     import httpx
+    import litellm
     from litellm.llms.github_copilot.authenticator import (
         DEFAULT_GITHUB_ACCESS_TOKEN_URL,
         DEFAULT_GITHUB_CLIENT_ID,
@@ -133,6 +142,7 @@ def main(argv: list[str]) -> int:
     )
     from litellm.llms.github_copilot.common_utils import GetDeviceCodeError
 
+    litellm.request_timeout = ANSWER_TIMEOUT_S  # of its two requests, for the code and for the key, which name none
     auth = Authenticator()
     try:
         info = auth._get_device_code()  # LiteLLM's request: its client id, its headers
@@ -153,7 +163,7 @@ def main(argv: list[str]) -> int:
         "grant_type": "urn:ietf:params:oauth:grant-type:device_code",
     }
     deadline = time.monotonic() + expires_in
-    with httpx.Client(timeout=30) as client:
+    with httpx.Client(timeout=ANSWER_TIMEOUT_S) as client:
         while time.monotonic() < deadline:
             time.sleep(interval)
             data = _polled(client, url, auth._get_github_headers(), body)

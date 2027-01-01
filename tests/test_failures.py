@@ -7,6 +7,7 @@ import errno
 import importlib
 import json
 import os
+import ssl
 import subprocess
 import sys
 from pathlib import Path
@@ -953,12 +954,23 @@ def test_a_login_that_cannot_replace_the_token_keeps_the_old_one_and_says_so(tmp
     assert f"[copilot] could not write {tmp_path / 'api-key.json'}:" in err and "Traceback" not in err, err
 
 
+@pytest.mark.parametrize(
+    ("cause", "advised"),
+    [
+        (ssl.SSLCertVerificationError("[SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed"), True),  # Linux
+        (ssl.SSLCertVerificationError("“github.com” certificate is not trusted"), True),  # macOS
+        (ssl.SSLCertVerificationError("Eine Zertifikatkette endete mit einem Stammzertifikat"), True),  # Windows
+        (OSError("Connection refused"), False),
+    ],
+)
 def test_the_copilot_login_names_a_network_it_cannot_reach_and_the_certificate_fix(
-    tmp_path, monkeypatch, capsys
+    cause: OSError, advised: bool, tmp_path, monkeypatch, capsys
 ) -> None:
     """Measured on a company Windows machine: the proxy re-signs HTTPS with a root certificate Python's own list does
     not hold, and the login's first request to GitHub ended in a traceback. Now a sentence names GitHub as unreachable
-    and, for a certificate error, the one variable that fixes it."""
+    and, for a certificate error, the one variable that fixes it. Read by review, and reproduced: the error was known
+    by OpenSSL's words alone, and Windows and macOS, asked since, each say it in their own, the person's language."""
+    import httpx
     from litellm.llms.github_copilot import authenticator
     from litellm.llms.github_copilot.common_utils import GetDeviceCodeError
 
@@ -966,16 +978,39 @@ def test_the_copilot_login_names_a_network_it_cannot_reach_and_the_certificate_f
 
     monkeypatch.setattr(copilot_login, "token_path", lambda: tmp_path / "none")
 
-    def refused(_self):
-        raise GetDeviceCodeError(
-            status_code=500,
-            message="Failed to get device code: [SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed",
-        )
+    def refused(_self):  # as LiteLLM raises it, over httpx's error and its cause
+        try:
+            raise httpx.ConnectError(str(cause)) from cause
+        except httpx.ConnectError as exc:
+            raise GetDeviceCodeError(status_code=500, message=f"Failed to get device code: {exc}")  # noqa: B904
 
     monkeypatch.setattr(authenticator.Authenticator, "_get_device_code", refused)
     assert copilot_login.main([]) == 1
     err = capsys.readouterr().err
-    assert "GitHub could not be reached" in err and "SSL_CERT_FILE" in err, err
+    assert "GitHub could not be reached" in err and ("SSL_CERT_FILE" in err) is advised, err
+
+
+def test_the_copilot_login_asks_for_a_code_with_a_limit(tmp_path, monkeypatch) -> None:
+    """Read by review, and reproduced: LiteLLM asks for the code and for the key with the limit it gives a request that
+    names none, 600 s, and the key three times. Behind an address that took the request and never answered, the login
+    said nothing for ten minutes."""
+    import httpx
+    from litellm.caching.llm_caching_handler import LLMClientCache
+
+    from adk_review import login as copilot_login
+
+    monkeypatch.setattr(litellm, "request_timeout", litellm.request_timeout)  # another test's again after this one
+    monkeypatch.setattr(litellm, "in_memory_llm_clients_cache", LLMClientCache())  # LiteLLM keeps its first client
+    _cached_copilot_token(monkeypatch, tmp_path, None)
+    waited: list[float] = []
+
+    def never(_client, request, *_args, **_kwargs):
+        waited.append(request.extensions["timeout"]["read"])
+        raise httpx.ReadTimeout("timed out", request=request)
+
+    monkeypatch.setattr(httpx.Client, "send", never)
+    assert copilot_login.main([]) == 1
+    assert waited == [copilot_login.ANSWER_TIMEOUT_S]
 
 
 def test_the_copilot_login_caches_no_token_for_an_account_without_copilot(tmp_path, monkeypatch, capsys) -> None:
