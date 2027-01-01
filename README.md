@@ -1252,22 +1252,26 @@ runs from.
   Copilot's are the OpenAI SDK's own, `max_retries` on the model, backing off and waiting out the server's
   Retry-After, all within one deadline for the call, `REQUEST_TIMEOUT_S`, where each attempt had its own: measured
   offline against a server that never answered, three attempts of 180 s each, nine minutes, the fallback never asked,
-  where a timeout now ends the call, a 408 the fallback moves on from. Its request asks for none: ADK's LiteLLM wrapper
-  forwards the request's attempts as `num_retries`, a retry around the SDK's. Measured, asked for three the two made
-  seven, and against a local server answering 429, asking for one added LiteLLM's own retry twenty milliseconds after
-  the SDK's last, its Retry-After unread, where asking for none spaced the same three requests. ADK's node
-  `retry_config` would re-run a whole guideline, and with the error plugin turning errors into answers it would never
-  see one. A quota window outlasts any retry: `[models] fallback` puts a second model behind every role's first,
-  through ADK's `FallbackModel`, each model tried once on a 429, a 5xx or, on Copilot, a timeout, since Gemini's free
-  tier counts its quota per model and Copilot's rate limits differ by model. On Gemini a call past its deadline fails
-  with no status, and ADK's fallback moves on from a status alone: measured offline, the second model was never asked.
-  Seen live on Gemini's free tier, on `gemini-2.5-flash`: five requests a minute per model, AI Studio showing each
-  model's own, and `--verify` made ten, so the last verifiers met a 429 asking for 39 seconds, and their findings were
-  kept and named with it; and twenty a day, so a key on that tier reviews about six changes a day under `default`, and a
-  live script, three reviews of each branch by default, needs a paid tier or `--pause` over several days. A 429 that no
-  retry and no fallback got past ends what the review spends: `StopAtRateLimit` sends no later call of it, the
-  verifiers' included, each named `RATE_LIMITED` and never counted as attempted, since Copilot's limit for utility
-  models lasts hours and a review with a hole is run again; a live script stops at the first run that met one.
+  where a timeout now ends the call, a 408 the fallback moves on from. LiteLLM renews the short-lived key those calls
+  are sent with by a request that blocks the event loop, out of reach of that deadline: `KEY_TIMEOUT_S` limits each of
+  its three tries, 600 s each before, by LiteLLM's one setting for every request that names no limit, so each agent's
+  call names its own, chat's intake too. Measured against a slow local server, the key's limit alone had cut its answer.
+  A call's request asks for no retry: ADK's LiteLLM wrapper forwards the request's attempts as `num_retries`, a retry
+  around the SDK's. Measured, asked for three the two made seven, and against a local server answering 429, asking for
+  one added LiteLLM's own retry twenty milliseconds after the SDK's last, its Retry-After unread, where asking for none
+  spaced the same three requests. ADK's node `retry_config` would re-run a whole guideline, and with the error plugin
+  turning errors into answers it would never see one. A quota window outlasts any retry: `[models] fallback` puts a
+  second model behind every role's first, through ADK's `FallbackModel`, each model tried once on a 429, a 5xx or, on
+  Copilot, a timeout, since Gemini's free tier counts its quota per model and Copilot's rate limits differ by model. On
+  Gemini a call past its deadline fails with no status, and ADK's fallback moves on from a status alone: measured
+  offline, the second model was never asked. Seen live on Gemini's free tier, on `gemini-2.5-flash`: five requests a
+  minute per model, AI Studio showing each model's own, and `--verify` made ten, so the last verifiers met a 429 asking
+  for 39 seconds, and their findings were kept and named with it; and twenty a day, so a key on that tier reviews about
+  six changes a day under `default`, and a live script, three reviews of each branch by default, needs a paid tier or
+  `--pause` over several days. A 429 that no retry and no fallback got past ends what the review spends:
+  `StopAtRateLimit` sends no later call of it, the verifiers' included, each named `RATE_LIMITED` and never counted as
+  attempted, since Copilot's limit for utility models lasts hours and a review with a hole is run again; a live script
+  stops at the first run that met one.
 - **A ceiling reserves first.** The guidelines call at once, so a ceiling that counted only tokens already spent would
   let them all through and be passed by all of them. Each call reserves its cost before it is sent — its request's
   characters over four, room for an answer, a verifier's and the checklist's larger than a guideline's findings, and the

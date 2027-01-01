@@ -84,6 +84,8 @@ REQUEST_TIMEOUT_S = 180.0
 RUN_DEADLINE_S = 600.0
 #: Model calls in flight at once — the guidelines, or the verifiers: what a free-tier quota tolerates.
 CONCURRENCY = 3
+#: Seconds one try for the key each Copilot call is sent with may take: LiteLLM asks GitHub for it, and makes three.
+KEY_TIMEOUT_S = 10.0
 #: Seconds Copilot's model list may take, `--list-models`: a list, no model's answer, comes back at once or not at all.
 MODELS_TIMEOUT_S = 30.0
 #: Why a review cannot run on a model Copilot lists for the login with a policy not turned on: the model answers
@@ -475,6 +477,9 @@ def _litellm():  # unannotated: a checker then knows the module and its typed fl
     # Else a red "Give Feedback" banner on stdout with every error, and a "Provider List" line for a model it cannot
     # place, which readiness weighs before any model is built: measured, the line reached a dry run's output.
     litellm.suppress_debug_info = True
+    # LiteLLM's limit for each request that names none, which is the key's alone: every model call names its own. That
+    # request blocks the event loop, out of reach of every deadline here, and without this it waits 600 s a try.
+    litellm.request_timeout = KEY_TIMEOUT_S
     return litellm
 
 
@@ -556,9 +561,12 @@ def _stored() -> bool | None:
 
 
 def unstored_config() -> types.GenerateContentConfig:
-    """What an agent that judges nothing carries, chat's intake: the request to store nothing alone, as every judging
-    call asks it. Read by review: the intake sent the person's words, the path and the branches without it."""
-    return types.GenerateContentConfig(store=_stored())
+    """What an agent that judges nothing carries, chat's intake: the request to store nothing and the call's deadline,
+    as every judging call asks them. Read by review: the intake sent the person's words, the path and the branches
+    without the first. Measured: without the second, LiteLLM's limit for the key cut its answer."""
+    return types.GenerateContentConfig(
+        store=_stored(), http_options=types.HttpOptions(timeout=int(REQUEST_TIMEOUT_S * 1000))
+    )
 
 
 def request_config(thinking_budget: int | None = None) -> types.GenerateContentConfig:

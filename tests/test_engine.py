@@ -393,6 +393,51 @@ class TestRetriesOnBothArms:
         assert answered[-1].content.parts[0].text == "ok", answered
 
     @pytest.mark.asyncio
+    async def test_the_wait_for_a_copilot_key_has_a_limit_which_cuts_no_answer(
+        self, monkeypatch, tmp_path: Path
+    ) -> None:
+        """Read by an audit, and reproduced: LiteLLM renews Copilot's short-lived key with a request that blocks the
+        event loop, 600 s each of three tries, out of reach of every deadline here. Behind an address that never
+        answered, a review waited for hours. LiteLLM has one setting for each request that names no limit. Measured
+        against a slow local server, chat's intake named none, and the key's limit alone cut its answer: it names the
+        call's deadline now, as every judging call does."""
+        import httpx
+        from google.adk.models.llm_request import LlmRequest
+        from google.genai import types
+
+        from adk_review.judge.config import (
+            KEY_TIMEOUT_S,
+            REQUEST_TIMEOUT_S,
+            build_model,
+            request_config,
+            unstored_config,
+        )
+
+        _cached_copilot_token(monkeypatch, tmp_path)  # and no key beside it: LiteLLM asks GitHub for one
+        chose(monkeypatch, "copilot", "gpt-4.1")
+        waits: dict[str, list[float]] = {"key": [], "call": []}
+
+        def ask(_client, request, *_args, **_kwargs):
+            waits["key"].append(request.extensions["timeout"]["read"])
+            key = {"token": "a key", "expires_at": 0, "endpoints": {"api": "https://copilot.invalid"}}
+            return httpx.Response(200, json=key, request=request)
+
+        async def send(_client, request, *_args, **_kwargs):
+            waits["call"].append(request.extensions["timeout"]["read"])
+            choice = {"index": 0, "finish_reason": "stop", "message": {"role": "assistant", "content": "ok"}}
+            reply = {"id": "1", "object": "chat.completion", "created": 1, "model": "gpt-4.1", "choices": [choice]}
+            return httpx.Response(200, json=reply, request=request)
+
+        monkeypatch.setattr(httpx.Client, "send", ask)
+        monkeypatch.setattr(httpx.AsyncClient, "send", send)
+        model = build_model()
+        for config in (request_config(), unstored_config()):
+            request = LlmRequest(model=model.model, contents=[types.UserContent("review main")], config=config)
+            assert [response async for response in model.generate_content_async(request)]
+        assert waits["key"] and set(waits["key"]) == {KEY_TIMEOUT_S}, waits
+        assert waits["call"] == [REQUEST_TIMEOUT_S] * 2, waits
+
+    @pytest.mark.asyncio
     async def test_a_claude_model_on_copilot_is_offered_its_schema_as_one_tool_never_forced(
         self, monkeypatch, tmp_path: Path
     ) -> None:
